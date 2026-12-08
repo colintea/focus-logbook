@@ -1,7 +1,7 @@
 # Logbook — Specification
 
 **App name:** Logbook ("A logbook for your focus.") · **Repo:** `focus-logbook` (public, GitHub) [D-38]
-**Version:** 1.3
+**Version:** 1.4
 **Last updated:** 2026-12-08
 **Status:** Phase 0 complete (spec and design approved 2026-12-08). Phase 1 in progress; phase status is tracked in section 13.
 **Design canvas:** https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw ("Focus Timer Design Directions"; row A = light, the row above it = dark; rows B and C are rejected directions kept for reference)
@@ -138,22 +138,26 @@ Direction **A · Paper**, revised and approved 2026-12-08. Mockups: design canva
 | Element | Light theme | Dark theme |
 |---|---|---|
 | Layout | Left sidebar (Timer, Stats, Tags, Settings, sync status, theme toggle, account); content centered with generous whitespace | Same |
+| Narrow windows | Below about **720 px** the sidebar collapses to an **icon rail**: labels hidden (still available to screen readers), icons and tooltips kept [D-56] | Same |
+| Phase 1 sidebar footer | Status line **"On this device"** (sessions are saved in this browser) and the theme toggle; the account button is hidden until phase 3 [D-57] | Same |
 | Background | Neutral off-white `#F7F7F9` | Near-black `#15161A` |
 | Surfaces (popover, buttons) | White `#FFFFFF` | `#1E2026` |
 | Text | Primary `#1B1C21`, secondary `#62656E` | Primary `#ECEDF1`, secondary `#9EA1AB` |
 | Lines | `#E4E5EA` | `#2A2C33` |
-| Accent | Indigo `#4B4FD1` (≈5.9:1 on background), white text on accent buttons | Lighter indigo `#9395E3` (≈6.5:1 on background), dark text on accent buttons |
-| Break color | Green `#2E7D4F` (≈4.7:1), white text on green buttons | Lighter green `#5CC48A` (≈8:1), dark text on green buttons |
+| Accent | Indigo `#4B4FD1` (≈5.9:1 on background), white text on accent buttons | Lighter indigo `#9395E3` (≈6.6:1 on background), dark text on accent buttons |
+| Break color | Green `#2E7D4F` (≈4.7:1), white text on green buttons | Lighter green `#5CC48A` (≈8.4:1), dark text on green buttons |
 | Selected chip | Dark chip, light text | Light chip, dark text |
-| Type | Inter; timer digits 168 px ExtraLight with tabular numbers | Same |
-| Accessibility | Text contrast at least 4.5:1, touch targets at least 44 px, real buttons and inputs, mode shown in words as well as color | Same |
+| Type | Inter, **self-hosted** (bundled with the app; no third-party font requests) [D-55]; timer digits 168 px ExtraLight with tabular numbers | Same |
+| Icons | Our own inline SVG icons; no icon library | Same |
+| Accessibility | Text contrast at least 4.5:1, **checked by an automated test in CI for every text/background token pair** [D-58]; touch targets at least 44 px; real buttons, links and inputs; visible keyboard focus; mode shown in words as well as color | Same |
 
-### 6.4 Themes [D-36]
+### 6.4 Themes [D-36, D-53]
 - **Light and dark themes**, switched with a sun/moon **toggle button** at the bottom of the sidebar.
-- **First visit:** follows the device's light/dark setting.
-- **Remembered per device:** a manual choice is stored in the browser on that device only. It is not synced and not stored in the database.
+- **First visit:** follows the device's light/dark setting. While no manual choice has been made, the app follows changes to the device setting live.
+- **Remembered per device:** a manual choice is stored in the browser's **localStorage** on that device only. It is not synced and not stored in the database. [D-53]
+- **No flash of the wrong theme:** a small script **file** (not an inline script) runs before the app loads and sets the theme, so a reload never shows the wrong theme first. [D-53]
 - Accent and break colors are lightened in the dark theme so they keep their contrast on a dark background.
-- Built from phase 1 with shared **design tokens** (CSS variables for every color), so every screen supports both themes from the start.
+- Built from phase 1 with shared **design tokens** (CSS variables for every color), so every screen supports both themes from the start. Components never use hard-coded colors.
 
 ---
 
@@ -178,7 +182,7 @@ Direction **A · Paper**, revised and approved 2026-12-08. Mockups: design canva
 |---|---|
 | External ID (identity) | Email address, password (managed by Microsoft; the app never sees it). No name or other profile fields. |
 | App database | Anonymous user ID from the token (Entra object ID), sessions, tags, presets, settings. **No email, no name.** |
-| Browser storage (device, IndexedDB) | Unsynced sessions, cached presets/tags/settings and the theme choice. Cleared on sign-out (theme choice may stay). |
+| Browser storage (device) | **IndexedDB:** unsynced sessions and cached presets/tags/settings. **localStorage:** the theme choice only [D-53]. Cleared on sign-out (the theme choice may stay). |
 | Logs (Application Insights) | Anonymous user ID only. Never emails, tokens or passwords. Client IP addresses are not stored (Application Insights default IP masking kept on). |
 
 ### 8.2 User rights
@@ -204,6 +208,7 @@ A plain-language privacy page in the app describing 8.1 and 8.2, including the 3
 - **Repository:** public; secret scanning, push protection and Dependabot alerts on. Maintainer account uses two-factor authentication; commits use the GitHub noreply email. [D-40, D-44]
 - **Protected `main`:** a repository ruleset with **no bypass, including for admins**: changes reach `main` only through squash-merged pull requests whose `ci` check passes (lint, typecheck, tests, build); linear history; no force pushes or deletion. [D-45, D-48, D-49]
 - **CI supply chain:** workflows use a read-only token and only the `pull_request` trigger; only GitHub-created actions are allowed, pinned to full commit SHAs (enforced by repo setting); fork workflows from first-time outside contributors need approval; Dependabot proposes monthly grouped updates, reviewed and never auto-merged. [D-48, D-50, D-51]
+- **Content Security Policy readiness:** the web app uses no inline scripts and loads nothing from third-party hosts (fonts are self-hosted), so phase 4 can serve a strict CSP header (scripts, styles and fonts from the app's own origin only). [D-53, D-55]
 - **Azure access:** RBAC with least privilege; admin roles assigned to specific identities only; break-glass account documented.
 - **Input validation:** the API re-checks every timer, preset and tag value against sections 3.3 and 3.5, whatever the client sends.
 - **Account cap and email verification** limit abuse that could exhaust the free database allowance.
@@ -217,7 +222,9 @@ Every client (web, then desktop, phone, watch) talks to the same Azure-hosted AP
 | Component | Choice |
 |---|---|
 | Web front end | **React + TypeScript, built with Vite** [D-39] |
-| Browser storage | **IndexedDB** [D-39] |
+| Routing | **React Router**, clean URLs (`/`, `/stats`, `/tags`, `/settings`) [D-54] |
+| Font | **Inter** via Fontsource, bundled with the app [D-55] |
+| Browser storage | **IndexedDB** (localStorage for the theme choice only) [D-39, D-53] |
 | Front-end tests | **Vitest** [D-39, D-52] |
 | Linter | **Oxlint** (create-vite default), React hooks rules on [D-47] |
 | Node.js | **26 LTS**, major version pinned in `.nvmrc` [D-43] |
@@ -246,6 +253,7 @@ Exact schema is designed in phase 3. Phase 1 stores the same shapes in IndexedDB
 ## 11. Operations
 
 - **Cold starts accepted.** After idle periods the API scales to zero and the database auto-pauses; the first request can be slow. The web app shows a friendly "Waking up the server…" screen. No always-on instance. [D-24]
+- **Single-page app fallback:** the web server must return `index.html` for unknown paths, so a reload or bookmark of `/stats` works. Vite's dev server does this automatically; the phase 4 container configuration must do it too. [D-54]
 - Application Insights with a daily ingestion cap; Azure Monitor alerts (budget, error rate, details in phase 4).
 - Practice incident and write-up in phase 5.
 
@@ -275,7 +283,7 @@ GitHub: public repo, GitHub Actions on standard hosted runners, rulesets, secret
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Interview, spec, design mockups | **Done** (2026-12-08) |
-| 1 | Core timer and settings, running locally (both themes) | **In progress** (slice 1 done 2026-12-08; slice 2 in progress) |
+| 1 | Core timer and settings, running locally (both themes) | **In progress** (slices 1–2 done 2026-12-08: repo, CI, protected `main`; slice 3 app shell in progress) |
 | 2 | Streaks and heat map (Stats page) | |
 | 3 | Accounts and database (sync) | |
 | 4 | Azure deployment: Terraform, GitHub Actions, Key Vault, RBAC, monitoring | Budget alert first |
@@ -308,7 +316,7 @@ Platform notes:
 - Overlapping sessions counted once in totals and heat map.
 - Idempotent upload: same session uploaded twice → one record.
 - Last-write-wins for settings, presets and tags using server time; tag tombstones.
-- Themes: first visit follows the device setting; a manual choice survives a reload; every screen readable in both themes (contrast check).
+- Themes: first visit follows the device setting; a manual choice wins over the device setting and survives a reload with no flash; an invalid stored value falls back to the device setting; every text/background token pair is at least 4.5:1 in both themes (automated contrast test). [D-53, D-58]
 - **Authorization:** user A can never read, export or delete user B's data.
 - Step-up: sensitive endpoints reject tokens without the authentication context claim.
 - Account cap: user 101 gets "beta is full".
@@ -341,3 +349,4 @@ Platform notes:
 - macOS desktop app (after Windows)
 - Signed commits required on `main` (SSH commit signing, "Verified" badge)
 - GitHub Actions workflow lockfile (`actions.lock`), which also pins actions used inside other actions
+- Automated accessibility audit in CI (e.g. axe) beyond the token contrast test

@@ -1,0 +1,226 @@
+.sidebar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  height: 100vh;
+  height: 100dvh;
+  padding: var(--space-7) var(--space-5);
+  border-right: 1px solid var(--color-line);
+}
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-3) var(--space-6);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.01em;
+  line-height: var(--line-height-tight);
+}
+
+/* The mark stands in for the wordmark on the icon rail only. */
+.sidebar-brand-mark {
+  display: none;
+  width: 24px;
+  height: 24px;
+  color: var(--color-accent);
+}
+
+.sidebar-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sidebar-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--size-hit);
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  transition:
+    color var(--duration-fast) ease,
+    background-color var(--duration-fast) ease;
+}
+
+.sidebar-link:hover {
+  color: var(--color-text);
+}
+
+.sidebar-link[aria-current='page'] {
+  border-color: var(--color-line);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-weight: var(--font-weight-medium);
+}
+
+.sidebar-link > svg {
+  flex: none;
+}
+
+.sidebar-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-left: var(--space-3);
+}
+
+/* "On this device" status (D-57). */
+.device-status {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-hit);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.device-status > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+/* Icon-only button with a hit area of 44 px (spec 6.3). */
+.icon-button {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-hit);
+  height: var(--size-hit);
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: color var(--duration-fast) ease;
+}
+
+.icon-button:hover {
+  color: var(--color-text);
+}
+
+/*
+ * Tooltips. Hidden visually (screen readers can still read them unless they
+ * are aria-hidden) until the trigger is hovered or has keyboard focus. Above
+ * the trigger by default; to its right on the icon rail.
+ */
+.tooltip {
+  position: absolute;
+  bottom: calc(100% + var(--space-2));
+  left: 0;
+  z-index: 1;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  max-width: 15rem;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-text);
+  color: var(--color-bg);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-normal);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tooltip-end {
+  right: 0;
+  left: auto;
+}
+
+.has-tooltip:focus-visible > .tooltip {
+  width: max-content;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+}
+
+/* Hover only where there is a real pointer, so a tap on a touch screen doesn't leave a tooltip behind. */
+@media (hover: hover) {
+  .has-tooltip:hover > .tooltip {
+    width: max-content;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+}
+
+/* Wide sidebar: link labels are visible, so links need no tooltip. */
+@media (width >= 720px) {
+  .sidebar-link > .tooltip {
+    display: none;
+  }
+}
+
+/* Icon rail below 720 px (D-56). Keep the breakpoint in step with App.css. */
+@media (width < 720px) {
+  .sidebar {
+    align-items: center;
+    padding: var(--space-6) var(--space-3);
+  }
+
+  .sidebar-brand {
+    padding: 0 0 var(--space-6);
+  }
+
+  .sidebar-brand-mark {
+    display: block;
+  }
+
+  .sidebar-link {
+    justify-content: center;
+    width: var(--size-hit);
+    padding: 0;
+  }
+
+  .sidebar-footer {
+    flex-direction: column;
+    padding-left: 0;
+  }
+
+  .device-status {
+    justify-content: center;
+    width: var(--size-hit);
+  }
+
+  /* Labels are hidden visually but still read by screen readers. */
+  .sidebar-brand-name,
+  .sidebar-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .sidebar .tooltip {
+    top: 50%;
+    right: auto;
+    bottom: auto;
+    left: calc(100% + var(--space-3));
+    transform: translateY(-50%);
+  }
+}

@@ -248,3 +248,35 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **What:** One test renders the app to HTML with React's server renderer and checks that it contains "Logbook". No jsdom or Testing Library yet.
 - **Why:** The test step is part of the required `ci` check from the start, so slice 4 can go straight to the timer tests. Server rendering needs no extra test libraries (fewer dependencies).
 - **Alternatives:** Add the test step in slice 4 with the first real tests.
+
+---
+
+## 2026-12-08 — Phase 1, slice 3 (app shell)
+
+### D-53 The theme choice is stored in localStorage and applied by a small script file before the app loads
+- **What:** The manual theme choice (`light` or `dark`) is saved in the browser's localStorage. A tiny classic script, `public/theme-init.js`, is loaded in the page `<head>` before the app. It reads the saved choice, falls back to the device's light/dark setting, and sets the theme on the page before anything is drawn. Sessions, presets and tags stay in IndexedDB. This corrects spec 8.1, which had listed the theme under IndexedDB.
+- **Why:** IndexedDB only answers asynchronously, so the theme would load after the first paint and a dark-theme user would see a white flash on every reload. localStorage can be read instantly. A separate script file, not an inline `<script>`, keeps a strict Content Security Policy possible in phase 4.
+- **Alternatives:** IndexedDB (causes the flash); an inline script in `index.html` (works, but a strict CSP would need a hash or `'unsafe-inline'`); a cookie (sent to the server on every request for no reason).
+
+### D-54 Navigation uses React Router with clean URLs
+- **What:** Pages live at `/`, `/stats`, `/tags` and `/settings`. Unknown paths show a small "Page not found" page with a link back to the timer.
+- **Why:** React Router is the most common choice in industry, every page gets a bookmarkable URL, and Microsoft's MSAL sign-in samples (phase 3) use it. The cost is one dependency, and in phase 4 the web server must return `index.html` for unknown paths (single-page app fallback). Vite's dev server already does this.
+- **Alternatives:** Hash URLs with no library (`/#/stats`; no server rule needed, but known quirks with MSAL redirects); page state in memory only (a reload always returns to the timer).
+
+### D-55 The Inter font is self-hosted via Fontsource, not loaded from Google Fonts
+- **Why:** No visitor's IP address is sent to Google (data minimization, D-22). The font also works offline and keeps the phase 4 CSP limited to the app's own origin. The variable font covers the ExtraLight timer digits and the regular UI weights in one file.
+- **Alternatives:** Google Fonts link (easiest, but a third-party request on every visit); system fonts (no dependency, but the timer digits wouldn't match the mockups).
+
+### D-56 On narrow windows the sidebar collapses to an icon rail
+- **What:** Below about 720 px the labels are hidden, but screen readers can still read them. The icons and their tooltips stay.
+- **Why:** Small effort, same layout at every size. Phone-specific navigation is left for the iPhone PWA (phase 7).
+- **Alternatives:** A bottom tab bar (phone-style; more work now); desktop-only until phase 7.
+
+### D-57 Phase 1 sidebar footer shows "On this device"; the account button is hidden until phase 3
+- **Why:** It tells the user the truth: sessions are saved only in this browser. Showing a disabled sync or account control for a feature that doesn't exist yet adds clutter and invites clicks.
+- **Alternatives:** Hide both until phase 3; show greyed-out placeholders that match the mockup.
+
+### D-58 Design token contrast is checked by an automated test in CI
+- **What:** A Vitest test reads the color tokens for both themes and fails if any text/background pair is below 4.5:1 (WCAG AA). The pairs are primary and secondary text on the background and on surfaces, accent on the background, text on accent buttons, the break color on the background, text on break buttons, and the selected chip. The error message names the pair and its ratio.
+- **Why:** It turns the accessibility requirement into a control that CI enforces, so a later color tweak can't quietly make text unreadable. It's the same lesson as the ruleset incident: verify that a control is enforced, not just configured.
+- **Alternatives:** Manual checks with a contrast tool (easy to forget); a full accessibility audit tool such as axe in CI (broader, but more dependencies; later list).
