@@ -142,3 +142,43 @@ Alternatives: Chime only; notification only.
 D-42 Tag limits: up to 30 tags, names up to 24 characters, unique; no tag colors in v1
 Why: Keeps the picker usable and the validation simple to test; colors add design work for little value in v1.
 Alternatives: Unlimited tags; tag colors now (later list).
+2026-12-08 — Phase 1, slice 1 (repo + scaffold)
+D-43 Node.js 26 LTS, pinned by major version in .nvmrc and engines
+What: .nvmrc contains 26; package.json has "engines": { "node": ">=26" }.
+Why: My machine and GitHub Actions (which will read .nvmrc) run the same Node line, so "works on my machine" gaps don't appear. Pinning the major version, not an exact release, still picks up security patches. Node 26 is the Active LTS line.
+Alternatives: No pin (CI uses whatever the runner has); exact version pin such as 26.14.0 (reproducible, but never gets security patches).
+D-44 Commits use GitHub's noreply email; pushes that expose a personal email are blocked
+Why: Public commit history is permanent. This applies D-22's data minimization to the repository itself.
+Alternatives: Personal email in commits (spam and phishing exposure).
+D-45 Pull requests are squash-merged; branches are deleted after merge
+Why: Each slice lands as one clean commit on main, matching "one slice = one commit", with a link back to its PR for the full record (description, verification steps, review).
+Alternatives: Merge commits (noisier history); rebase merging.
+D-46 Repository uses SHA-1 object hashes, not SHA-256
+Why: SHA-256 repositories on GitHub were a week-old public preview (December 3, 2026), the choice is permanent, and support in GitHub Actions, Dependabot and VS Code wasn't confirmed. Git's hardened SHA-1 resists known collision attacks, and the repo's main risks (leaked secrets, account takeover) are covered by push protection and 2FA.
+Alternatives: SHA-256 now (stronger hash, permanent choice, unverified tools).
+Revisit: when SHA-256 reaches general availability or Git 3.0 makes it the default. Moving later means creating a new repo and converting it, which changes every commit ID.
+D-47 Linter: Oxlint (create-vite's default), not ESLint
+What: React hooks rules enabled: rules-of-hooks is an error, exhaustive-deps is a warning (React's own recommended level). CI will run lint with --deny-warnings (slice 2), so warnings can't reach main.
+Why: Fast, needs little configuration, and has far fewer dependencies (smaller supply-chain attack surface; fewer packages to patch).
+Alternatives: ESLint (long-standing industry standard, larger plugin ecosystem, more packages and configuration).
+2026-12-08 — Phase 1, slice 2 (CI check + protected main)
+D-48 CI: one ci job runs on every pull request and every push to main
+What: A GitHub Actions workflow installs dependencies with npm ci on the Node version from .nvmrc, then runs lint (--deny-warnings), typecheck, tests and build. The workflow token is read-only (contents: read), checkout doesn't keep credentials on disk, the job times out after 10 minutes, and it uses the pull_request trigger only (never pull_request_target).
+Why: Every change is verified the same way on a clean machine before it can reach main. A read-only token is least privilege for the workflow's identity: if a step were compromised, it couldn't push code or change the repo.
+Alternatives: Separate jobs per step (more parallel, more check names to require); write permissions by default (not needed).
+D-49 main is protected by a repository ruleset with no bypass, including for me as admin
+What: Ruleset protect-main on the default branch: pull request required (0 approvals), ci check must pass with the branch up to date, conversations resolved, linear history, no force pushes or deletion. The bypass list is empty. The repo allows squash merging only and deletes head branches automatically after merge.
+Why: Rulesets are GitHub's current model for repository governance, and anyone with read access can see them, so the controls are auditable. No standing exception for the admin: the same principle as avoiding permanent exclusions in Conditional Access or standing admin roles (PIM). 0 approvals because GitHub doesn't let you approve your own pull request; the required ci check acts as the second reviewer.
+Alternatives: Classic branch protection rules (older model); allowing admin bypass (convenient, but a standing exception); 1 required approval (would block a solo maintainer).
+D-50 GitHub Actions supply chain: only GitHub-created actions, pinned to full commit SHAs (enforced by repo setting)
+What: Repo settings allow only actions created by GitHub and require every action to be pinned to a full-length commit SHA (unpinned workflows fail). Pins carry the version as a comment and are updated by Dependabot. Workflows from first-time outside contributors' forks need approval before they run.
+Why: A version tag such as @v5 can be moved to point at malicious code (as in the 2025 tj-actions/changed-files compromise); a commit SHA can't change. Allowing only GitHub's own actions limits third-party code in the pipeline.
+Alternatives: Version tags (simpler, trusts the action owner); GitHub's workflow lockfile (actions.lock, generally available October 2026; also pins actions used inside other actions; later list).
+D-51 Dependabot version updates: monthly, grouped per ecosystem (npm, GitHub Actions)
+What: One grouped pull request per ecosystem per month, with a 7-day cooldown on new releases where Dependabot supports it. Every update goes through the same ci check and is reviewed, never auto-merged. Dependabot security alerts stay on separately.
+Why: Keeps dependencies patched with little noise. The cooldown avoids adopting a brand-new release (which could be a malicious publish) on day one.
+Alternatives: Weekly (fresher, more pull requests); security alerts only (manual updates).
+D-52 Vitest added in slice 2 with a server-render smoke test
+What: One test renders the app to HTML with React's server renderer and checks that it contains "Logbook". No jsdom or Testing Library yet.
+Why: The test step is part of the required ci check from the start, so slice 4 can go straight to the timer tests. Server rendering needs no extra test libraries (fewer dependencies).
+Alternatives: Add the test step in slice 4 with the first real tests.

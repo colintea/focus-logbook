@@ -1,0 +1,40 @@
+name: CI
+
+# The `ci` job is the required status check for main (ruleset protect-main).
+# See docs/decisions-log.md D-48 and D-50.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Least privilege: the workflow token can only read the repository.
+permissions:
+  contents: read
+
+# One run per branch or pull request. A newer push to a pull request cancels
+# the older run; runs on main are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+      - run: npm run lint -- --deny-warnings
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

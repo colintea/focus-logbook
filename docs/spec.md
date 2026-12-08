@@ -1,9 +1,9 @@
 Logbook — Specification
 
 App name: Logbook ("A logbook for your focus.") · Repo: focus-logbook (public, GitHub) [D-38]
-Version: 1.1
+Version: 1.3
 Last updated: 2026-12-08
-Status: Phase 0 complete (spec and design approved 2026-12-08). Phase 1 plan approved 2026-12-08 (see progress.md). Next: phase 1, slice 1.
+**Status:** Phase 0 complete (spec and design approved 2026-12-08). Phase 1 in progress; phase status is tracked in section 13.
 Design canvas: https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw ("Focus Timer Design Directions"; row A = light, the row above it = dark; rows B and C are rejected directions kept for reference)
 
 This spec is the source of truth. Any change to a rule here must be recorded in the decisions log (decision numbers in brackets, e.g. [D-07]). A copy lives in the repo as docs/spec.md so Claude Code can read it; keep both in sync.
@@ -157,7 +157,9 @@ Token validation: the API validates signature, issuer, audience and expiry on ev
 Step-up: sensitive endpoints require the authentication context claim (section 2).
 Least privilege for user deletion: the API's identity uses the Microsoft Graph application permission User.DeleteRestore.All (not User.ReadWrite.All) in the external tenant. Exact credential approach (managed identity / workload identity federation vs. certificate in Key Vault) is designed in phase 3/4.
 Secrets: none in code. Key Vault + managed identities. .gitignore covers secrets, .env files, Terraform state and real .tfvars from day one.
-Repository: public; GitHub secret scanning and push protection on; main protected so changes merge only through pull requests with passing checks; GitHub Actions workflows use read-only permissions unless a job needs more. Maintainer account uses two-factor authentication. [D-40]
+Repository: public; secret scanning, push protection and Dependabot alerts on. Maintainer account uses two-factor authentication; commits use the GitHub noreply email. [D-40, D-44]
+Protected main: a repository ruleset with no bypass, including for admins: changes reach main only through squash-merged pull requests whose ci check passes (lint, typecheck, tests, build); linear history; no force pushes or deletion. [D-45, D-48, D-49]
+CI supply chain: workflows use a read-only token and only the pull_request trigger; only GitHub-created actions are allowed, pinned to full commit SHAs (enforced by repo setting); fork workflows from first-time outside contributors need approval; Dependabot proposes monthly grouped updates, reviewed and never auto-merged. [D-48, D-50, D-51]
 Azure access: RBAC with least privilege; admin roles assigned to specific identities only; break-glass account documented.
 Input validation: the API re-checks every timer, preset and tag value against sections 3.3 and 3.5, whatever the client sends.
 Account cap and email verification limit abuse that could exhaust the free database allowance.
@@ -168,7 +170,9 @@ Every client (web, then desktop, phone, watch) talks to the same Azure-hosted AP
 Component	Choice
 Web front end	React + TypeScript, built with Vite [D-39]
 Browser storage	IndexedDB [D-39]
-Front-end tests	Vitest [D-39]
+Front-end tests	Vitest [D-39, D-52]
+Linter	Oxlint (create-vite default), React hooks rules on [D-47]
+Node.js	26 LTS, major version pinned in .nvmrc [D-43]
 API language	To be decided in phase 3 planning
 Hosting	Azure Container Apps (consumption plan, scale to zero)
 Authentication	Microsoft Entra External ID (external tenant)
@@ -176,9 +180,9 @@ Database	Azure SQL Database (free offer, auto-pause when limits reached)
 Secrets	Azure Key Vault + managed identities
 Access control	Azure RBAC, least privilege
 Infrastructure as code	Terraform
-CI/CD	GitHub Actions (feature branches + pull requests)
+CI/CD	GitHub Actions: required ci check on every pull request; feature branches + squash-merged pull requests; Dependabot version updates [D-45, D-48, D-51]
 Monitoring	Application Insights + Azure Monitor alerts, daily log cap
-Source control	GitHub, public repo focus-logbook, MIT license [D-40]
+Source control	GitHub, public repo focus-logbook, MIT license, SHA-1 object format, main protected by ruleset [D-40, D-46, D-49]
 10.1 Conceptual data model
 
 Exact schema is designed in phase 3. Phase 1 stores the same shapes in IndexedDB.
@@ -204,12 +208,12 @@ Windows code signing (e.g. Azure's signing service)	~$10/month (confirm at the t
 SMS MFA in External ID	Per-message add-on	Not planned
 Always-on API instance	A few dollars/month (estimate)	Not planned (D-24)
 
-GitHub: public repo, GitHub Actions on standard hosted runners and secret scanning are free for public repositories.
+GitHub: public repo, GitHub Actions on standard hosted runners, rulesets, secret scanning and Dependabot are free for public repositories.
 
 13. Platforms and roadmap
 Phase	Scope	Status
 0	Interview, spec, design mockups	Done (2026-12-08)
-1	Core timer and settings, running locally (both themes)	Plan approved; next: slice 1
+1	Core timer and settings, running locally (both themes)	In progress (slice 1 done 2026-12-08; slice 2 in progress)
 2	Streaks and heat map (Stats page)	
 3	Accounts and database (sync)	
 4	Azure deployment: Terraform, GitHub Actions, Key Vault, RBAC, monitoring	Budget alert first
@@ -262,3 +266,5 @@ Inactive-account cleanup (12 months) with warning email (needs an email service,
 In-browser demo mode with sample data
 Anonymous local-only use
 macOS desktop app (after Windows)
+Signed commits required on main (SSH commit signing, "Verified" badge)
+GitHub Actions workflow lockfile (actions.lock), which also pins actions used inside other actions

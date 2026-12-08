@@ -1,0 +1,30 @@
+# Dependabot version updates: one grouped pull request per ecosystem per month.
+# Every update goes through the required `ci` check and is reviewed, never
+# auto-merged. See docs/decisions-log.md D-51.
+
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: monthly
+    # Skip releases newer than 7 days (guards against a malicious publish).
+    cooldown:
+      default-days: 7
+    groups:
+      npm-dependencies:
+        patterns: ["*"]
+    commit-message:
+      prefix: "deps"
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"
