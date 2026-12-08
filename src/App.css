@@ -1,0 +1,46 @@
+.app {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.app-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-8) var(--space-9);
+}
+
+/* Placeholder pages: calm and centered. */
+.page-placeholder {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+
+.page-title {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.02em;
+  line-height: var(--line-height-tight);
+}
+
+.page-message {
+  color: var(--color-text-secondary);
+}
+
+/* Icon rail below 720 px (D-56). Keep the breakpoint in step with Sidebar.css. */
+@media (width < 720px) {
+  .app {
+    grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  }
+
+  .app-main {
+    padding: var(--space-6) var(--space-5);
+  }
+}

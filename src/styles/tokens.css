@@ -1,0 +1,89 @@
+/*
+ * Design tokens (spec 6.3 and 6.4; D-29, D-36).
+ * Components use these custom properties and never hard-coded colors.
+ *
+ * Color tokens are literal hex values on purpose: src/styles/contrast.test.ts
+ * parses them and fails CI if a text/background pair drops below 4.5:1 in
+ * either theme (D-58).
+ *
+ * public/theme-init.js sets data-theme on <html> before the first paint
+ * (D-53). Light is the default; dark overrides the colors only.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Colors: light theme */
+  --color-bg: #F7F7F9;
+  --color-surface: #FFFFFF;
+  --color-text: #1B1C21;
+  --color-text-secondary: #62656E;
+  --color-line: #E4E5EA;
+  --color-accent: #4B4FD1;
+  --color-on-accent: #FFFFFF;
+  --color-accent-tint: #E6E6F5; /* 10% accent on bg: current sidebar link (D-59) */
+  --color-break: #2E7D4F;
+  --color-on-break: #FFFFFF;
+  --color-chip-selected-bg: #1B1C21;
+  --color-chip-selected-text: #F7F7F9;
+
+  /* Spacing: 4 px steps */
+  --space-1: 0.25rem; /* 4 px */
+  --space-2: 0.5rem; /* 8 px */
+  --space-3: 0.75rem; /* 12 px */
+  --space-4: 1rem; /* 16 px */
+  --space-5: 1.25rem; /* 20 px */
+  --space-6: 1.5rem; /* 24 px */
+  --space-7: 2rem; /* 32 px */
+  --space-8: 2.5rem; /* 40 px */
+  --space-9: 3rem; /* 48 px */
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+
+  /* Type scale */
+  --font-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-size-xs: 0.75rem; /* 12 px */
+  --font-size-sm: 0.8125rem; /* 13 px */
+  --font-size-md: 0.9375rem; /* 15 px: body and navigation */
+  --font-size-lg: 1.125rem; /* 18 px */
+  --font-size-xl: 1.25rem; /* 20 px */
+  --font-size-2xl: 2rem; /* 32 px: page titles */
+  --font-size-timer: 10.5rem; /* 168 px: timer digits */
+  --font-weight-extralight: 200;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --line-height-tight: 1.2;
+  --line-height-normal: 1.5;
+
+  /* Sizes */
+  --size-hit: 2.75rem; /* 44 px: minimum touch target */
+  --sidebar-width: 15rem; /* 240 px */
+  --rail-width: 4.5rem; /* 72 px: sidebar below 720 px (D-56) */
+
+  /* Motion: subtle only, and turned off for reduced motion (global.css) */
+  --duration-fast: 120ms;
+}
+
+/* Accent and break are lighter in the dark theme so they keep their contrast. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Colors: dark theme */
+  --color-bg: #15161A;
+  --color-surface: #1E2026;
+  --color-text: #ECEDF1;
+  --color-text-secondary: #9EA1AB;
+  --color-line: #2A2C33;
+  --color-accent: #9395E3;
+  --color-on-accent: #15161A;
+  --color-accent-tint: #22232E;
+  --color-break: #5CC48A;
+  --color-on-break: #15161A;
+  --color-chip-selected-bg: #ECEDF1;
+  --color-chip-selected-text: #15161A;
+}

@@ -1,12 +1,42 @@
 import { renderToString } from 'react-dom/server'
+import { StaticRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import App from './App.tsx'
 
+/** Server-renders the app at a URL. StaticRouter is the router made for server rendering. */
+function renderAt(location: string): string {
+  return renderToString(
+    <StaticRouter location={location}>
+      <App />
+    </StaticRouter>,
+  )
+}
+
+/** The opening <a> tag of the link to a path. */
+function linkTo(html: string, path: string): string | undefined {
+  return html.match(/<a\b[^>]*>/g)?.find((tag) => tag.includes(`href="${path}"`))
+}
+
 describe('App', () => {
-  it('renders the app name and tagline', () => {
-    const html = renderToString(<App />)
+  it('renders the shell with the Logbook wordmark and the timer page', () => {
+    const html = renderAt('/')
 
     expect(html).toContain('Logbook')
-    expect(html).toContain('A logbook for your focus.')
+    expect(html).toContain('The timer arrives in the next slices.')
+  })
+
+  it('marks only the current page in the sidebar', () => {
+    const html = renderAt('/stats')
+
+    expect(html).toContain('Stats arrive in phase 2.')
+    expect(linkTo(html, '/stats')).toContain('aria-current="page"')
+    expect(linkTo(html, '/')).not.toContain('aria-current')
+  })
+
+  it('shows "Page not found" with a link back to the timer for unknown paths', () => {
+    const html = renderAt('/no-such-page')
+
+    expect(html).toContain('Page not found')
+    expect(html).toContain('Back to the timer')
   })
 })

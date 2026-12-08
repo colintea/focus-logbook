@@ -12,7 +12,7 @@ It is also a portfolio project for cloud administration, identity and access man
 
 ## Status
 
-**Phase 1 in progress.** The repository is scaffolded and the app is currently a placeholder page. The phase plan is in the [spec](docs/spec.md) (section 13, "Platforms and roadmap").
+**Phase 1 in progress.** The app shell is in place: sidebar navigation, placeholder pages, and light and dark themes. The timer comes next. The phase plan is in the [spec](docs/spec.md) (section 13, "Platforms and roadmap").
 
 ## Prerequisites
 
@@ -39,6 +39,13 @@ Then open the local URL that Vite prints (by default http://localhost:5173).
 | `npm run typecheck`  | Type-check all TypeScript projects without emitting files.           |
 | `npm test`           | Run the tests once with Vitest.                                      |
 | `npm run test:watch` | Run Vitest in watch mode, re-running tests when files change.        |
+
+## Design tokens and themes
+
+- **Where the tokens live:** every color, plus spacing, radius and the type scale, is a CSS custom property in [`src/styles/tokens.css`](src/styles/tokens.css). Light values are on `:root`, dark values on `:root[data-theme="dark"]`. Components use the tokens, never hard-coded colors, so every screen supports both themes.
+- **Contrast is tested:** [`src/styles/contrast.test.ts`](src/styles/contrast.test.ts) reads the tokens and fails CI if any text/background pair drops below 4.5:1 (WCAG AA) in either theme.
+- **How the theme is chosen:** [`public/theme-init.js`](public/theme-init.js) runs in the page `<head>` before anything is drawn. It uses the choice saved by the sun/moon toggle if there is one, otherwise the device's light/dark setting, and sets `data-theme` on `<html>`. Until you choose a theme, the app follows changes to the device setting live.
+- **Why localStorage:** the choice is saved under the key `logbook.theme` in this browser only; it isn't synced. localStorage can be read instantly, before the first paint. IndexedDB answers asynchronously, so a dark-theme user would see a white flash on every reload. The script is a file rather than an inline `<script>`, so a strict Content Security Policy stays possible ([D-53](docs/decisions-log.md)).
 
 ## How changes reach main
 
