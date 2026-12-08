@@ -1,184 +1,250 @@
-Decisions Log
+# Decisions Log
 
-Format: what we chose, why, alternatives considered. Numbers match references in spec.md. A copy lives in the repo as docs/decisions-log.md.
+Format: what we chose, why, alternatives considered. Numbers match references in spec.md. A copy lives in the repo as `docs/decisions-log.md`.
 
-2026-12-07 — Interview stage
-D-01 Claude Code implements; I own architecture and ops decisions
-Why: The portfolio goal is cloud/IAM/ops skills, not coding. I need to explain every infrastructure and identity decision.
-Alternatives: Writing the code myself (slower, wrong focus for the target roles).
-D-02 Design mockups before phase 1
-Why: Settle the look and layout before building the timer, so phase 1 builds the right UI.
-Alternatives: Design as we build (risk of rework).
-D-03 Open sign-ups with guardrails (email verification + account cap in the API)
-Why: A real customer identity (CIAM) setup is a stronger portfolio story than invite-only. Guardrails protect the free Azure SQL allowance from bot sign-ups, which could pause the database and take the app offline.
-Alternatives: Invite-only (looks like a personal tool); fully open (abuse risk); cap enforced in External ID via a custom authentication extension (more work, on later list).
-D-04 Email + password as the only sign-in method at launch
-Why: Simplest to build and test; free within External ID's 50,000 monthly active user free tier.
-Alternatives: Email one-time code (passwordless, but then email can't be the MFA second factor); Microsoft/Google sign-in (later list); Apple sign-in (needs $99/yr developer account, later list).
-D-05 Step-up MFA for sensitive actions only (Conditional Access authentication context)
-Why: Focus history is low-sensitivity, so MFA at every sign-in adds friction for little benefit. Destructive or data-revealing actions (delete account, export, change email) get an email one-time code. Matches controls to data sensitivity, and goes beyond the workforce Conditional Access I already do at work. The API enforces the claim; the front end is never trusted.
-Alternatives: No MFA (weakest); MFA for every sign-in via one CA policy (simpler, more friction); SMS second factor (paid add-on).
-Known limitation: Email-code MFA doesn't protect against a compromised email account, since password reset and the code both go to the same inbox.
-D-06 Account cap starts at 100
-Why: Small enough to protect free tiers, easy to raise with a config change.
-Alternatives: Lower/higher fixed caps; no cap.
-D-07 A session counts only if focused time ≥ 15 minutes (pauses excluded, summed across resumes); shorter sessions are not saved; breaks are not stored
-Why: One clear threshold for stats, heat map and streaks. Not storing short sessions or breaks keeps data minimal.
-Alternatives: 5-minute threshold for stats + 15 for streaks (two numbers to explain); count only completed timers.
-D-08 No manual adding, editing or deleting of sessions in v1 (append-only)
-Why: Keeps data trustworthy and makes sync much simpler: devices can never disagree about a session.
-Alternatives: Allow manual entry/edits with guardrails (later list).
-D-09 Optional tags, one per session, stats filterable by tag
-Why: Cheap to add now, awkward to add later (old sessions would have no tag). Mirrors TickTick linking focus to tasks.
-Alternatives: No tags; multiple tags per session.
-D-10 A session's day is the device's local date at session start; timestamps stored in UTC alongside time zone and offset
-Why: History never shifts when traveling or changing time zones; daylight saving days don't cause problems.
-Alternatives: One home time zone in the profile (history shifts if it changes).
-D-11 A session crossing midnight counts toward the day it started
-Why: Simple and predictable; sessions are capped at 180 minutes so distortion is small.
-Alternatives: Split minutes across both days (more accurate, more complex).
-D-12 Streak day = at least one counted session that day
-Why: Simple; "I showed up and did real work." No goal history table needed.
-Alternatives: Configurable daily focus goal (needs goal-change history so past days aren't re-judged).
-D-13 A paused session auto-ends after 60 minutes of pause
-Why: Covers real interruptions, prevents sessions spanning days (and rescuing broken streaks), and keeps sessions from lingering on offline devices.
-Alternatives: 30 minutes (stricter); auto-end at local midnight.
-D-14 Focus timer length must be 15–180 minutes
-Why: Every completed focus timer counts under D-07, so the app never "loses" a finished session. Also a simple validation rule to test.
-Alternatives: Completed timers always count regardless of length; leave short completed timers uncounted.
-D-15 Overlapping sessions across devices: keep both, count overlapping time once
-Why: Fits "store the facts, calculate the stats": no data lost, totals not inflated.
-Alternatives: Count both (inflated); block a second timer (can't be enforced offline).
-D-16 Sync rules: idempotent session uploads (device-generated UUID); settings and tags use most-recent-change-wins per item, ordered by server time; deleted tags kept as tombstones
-Why: Retrying an upload is always safe. Server time avoids a device with a wrong clock always winning.
-Alternatives: Device timestamps (clock skew); ask the user to resolve conflicts (overkill for settings).
-D-17 Offline scope (v1): timer keeps working if the connection drops while the app is open
-Why: Nearly free; keeps phase 3 focused. Full offline loading (service worker) belongs with the PWA in phase 7.
-Alternatives: Service worker in phase 3.
-D-18 On sign-out: upload unsynced sessions, then clear all local data
-Why: Protects the next person on a shared computer without losing data.
-Alternatives: Leave local data (privacy risk); clear without uploading (data loss).
-D-19 Account deletion is immediate, with "export first" prompt; identity deleted via Graph with User.DeleteRestore.All
-Why: Step-up MFA already guards against accidental or malicious deletion, so a grace period adds a scheduled job for little benefit. User.DeleteRestore.All is the least privileged Graph application permission for deleting users. Letting Entra purge deleted users after 30 days avoids needing the broader User.ReadWrite.All permission for immediate purge.
-Alternatives: 30-day grace period; User.ReadWrite.All with immediate purge (more privilege than needed).
-D-20 No automatic deletion of inactive accounts in v1
-Why: Avoids a scheduled job and an email service for now.
-Alternatives: Delete after 12 or 24 months (later list, with a warning email).
-Risk: Abandoned accounts slowly fill the 100-account cap; mitigation is raising the cap.
-D-21 Data export in both CSV (sessions) and JSON (everything)
-Why: CSV opens in Excel; JSON is complete and machine-readable.
-Alternatives: One format only.
-D-22 Data minimization: no name; email only in External ID; database stores only the anonymous Entra object ID; logs store no emails, tokens or IPs; privacy page explains it
-Why: A database leak would expose focus times with no way to tell whose they are. Less personal data = less risk and fewer obligations.
-Alternatives: Store email/name in the app database for convenience.
-D-23 Recruiters sign up like any other user (no shared demo account, no demo mode in v1)
-Why: Keeps v1 scope small. Shared demo credentials were rejected as an access-control anti-pattern. README will show screenshots of a populated account.
-Alternatives: In-browser demo mode with sample data (later list); shared demo account (rejected).
-D-24 Accept cold starts, show a "Waking up the server…" screen
-Why: Stays free. Scale to zero + database auto-pause trade first-request speed for cost.
-Alternatives: Keep one API instance always running (est. a few dollars/month, doesn't fix database pause).
-D-25 No anonymous use; an account is required
-Why: Avoids a merge step from anonymous local data into a new account.
-Alternatives: Local-only use without an account (later list).
-D-26 Desktop: Windows first, macOS later
-Why: I use both; Windows first limits testing and signing work. A cross-platform wrapper builds both from one codebase, so macOS later is mostly testing plus Apple's ~$99/yr developer account.
-Alternatives: Both at once.
-D-27 Phone: iPhone, PWA first (phase 7)
-Why: Matches my device; PWA is free. Known limitation: background alarms are unreliable for iPhone web apps, which may push toward native.
-Alternatives: Native iPhone app from the start ($99/yr, Mac + Xcode).
-D-28 Watch: Apple Watch (phase 8, native)
-Why: Matches my device. Watches don't run web apps, so this is native (Swift) and needs the Apple Developer account, the same membership that covers Mac signing and iPhone.
-Alternatives: Skip the watch.
-2026-12-08 — Design stage
-D-29 Design direction: A · Paper, with C's indigo accent and a neutral background
-What: Sidebar layout from direction A; accent indigo #4B4FD1; background changed from warm cream to neutral off-white #F7F7F9 with cool greys; no helper text under the timer or the heat map (dashed underline, tooltip and the E shortcut show the time is editable); Today and Streak in the timer footer slightly larger, values in the accent color.
-Why: A was the calmest and closest to the Things 3 principles. The cool indigo looked muddy against A's warm greys, so the neutrals were cooled to match.
-Alternatives: B · Night (dark, immersive); C · Ledger (stats beside the timer); keep A's warm background or coral accent.
-D-30 Timer defaults and break editing
-What: Classic preset by default: 25 min focus / 5 min short break / 15 min long break after 4 sessions. Breaks start manually. Each preset's lengths are edited in a small preset editor (pencil on the selected preset). Before a session or break starts, its time can be changed inline for that one run.
-Why: A familiar default that still lets people set a 10-minute break, without adding a cluttered settings page.
-Alternatives: Simple focus/break pairs with no long breaks; auto-starting breaks; editing lengths in a settings page.
-D-31 Weeks start on Sunday
-Why: My preference. Affects "this week" totals and heat map rows.
-Alternatives: Monday; a user setting.
-D-32 Progress bar above the timer, filling left to right
-Why: The digits already show the time left, so a bar that fills shows the progress made, which fits an app about tracking focus. Filling is also the usual meaning of a progress bar.
-Alternatives: A draining bar (repeats what the digits say); a progress ring.
-D-33 Break state is green
-What: During a break the time, Start/Pause button and progress bar are green #2E7D4F; the label also says "Short break".
-Why: An instant visual cue for rest vs. focus. The label means color isn't the only signal (accessibility).
-Alternatives: Same accent color for both modes.
-D-34 Stats page adds a "Last 7 days" bar chart
-What: Rolling 7 days ending today, today highlighted, time shown above each bar.
-Why: Shows recent consistency at a glance; borrowed from direction C.
-Alternatives: A "this week" chart (Sunday–Saturday), which looks empty early in the week.
-D-35 Timer editing rules confirmed
-What: The time can be edited only before a session or break starts (v1). An inline edit changes that one run only; preset defaults change only in the preset editor. Ranges: short break 1–30 min, long break 5–60 min, long break after 2–8 sessions.
-Why: Avoids edge cases such as shortening a session below the time already focused, and keeps phase 1 smaller. One-off edits never surprise the user by changing their presets.
-Alternatives: Also allow editing while paused (later list); allow editing anytime; inline edits update the preset.
-D-36 Light and dark themes with a toggle button; follows the device on first visit; remembered per device
-What: A sun/moon toggle at the bottom of the sidebar switches between light and dark. On first visit the app follows the device's light/dark setting; a manual choice is stored in the browser on that device only (not synced, not in the database). Dark theme: background #15161A, lighter indigo #9395E3 and lighter green #5CC48A so both keep their contrast. Built from phase 1 with shared design tokens (CSS variables).
-Why: Many people focus at night or in dark rooms. Following the device respects what the user already chose for their system. Per-device storage fits how people use themes and keeps one more setting out of the database. Building on tokens from the start is far cheaper than retrofitting.
-Alternatives: Light only; always start light; sync the theme through the account.
-D-37 Stats layout uses fixed widths instead of stretching
-What: The "Last 7 days" chart has a fixed size (7 × 52 px columns, 36 px bars, 12 px gaps). The chart + streak list row and the heat map share one column width (about 826 px); the heat map legend stays aligned with the heat map.
-Why: On wide or full-screen windows, stretched charts spread bars and labels too far apart. Fixed widths keep the page calm and lined up at every screen size.
-Alternatives: Fluid widths (looked scattered on wide screens).
-2026-12-08 — Phase 1 planning
-D-38 App name: Logbook (repo focus-logbook)
-Why: A logbook is where you record hours toward a goal, like pilots logging flight hours, which is what the app does. No focus timer found with that name and no major brand owns the word. The repo name adds "focus" so the project is searchable.
-Alternatives: Focus, Stint, Tend, Focal, Kanso, DayStack, Still (all used by existing focus apps); Ledger (strong crypto/security brand with trademarks; confusing in a security portfolio); Tessera, Whetstone, Keel.
-D-39 Front end: React + TypeScript + Vite; IndexedDB for browser storage; Vitest for tests
-Why: React is the most common front-end library in industry and I've used it before. TypeScript catches mistakes before code runs, which matters when an AI writes most of it. IndexedDB is the browser's built-in database, suited to storing a growing list of sessions offline. Vitest fits Vite.
-Alternatives: Vue or Svelte (smaller, less common); plain JavaScript (gets messy); localStorage (too limited for session history).
-D-40 Public GitHub repo from the first commit, MIT license, protected main branch
-What: Public repo; secret scanning and push protection on; main only changes through pull requests with passing checks; Actions workflows with read-only permissions by default; 2FA on my GitHub account.
-Why: Recruiters can see real commit and pull request history. GitHub turns on secret scanning and push protection by default for new public personal repos, and Actions on standard runners is free for public repos. Branch protection mirrors how teams work.
-Alternatives: Private repo made public later (history is hidden from recruiters; private-repo secret scanning costs extra).
-D-41 End-of-session alert: chime + desktop notification, with mute
-What: Soft chime plus a browser notification when a session or break ends. Notification permission is requested the first time a timer starts, never on page load. Mute turns the chime off.
-Why: The notification works when the tab is in the background; asking for permission in context (when the user clearly wants a timer) is better practice than prompting on page load.
-Alternatives: Chime only; notification only.
-D-42 Tag limits: up to 30 tags, names up to 24 characters, unique; no tag colors in v1
-Why: Keeps the picker usable and the validation simple to test; colors add design work for little value in v1.
-Alternatives: Unlimited tags; tag colors now (later list).
-2026-12-08 — Phase 1, slice 1 (repo + scaffold)
-D-43 Node.js 26 LTS, pinned by major version in .nvmrc and engines
-What: .nvmrc contains 26; package.json has "engines": { "node": ">=26" }.
-Why: My machine and GitHub Actions (which will read .nvmrc) run the same Node line, so "works on my machine" gaps don't appear. Pinning the major version, not an exact release, still picks up security patches. Node 26 is the Active LTS line.
-Alternatives: No pin (CI uses whatever the runner has); exact version pin such as 26.14.0 (reproducible, but never gets security patches).
-D-44 Commits use GitHub's noreply email; pushes that expose a personal email are blocked
-Why: Public commit history is permanent. This applies D-22's data minimization to the repository itself.
-Alternatives: Personal email in commits (spam and phishing exposure).
-D-45 Pull requests are squash-merged; branches are deleted after merge
-Why: Each slice lands as one clean commit on main, matching "one slice = one commit", with a link back to its PR for the full record (description, verification steps, review).
-Alternatives: Merge commits (noisier history); rebase merging.
-D-46 Repository uses SHA-1 object hashes, not SHA-256
-Why: SHA-256 repositories on GitHub were a week-old public preview (December 3, 2026), the choice is permanent, and support in GitHub Actions, Dependabot and VS Code wasn't confirmed. Git's hardened SHA-1 resists known collision attacks, and the repo's main risks (leaked secrets, account takeover) are covered by push protection and 2FA.
-Alternatives: SHA-256 now (stronger hash, permanent choice, unverified tools).
-Revisit: when SHA-256 reaches general availability or Git 3.0 makes it the default. Moving later means creating a new repo and converting it, which changes every commit ID.
-D-47 Linter: Oxlint (create-vite's default), not ESLint
-What: React hooks rules enabled: rules-of-hooks is an error, exhaustive-deps is a warning (React's own recommended level). CI will run lint with --deny-warnings (slice 2), so warnings can't reach main.
-Why: Fast, needs little configuration, and has far fewer dependencies (smaller supply-chain attack surface; fewer packages to patch).
-Alternatives: ESLint (long-standing industry standard, larger plugin ecosystem, more packages and configuration).
-2026-12-08 — Phase 1, slice 2 (CI check + protected main)
-D-48 CI: one ci job runs on every pull request and every push to main
-What: A GitHub Actions workflow installs dependencies with npm ci on the Node version from .nvmrc, then runs lint (--deny-warnings), typecheck, tests and build. The workflow token is read-only (contents: read), checkout doesn't keep credentials on disk, the job times out after 10 minutes, and it uses the pull_request trigger only (never pull_request_target).
-Why: Every change is verified the same way on a clean machine before it can reach main. A read-only token is least privilege for the workflow's identity: if a step were compromised, it couldn't push code or change the repo.
-Alternatives: Separate jobs per step (more parallel, more check names to require); write permissions by default (not needed).
-D-49 main is protected by a repository ruleset with no bypass, including for me as admin
-What: Ruleset protect-main on the default branch: pull request required (0 approvals), ci check must pass with the branch up to date, conversations resolved, linear history, no force pushes or deletion. The bypass list is empty. The repo allows squash merging only and deletes head branches automatically after merge.
-Why: Rulesets are GitHub's current model for repository governance, and anyone with read access can see them, so the controls are auditable. No standing exception for the admin: the same principle as avoiding permanent exclusions in Conditional Access or standing admin roles (PIM). 0 approvals because GitHub doesn't let you approve your own pull request; the required ci check acts as the second reviewer.
-Alternatives: Classic branch protection rules (older model); allowing admin bypass (convenient, but a standing exception); 1 required approval (would block a solo maintainer).
-D-50 GitHub Actions supply chain: only GitHub-created actions, pinned to full commit SHAs (enforced by repo setting)
-What: Repo settings allow only actions created by GitHub and require every action to be pinned to a full-length commit SHA (unpinned workflows fail). Pins carry the version as a comment and are updated by Dependabot. Workflows from first-time outside contributors' forks need approval before they run.
-Why: A version tag such as @v5 can be moved to point at malicious code (as in the 2025 tj-actions/changed-files compromise); a commit SHA can't change. Allowing only GitHub's own actions limits third-party code in the pipeline.
-Alternatives: Version tags (simpler, trusts the action owner); GitHub's workflow lockfile (actions.lock, generally available October 2026; also pins actions used inside other actions; later list).
-D-51 Dependabot version updates: monthly, grouped per ecosystem (npm, GitHub Actions)
-What: One grouped pull request per ecosystem per month, with a 7-day cooldown on new releases where Dependabot supports it. Every update goes through the same ci check and is reviewed, never auto-merged. Dependabot security alerts stay on separately.
-Why: Keeps dependencies patched with little noise. The cooldown avoids adopting a brand-new release (which could be a malicious publish) on day one.
-Alternatives: Weekly (fresher, more pull requests); security alerts only (manual updates).
-D-52 Vitest added in slice 2 with a server-render smoke test
-What: One test renders the app to HTML with React's server renderer and checks that it contains "Logbook". No jsdom or Testing Library yet.
-Why: The test step is part of the required ci check from the start, so slice 4 can go straight to the timer tests. Server rendering needs no extra test libraries (fewer dependencies).
-Alternatives: Add the test step in slice 4 with the first real tests.
+---
+
+## 2026-12-07 — Interview stage
+
+### D-01 Claude Code implements; I own architecture and ops decisions
+- **Why:** The portfolio goal is cloud/IAM/ops skills, not coding. I need to explain every infrastructure and identity decision.
+- **Alternatives:** Writing the code myself (slower, wrong focus for the target roles).
+
+### D-02 Design mockups before phase 1
+- **Why:** Settle the look and layout before building the timer, so phase 1 builds the right UI.
+- **Alternatives:** Design as we build (risk of rework).
+
+### D-03 Open sign-ups with guardrails (email verification + account cap in the API)
+- **Why:** A real customer identity (CIAM) setup is a stronger portfolio story than invite-only. Guardrails protect the free Azure SQL allowance from bot sign-ups, which could pause the database and take the app offline.
+- **Alternatives:** Invite-only (looks like a personal tool); fully open (abuse risk); cap enforced in External ID via a custom authentication extension (more work, on later list).
+
+### D-04 Email + password as the only sign-in method at launch
+- **Why:** Simplest to build and test; free within External ID's 50,000 monthly active user free tier.
+- **Alternatives:** Email one-time code (passwordless, but then email can't be the MFA second factor); Microsoft/Google sign-in (later list); Apple sign-in (needs $99/yr developer account, later list).
+
+### D-05 Step-up MFA for sensitive actions only (Conditional Access authentication context)
+- **Why:** Focus history is low-sensitivity, so MFA at every sign-in adds friction for little benefit. Destructive or data-revealing actions (delete account, export, change email) get an email one-time code. Matches controls to data sensitivity, and goes beyond the workforce Conditional Access I already do at work. The API enforces the claim; the front end is never trusted.
+- **Alternatives:** No MFA (weakest); MFA for every sign-in via one CA policy (simpler, more friction); SMS second factor (paid add-on).
+- **Known limitation:** Email-code MFA doesn't protect against a compromised email account, since password reset and the code both go to the same inbox.
+
+### D-06 Account cap starts at 100
+- **Why:** Small enough to protect free tiers, easy to raise with a config change.
+- **Alternatives:** Lower/higher fixed caps; no cap.
+
+### D-07 A session counts only if focused time ≥ 15 minutes (pauses excluded, summed across resumes); shorter sessions are not saved; breaks are not stored
+- **Why:** One clear threshold for stats, heat map and streaks. Not storing short sessions or breaks keeps data minimal.
+- **Alternatives:** 5-minute threshold for stats + 15 for streaks (two numbers to explain); count only completed timers.
+
+### D-08 No manual adding, editing or deleting of sessions in v1 (append-only)
+- **Why:** Keeps data trustworthy and makes sync much simpler: devices can never disagree about a session.
+- **Alternatives:** Allow manual entry/edits with guardrails (later list).
+
+### D-09 Optional tags, one per session, stats filterable by tag
+- **Why:** Cheap to add now, awkward to add later (old sessions would have no tag). Mirrors TickTick linking focus to tasks.
+- **Alternatives:** No tags; multiple tags per session.
+
+### D-10 A session's day is the device's local date at session start; timestamps stored in UTC alongside time zone and offset
+- **Why:** History never shifts when traveling or changing time zones; daylight saving days don't cause problems.
+- **Alternatives:** One home time zone in the profile (history shifts if it changes).
+
+### D-11 A session crossing midnight counts toward the day it started
+- **Why:** Simple and predictable; sessions are capped at 180 minutes so distortion is small.
+- **Alternatives:** Split minutes across both days (more accurate, more complex).
+
+### D-12 Streak day = at least one counted session that day
+- **Why:** Simple; "I showed up and did real work." No goal history table needed.
+- **Alternatives:** Configurable daily focus goal (needs goal-change history so past days aren't re-judged).
+
+### D-13 A paused session auto-ends after 60 minutes of pause
+- **Why:** Covers real interruptions, prevents sessions spanning days (and rescuing broken streaks), and keeps sessions from lingering on offline devices.
+- **Alternatives:** 30 minutes (stricter); auto-end at local midnight.
+
+### D-14 Focus timer length must be 15–180 minutes
+- **Why:** Every completed focus timer counts under D-07, so the app never "loses" a finished session. Also a simple validation rule to test.
+- **Alternatives:** Completed timers always count regardless of length; leave short completed timers uncounted.
+
+### D-15 Overlapping sessions across devices: keep both, count overlapping time once
+- **Why:** Fits "store the facts, calculate the stats": no data lost, totals not inflated.
+- **Alternatives:** Count both (inflated); block a second timer (can't be enforced offline).
+
+### D-16 Sync rules: idempotent session uploads (device-generated UUID); settings and tags use most-recent-change-wins per item, ordered by server time; deleted tags kept as tombstones
+- **Why:** Retrying an upload is always safe. Server time avoids a device with a wrong clock always winning.
+- **Alternatives:** Device timestamps (clock skew); ask the user to resolve conflicts (overkill for settings).
+
+### D-17 Offline scope (v1): timer keeps working if the connection drops while the app is open
+- **Why:** Nearly free; keeps phase 3 focused. Full offline loading (service worker) belongs with the PWA in phase 7.
+- **Alternatives:** Service worker in phase 3.
+
+### D-18 On sign-out: upload unsynced sessions, then clear all local data
+- **Why:** Protects the next person on a shared computer without losing data.
+- **Alternatives:** Leave local data (privacy risk); clear without uploading (data loss).
+
+### D-19 Account deletion is immediate, with "export first" prompt; identity deleted via Graph with User.DeleteRestore.All
+- **Why:** Step-up MFA already guards against accidental or malicious deletion, so a grace period adds a scheduled job for little benefit. User.DeleteRestore.All is the least privileged Graph application permission for deleting users. Letting Entra purge deleted users after 30 days avoids needing the broader User.ReadWrite.All permission for immediate purge.
+- **Alternatives:** 30-day grace period; User.ReadWrite.All with immediate purge (more privilege than needed).
+
+### D-20 No automatic deletion of inactive accounts in v1
+- **Why:** Avoids a scheduled job and an email service for now.
+- **Alternatives:** Delete after 12 or 24 months (later list, with a warning email).
+- **Risk:** Abandoned accounts slowly fill the 100-account cap; mitigation is raising the cap.
+
+### D-21 Data export in both CSV (sessions) and JSON (everything)
+- **Why:** CSV opens in Excel; JSON is complete and machine-readable.
+- **Alternatives:** One format only.
+
+### D-22 Data minimization: no name; email only in External ID; database stores only the anonymous Entra object ID; logs store no emails, tokens or IPs; privacy page explains it
+- **Why:** A database leak would expose focus times with no way to tell whose they are. Less personal data = less risk and fewer obligations.
+- **Alternatives:** Store email/name in the app database for convenience.
+
+### D-23 Recruiters sign up like any other user (no shared demo account, no demo mode in v1)
+- **Why:** Keeps v1 scope small. Shared demo credentials were rejected as an access-control anti-pattern. README will show screenshots of a populated account.
+- **Alternatives:** In-browser demo mode with sample data (later list); shared demo account (rejected).
+
+### D-24 Accept cold starts, show a "Waking up the server…" screen
+- **Why:** Stays free. Scale to zero + database auto-pause trade first-request speed for cost.
+- **Alternatives:** Keep one API instance always running (est. a few dollars/month, doesn't fix database pause).
+
+### D-25 No anonymous use; an account is required
+- **Why:** Avoids a merge step from anonymous local data into a new account.
+- **Alternatives:** Local-only use without an account (later list).
+
+### D-26 Desktop: Windows first, macOS later
+- **Why:** I use both; Windows first limits testing and signing work. A cross-platform wrapper builds both from one codebase, so macOS later is mostly testing plus Apple's ~$99/yr developer account.
+- **Alternatives:** Both at once.
+
+### D-27 Phone: iPhone, PWA first (phase 7)
+- **Why:** Matches my device; PWA is free. Known limitation: background alarms are unreliable for iPhone web apps, which may push toward native.
+- **Alternatives:** Native iPhone app from the start ($99/yr, Mac + Xcode).
+
+### D-28 Watch: Apple Watch (phase 8, native)
+- **Why:** Matches my device. Watches don't run web apps, so this is native (Swift) and needs the Apple Developer account, the same membership that covers Mac signing and iPhone.
+- **Alternatives:** Skip the watch.
+
+---
+
+## 2026-12-08 — Design stage
+
+### D-29 Design direction: A · Paper, with C's indigo accent and a neutral background
+- **What:** Sidebar layout from direction A; accent indigo `#4B4FD1`; background changed from warm cream to neutral off-white `#F7F7F9` with cool greys; no helper text under the timer or the heat map (dashed underline, tooltip and the E shortcut show the time is editable); Today and Streak in the timer footer slightly larger, values in the accent color.
+- **Why:** A was the calmest and closest to the Things 3 principles. The cool indigo looked muddy against A's warm greys, so the neutrals were cooled to match.
+- **Alternatives:** B · Night (dark, immersive); C · Ledger (stats beside the timer); keep A's warm background or coral accent.
+
+### D-30 Timer defaults and break editing
+- **What:** Classic preset by default: 25 min focus / 5 min short break / 15 min long break after 4 sessions. Breaks start manually. Each preset's lengths are edited in a small preset editor (pencil on the selected preset). Before a session or break starts, its time can be changed inline for that one run.
+- **Why:** A familiar default that still lets people set a 10-minute break, without adding a cluttered settings page.
+- **Alternatives:** Simple focus/break pairs with no long breaks; auto-starting breaks; editing lengths in a settings page.
+
+### D-31 Weeks start on Sunday
+- **Why:** My preference. Affects "this week" totals and heat map rows.
+- **Alternatives:** Monday; a user setting.
+
+### D-32 Progress bar above the timer, filling left to right
+- **Why:** The digits already show the time left, so a bar that fills shows the progress made, which fits an app about tracking focus. Filling is also the usual meaning of a progress bar.
+- **Alternatives:** A draining bar (repeats what the digits say); a progress ring.
+
+### D-33 Break state is green
+- **What:** During a break the time, Start/Pause button and progress bar are green `#2E7D4F`; the label also says "Short break".
+- **Why:** An instant visual cue for rest vs. focus. The label means color isn't the only signal (accessibility).
+- **Alternatives:** Same accent color for both modes.
+
+### D-34 Stats page adds a "Last 7 days" bar chart
+- **What:** Rolling 7 days ending today, today highlighted, time shown above each bar.
+- **Why:** Shows recent consistency at a glance; borrowed from direction C.
+- **Alternatives:** A "this week" chart (Sunday–Saturday), which looks empty early in the week.
+
+### D-35 Timer editing rules confirmed
+- **What:** The time can be edited only before a session or break starts (v1). An inline edit changes that one run only; preset defaults change only in the preset editor. Ranges: short break 1–30 min, long break 5–60 min, long break after 2–8 sessions.
+- **Why:** Avoids edge cases such as shortening a session below the time already focused, and keeps phase 1 smaller. One-off edits never surprise the user by changing their presets.
+- **Alternatives:** Also allow editing while paused (later list); allow editing anytime; inline edits update the preset.
+
+### D-36 Light and dark themes with a toggle button; follows the device on first visit; remembered per device
+- **What:** A sun/moon toggle at the bottom of the sidebar switches between light and dark. On first visit the app follows the device's light/dark setting; a manual choice is stored in the browser on that device only (not synced, not in the database). Dark theme: background `#15161A`, lighter indigo `#9395E3` and lighter green `#5CC48A` so both keep their contrast. Built from phase 1 with shared design tokens (CSS variables).
+- **Why:** Many people focus at night or in dark rooms. Following the device respects what the user already chose for their system. Per-device storage fits how people use themes and keeps one more setting out of the database. Building on tokens from the start is far cheaper than retrofitting.
+- **Alternatives:** Light only; always start light; sync the theme through the account.
+
+### D-37 Stats layout uses fixed widths instead of stretching
+- **What:** The "Last 7 days" chart has a fixed size (7 × 52 px columns, 36 px bars, 12 px gaps). The chart + streak list row and the heat map share one column width (about 826 px); the heat map legend stays aligned with the heat map.
+- **Why:** On wide or full-screen windows, stretched charts spread bars and labels too far apart. Fixed widths keep the page calm and lined up at every screen size.
+- **Alternatives:** Fluid widths (looked scattered on wide screens).
+
+---
+
+## 2026-12-08 — Phase 1 planning
+
+### D-38 App name: Logbook (repo `focus-logbook`)
+- **Why:** A logbook is where you record hours toward a goal, like pilots logging flight hours, which is what the app does. No focus timer found with that name and no major brand owns the word. The repo name adds "focus" so the project is searchable.
+- **Alternatives:** Focus, Stint, Tend, Focal, Kanso, DayStack, Still (all used by existing focus apps); Ledger (strong crypto/security brand with trademarks; confusing in a security portfolio); Tessera, Whetstone, Keel.
+
+### D-39 Front end: React + TypeScript + Vite; IndexedDB for browser storage; Vitest for tests
+- **Why:** React is the most common front-end library in industry and I've used it before. TypeScript catches mistakes before code runs, which matters when an AI writes most of it. IndexedDB is the browser's built-in database, suited to storing a growing list of sessions offline. Vitest fits Vite.
+- **Alternatives:** Vue or Svelte (smaller, less common); plain JavaScript (gets messy); localStorage (too limited for session history).
+
+### D-40 Public GitHub repo from the first commit, MIT license, protected main branch
+- **What:** Public repo; secret scanning and push protection on; `main` only changes through pull requests with passing checks; Actions workflows with read-only permissions by default; 2FA on my GitHub account.
+- **Why:** Recruiters can see real commit and pull request history. GitHub turns on secret scanning and push protection by default for new public personal repos, and Actions on standard runners is free for public repos. Branch protection mirrors how teams work.
+- **Alternatives:** Private repo made public later (history is hidden from recruiters; private-repo secret scanning costs extra).
+
+### D-41 End-of-session alert: chime + desktop notification, with mute
+- **What:** Soft chime plus a browser notification when a session or break ends. Notification permission is requested the first time a timer starts, never on page load. Mute turns the chime off.
+- **Why:** The notification works when the tab is in the background; asking for permission in context (when the user clearly wants a timer) is better practice than prompting on page load.
+- **Alternatives:** Chime only; notification only.
+
+### D-42 Tag limits: up to 30 tags, names up to 24 characters, unique; no tag colors in v1
+- **Why:** Keeps the picker usable and the validation simple to test; colors add design work for little value in v1.
+- **Alternatives:** Unlimited tags; tag colors now (later list).
+
+---
+
+## 2026-12-08 — Phase 1, slice 1 (repo + scaffold)
+
+### D-43 Node.js 26 LTS, pinned by major version in `.nvmrc` and `engines`; CI fetches the newest 26.x
+- **What:** `.nvmrc` contains `26`; `package.json` has `"engines": { "node": ">=26" }`. In CI, `actions/setup-node` reads `.nvmrc` and uses `check-latest: true` (added in slice 2).
+- **Why:** My machine and GitHub Actions run the same Node line, so "works on my machine" gaps don't appear. Pinning the major version, not an exact release, still picks up security patches. Without `check-latest`, CI used whichever 26.x was preinstalled on GitHub's runner image (26.13.1 on the first run, while my machine had 26.14.0), so patches would only arrive when GitHub updates its images. Node 26 is the Active LTS line.
+- **Alternatives:** No pin (CI uses whatever the runner has); exact version pin such as `26.14.0` (reproducible, but never gets security patches); major pin without `check-latest` (slightly faster CI, but patches lag until the runner image updates).
+
+### D-44 Commits use GitHub's noreply email; pushes that expose a personal email are blocked
+- **Why:** Public commit history is permanent. This applies D-22's data minimization to the repository itself.
+- **Alternatives:** Personal email in commits (spam and phishing exposure).
+
+### D-45 Pull requests are squash-merged; branches are deleted after merge
+- **Why:** Each slice lands as one clean commit on `main`, matching "one slice = one commit", with a link back to its PR for the full record (description, verification steps, review).
+- **Alternatives:** Merge commits (noisier history); rebase merging.
+
+### D-46 Repository uses SHA-1 object hashes, not SHA-256
+- **Why:** SHA-256 repositories on GitHub were a week-old public preview (December 3, 2026), the choice is permanent, and support in GitHub Actions, Dependabot and VS Code wasn't confirmed. Git's hardened SHA-1 resists known collision attacks, and the repo's main risks (leaked secrets, account takeover) are covered by push protection and 2FA.
+- **Alternatives:** SHA-256 now (stronger hash, permanent choice, unverified tools).
+- **Revisit:** when SHA-256 reaches general availability or Git 3.0 makes it the default. Moving later means creating a new repo and converting it, which changes every commit ID.
+
+### D-47 Linter: Oxlint (create-vite's default), not ESLint
+- **What:** React hooks rules enabled: `rules-of-hooks` is an error, `exhaustive-deps` is a warning (React's own recommended level). CI will run lint with `--deny-warnings` (slice 2), so warnings can't reach `main`.
+- **Why:** Fast, needs little configuration, and has far fewer dependencies (smaller supply-chain attack surface; fewer packages to patch).
+- **Alternatives:** ESLint (long-standing industry standard, larger plugin ecosystem, more packages and configuration).
+
+---
+
+## 2026-12-08 — Phase 1, slice 2 (CI check + protected main)
+
+### D-48 CI: one `ci` job runs on every pull request and every push to `main`
+- **What:** A GitHub Actions workflow installs dependencies with `npm ci` on the Node version from `.nvmrc`, then runs lint (`--deny-warnings`), typecheck, tests and build. The workflow token is read-only (`contents: read`), checkout doesn't keep credentials on disk, the job times out after 10 minutes, and it uses the `pull_request` trigger only (never `pull_request_target`).
+- **Why:** Every change is verified the same way on a clean machine before it can reach `main`. A read-only token is least privilege for the workflow's identity: if a step were compromised, it couldn't push code or change the repo.
+- **Alternatives:** Separate jobs per step (more parallel, more check names to require); write permissions by default (not needed).
+
+### D-49 `main` is protected by a repository ruleset with no bypass, including for me as admin
+- **What:** Ruleset `protect-main` on the default branch: pull request required (0 approvals), `ci` check must pass with the branch up to date, conversations resolved, linear history, no force pushes or deletion. The bypass list is empty. The repo allows squash merging only and deletes head branches automatically after merge.
+- **Why:** Rulesets are GitHub's current model for repository governance, and anyone with read access can see them, so the controls are auditable. No standing exception for the admin: the same principle as avoiding permanent exclusions in Conditional Access or standing admin roles (PIM). 0 approvals because GitHub doesn't let you approve your own pull request; the required `ci` check acts as the second reviewer.
+- **Alternatives:** Classic branch protection rules (older model); allowing admin bypass (convenient, but a standing exception); 1 required approval (would block a solo maintainer).
+
+### D-50 GitHub Actions supply chain: only GitHub-created actions, pinned to full commit SHAs (enforced by repo setting)
+- **What:** Repo settings allow only actions created by GitHub and require every action to be pinned to a full-length commit SHA (unpinned workflows fail). Pins carry the version as a comment and are updated by Dependabot. Workflows from first-time outside contributors' forks need approval before they run.
+- **Why:** A version tag such as `@v5` can be moved to point at malicious code (as in the 2025 `tj-actions/changed-files` compromise); a commit SHA can't change. Allowing only GitHub's own actions limits third-party code in the pipeline.
+- **Alternatives:** Version tags (simpler, trusts the action owner); GitHub's workflow lockfile (`actions.lock`, generally available October 2026; also pins actions used inside other actions; later list).
+
+### D-51 Dependabot version updates: monthly, grouped per ecosystem (npm, GitHub Actions)
+- **What:** One grouped pull request per ecosystem per month, with a 7-day cooldown on new releases where Dependabot supports it. Every update goes through the same `ci` check and is reviewed, never auto-merged. Dependabot security alerts stay on separately.
+- **Why:** Keeps dependencies patched with little noise. The cooldown avoids adopting a brand-new release (which could be a malicious publish) on day one.
+- **Alternatives:** Weekly (fresher, more pull requests); security alerts only (manual updates).
+
+### D-52 Vitest added in slice 2 with a server-render smoke test
+- **What:** One test renders the app to HTML with React's server renderer and checks that it contains "Logbook". No jsdom or Testing Library yet.
+- **Why:** The test step is part of the required `ci` check from the start, so slice 4 can go straight to the timer tests. Server rendering needs no extra test libraries (fewer dependencies).
+- **Alternatives:** Add the test step in slice 4 with the first real tests.
