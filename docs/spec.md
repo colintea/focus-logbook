@@ -1,7 +1,7 @@
 # Logbook — Specification
 
 **App name:** Logbook ("A logbook for your focus.") · **Repo:** `focus-logbook` (public, GitHub) [D-38]
-**Version:** 1.4
+**Version:** 1.5
 **Last updated:** 2026-12-08
 **Status:** Phase 0 complete (spec and design approved 2026-12-08). Phase 1 in progress; phase status is tracked in section 13.
 **Design canvas:** https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw ("Focus Timer Design Directions"; row A = light, the row above it = dark; rows B and C are rejected directions kept for reference)
@@ -147,6 +147,7 @@ Direction **A · Paper**, revised and approved 2026-12-08. Mockups: design canva
 | Accent | Indigo `#4B4FD1` (≈5.9:1 on background), white text on accent buttons | Lighter indigo `#9395E3` (≈6.6:1 on background), dark text on accent buttons |
 | Break color | Green `#2E7D4F` (≈4.7:1), white text on green buttons | Lighter green `#5CC48A` (≈8.4:1), dark text on green buttons |
 | Selected chip | Dark chip, light text | Light chip, dark text |
+| Sidebar links | Current page: accent text on an accent tint `#E6E6F5` (≈5.1:1); other links: primary text [D-59] | Current page: accent text on tint `#22232E` (≈5.7:1); other links: primary text [D-59] |
 | Type | Inter, **self-hosted** (bundled with the app; no third-party font requests) [D-55]; timer digits 168 px ExtraLight with tabular numbers | Same |
 | Icons | Our own inline SVG icons; no icon library | Same |
 | Accessibility | Text contrast at least 4.5:1, **checked by an automated test in CI for every text/background token pair** [D-58]; touch targets at least 44 px; real buttons, links and inputs; visible keyboard focus; mode shown in words as well as color | Same |

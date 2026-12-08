@@ -21,6 +21,7 @@
   --color-line: #E4E5EA;
   --color-accent: #4B4FD1;
   --color-on-accent: #FFFFFF;
+  --color-accent-tint: #E6E6F5; /* 10% accent on bg: current sidebar link (D-59) */
   --color-break: #2E7D4F;
   --color-on-break: #FFFFFF;
   --color-chip-selected-bg: #1B1C21;
@@ -80,6 +81,7 @@
   --color-line: #2A2C33;
   --color-accent: #9395E3;
   --color-on-accent: #15161A;
+  --color-accent-tint: #22232E;
   --color-break: #5CC48A;
   --color-on-break: #15161A;
   --color-chip-selected-bg: #ECEDF1;

@@ -280,3 +280,8 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **What:** A Vitest test reads the color tokens for both themes and fails if any text/background pair is below 4.5:1 (WCAG AA). The pairs are primary and secondary text on the background and on surfaces, accent on the background, text on accent buttons, the break color on the background, text on break buttons, and the selected chip. The error message names the pair and its ratio.
 - **Why:** It turns the accessibility requirement into a control that CI enforces, so a later color tweak can't quietly make text unreadable. It's the same lesson as the ruleset incident: verify that a control is enforced, not just configured.
 - **Alternatives:** Manual checks with a contrast tool (easy to forget); a full accessibility audit tool such as axe in CI (broader, but more dependencies; later list).
+
+### D-59 The current page in the sidebar is shown with an indigo tint
+- **What:** The active sidebar link uses accent text on a new `accent-tint` token, which is 10% accent mixed into the background: `#E6E6F5` light (5.1:1) and `#22232E` dark (5.7:1). Other links use the primary text color. The pair is added to the contrast test (D-58).
+- **Why:** It matches the approved mockup, which is part of phase 1's definition of done, and costs one token per theme.
+- **Alternatives:** A white surface row with a thin border (no new token, but it doesn't match the mockup); accent text with a 3 px side bar (no new token, visually heavier).
