@@ -1,0 +1,21 @@
+# Normalize line endings: text files are stored with LF in the repository
+# and checked out with LF on every OS (including Windows).
+* text=auto eol=lf
+
+# Images: binary, no line-ending conversion or text diffs.
+# (SVG is XML text, so it stays text and uses LF.)
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.webp binary
+*.avif binary
+*.bmp  binary
+*.ico  binary
+
+# Fonts: binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.otf   binary
+*.eot   binary
