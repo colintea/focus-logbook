@@ -1,264 +1,343 @@
-Logbook — Specification
+# Logbook — Specification
 
-App name: Logbook ("A logbook for your focus.") · Repo: focus-logbook (public, GitHub) [D-38]
-Version: 1.1
-Last updated: 2026-12-08
-Status: Phase 0 complete (spec and design approved 2026-12-08). Phase 1 plan approved 2026-12-08 (see progress.md). Next: phase 1, slice 1.
-Design canvas: https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw ("Focus Timer Design Directions"; row A = light, the row above it = dark; rows B and C are rejected directions kept for reference)
+**App name:** Logbook ("A logbook for your focus.") · **Repo:** `focus-logbook` (public, GitHub) [D-38]
+**Version:** 1.3
+**Last updated:** 2026-12-08
+**Status:** Phase 0 complete (spec and design approved 2026-12-08). Phase 1 in progress; phase status is tracked in section 13.
+**Design canvas:** https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw ("Focus Timer Design Directions"; row A = light, the row above it = dark; rows B and C are rejected directions kept for reference)
 
-This spec is the source of truth. Any change to a rule here must be recorded in the decisions log (decision numbers in brackets, e.g. [D-07]). A copy lives in the repo as docs/spec.md so Claude Code can read it; keep both in sync.
+This spec is the source of truth. Any change to a rule here must be recorded in the decisions log (decision numbers in brackets, e.g. [D-07]). A copy lives in the repo as `docs/spec.md` so Claude Code can read it; keep both in sync.
 
-1. Purpose
-1.1 Product goal
+---
 
-A multi-user focus tracker. The Pomodoro timer is the main way to record focus sessions; the focus stats are the heart of the app (total focus time, today / this week / this month / this year, a yearly heat map, streaks). Feature reference: TickTick's focus feature. Design reference: Things 3 principles (calm, uncluttered, one accent color, strong keyboard shortcuts), with our own icons, palette and layout.
+## 1. Purpose
 
-1.2 Portfolio goal
+### 1.1 Product goal
+A multi-user focus tracker. The Pomodoro timer is the main way to record focus sessions; the **focus stats are the heart of the app** (total focus time, today / this week / this month / this year, a yearly heat map, streaks). Feature reference: TickTick's focus feature. Design reference: Things 3 principles (calm, uncluttered, one accent color, strong keyboard shortcuts), with our own icons, palette and layout.
 
+### 1.2 Portfolio goal
 The app is a vehicle for demonstrating cloud administration, IAM and IT operations skills. How it is deployed, secured, monitored and operated is as important as its features. Every infrastructure and identity decision must be explainable in an interview.
 
-2. Users and access
-Rule	Detail	Ref
-Sign-up policy	Open self-service sign-up, with guardrails	D-03
-Email verification	Required during sign-up (External ID email + password flow)	D-03
-Account cap	Maximum 100 app accounts, enforced by the API. Configurable value.	D-03, D-06
-Over the cap	The identity account may exist, but the API refuses to create an app profile and shows a "beta is full" page. Raising the cap lets them in.	D-03
-Sign-in method	Email + password only (Microsoft Entra External ID, external tenant)	D-04
-MFA	Step-up only: an email one-time code is required before sensitive actions (delete account, export data, change email). Implemented with Conditional Access authentication context. Normal sign-in is password only.	D-05
-Step-up enforcement	The API checks that the access token carries the required authentication context claim before performing a sensitive action. The front end alone is never trusted.	D-05
-Anonymous use	Not supported. An account is required to use the timer. (Phase 1 runs locally without accounts; accounts arrive in phase 3.)	D-25
-Recruiter / demo access	Recruiters sign up like any other user. No shared demo credentials, no demo mode in v1. README shows screenshots of a populated account.	D-23
-Admin accounts	Admin identities (Azure subscription and external tenant) require strong MFA; a break-glass account is set up. Details in phase 4.	—
-3. Focus sessions (core rules)
-3.1 Definitions
-Focus session: one run of the focus timer, from start to end, possibly including pauses.
-Focused time: time the timer was actually running. Paused time is excluded. Summed across all pause/resume cycles in a session.
-Counted session: a session whose focused time is at least 15 minutes when it ends. Only counted sessions are saved. Shorter sessions are discarded and appear nowhere. [D-07]
-3.2 Session lifecycle
+---
+
+## 2. Users and access
+
+| Rule | Detail | Ref |
+|---|---|---|
+| Sign-up policy | Open self-service sign-up, with guardrails | D-03 |
+| Email verification | Required during sign-up (External ID email + password flow) | D-03 |
+| Account cap | Maximum **100** app accounts, enforced by the API. Configurable value. | D-03, D-06 |
+| Over the cap | The identity account may exist, but the API refuses to create an app profile and shows a "beta is full" page. Raising the cap lets them in. | D-03 |
+| Sign-in method | Email + password only (Microsoft Entra External ID, external tenant) | D-04 |
+| MFA | **Step-up only**: an email one-time code is required before sensitive actions (delete account, export data, change email). Implemented with Conditional Access **authentication context**. Normal sign-in is password only. | D-05 |
+| Step-up enforcement | The **API** checks that the access token carries the required authentication context claim before performing a sensitive action. The front end alone is never trusted. | D-05 |
+| Anonymous use | Not supported. An account is required to use the timer. (Phase 1 runs locally without accounts; accounts arrive in phase 3.) | D-25 |
+| Recruiter / demo access | Recruiters sign up like any other user. No shared demo credentials, no demo mode in v1. README shows screenshots of a populated account. | D-23 |
+| Admin accounts | Admin identities (Azure subscription and external tenant) require strong MFA; a break-glass account is set up. Details in phase 4. | — |
+
+---
+
+## 3. Focus sessions (core rules)
+
+### 3.1 Definitions
+- **Focus session:** one run of the focus timer, from start to end, possibly including pauses.
+- **Focused time:** time the timer was actually running. Paused time is excluded. Summed across all pause/resume cycles in a session.
+- **Counted session:** a session whose focused time is **at least 15 minutes** when it ends. Only counted sessions are saved. Shorter sessions are discarded and appear nowhere. [D-07]
+
+### 3.2 Session lifecycle
+```
 idle → running ⇄ paused → ended
-
-A session ends in one of three ways (stored as its outcome):
-
-completed: the countdown reaches zero.
-stopped_early: the user stops it.
-auto_ended: it has been paused for 60 minutes. [D-13]
+```
+A session ends in one of three ways (stored as its `outcome`):
+1. **completed:** the countdown reaches zero.
+2. **stopped_early:** the user stops it.
+3. **auto_ended:** it has been paused for **60 minutes**. [D-13]
 
 On end: if focused time ≥ 15 min, save it; otherwise discard.
 
-3.3 Timer bounds and validation
-Value	Allowed range	Ref
-Focus length	15–180 minutes (every completed focus timer therefore counts)	D-14
-Short break	1–30 minutes	D-30, D-35
-Long break	5–60 minutes	D-30, D-35
-Long break after	2–8 focus sessions	D-30, D-35
-A session can never run past its planned length (countdown only), so a forgotten timer can't create a runaway session.
-Breaks are not focus time and are not stored. [D-07]
-Breaks start manually (no auto-start). A break can be ended early with Skip break. [D-30]
-The remaining time is calculated from timestamps (start time, pause durations), not by counting ticks, so it stays accurate in background tabs where browsers throttle timers.
-3.4 Editing
-Sessions are append-only. No manual adding, editing or deleting of individual sessions in v1. [D-08]
-The only way session data is removed is deleting the whole account.
-3.5 Tags
-Optional, one tag per session, chosen before or during the session (not after, since sessions can't be edited). [D-09]
-Tags are user-defined. Tags themselves can be created, renamed and deleted. Deleting a tag leaves its sessions untagged.
-Limits: up to 30 tags, names up to 24 characters, names unique per user (case-insensitive). No tag colors in v1. [D-42]
-Stats can be filtered by tag.
-Breaks have no tag.
-4. Days, time zones and streaks
-Rule	Detail	Ref
-Timestamps	All timestamps stored in UTC	D-10
-A session's day	The local date on the device when the session started, stored with the session alongside the device's IANA time zone (e.g. America/New_York) and UTC offset at that moment. History never shifts when the user travels or changes time zone.	D-10
-Midnight crossing	A session that crosses midnight counts entirely toward the day it started.	D-11
-Day start	Midnight local time.	—
-Week	Sunday to Saturday. "This week" stats and the heat map rows start on Sunday.	D-31
-Streak day	A day with at least one counted session (i.e. ≥ 15 minutes focused).	D-12
-Current streak	Number of consecutive local dates that are streak days, ending today or yesterday (judged by the device's current local date). If the last streak day is yesterday, the streak is alive but "at risk". If older, the streak is 0.	D-12
-Known limitation	Flying west across the international date line can skip a calendar date locally and break a streak. Documented, not handled in v1 (a streak freeze on the later list would cover it).	—
-5. Stats and heat map
-Totals: focus time for today, this week (Sunday–Saturday), this month, this year, and all time.
-Last 7 days: bar chart of focus per day for the rolling last 7 days, today highlighted in the accent color, with the time shown above each bar. The chart has a fixed size (7 columns of 52 px, 36 px bars, 12 px gaps) and doesn't stretch on wide screens. [D-34, D-37]
-Heat map: yearly grid of local dates (columns = weeks starting Sunday), shaded by total focused time that day. The "Less → More" legend stays aligned with the heat map's right edge. [D-37]
-Streaks: current streak (shown in the accent color) and longest streak.
-Completion rate: share of counted sessions that ended as completed vs. stopped_early / auto_ended.
-Counted sessions: number of saved sessions.
-Tag filter: any stat can be filtered to one tag.
-Layout: the chart + streak list row and the heat map share one column width (about 826 px), so the page lines up and nothing drifts apart on wide screens. On narrow screens the chart and heat map scroll sideways. [D-37]
-Overlapping sessions (two devices running at once): both are kept; totals and the heat map count overlapping time only once. [D-15]
-All stats are calculated from stored sessions, never stored as running counters, so rule changes can be applied to existing history.
-6. Timer and settings
-6.1 Presets [D-30]
-Each preset has: name, focus length, short break, long break, and "long break after N focus sessions".
-Default preset Pomodoro: 25 min focus / 5 min short break / 15 min long break after 4 sessions.
-Users can add presets (e.g. "Deep work 50 / 10").
-Preset editor: a small popover opened from the pencil button on the selected preset chip. No separate settings page is needed for timer lengths.
-6.2 Timer screen
-The time is edited directly on the timer, before it starts: before a focus session or a break starts, click the time (or press E) and type a new length. The change applies to that one session or break only; preset defaults change only in the preset editor. Once a session or break has started, its length can't be changed in v1. [D-35]
-Editable state is signalled by a dashed underline, a "Click to edit" tooltip and the E shortcut. No helper text under the timer. [D-29]
-Progress bar above the time, filling left to right as time passes. Focus = accent color, break = green, each on a light track of the same color. [D-32]
-Break state: the time, the Start/Pause button and the progress bar turn green. The label above the timer also names the mode ("Short break"), so color is never the only signal. [D-33]
-Session dots show progress toward the long break.
-Tag picker below the time (focus only). During a break, the same spot shows what comes next.
-Buttons: Start focus / Pause, Stop (focus); Start break / Pause, Skip break (break).
-Footer: keyboard shortcuts on the left; Today total and Streak on the right, slightly larger, with the values in the accent color. (Phase 1 shows Today only; Streak arrives in phase 2.)
-Keyboard shortcuts: Space start/pause, E edit time, S stop / skip break, T tag.
-End-of-session alert: a soft chime plus a desktop notification when a focus session or break ends. The browser's notification permission is requested the first time the user starts a timer (never on page load). A mute option turns the chime off; if notification permission is denied, the chime still plays. [D-41]
-Settings, presets and tags sync across devices (see section 7). The theme choice does not (section 6.4).
-6.3 Visual design [D-29]
+### 3.3 Timer bounds and validation
+| Value | Allowed range | Ref |
+|---|---|---|
+| Focus length | **15–180 minutes** (every completed focus timer therefore counts) | D-14 |
+| Short break | **1–30 minutes** | D-30, D-35 |
+| Long break | **5–60 minutes** | D-30, D-35 |
+| Long break after | **2–8 focus sessions** | D-30, D-35 |
 
-Direction A · Paper, revised and approved 2026-12-08. Mockups: design canvas linked at the top, row A (light) and the row above it (dark).
+- A session can never run past its planned length (countdown only), so a forgotten timer can't create a runaway session.
+- Breaks are **not** focus time and are **not stored**. [D-07]
+- Breaks start **manually** (no auto-start). A break can be ended early with **Skip break**. [D-30]
+- The remaining time is calculated from timestamps (start time, pause durations), not by counting ticks, so it stays accurate in background tabs where browsers throttle timers.
 
-Element	Light theme	Dark theme
-Layout	Left sidebar (Timer, Stats, Tags, Settings, sync status, theme toggle, account); content centered with generous whitespace	Same
-Background	Neutral off-white #F7F7F9	Near-black #15161A
-Surfaces (popover, buttons)	White #FFFFFF	#1E2026
-Text	Primary #1B1C21, secondary #62656E	Primary #ECEDF1, secondary #9EA1AB
-Lines	#E4E5EA	#2A2C33
-Accent	Indigo #4B4FD1 (≈5.9:1 on background), white text on accent buttons	Lighter indigo #9395E3 (≈6.5:1 on background), dark text on accent buttons
-Break color	Green #2E7D4F (≈4.7:1), white text on green buttons	Lighter green #5CC48A (≈8:1), dark text on green buttons
-Selected chip	Dark chip, light text	Light chip, dark text
-Type	Inter; timer digits 168 px ExtraLight with tabular numbers	Same
-Accessibility	Text contrast at least 4.5:1, touch targets at least 44 px, real buttons and inputs, mode shown in words as well as color	Same
-6.4 Themes [D-36]
-Light and dark themes, switched with a sun/moon toggle button at the bottom of the sidebar.
-First visit: follows the device's light/dark setting.
-Remembered per device: a manual choice is stored in the browser on that device only. It is not synced and not stored in the database.
-Accent and break colors are lightened in the dark theme so they keep their contrast on a dark background.
-Built from phase 1 with shared design tokens (CSS variables for every color), so every screen supports both themes from the start.
-7. Offline use and sync
-Rule	Detail	Ref
-Offline-first	Finished sessions are saved on the device first, then uploaded when online. The timer never waits for the network.	D-17
-Offline scope (v1)	The timer keeps working if the connection drops while the app is open. Opening the app with no connection (service worker / PWA) comes in phase 7.	D-17
-Idempotent upload	Each session has a UUID created on the device. Re-uploading the same session never creates a duplicate.	D-16
-Session conflicts	None possible: sessions are append-only.	D-08
-Settings, preset and tag conflicts	Most recent change wins, per item, ordered by the server's receive time (not device clocks). Deleted tags are kept as "tombstones" so the deletion syncs to other devices.	D-16
-Sign-out	Upload unsynced sessions first, then clear all local data from the device.	D-18
-Live timer sync	Not in v1 (later list). Only finished sessions sync.	—
-8. Privacy and data
-8.1 Data inventory [D-22]
-Where	What is stored
-External ID (identity)	Email address, password (managed by Microsoft; the app never sees it). No name or other profile fields.
-App database	Anonymous user ID from the token (Entra object ID), sessions, tags, presets, settings. No email, no name.
-Browser storage (device, IndexedDB)	Unsynced sessions, cached presets/tags/settings and the theme choice. Cleared on sign-out (theme choice may stay).
-Logs (Application Insights)	Anonymous user ID only. Never emails, tokens or passwords. Client IP addresses are not stored (Application Insights default IP masking kept on).
-8.2 User rights
-Export (step-up MFA required): CSV of sessions + JSON of everything (sessions, tags, presets, settings). [D-21]
-Account deletion (step-up MFA required, "export first" prompt, type-to-confirm): [D-19]
-App data is hard-deleted immediately.
-The identity account is deleted via Microsoft Graph. Entra keeps it in deleted users for 30 days, after which it is purged automatically.
-Data in Azure SQL automatic backups expires with the backup retention window (typically 7 days; confirm in phase 4).
-Inactive accounts: not deleted automatically in v1. [D-20]
-8.3 Privacy page
+### 3.4 Editing
+- **Sessions are append-only.** No manual adding, editing or deleting of individual sessions in v1. [D-08]
+- The only way session data is removed is deleting the whole account.
 
+### 3.5 Tags
+- Optional, **one tag per session**, chosen before or during the session (not after, since sessions can't be edited). [D-09]
+- Tags are user-defined. Tags themselves can be created, renamed and deleted. Deleting a tag leaves its sessions untagged.
+- **Limits:** up to **30 tags**, names up to **24 characters**, names unique per user (case-insensitive). **No tag colors in v1.** [D-42]
+- Stats can be filtered by tag.
+- Breaks have no tag.
+
+---
+
+## 4. Days, time zones and streaks
+
+| Rule | Detail | Ref |
+|---|---|---|
+| Timestamps | All timestamps stored in **UTC** | D-10 |
+| A session's day | The **local date on the device when the session started**, stored with the session alongside the device's IANA time zone (e.g. `America/New_York`) and UTC offset at that moment. History never shifts when the user travels or changes time zone. | D-10 |
+| Midnight crossing | A session that crosses midnight counts entirely toward the day it **started**. | D-11 |
+| Day start | Midnight local time. | — |
+| Week | **Sunday to Saturday.** "This week" stats and the heat map rows start on Sunday. | D-31 |
+| Streak day | A day with **at least one counted session** (i.e. ≥ 15 minutes focused). | D-12 |
+| Current streak | Number of consecutive local dates that are streak days, ending today or yesterday (judged by the device's **current** local date). If the last streak day is yesterday, the streak is alive but "at risk". If older, the streak is 0. | D-12 |
+| Known limitation | Flying west across the international date line can skip a calendar date locally and break a streak. Documented, not handled in v1 (a streak freeze on the later list would cover it). | — |
+
+---
+
+## 5. Stats and heat map
+
+- **Totals:** focus time for today, this week (Sunday–Saturday), this month, this year, and all time.
+- **Last 7 days:** bar chart of focus per day for the rolling last 7 days, today highlighted in the accent color, with the time shown above each bar. The chart has a **fixed size** (7 columns of 52 px, 36 px bars, 12 px gaps) and doesn't stretch on wide screens. [D-34, D-37]
+- **Heat map:** yearly grid of local dates (columns = weeks starting Sunday), shaded by total focused time that day. The "Less → More" legend stays aligned with the heat map's right edge. [D-37]
+- **Streaks:** current streak (shown in the accent color) and longest streak.
+- **Completion rate:** share of counted sessions that ended as `completed` vs. `stopped_early` / `auto_ended`.
+- **Counted sessions:** number of saved sessions.
+- **Tag filter:** any stat can be filtered to one tag.
+- **Layout:** the chart + streak list row and the heat map share one column width (about 826 px), so the page lines up and nothing drifts apart on wide screens. On narrow screens the chart and heat map scroll sideways. [D-37]
+- **Overlapping sessions** (two devices running at once): both are kept; totals and the heat map count overlapping time only once. [D-15]
+- All stats are **calculated from stored sessions**, never stored as running counters, so rule changes can be applied to existing history.
+
+---
+
+## 6. Timer and settings
+
+### 6.1 Presets [D-30]
+- Each preset has: name, focus length, short break, long break, and "long break after N focus sessions".
+- Default preset **Pomodoro: 25 min focus / 5 min short break / 15 min long break after 4 sessions.**
+- Users can add presets (e.g. "Deep work 50 / 10").
+- **Preset editor:** a small popover opened from the pencil button on the selected preset chip. No separate settings page is needed for timer lengths.
+
+### 6.2 Timer screen
+- **The time is edited directly on the timer, before it starts:** before a focus session or a break starts, click the time (or press **E**) and type a new length. The change applies to **that one session or break only**; preset defaults change only in the preset editor. Once a session or break has started, its length can't be changed in v1. [D-35]
+- Editable state is signalled by a dashed underline, a "Click to edit" tooltip and the **E** shortcut. No helper text under the timer. [D-29]
+- **Progress bar** above the time, filling left to right as time passes. Focus = accent color, break = green, each on a light track of the same color. [D-32]
+- **Break state:** the time, the Start/Pause button and the progress bar turn **green**. The label above the timer also names the mode ("Short break"), so color is never the only signal. [D-33]
+- Session dots show progress toward the long break.
+- Tag picker below the time (focus only). During a break, the same spot shows what comes next.
+- Buttons: Start focus / Pause, Stop (focus); Start break / Pause, Skip break (break).
+- Footer: keyboard shortcuts on the left; **Today** total and **Streak** on the right, slightly larger, with the values in the accent color. (Phase 1 shows Today only; Streak arrives in phase 2.)
+- Keyboard shortcuts: **Space** start/pause, **E** edit time, **S** stop / skip break, **T** tag.
+- **End-of-session alert:** a soft chime plus a desktop notification when a focus session or break ends. The browser's notification permission is requested the first time the user starts a timer (never on page load). A **mute** option turns the chime off; if notification permission is denied, the chime still plays. [D-41]
+- Settings, presets and tags sync across devices (see section 7). The theme choice does not (section 6.4).
+
+### 6.3 Visual design [D-29]
+Direction **A · Paper**, revised and approved 2026-12-08. Mockups: design canvas linked at the top, row A (light) and the row above it (dark).
+
+| Element | Light theme | Dark theme |
+|---|---|---|
+| Layout | Left sidebar (Timer, Stats, Tags, Settings, sync status, theme toggle, account); content centered with generous whitespace | Same |
+| Background | Neutral off-white `#F7F7F9` | Near-black `#15161A` |
+| Surfaces (popover, buttons) | White `#FFFFFF` | `#1E2026` |
+| Text | Primary `#1B1C21`, secondary `#62656E` | Primary `#ECEDF1`, secondary `#9EA1AB` |
+| Lines | `#E4E5EA` | `#2A2C33` |
+| Accent | Indigo `#4B4FD1` (≈5.9:1 on background), white text on accent buttons | Lighter indigo `#9395E3` (≈6.5:1 on background), dark text on accent buttons |
+| Break color | Green `#2E7D4F` (≈4.7:1), white text on green buttons | Lighter green `#5CC48A` (≈8:1), dark text on green buttons |
+| Selected chip | Dark chip, light text | Light chip, dark text |
+| Type | Inter; timer digits 168 px ExtraLight with tabular numbers | Same |
+| Accessibility | Text contrast at least 4.5:1, touch targets at least 44 px, real buttons and inputs, mode shown in words as well as color | Same |
+
+### 6.4 Themes [D-36]
+- **Light and dark themes**, switched with a sun/moon **toggle button** at the bottom of the sidebar.
+- **First visit:** follows the device's light/dark setting.
+- **Remembered per device:** a manual choice is stored in the browser on that device only. It is not synced and not stored in the database.
+- Accent and break colors are lightened in the dark theme so they keep their contrast on a dark background.
+- Built from phase 1 with shared **design tokens** (CSS variables for every color), so every screen supports both themes from the start.
+
+---
+
+## 7. Offline use and sync
+
+| Rule | Detail | Ref |
+|---|---|---|
+| Offline-first | Finished sessions are saved on the device first, then uploaded when online. The timer never waits for the network. | D-17 |
+| Offline scope (v1) | The timer keeps working if the connection drops **while the app is open**. Opening the app with no connection (service worker / PWA) comes in phase 7. | D-17 |
+| Idempotent upload | Each session has a UUID created on the device. Re-uploading the same session never creates a duplicate. | D-16 |
+| Session conflicts | None possible: sessions are append-only. | D-08 |
+| Settings, preset and tag conflicts | **Most recent change wins, per item**, ordered by the **server's** receive time (not device clocks). Deleted tags are kept as "tombstones" so the deletion syncs to other devices. | D-16 |
+| Sign-out | Upload unsynced sessions first, then clear all local data from the device. | D-18 |
+| Live timer sync | Not in v1 (later list). Only finished sessions sync. | — |
+
+---
+
+## 8. Privacy and data
+
+### 8.1 Data inventory [D-22]
+| Where | What is stored |
+|---|---|
+| External ID (identity) | Email address, password (managed by Microsoft; the app never sees it). No name or other profile fields. |
+| App database | Anonymous user ID from the token (Entra object ID), sessions, tags, presets, settings. **No email, no name.** |
+| Browser storage (device, IndexedDB) | Unsynced sessions, cached presets/tags/settings and the theme choice. Cleared on sign-out (theme choice may stay). |
+| Logs (Application Insights) | Anonymous user ID only. Never emails, tokens or passwords. Client IP addresses are not stored (Application Insights default IP masking kept on). |
+
+### 8.2 User rights
+- **Export** (step-up MFA required): CSV of sessions + JSON of everything (sessions, tags, presets, settings). [D-21]
+- **Account deletion** (step-up MFA required, "export first" prompt, type-to-confirm): [D-19]
+  - App data is hard-deleted immediately.
+  - The identity account is deleted via Microsoft Graph. Entra keeps it in deleted users for 30 days, after which it is purged automatically.
+  - Data in Azure SQL automatic backups expires with the backup retention window (typically 7 days; confirm in phase 4).
+- **Inactive accounts:** not deleted automatically in v1. [D-20]
+
+### 8.3 Privacy page
 A plain-language privacy page in the app describing 8.1 and 8.2, including the 30-day identity purge and backup retention.
 
-9. Security requirements
-Authorization: every API query is scoped to the user ID taken from the validated access token, never from the request body or URL. Users can only ever read or change their own data. Automated tests must prove this.
-Token validation: the API validates signature, issuer, audience and expiry on every request.
-Step-up: sensitive endpoints require the authentication context claim (section 2).
-Least privilege for user deletion: the API's identity uses the Microsoft Graph application permission User.DeleteRestore.All (not User.ReadWrite.All) in the external tenant. Exact credential approach (managed identity / workload identity federation vs. certificate in Key Vault) is designed in phase 3/4.
-Secrets: none in code. Key Vault + managed identities. .gitignore covers secrets, .env files, Terraform state and real .tfvars from day one.
-Repository: public; GitHub secret scanning and push protection on; main protected so changes merge only through pull requests with passing checks; GitHub Actions workflows use read-only permissions unless a job needs more. Maintainer account uses two-factor authentication. [D-40]
-Azure access: RBAC with least privilege; admin roles assigned to specific identities only; break-glass account documented.
-Input validation: the API re-checks every timer, preset and tag value against sections 3.3 and 3.5, whatever the client sends.
-Account cap and email verification limit abuse that could exhaust the free database allowance.
-10. Architecture and tech stack
+---
+
+## 9. Security requirements
+
+- **Authorization:** every API query is scoped to the user ID taken from the validated access token, never from the request body or URL. Users can only ever read or change their own data. Automated tests must prove this.
+- **Token validation:** the API validates signature, issuer, audience and expiry on every request.
+- **Step-up:** sensitive endpoints require the authentication context claim (section 2).
+- **Least privilege for user deletion:** the API's identity uses the Microsoft Graph application permission **User.DeleteRestore.All** (not User.ReadWrite.All) in the external tenant. Exact credential approach (managed identity / workload identity federation vs. certificate in Key Vault) is designed in phase 3/4.
+- **Secrets:** none in code. Key Vault + managed identities. `.gitignore` covers secrets, `.env` files, Terraform state and real `.tfvars` from day one.
+- **Repository:** public; secret scanning, push protection and Dependabot alerts on. Maintainer account uses two-factor authentication; commits use the GitHub noreply email. [D-40, D-44]
+- **Protected `main`:** a repository ruleset with **no bypass, including for admins**: changes reach `main` only through squash-merged pull requests whose `ci` check passes (lint, typecheck, tests, build); linear history; no force pushes or deletion. [D-45, D-48, D-49]
+- **CI supply chain:** workflows use a read-only token and only the `pull_request` trigger; only GitHub-created actions are allowed, pinned to full commit SHAs (enforced by repo setting); fork workflows from first-time outside contributors need approval; Dependabot proposes monthly grouped updates, reviewed and never auto-merged. [D-48, D-50, D-51]
+- **Azure access:** RBAC with least privilege; admin roles assigned to specific identities only; break-glass account documented.
+- **Input validation:** the API re-checks every timer, preset and tag value against sections 3.3 and 3.5, whatever the client sends.
+- **Account cap and email verification** limit abuse that could exhaust the free database allowance.
+
+---
+
+## 10. Architecture and tech stack
 
 Every client (web, then desktop, phone, watch) talks to the same Azure-hosted API.
 
-Component	Choice
-Web front end	React + TypeScript, built with Vite [D-39]
-Browser storage	IndexedDB [D-39]
-Front-end tests	Vitest [D-39]
-API language	To be decided in phase 3 planning
-Hosting	Azure Container Apps (consumption plan, scale to zero)
-Authentication	Microsoft Entra External ID (external tenant)
-Database	Azure SQL Database (free offer, auto-pause when limits reached)
-Secrets	Azure Key Vault + managed identities
-Access control	Azure RBAC, least privilege
-Infrastructure as code	Terraform
-CI/CD	GitHub Actions (feature branches + pull requests)
-Monitoring	Application Insights + Azure Monitor alerts, daily log cap
-Source control	GitHub, public repo focus-logbook, MIT license [D-40]
-10.1 Conceptual data model
+| Component | Choice |
+|---|---|
+| Web front end | **React + TypeScript, built with Vite** [D-39] |
+| Browser storage | **IndexedDB** [D-39] |
+| Front-end tests | **Vitest** [D-39, D-52] |
+| Linter | **Oxlint** (create-vite default), React hooks rules on [D-47] |
+| Node.js | **26 LTS**, major version pinned in `.nvmrc` [D-43] |
+| API language | To be decided in phase 3 planning |
+| Hosting | Azure Container Apps (consumption plan, scale to zero) |
+| Authentication | Microsoft Entra External ID (external tenant) |
+| Database | Azure SQL Database (free offer, auto-pause when limits reached) |
+| Secrets | Azure Key Vault + managed identities |
+| Access control | Azure RBAC, least privilege |
+| Infrastructure as code | Terraform |
+| CI/CD | GitHub Actions: required `ci` check on every pull request; feature branches + squash-merged pull requests; Dependabot version updates [D-45, D-48, D-51] |
+| Monitoring | Application Insights + Azure Monitor alerts, daily log cap |
+| Source control | GitHub, public repo `focus-logbook`, MIT license, SHA-1 object format, `main` protected by ruleset [D-40, D-46, D-49] |
 
+### 10.1 Conceptual data model
 Exact schema is designed in phase 3. Phase 1 stores the same shapes in IndexedDB.
 
-User: internal ID, Entra object ID (unique), created at (UTC).
-Session: ID (device-generated UUID), user ID, tag ID (optional), started at (UTC), ended at (UTC), local date, IANA time zone, UTC offset at start, planned length, focused seconds, outcome (completed / stopped_early / auto_ended), received at (server UTC).
-Tag: ID (UUID), user ID, name, deleted flag (tombstone), updated at (server UTC).
-Preset: ID (UUID), user ID, name, focus length, short break, long break, long break after N sessions, deleted flag, updated at (server UTC).
-Settings: user ID, values (e.g. mute), updated at (server UTC) per item.
-11. Operations
-Cold starts accepted. After idle periods the API scales to zero and the database auto-pauses; the first request can be slow. The web app shows a friendly "Waking up the server…" screen. No always-on instance. [D-24]
-Application Insights with a daily ingestion cap; Azure Monitor alerts (budget, error rate, details in phase 4).
-Practice incident and write-up in phase 5.
-12. Cost rules
-Stay within Azure free tiers wherever possible.
-A budget alert must exist before any other Azure resource is created.
-Any resource or setting that could cost money is flagged with an estimate before it is added.
-Tear down unused resources.
-12.1 Known costs (all deferred, none in phases 1–5)
-Item	Approx. cost	When
-Apple Developer Program (covers Mac signing/notarization, iPhone App Store and Apple Watch; one membership)	~$99/year	Mac desktop app, native iPhone or Apple Watch
-Windows code signing (e.g. Azure's signing service)	~$10/month (confirm at the time)	Phase 6, only if distributing to others
-SMS MFA in External ID	Per-message add-on	Not planned
-Always-on API instance	A few dollars/month (estimate)	Not planned (D-24)
+- **User:** internal ID, Entra object ID (unique), created at (UTC).
+- **Session:** ID (device-generated UUID), user ID, tag ID (optional), started at (UTC), ended at (UTC), local date, IANA time zone, UTC offset at start, planned length, focused seconds, outcome (`completed` / `stopped_early` / `auto_ended`), received at (server UTC).
+- **Tag:** ID (UUID), user ID, name, deleted flag (tombstone), updated at (server UTC).
+- **Preset:** ID (UUID), user ID, name, focus length, short break, long break, long break after N sessions, deleted flag, updated at (server UTC).
+- **Settings:** user ID, values (e.g. mute), updated at (server UTC) per item.
 
-GitHub: public repo, GitHub Actions on standard hosted runners and secret scanning are free for public repositories.
+---
 
-13. Platforms and roadmap
-Phase	Scope	Status
-0	Interview, spec, design mockups	Done (2026-12-08)
-1	Core timer and settings, running locally (both themes)	Plan approved; next: slice 1
-2	Streaks and heat map (Stats page)	
-3	Accounts and database (sync)	
-4	Azure deployment: Terraform, GitHub Actions, Key Vault, RBAC, monitoring	Budget alert first
-5	Ops polish: README with architecture diagram and screenshots, security write-up, practice incident	
-6	Desktop app wrapping the web front end, with pinned always-on-top mini timer	Windows first, macOS later [D-26]
-7	Phone: installable web app (PWA) first, native only if needed	iPhone [D-27]
-8	Watch app	Apple Watch (native, requires Mac + Xcode) [D-28]
+## 11. Operations
+
+- **Cold starts accepted.** After idle periods the API scales to zero and the database auto-pauses; the first request can be slow. The web app shows a friendly "Waking up the server…" screen. No always-on instance. [D-24]
+- Application Insights with a daily ingestion cap; Azure Monitor alerts (budget, error rate, details in phase 4).
+- Practice incident and write-up in phase 5.
+
+---
+
+## 12. Cost rules
+
+- Stay within Azure free tiers wherever possible.
+- **A budget alert must exist before any other Azure resource is created.**
+- Any resource or setting that could cost money is flagged with an estimate before it is added.
+- Tear down unused resources.
+
+### 12.1 Known costs (all deferred, none in phases 1–5)
+| Item | Approx. cost | When |
+|---|---|---|
+| Apple Developer Program (covers Mac signing/notarization, iPhone App Store and Apple Watch; one membership) | ~$99/year | Mac desktop app, native iPhone or Apple Watch |
+| Windows code signing (e.g. Azure's signing service) | ~$10/month (confirm at the time) | Phase 6, only if distributing to others |
+| SMS MFA in External ID | Per-message add-on | Not planned |
+| Always-on API instance | A few dollars/month (estimate) | Not planned (D-24) |
+
+GitHub: public repo, GitHub Actions on standard hosted runners, rulesets, secret scanning and Dependabot are free for public repositories.
+
+---
+
+## 13. Platforms and roadmap
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | Interview, spec, design mockups | **Done** (2026-12-08) |
+| 1 | Core timer and settings, running locally (both themes) | **In progress** (slice 1 done 2026-12-08; slice 2 in progress) |
+| 2 | Streaks and heat map (Stats page) | |
+| 3 | Accounts and database (sync) | |
+| 4 | Azure deployment: Terraform, GitHub Actions, Key Vault, RBAC, monitoring | Budget alert first |
+| 5 | Ops polish: README with architecture diagram and screenshots, security write-up, practice incident | |
+| 6 | Desktop app wrapping the web front end, with pinned always-on-top mini timer | **Windows first**, macOS later [D-26] |
+| 7 | Phone: installable web app (PWA) first, native only if needed | **iPhone** [D-27] |
+| 8 | Watch app | **Apple Watch** (native, requires Mac + Xcode) [D-28] |
 
 Platform notes:
+- A cross-platform desktop wrapper builds Windows and macOS from the same code; the extra work for macOS is mostly testing and Apple signing (cost). Wrapper choice is made in phase 6.
+- On iPhone, a web app in the background can't reliably sound an alarm when the timer ends. This may push toward a native iPhone app in phase 7.
 
-A cross-platform desktop wrapper builds Windows and macOS from the same code; the extra work for macOS is mostly testing and Apple signing (cost). Wrapper choice is made in phase 6.
-On iPhone, a web app in the background can't reliably sound an alarm when the timer ends. This may push toward a native iPhone app in phase 7.
-14. Test priorities (logic that's easy to get wrong)
-15-minute threshold: 14:59 discarded, 15:00 saved; focused time summed across pauses.
-Pause auto-end at exactly 60 minutes; save vs. discard depending on focused time.
-Timer and preset validation: focus 15–180, short break 1–30, long break 5–60, long break after 2–8; rejected by the API as well as the UI.
-Tag validation: max 30 tags, names 1–24 characters, unique (case-insensitive).
-Inline time edit: allowed only before start; changes that run only, not the preset.
-Long break comes after the configured number of focus sessions; skipping a break doesn't break the count.
-Progress bar and remaining time calculated from timestamps (correct after a background tab or a pause).
-Alerts: chime + notification fire once per end; mute silences the chime; denied notification permission doesn't break the timer.
-Midnight crossing: session started 23:55 counts toward the start day.
-Time zones: local date stored from the device's zone; DST days (23/25 hours); travel between zones.
-Week boundary: "this week" runs Sunday 00:00 to Saturday 23:59 local; a Saturday-night session counts toward that week.
-Last 7 days: rolling window ending today, including days with zero focus.
-Streaks: alive today, at risk (last day yesterday), broken (two+ days ago); longest streak.
-Overlapping sessions counted once in totals and heat map.
-Idempotent upload: same session uploaded twice → one record.
-Last-write-wins for settings, presets and tags using server time; tag tombstones.
-Themes: first visit follows the device setting; a manual choice survives a reload; every screen readable in both themes (contrast check).
-Authorization: user A can never read, export or delete user B's data.
-Step-up: sensitive endpoints reject tokens without the authentication context claim.
-Account cap: user 101 gets "beta is full".
-15. Open questions
-Heat map shading scale. Mockup uses fixed steps: 1–30, 31–60, 61–120 and 120+ minutes. (phase 2)
-API language. (phase 3)
-16. Later list (not in scope until explicitly moved)
-Sign in with Microsoft / Google
-Sign in with Apple (needs Apple Developer account)
-Identity-level sign-up cap via custom authentication extension
-Manually add / edit / delete sessions
-Edit the time while a session is paused (e.g. to extend a session)
-Tag colors
-Streak freezes or rest days
-Custom day start (e.g. 4 am)
-Live timer sync across devices (Azure SignalR, has a free tier)
-"Timer already running on another device" warning
-Opening the app with no connection (service worker) — phase 7
-Inactive-account cleanup (12 months) with warning email (needs an email service, small cost)
-In-browser demo mode with sample data
-Anonymous local-only use
-macOS desktop app (after Windows)
+---
+
+## 14. Test priorities (logic that's easy to get wrong)
+
+- 15-minute threshold: 14:59 discarded, 15:00 saved; focused time summed across pauses.
+- Pause auto-end at exactly 60 minutes; save vs. discard depending on focused time.
+- Timer and preset validation: focus 15–180, short break 1–30, long break 5–60, long break after 2–8; rejected by the API as well as the UI.
+- Tag validation: max 30 tags, names 1–24 characters, unique (case-insensitive).
+- Inline time edit: allowed only before start; changes that run only, not the preset.
+- Long break comes after the configured number of focus sessions; skipping a break doesn't break the count.
+- Progress bar and remaining time calculated from timestamps (correct after a background tab or a pause).
+- Alerts: chime + notification fire once per end; mute silences the chime; denied notification permission doesn't break the timer.
+- Midnight crossing: session started 23:55 counts toward the start day.
+- Time zones: local date stored from the device's zone; DST days (23/25 hours); travel between zones.
+- Week boundary: "this week" runs Sunday 00:00 to Saturday 23:59 local; a Saturday-night session counts toward that week.
+- Last 7 days: rolling window ending today, including days with zero focus.
+- Streaks: alive today, at risk (last day yesterday), broken (two+ days ago); longest streak.
+- Overlapping sessions counted once in totals and heat map.
+- Idempotent upload: same session uploaded twice → one record.
+- Last-write-wins for settings, presets and tags using server time; tag tombstones.
+- Themes: first visit follows the device setting; a manual choice survives a reload; every screen readable in both themes (contrast check).
+- **Authorization:** user A can never read, export or delete user B's data.
+- Step-up: sensitive endpoints reject tokens without the authentication context claim.
+- Account cap: user 101 gets "beta is full".
+
+---
+
+## 15. Open questions
+
+1. Heat map shading scale. Mockup uses fixed steps: 1–30, 31–60, 61–120 and 120+ minutes. (phase 2)
+2. API language. (phase 3)
+
+---
+
+## 16. Later list (not in scope until explicitly moved)
+
+- Sign in with Microsoft / Google
+- Sign in with Apple (needs Apple Developer account)
+- Identity-level sign-up cap via custom authentication extension
+- Manually add / edit / delete sessions
+- Edit the time while a session is paused (e.g. to extend a session)
+- Tag colors
+- Streak freezes or rest days
+- Custom day start (e.g. 4 am)
+- Live timer sync across devices (Azure SignalR, has a free tier)
+- "Timer already running on another device" warning
+- Opening the app with no connection (service worker) — phase 7
+- Inactive-account cleanup (12 months) with warning email (needs an email service, small cost)
+- In-browser demo mode with sample data
+- Anonymous local-only use
+- macOS desktop app (after Windows)
+- Signed commits required on `main` (SSH commit signing, "Verified" badge)
+- GitHub Actions workflow lockfile (`actions.lock`), which also pins actions used inside other actions

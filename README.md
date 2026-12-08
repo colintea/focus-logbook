@@ -1,5 +1,7 @@
 # Logbook
 
+[![CI](https://github.com/colintea/focus-logbook/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/colintea/focus-logbook/actions/workflows/ci.yml?query=branch%3Amain)
+
 A logbook for your focus.
 
 ## About
@@ -28,13 +30,23 @@ Then open the local URL that Vite prints (by default http://localhost:5173).
 
 ## Scripts
 
-| Command             | What it does                                                         |
-| ------------------- | -------------------------------------------------------------------- |
-| `npm run dev`       | Start the Vite dev server with hot reload.                           |
-| `npm run build`     | Type-check, then build the production bundle into `dist/`.           |
-| `npm run preview`   | Serve the production build from `dist/` locally.                     |
-| `npm run lint`      | Lint the code with Oxlint.                                           |
-| `npm run typecheck` | Type-check all TypeScript projects without emitting files.           |
+| Command              | What it does                                                         |
+| -------------------- | -------------------------------------------------------------------- |
+| `npm run dev`        | Start the Vite dev server with hot reload.                           |
+| `npm run build`      | Type-check, then build the production bundle into `dist/`.           |
+| `npm run preview`    | Serve the production build from `dist/` locally.                     |
+| `npm run lint`       | Lint the code with Oxlint.                                           |
+| `npm run typecheck`  | Type-check all TypeScript projects without emitting files.           |
+| `npm test`           | Run the tests once with Vitest.                                      |
+| `npm run test:watch` | Run Vitest in watch mode, re-running tests when files change.        |
+
+## How changes reach main
+
+- Every change starts on a feature branch and is opened as a pull request to `main`.
+- The [`ci` check](.github/workflows/ci.yml) must pass: lint (warnings fail the check), typecheck, tests and build.
+- Pull requests are squash-merged, so each one lands on `main` as a single commit.
+- `main` is protected by a repository ruleset with no bypass, including for admins: no direct pushes, force pushes or deletion.
+- [Dependabot](.github/dependabot.yml) proposes monthly grouped updates for npm and GitHub Actions; they go through the same `ci` check and are reviewed before merging.
 
 ## Documentation
 
