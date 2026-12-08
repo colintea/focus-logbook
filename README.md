@@ -1,2 +1,2 @@
 # focus-logbook
-Logbook: A focus time and tracker.
+Logbook: A focus timer and tracker.
