@@ -1,7 +1,7 @@
 # Logbook — Specification
 
 **App name:** Logbook ("A logbook for your focus.") · **Repo:** `focus-logbook` (public, GitHub) [D-38]
-**Version:** 1.6
+**Version:** 1.7
 **Last updated:** 2026-12-08
 **Status:** Phase 0 complete (spec and design approved 2026-12-08). Phase 1 in progress; phase status is tracked in section 13.
 **Design canvas:** https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw ("Focus Timer Design Directions"; row A = light, the row above it = dark; rows B and C are rejected directions kept for reference)
@@ -57,7 +57,7 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
 
 - **Running stretches:** a session is recorded as one or more running stretches (start and end in UTC), split by pauses. Focused time is the sum of the stretches. [D-63]
 - **End time:** `completed` ends when the countdown actually reached zero, even if the device was asleep or the tab in the background at that moment; `stopped_early` ends when Stop was pressed; `auto_ended` ends when the 60-minute pause ran out. [D-64]
-- **What comes next:** after a counted session (completed or stopped early), the app offers the next break (short or long, started manually). After a discarded session, it goes straight back to a fresh focus timer. [D-61]
+- **What comes next:** after a counted session that was completed or stopped early, the app offers the next break (short or long, started manually). After a counted session that was **auto-ended**, no break is offered: the 60-minute pause counts as the break that was due, and a fresh focus timer starts. After a discarded session, it goes straight back to a fresh focus timer. [D-61, D-65]
 
 ### 3.3 Timer bounds and validation
 | Value | Allowed range | Ref |
@@ -74,9 +74,10 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
 - The remaining time is calculated from timestamps (start time, pause durations), not by counting ticks, so it stays accurate in background tabs where browsers throttle timers.
 
 ### 3.4 Long-break cycle
-- The session dots count **counted sessions** (≥ 15 minutes focused, whether completed or stopped early). Discarded sessions don't count. [D-60]
+- The session dots count **counted sessions** (≥ 15 minutes focused, whatever the outcome: completed, stopped early or auto-ended). Discarded sessions don't count. [D-60]
 - When the count reaches the preset's "long break after N sessions", the next break is a long break; otherwise it is a short break.
 - **Skipping a short break** keeps the count. **Taking or skipping the long break** resets it to zero. [D-30, D-62]
+- An auto-ended counted session fills a dot, and its 60-minute pause counts as the break that was due: if that was the long break, the count resets to zero. [D-65]
 - The count also resets when the device's **local date changes**: each day starts with empty dots. A session that crosses midnight counts toward the day it started (D-11), so it fills a dot on that day. [D-62]
 
 ### 3.5 Editing
@@ -319,6 +320,7 @@ Platform notes:
 - Inline time edit: allowed only before start; changes that run only, not the preset.
 - Long break comes after the configured number of counted sessions; a stopped-early session with 15+ minutes counts, a discarded one doesn't; skipping a short break keeps the count; taking or skipping the long break resets it; the count resets when the local date changes (a 23:55 session fills a dot on its start day). [D-60, D-62]
 - After Stop: 15+ minutes focused → break offered; under 15 → fresh focus timer. [D-61]
+- After auto-end with 15+ minutes focused: saved, fills a dot, no break offered, fresh focus timer; if that dot made a long break due, the count resets. [D-65]
 - End times: a session that reaches zero while the device sleeps ends at the moment it reached zero; auto-ended ends 60 minutes after the pause began; a paused break ends after 60 minutes. [D-64]
 - Running stretches: one per running period, inside the session's start/end, non-overlapping, summing exactly to focused time. [D-63]
 - Progress bar and remaining time calculated from timestamps (correct after a background tab or a pause).

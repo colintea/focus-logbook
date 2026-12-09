@@ -34,7 +34,11 @@ export function nextBreakMode(cycle: Cycle, longBreakAfter: number): BreakMode {
   return cycle.count >= longBreakAfter ? 'long_break' : 'short_break'
 }
 
-/** After a break, taken or skipped: a long break empties the dots, a short break keeps them (D-62). */
+/**
+ * After a break, taken or skipped, or after an auto-ended session whose
+ * 60-minute pause counts as the break that was due (D-65): a long break
+ * empties the dots, a short break keeps them (D-62).
+ */
 export function afterBreak(cycle: Cycle, mode: BreakMode): Cycle {
   return mode === 'long_break' ? { localDate: cycle.localDate, count: 0 } : cycle
 }

@@ -251,7 +251,8 @@ describe('auto-end after 60 minutes paused (D-13, D-64)', () => {
       focusedSeconds: 1200,
       stretches: [{ start: iso(at(0)), end: iso(at(20)) }],
     })
-    expect(viewTimer(step.state, ctx(at(80)))).toMatchObject({ mode: 'short_break', status: 'idle' })
+    // No break follows: the pause counted as the break (D-65).
+    expect(viewTimer(step.state, ctx(at(80)))).toMatchObject({ mode: 'focus', status: 'idle' })
   })
 
   it('ends at exactly 60:00 paused, and discards the session when under 15 minutes were focused', () => {
@@ -553,18 +554,6 @@ describe('long-break cycle (spec 3.4; D-60, D-62)', () => {
     expect(viewTimer(step.state, ctx(three.now + 20 * MINUTE)).dots).toBe(4)
   })
 
-  it('counts a session auto-ended with 15+ minutes focused', () => {
-    const three = completeSessions(createTimerState(POMODORO), at(0), 3)
-    let state = ok(skipBreak(three.state, ctx(three.now)))
-    state = ok(startTimer(state, ctx(three.now)))
-    state = ok(pauseTimer(state, ctx(three.now + 20 * MINUTE)))
-
-    const step = advanceTimer(state, ctx(three.now + 80 * MINUTE))
-
-    expect(saved(step).outcome).toBe('auto_ended')
-    expect(step.state.timer.mode).toBe('long_break')
-  })
-
   it('does not count a discarded session', () => {
     const three = completeSessions(createTimerState(POMODORO), at(0), 3)
     const focus = ok(skipBreak(three.state, ctx(three.now)))
@@ -633,6 +622,84 @@ describe('long-break cycle (spec 3.4; D-60, D-62)', () => {
     expect(step.state.timer.mode).toBe('long_break')
     // ...but it's now the 9th, which starts with empty dots.
     expect(viewTimer(step.state, ctx(Date.parse('2026-12-09T05:20:00Z'))).dots).toBe(0)
+  })
+})
+
+describe('after an auto-ended session, the pause counts as the break (D-65)', () => {
+  /** Starts a focus session at `from`, pauses it after `minutes` of focus, and lets the 60-minute pause run out. */
+  function autoEndAfter(state: TimerState, from: number, minutes: number): Step {
+    let current = ok(startTimer(state, ctx(from)))
+    current = ok(pauseTimer(current, ctx(from + minutes * MINUTE)))
+    return advanceTimer(current, ctx(from + (minutes + 60) * MINUTE))
+  }
+
+  it('saves a session auto-ended with 15+ minutes focused and offers no break: a fresh focus timer starts', () => {
+    const step = autoEndAfter(createTimerState(POMODORO), at(0), 20)
+
+    expect(saved(step)).toMatchObject({ outcome: 'auto_ended', focusedSeconds: 1200, endedAt: iso(at(80)) })
+    expect(viewTimer(step.state, ctx(at(80)))).toMatchObject({
+      mode: 'focus',
+      status: 'idle',
+      plannedMinutes: 25,
+      elapsedSeconds: 0,
+      tagId: null,
+      dots: 1,
+    })
+  })
+
+  it('resets the count when the session fills the 4th dot (a long break was due)', () => {
+    const three = completeSessions(createTimerState(POMODORO), at(0), 3)
+    const focus = ok(skipBreak(three.state, ctx(three.now)))
+    const endedAt = three.now + 80 * MINUTE
+
+    const step = autoEndAfter(focus, three.now, 20)
+
+    expect(saved(step).outcome).toBe('auto_ended')
+    expect(viewTimer(step.state, ctx(endedAt))).toMatchObject({ mode: 'focus', status: 'idle', dots: 0 })
+    // The cycle starts again: the next counted session fills the 1st dot and a short break follows.
+    const next = completeRun(step.state, endedAt)
+    expect(next.state.timer.mode).toBe('short_break')
+    expect(viewTimer(next.state, ctx(endedAt + 25 * MINUTE)).dots).toBe(1)
+  })
+
+  it('keeps the count when a short break was due', () => {
+    const two = completeSessions(createTimerState(POMODORO), at(0), 2)
+    const focus = ok(skipBreak(two.state, ctx(two.now)))
+    const endedAt = two.now + 80 * MINUTE
+
+    const step = autoEndAfter(focus, two.now, 20)
+
+    expect(saved(step).outcome).toBe('auto_ended')
+    expect(viewTimer(step.state, ctx(endedAt))).toMatchObject({ mode: 'focus', status: 'idle', dots: 3 })
+    // The next counted session fills the 4th dot, so the long break follows.
+    const next = completeRun(step.state, endedAt)
+    expect(next.state.timer.mode).toBe('long_break')
+  })
+
+  it('discards a session auto-ended with under 15 minutes focused, and leaves the count as it was', () => {
+    const two = completeSessions(createTimerState(POMODORO), at(0), 2)
+    const focus = ok(skipBreak(two.state, ctx(two.now)))
+
+    const step = autoEndAfter(focus, two.now, 10)
+
+    expect(step.ended).toEqual({ type: 'focus_discarded', outcome: 'auto_ended', focusedSeconds: 600 })
+    expect(viewTimer(step.state, ctx(two.now + 70 * MINUTE))).toMatchObject({ mode: 'focus', status: 'idle', dots: 2 })
+  })
+
+  it('still offers the break after a completed or stopped-early session', () => {
+    const running = ok(startTimer(createTimerState(POMODORO), ctx(at(0))))
+    const paused = ok(pauseTimer(running, ctx(at(20))))
+
+    const completed = advanceTimer(running, ctx(at(25)))
+    const stopped = stopFocus(paused, ctx(at(30)))
+    const autoEnded = advanceTimer(paused, ctx(at(80)))
+
+    expect(saved(completed).outcome).toBe('completed')
+    expect(viewTimer(completed.state, ctx(at(25)))).toMatchObject({ mode: 'short_break', status: 'idle', dots: 1 })
+    expect(saved(stopped).outcome).toBe('stopped_early')
+    expect(viewTimer(stopped.state, ctx(at(30)))).toMatchObject({ mode: 'short_break', status: 'idle', dots: 1 })
+    expect(saved(autoEnded).outcome).toBe('auto_ended')
+    expect(viewTimer(autoEnded.state, ctx(at(80)))).toMatchObject({ mode: 'focus', status: 'idle', dots: 1 })
   })
 })
 

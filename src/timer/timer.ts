@@ -169,7 +169,12 @@ export function advanceTimer(state: TimerState, context: TimerContext): Step {
   return countdown.status === 'ended' ? finishRun(state, countdown, context) : applied(state)
 }
 
-/** A run has ended: save or discard a focus session, and put the next run in place (D-61). */
+/**
+ * A run has ended: save or discard a focus session, and put the next run in
+ * place. A counted session that was completed or stopped early is followed by
+ * the break that is due (D-61). One that auto-ended is not: its 60-minute
+ * pause counts as that break, so a fresh focus timer follows (D-65).
+ */
 function finishRun(state: TimerState, countdown: EndedCountdown, context: TimerContext): Step {
   const { preset, timer, cycle } = state
   if (timer.mode !== 'focus') {
@@ -183,8 +188,11 @@ function finishRun(state: TimerState, countdown: EndedCountdown, context: TimerC
     return { state: { preset, cycle, timer: freshFocus(preset) }, ended, error: null }
   }
   const counted = addCountedSession(cycle, ended.record.localDate)
-  const next = offeredBreak(preset, nextBreakMode(counted, preset.longBreakAfter))
-  return { state: { preset, cycle: counted, timer: next }, ended, error: null }
+  const due = nextBreakMode(counted, preset.longBreakAfter)
+  if (ended.record.outcome === 'auto_ended') {
+    return { state: { preset, cycle: afterBreak(counted, due), timer: freshFocus(preset) }, ended, error: null }
+  }
+  return { state: { preset, cycle: counted, timer: offeredBreak(preset, due) }, ended, error: null }
 }
 
 function finishBreak(state: TimerState, mode: BreakMode, outcome: BreakOutcome): Step {

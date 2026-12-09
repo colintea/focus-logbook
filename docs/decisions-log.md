@@ -290,7 +290,8 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 
 ## 2026-12-08 — Phase 1, slice 4 (timer logic)
 
-### D-60 The long-break cycle counts counted sessions (15+ minutes focused, completed or stopped early)
+### D-60 The long-break cycle counts counted sessions (15+ minutes focused, any outcome)
+- **Correction (slice 4 review):** first written as "completed or stopped early", which left out auto-ended sessions by mistake. Spec 3.1 defines a counted session by focused time only, so auto-ended sessions with 15+ minutes count too. What happens after them is D-65.
 - **Why:** Stats, streaks and the session dots all use the same 15-minute threshold (D-07), so there's one rule to explain. Stopping at 20 of 25 minutes is still real work.
 - **Alternatives:** Completed sessions only (stopping early earns nothing toward the long break); every session started (dots wouldn't match what's saved).
 
@@ -312,3 +313,9 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **What:** A completed session ends at the moment its countdown reached zero, even if the device was asleep or the tab was in the background. An auto-ended session ends when the 60-minute pause ran out. A break paused for 60 minutes simply ends and nothing is stored.
 - **Why:** Records stay accurate whatever the device was doing, which follows from calculating time from timestamps (spec 3.3). Treating a long-paused break like a long-paused session keeps one rule.
 - **Alternatives:** End at the moment the app next runs (inflates sessions after sleep); end an auto-ended session at the moment of the pause (hides that the session was left open).
+
+### D-65 After an auto-ended counted session, the 60-minute pause counts as the break
+- **What:** A session auto-ended with 15+ minutes focused is saved and fills a dot, but no break is offered. A fresh focus timer starts. The pause counts as the break that was due: if a long break was due, the dot count resets to zero.
+- **Why:** Someone returning after an hour away has already rested, so offering a 5-minute break would be odd. Treating the pause as the break keeps the cycle consistent without a special case for "missed" breaks.
+- **Alternatives:** Offer the break as after a completed session (literal reading of D-61); save the session but don't fill a dot.
+- **Found by:** Claude Code flagged the ambiguity during slice 4; the spec had listed only "completed or stopped early" in brackets.
