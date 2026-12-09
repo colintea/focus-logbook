@@ -285,3 +285,37 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **What:** The active sidebar link uses accent text on a new `accent-tint` token, which is 10% accent mixed into the background: `#E6E6F5` light (5.1:1) and `#22232E` dark (5.7:1). Other links use the primary text color. The pair is added to the contrast test (D-58).
 - **Why:** It matches the approved mockup, which is part of phase 1's definition of done, and costs one token per theme.
 - **Alternatives:** A white surface row with a thin border (no new token, but it doesn't match the mockup); accent text with a 3 px side bar (no new token, visually heavier).
+
+---
+
+## 2026-12-08 — Phase 1, slice 4 (timer logic)
+
+### D-60 The long-break cycle counts counted sessions (15+ minutes focused, any outcome)
+- **Correction (slice 4 review):** first written as "completed or stopped early", which left out auto-ended sessions by mistake. Spec 3.1 defines a counted session by focused time only, so auto-ended sessions with 15+ minutes count too. What happens after them is D-65.
+- **Why:** Stats, streaks and the session dots all use the same 15-minute threshold (D-07), so there's one rule to explain. Stopping at 20 of 25 minutes is still real work.
+- **Alternatives:** Completed sessions only (stopping early earns nothing toward the long break); every session started (dots wouldn't match what's saved).
+
+### D-61 After Stop, a break is offered only if the session counted
+- **What:** 15+ minutes focused: the next break (short or long) is offered as usual. Under 15 minutes (discarded): straight back to a fresh focus timer.
+- **Why:** A break is earned by real focus. Offering a break after a discarded 3-minute session would reward nothing.
+- **Alternatives:** Always back to focus after Stop; always offer the break.
+
+### D-62 The cycle resets after a long break (taken or skipped) and when the local date changes
+- **Why:** Each day starts with empty dots, matching how stats and streaks use the local date (D-10). Skipping a short break keeps the count; skipping the long break means that slot has passed.
+- **Alternatives:** Reset only after a long break (yesterday's dots carry over); reset after 2+ hours idle (closer to a work block, one more rule to test).
+
+### D-63 Each session stores its running stretches (start/end pairs split by pauses)
+- **What:** A session record includes the list of periods the timer was actually running, in UTC. Focused time is their sum. Phase 3 stores them as a child table or JSON column. The API rejects records whose stretches fall outside the session, overlap each other, or don't add up to the focused time.
+- **Why:** D-15 (overlapping sessions from two devices count once) needs to know exactly which minutes were focused. Start, end and a total aren't enough when a session was paused. A typical session has 1–3 stretches, so the extra data is small. The API re-checks the stretches because client data is never trusted.
+- **Alternatives:** Keep only start, end and total (overlap becomes an estimate that can be wrong when a session was paused).
+
+### D-64 End times follow when things actually happened, not when the app noticed
+- **What:** A completed session ends at the moment its countdown reached zero, even if the device was asleep or the tab was in the background. An auto-ended session ends when the 60-minute pause ran out. A break paused for 60 minutes simply ends and nothing is stored.
+- **Why:** Records stay accurate whatever the device was doing, which follows from calculating time from timestamps (spec 3.3). Treating a long-paused break like a long-paused session keeps one rule.
+- **Alternatives:** End at the moment the app next runs (inflates sessions after sleep); end an auto-ended session at the moment of the pause (hides that the session was left open).
+
+### D-65 After an auto-ended counted session, the 60-minute pause counts as the break
+- **What:** A session auto-ended with 15+ minutes focused is saved and fills a dot, but no break is offered. A fresh focus timer starts. The pause counts as the break that was due: if a long break was due, the dot count resets to zero.
+- **Why:** Someone returning after an hour away has already rested, so offering a 5-minute break would be odd. Treating the pause as the break keeps the cycle consistent without a special case for "missed" breaks.
+- **Alternatives:** Offer the break as after a completed session (literal reading of D-61); save the session but don't fill a dot.
+- **Found by:** Claude Code flagged the ambiguity during slice 4; the spec had listed only "completed or stopped early" in brackets.

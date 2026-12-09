@@ -1,7 +1,7 @@
 # Logbook — Specification
 
 **App name:** Logbook ("A logbook for your focus.") · **Repo:** `focus-logbook` (public, GitHub) [D-38]
-**Version:** 1.5
+**Version:** 1.7
 **Last updated:** 2026-12-08
 **Status:** Phase 0 complete (spec and design approved 2026-12-08). Phase 1 in progress; phase status is tracked in section 13.
 **Design canvas:** https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw ("Focus Timer Design Directions"; row A = light, the row above it = dark; rows B and C are rejected directions kept for reference)
@@ -55,6 +55,10 @@ A session ends in one of three ways (stored as its `outcome`):
 
 On end: if focused time ≥ 15 min, save it; otherwise discard.
 
+- **Running stretches:** a session is recorded as one or more running stretches (start and end in UTC), split by pauses. Focused time is the sum of the stretches. [D-63]
+- **End time:** `completed` ends when the countdown actually reached zero, even if the device was asleep or the tab in the background at that moment; `stopped_early` ends when Stop was pressed; `auto_ended` ends when the 60-minute pause ran out. [D-64]
+- **What comes next:** after a counted session that was completed or stopped early, the app offers the next break (short or long, started manually). After a counted session that was **auto-ended**, no break is offered: the 60-minute pause counts as the break that was due, and a fresh focus timer starts. After a discarded session, it goes straight back to a fresh focus timer. [D-61, D-65]
+
 ### 3.3 Timer bounds and validation
 | Value | Allowed range | Ref |
 |---|---|---|
@@ -66,13 +70,21 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
 - A session can never run past its planned length (countdown only), so a forgotten timer can't create a runaway session.
 - Breaks are **not** focus time and are **not stored**. [D-07]
 - Breaks start **manually** (no auto-start). A break can be ended early with **Skip break**. [D-30]
+- A break can be paused; a break paused for 60 minutes simply ends. Breaks are never stored. [D-64]
 - The remaining time is calculated from timestamps (start time, pause durations), not by counting ticks, so it stays accurate in background tabs where browsers throttle timers.
 
-### 3.4 Editing
+### 3.4 Long-break cycle
+- The session dots count **counted sessions** (≥ 15 minutes focused, whatever the outcome: completed, stopped early or auto-ended). Discarded sessions don't count. [D-60]
+- When the count reaches the preset's "long break after N sessions", the next break is a long break; otherwise it is a short break.
+- **Skipping a short break** keeps the count. **Taking or skipping the long break** resets it to zero. [D-30, D-62]
+- An auto-ended counted session fills a dot, and its 60-minute pause counts as the break that was due: if that was the long break, the count resets to zero. [D-65]
+- The count also resets when the device's **local date changes**: each day starts with empty dots. A session that crosses midnight counts toward the day it started (D-11), so it fills a dot on that day. [D-62]
+
+### 3.5 Editing
 - **Sessions are append-only.** No manual adding, editing or deleting of individual sessions in v1. [D-08]
 - The only way session data is removed is deleting the whole account.
 
-### 3.5 Tags
+### 3.6 Tags
 - Optional, **one tag per session**, chosen before or during the session (not after, since sessions can't be edited). [D-09]
 - Tags are user-defined. Tags themselves can be created, renamed and deleted. Deleting a tag leaves its sessions untagged.
 - **Limits:** up to **30 tags**, names up to **24 characters**, names unique per user (case-insensitive). **No tag colors in v1.** [D-42]
@@ -106,7 +118,7 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
 - **Counted sessions:** number of saved sessions.
 - **Tag filter:** any stat can be filtered to one tag.
 - **Layout:** the chart + streak list row and the heat map share one column width (about 826 px), so the page lines up and nothing drifts apart on wide screens. On narrow screens the chart and heat map scroll sideways. [D-37]
-- **Overlapping sessions** (two devices running at once): both are kept; totals and the heat map count overlapping time only once. [D-15]
+- **Overlapping sessions** (two devices running at once): both are kept; totals and the heat map count overlapping time only once, calculated from each session's running stretches. [D-15, D-63]
 - All stats are **calculated from stored sessions**, never stored as running counters, so rule changes can be applied to existing history.
 
 ---
@@ -211,7 +223,7 @@ A plain-language privacy page in the app describing 8.1 and 8.2, including the 3
 - **CI supply chain:** workflows use a read-only token and only the `pull_request` trigger; only GitHub-created actions are allowed, pinned to full commit SHAs (enforced by repo setting); fork workflows from first-time outside contributors need approval; Dependabot proposes monthly grouped updates, reviewed and never auto-merged. [D-48, D-50, D-51]
 - **Content Security Policy readiness:** the web app uses no inline scripts and loads nothing from third-party hosts (fonts are self-hosted), so phase 4 can serve a strict CSP header (scripts, styles and fonts from the app's own origin only). [D-53, D-55]
 - **Azure access:** RBAC with least privilege; admin roles assigned to specific identities only; break-glass account documented.
-- **Input validation:** the API re-checks every timer, preset and tag value against sections 3.3 and 3.5, whatever the client sends.
+- **Input validation:** the API re-checks every timer, preset and tag value against sections 3.3 and 3.6, whatever the client sends. Session records are checked too: focused time at most the planned length, stretches inside the session's start and end, not overlapping each other, and summing to the focused time. [D-63]
 - **Account cap and email verification** limit abuse that could exhaust the free database allowance.
 
 ---
@@ -244,7 +256,7 @@ Every client (web, then desktop, phone, watch) talks to the same Azure-hosted AP
 Exact schema is designed in phase 3. Phase 1 stores the same shapes in IndexedDB.
 
 - **User:** internal ID, Entra object ID (unique), created at (UTC).
-- **Session:** ID (device-generated UUID), user ID, tag ID (optional), started at (UTC), ended at (UTC), local date, IANA time zone, UTC offset at start, planned length, focused seconds, outcome (`completed` / `stopped_early` / `auto_ended`), received at (server UTC).
+- **Session:** ID (device-generated UUID), user ID, tag ID (optional), started at (UTC), ended at (UTC), local date, IANA time zone, UTC offset at start, planned length, focused seconds, running stretches (list of start/end UTC pairs; sum = focused seconds) [D-63], outcome (`completed` / `stopped_early` / `auto_ended`), received at (server UTC). Phase 3 stores the stretches as a child table or JSON column.
 - **Tag:** ID (UUID), user ID, name, deleted flag (tombstone), updated at (server UTC).
 - **Preset:** ID (UUID), user ID, name, focus length, short break, long break, long break after N sessions, deleted flag, updated at (server UTC).
 - **Settings:** user ID, values (e.g. mute), updated at (server UTC) per item.
@@ -284,7 +296,7 @@ GitHub: public repo, GitHub Actions on standard hosted runners, rulesets, secret
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Interview, spec, design mockups | **Done** (2026-12-08) |
-| 1 | Core timer and settings, running locally (both themes) | **In progress** (slices 1–2 done 2026-12-08: repo, CI, protected `main`; slice 3 app shell in progress) |
+| 1 | Core timer and settings, running locally (both themes) | **In progress** (slices 1–3 done 2026-12-08: repo, CI, protected `main`, app shell; slice 4 timer logic in progress) |
 | 2 | Streaks and heat map (Stats page) | |
 | 3 | Accounts and database (sync) | |
 | 4 | Azure deployment: Terraform, GitHub Actions, Key Vault, RBAC, monitoring | Budget alert first |
@@ -306,7 +318,11 @@ Platform notes:
 - Timer and preset validation: focus 15–180, short break 1–30, long break 5–60, long break after 2–8; rejected by the API as well as the UI.
 - Tag validation: max 30 tags, names 1–24 characters, unique (case-insensitive).
 - Inline time edit: allowed only before start; changes that run only, not the preset.
-- Long break comes after the configured number of focus sessions; skipping a break doesn't break the count.
+- Long break comes after the configured number of counted sessions; a stopped-early session with 15+ minutes counts, a discarded one doesn't; skipping a short break keeps the count; taking or skipping the long break resets it; the count resets when the local date changes (a 23:55 session fills a dot on its start day). [D-60, D-62]
+- After Stop: 15+ minutes focused → break offered; under 15 → fresh focus timer. [D-61]
+- After auto-end with 15+ minutes focused: saved, fills a dot, no break offered, fresh focus timer; if that dot made a long break due, the count resets. [D-65]
+- End times: a session that reaches zero while the device sleeps ends at the moment it reached zero; auto-ended ends 60 minutes after the pause began; a paused break ends after 60 minutes. [D-64]
+- Running stretches: one per running period, inside the session's start/end, non-overlapping, summing exactly to focused time. [D-63]
 - Progress bar and remaining time calculated from timestamps (correct after a background tab or a pause).
 - Alerts: chime + notification fire once per end; mute silences the chime; denied notification permission doesn't break the timer.
 - Midnight crossing: session started 23:55 counts toward the start day.
@@ -351,3 +367,5 @@ Platform notes:
 - Signed commits required on `main` (SSH commit signing, "Verified" badge)
 - GitHub Actions workflow lockfile (`actions.lock`), which also pins actions used inside other actions
 - Automated accessibility audit in CI (e.g. axe) beyond the token contrast test
+- "System" theme option to go back to following the device after a manual choice
+- Theme change applied to other open tabs without a reload
