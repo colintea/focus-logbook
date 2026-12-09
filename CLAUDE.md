@@ -31,6 +31,8 @@ npm run build
 
 When asked for verification, paste the raw terminal output, not a summary.
 
+Verification output in any summary must be pasted verbatim from the actual run in the same session: never retyped, edited or reused from an earlier run.
+
 ## Environment
 
 Dev machine: Windows + PowerShell. The Node.js version is in `.nvmrc`.
