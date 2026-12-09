@@ -158,6 +158,7 @@ Direction **A · Paper**, revised and approved 2026-12-08. Mockups: design canva
 | Surfaces (popover, buttons) | White `#FFFFFF` | `#1E2026` |
 | Text | Primary `#1B1C21`, secondary `#62656E` | Primary `#ECEDF1`, secondary `#9EA1AB` |
 | Lines | `#E4E5EA` | `#2A2C33` |
+| Strong border (secondary button outline) | `border-strong` `#D8DAE0` [D-71] | `#3A3D46` [D-71] |
 | Accent | Indigo `#4B4FD1` (≈5.9:1 on background), white text on accent buttons | Lighter indigo `#9395E3` (≈6.6:1 on background), dark text on accent buttons |
 | Break color | Green `#2E7D4F` (≈4.7:1), white text on green buttons | Lighter green `#5CC48A` (≈8.4:1), dark text on green buttons |
 | Selected chip | Dark chip, light text | Light chip, dark text |

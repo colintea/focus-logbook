@@ -100,27 +100,72 @@ export function DeviceIcon({ className }: IconProps) {
   )
 }
 
-/** Solid shapes for the timer's main button, which draw in the button's text color. */
-function SolidIcon({ className, children }: IconProps & { children: ReactNode }) {
+/**
+ * Solid, rounded shapes for the timer's buttons, in the button's text color.
+ * The viewBox is in pixels, the same as the size, and each shape leaves 1 px
+ * clear on every side.
+ */
+function SolidIcon({ className, size, children }: IconProps & { size: number; children: ReactNode }) {
   return (
-    <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      fill="currentColor"
+      aria-hidden="true"
+    >
       {children}
     </svg>
   )
 }
 
+/**
+ * A triangle with rounded corners: the path is the triangle 1.5 px in from
+ * the drawn edge, and a 3 px round-joined stroke rounds each corner.
+ */
+function RoundedTriangle({ d }: { d: string }) {
+  return <path d={d} stroke="currentColor" strokeWidth={3} strokeLinejoin="round" />
+}
+
+/** 16 px; the triangle is 14 px tall and 12.5 px wide. */
 export function PlayIcon({ className }: IconProps) {
   return (
-    <SolidIcon className={className}>
-      <path d="M8 5v14l11-7z" />
+    <SolidIcon className={className} size={16}>
+      <RoundedTriangle d="M3.25 2.5v11l9.5-5.5z" />
     </SolidIcon>
   )
 }
 
+/** 16 px; two 14 px bars. */
 export function PauseIcon({ className }: IconProps) {
   return (
-    <SolidIcon className={className}>
-      <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />
+    <SolidIcon className={className} size={16}>
+      <rect x="3" y="1" width="3.5" height="14" rx="1" />
+      <rect x="9.5" y="1" width="3.5" height="14" rx="1" />
+    </SolidIcon>
+  )
+}
+
+/**
+ * 14 px; a 12 px square with 3 px corners. Smaller than play and pause
+ * because a square looks bigger than a triangle of the same height, and big
+ * enough, at about the label's capital height, not to read as a bullet.
+ */
+export function StopIcon({ className }: IconProps) {
+  return (
+    <SolidIcon className={className} size={14}>
+      <rect x="1" y="1" width="12" height="12" rx="3" />
+    </SolidIcon>
+  )
+}
+
+/** 16 px; skip to what's next: the rounded play triangle against a bar. */
+export function SkipIcon({ className }: IconProps) {
+  return (
+    <SolidIcon className={className} size={16}>
+      <RoundedTriangle d="M2.5 2.5v11l7-5.5z" />
+      <rect x="12.5" y="1" width="2.5" height="14" rx="1" />
     </SolidIcon>
   )
 }

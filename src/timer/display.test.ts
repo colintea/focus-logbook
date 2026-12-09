@@ -142,18 +142,54 @@ describe('formatClock', () => {
 })
 
 describe('modeLabel and pausedLabel', () => {
-  it('names the mode, the same while paused, so the label and dots never move', () => {
+  it('during focus, names the session at hand, the same while running and paused', () => {
     const running = ok(startTimer(fresh(), ctx(at(0))))
-    expect(modeLabel(view(fresh(), at(0)))).toBe('Focus')
-    expect(modeLabel(view(running, at(1)))).toBe('Focus')
-    expect(modeLabel(view(ok(pauseTimer(running, ctx(at(1)))), at(2)))).toBe('Focus')
+    expect(modeLabel(view(fresh(), at(0)))).toBe('Focus · Session 1 of 4')
+    expect(modeLabel(view(running, at(1)))).toBe('Focus · Session 1 of 4')
+    expect(modeLabel(view(ok(pauseTimer(running, ctx(at(1)))), at(2)))).toBe('Focus · Session 1 of 4')
 
+    const second = ok(skipBreak(shortBreakOffered(), ctx(at(25))))
+    expect(modeLabel(view(second, at(25)))).toBe('Focus · Session 2 of 4')
+
+    const fourth = completeSessions(fresh(), at(0), 3)
+    expect(modeLabel(view(ok(skipBreak(fourth.state, ctx(fourth.now))), fourth.now))).toBe('Focus · Session 4 of 4')
+  })
+
+  it('during a break, names the break and the sessions done, the same while running and paused', () => {
     const shortBreak = shortBreakOffered()
-    expect(modeLabel(view(shortBreak, at(25)))).toBe('Short break')
-    expect(modeLabel(view(ok(startTimer(shortBreak, ctx(at(25)))), at(26)))).toBe('Short break')
+    const onBreak = ok(startTimer(shortBreak, ctx(at(25))))
+    expect(modeLabel(view(shortBreak, at(25)))).toBe('Short break · 1 of 4 sessions done')
+    expect(modeLabel(view(onBreak, at(26)))).toBe('Short break · 1 of 4 sessions done')
+    expect(modeLabel(view(ok(pauseTimer(onBreak, ctx(at(26)))), at(27)))).toBe('Short break · 1 of 4 sessions done')
 
     const longBreak = ok(startTimer(longBreakOffered(), ctx(at(100))))
-    expect(modeLabel(view(ok(pauseTimer(longBreak, ctx(at(101)))), at(102)))).toBe('Long break')
+    expect(modeLabel(view(ok(pauseTimer(longBreak, ctx(at(101)))), at(102)))).toBe('Long break · 4 of 4 sessions done')
+  })
+
+  it('starts again from session 1 after the long break and on a new day', () => {
+    const afterLongBreak = ok(skipBreak(longBreakOffered(), ctx(at(100))))
+    expect(modeLabel(view(afterLongBreak, at(100)))).toBe('Focus · Session 1 of 4')
+
+    // Two sessions done on the 8th; the next morning the focus timer reads session 1.
+    const twoDone = ok(skipBreak(completeSessions(fresh(), at(0), 2).state, ctx(at(50))))
+    expect(modeLabel(view(twoDone, at(50)))).toBe('Focus · Session 3 of 4')
+    expect(modeLabel(view(twoDone, Date.parse('2026-12-09T14:00:00Z')))).toBe('Focus · Session 1 of 4')
+  })
+
+  it('keeps the frozen count in a long break offered just after midnight (D-67)', () => {
+    const three = completeSessions(fresh(), Date.parse('2026-12-09T03:00:00Z'), 3)
+    const focus = ok(skipBreak(three.state, ctx(three.now)))
+    const fourth = completeRun(focus, Date.parse('2026-12-09T04:55:00Z'))
+    expect(modeLabel(view(fourth.state, Date.parse('2026-12-09T05:20:00Z')))).toBe('Long break · 4 of 4 sessions done')
+  })
+
+  it('never names a session past the long break, after a switch to a shorter cycle', () => {
+    // Three sessions done, then a switch to a preset with a long break after 2.
+    const three = completeSessions(fresh(), at(0), 3)
+    const focus = ok(skipBreak(three.state, ctx(three.now)))
+    const deepWork = { focusMinutes: 50, shortBreakMinutes: 10, longBreakMinutes: 20, longBreakAfter: 2 }
+    const switched = ok(switchPreset(focus, deepWork, ctx(three.now)))
+    expect(modeLabel(view(switched, three.now))).toBe('Focus · Session 2 of 2')
   })
 
   it('shows "Paused" only while paused, in focus and in breaks', () => {

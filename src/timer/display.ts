@@ -39,9 +39,22 @@ export function formatClock(seconds: number, { padMinutes = true }: { padMinutes
   return `${padMinutes ? minutes.padStart(2, '0') : minutes}:${rest}`
 }
 
-/** The label beside the dots, above the time: the mode alone, so the label and dots stay put when the timer pauses. */
-export function modeLabel(view: Pick<TimerView, 'mode'>): string {
-  return modeName(view.mode)
+/**
+ * The label beside the dots, above the time. It names the mode (D-33) and
+ * where the long-break cycle stands, in words as well as dots: during focus,
+ * the session at hand ("Focus · Session 2 of 4"); during a break, the sessions
+ * done ("Short break · 2 of 4 sessions done"), as the focus session left them
+ * (D-67). The same while paused, so the label and dots stay put.
+ */
+export function modeLabel(view: Pick<TimerView, 'mode' | 'dots' | 'longBreakAfter'>): string {
+  if (view.mode !== 'focus') {
+    return `${modeName(view.mode)} · ${dotsLabel(view)}`
+  }
+  // After a switch to a preset with a smaller "long break after" mid-cycle,
+  // the dots can already be full: the session at hand is then the last one
+  // before the long break, never "Session 3 of 2".
+  const session = Math.min(view.dots + 1, view.longBreakAfter)
+  return `Focus · Session ${session} of ${view.longBreakAfter}`
 }
 
 /** "Paused" while the timer is paused, shown above the mode label and dots; null otherwise. */
@@ -90,7 +103,7 @@ export function dotStates(view: Pick<TimerView, 'mode' | 'dots' | 'longBreakAfte
   })
 }
 
-/** The dots in words, for screen readers: "2 of 4 sessions done". */
+/** The dots in words: "2 of 4 sessions done". Part of the label during a break. */
 export function dotsLabel(view: Pick<TimerView, 'dots' | 'longBreakAfter'>): string {
   return `${view.dots} of ${view.longBreakAfter} sessions done`
 }

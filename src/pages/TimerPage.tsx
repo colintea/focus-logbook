@@ -1,20 +1,29 @@
-import { useEffect } from 'react'
-import { PauseIcon, PlayIcon } from '../components/icons.tsx'
+import { type ComponentType, useEffect } from 'react'
+import { PauseIcon, PlayIcon, SkipIcon, StopIcon } from '../components/icons.tsx'
 import {
   BUTTON_FACES,
   dotStates,
-  dotsLabel,
   formatClock,
   modeLabel,
   nextLine,
   pausedLabel,
   progressLabel,
   tabTitle,
+  type TimerAction,
   type TimerButtonFace,
   timerControls,
 } from '../timer/display.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import './TimerPage.css'
+
+/** The icon beside each button label. */
+const ACTION_ICONS: { readonly [A in TimerAction]: ComponentType } = {
+  start: PlayIcon,
+  resume: PlayIcon,
+  pause: PauseIcon,
+  stop: StopIcon,
+  skip: SkipIcon,
+}
 
 /**
  * A button's content at a fixed width: every face the button can show sits in
@@ -22,19 +31,12 @@ import './TimerPage.css'
  * readers). The button is as wide as its longest face in any mode and font,
  * so it never changes width when its label changes.
  */
-function ButtonFaces({
-  faces,
-  current,
-  withIcons = false,
-}: {
-  faces: readonly TimerButtonFace[]
-  current: TimerButtonFace
-  withIcons?: boolean
-}) {
+function ButtonFaces({ faces, current }: { faces: readonly TimerButtonFace[]; current: TimerButtonFace }) {
   return (
     <span className="timer-button-faces">
       {faces.map((face) => {
         const isCurrent = face.label === current.label
+        const Icon = ACTION_ICONS[face.action]
         return (
           <span
             key={face.label}
@@ -42,7 +44,7 @@ function ButtonFaces({
             data-current={isCurrent}
             aria-hidden={isCurrent ? undefined : true}
           >
-            {withIcons && (face.action === 'pause' ? <PauseIcon /> : <PlayIcon />)}
+            <Icon />
             {face.label}
           </span>
         )
@@ -80,7 +82,8 @@ export function TimerPage() {
       <div className="timer-status">
         {paused !== null && <p className="timer-paused">{paused}</p>}
         <p className="timer-mode">{modeLabel(view)}</p>
-        <div className="timer-dots" role="img" aria-label={dotsLabel(view)}>
+        {/* The label says the same in words, so screen readers skip the dots. */}
+        <div className="timer-dots" aria-hidden="true">
           {dotStates(view).map((dot, index) => (
             // The dots never reorder, so their position is their identity.
             <span key={index} className="timer-dot" data-state={dot} />
@@ -108,7 +111,7 @@ export function TimerPage() {
 
       <div className="timer-buttons">
         <button type="button" className="timer-button timer-primary" onClick={() => act(primary.action)}>
-          <ButtonFaces faces={BUTTON_FACES.primary} current={primary} withIcons />
+          <ButtonFaces faces={BUTTON_FACES.primary} current={primary} />
         </button>
         <button
           type="button"

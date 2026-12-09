@@ -349,3 +349,8 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **What:** The focus bar fills in accent on the existing `accent-tint` track. The break bar fills in green on a new `break-tint` token (10% green mixed into the background): `#E3EBE8` light (≈4.2:1), `#1C2725` dark (≈7.1:1). The contrast test checks fill/track pairs at 3:1, the WCAG minimum for non-text graphics; text pairs stay at 4.5:1.
 - **Why:** Matches spec 6.2 ("a light track of the same color") with one new token, and keeps the bar visible to people with low vision.
 - **Alternatives:** A neutral grey track for both modes (one less token, loses the focus/break color cue on the track).
+
+### D-71 Secondary buttons get a stronger outline token
+- **What:** A new `border-strong` color token, `#D8DAE0` light and `#3A3D46` dark, outlines the timer's secondary button (Stop / Skip break) instead of the Lines color.
+- **Why:** Next to the solid primary button, the Lines color (≈1.2:1 on the background in light, ≈1.3:1 in dark) left the secondary button's edge faint. `border-strong` is ≈1.3:1 light and ≈1.7:1 dark. The outline isn't contrast-checked: the visible label identifies the button, so WCAG 1.4.11 doesn't require a 3:1 boundary.
+- **Alternatives:** Keep Lines; a filled surface-colored secondary button.

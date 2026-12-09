@@ -16,6 +16,7 @@ const COLOR_TOKENS = [
   'text',
   'text-secondary',
   'line',
+  'border-strong',
   'accent',
   'on-accent',
   'accent-tint',

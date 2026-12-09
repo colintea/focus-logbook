@@ -19,6 +19,7 @@
   --color-text: #1B1C21;
   --color-text-secondary: #62656E;
   --color-line: #E4E5EA;
+  --color-border-strong: #D8DAE0; /* outline of secondary buttons (D-71) */
   --color-accent: #4B4FD1;
   --color-on-accent: #FFFFFF;
   --color-accent-tint: #E6E6F5; /* 10% accent on bg: current sidebar link (D-59) */
@@ -80,6 +81,7 @@
   --color-text: #ECEDF1;
   --color-text-secondary: #9EA1AB;
   --color-line: #2A2C33;
+  --color-border-strong: #3A3D46;
   --color-accent: #9395E3;
   --color-on-accent: #15161A;
   --color-accent-tint: #22232E;

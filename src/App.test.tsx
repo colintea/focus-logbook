@@ -23,12 +23,13 @@ describe('App', () => {
 
     expect(html).toContain('Logbook')
     // The mode label and the time, each as an element's whole text.
-    expect(html).toMatch(/>Focus</)
+    expect(html).toMatch(/>Focus · Session 1 of 4</)
     expect(html).toMatch(/>25:00</)
-    // Each button holds all its faces for a fixed width; only the current one is visible.
+    // Each button holds all its faces for a fixed width, each with its icon; only the current one is visible.
     expect(html).toMatch(/data-current="true"><svg[^]*?<\/svg>Start focus</)
     expect(html).toMatch(/data-current="false" aria-hidden="true"><svg[^]*?<\/svg>Start break</)
-    expect(html).toMatch(/data-current="true">Stop</)
+    expect(html).toMatch(/data-current="true"><svg[^]*?<\/svg>Stop</)
+    expect(html).toMatch(/data-current="false" aria-hidden="true"><svg[^]*?<\/svg>Skip break</)
   })
 
   it('marks only the current page in the sidebar', () => {

@@ -30,12 +30,25 @@
   --time-color: var(--color-break);
 }
 
-/* Mode label and session dots. */
+/* Mode label and session dots, side by side. */
 .timer-status {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  justify-content: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+/*
+ * In a column too narrow for the widest label beside the most dots a preset
+ * allows (about 450 px: "Short break · 4 of 4 sessions done" and 8 dots), the
+ * dots go under the label in every mode, so nothing moves when the mode changes.
+ */
+@container (width < 480px) {
+  .timer-status {
+    flex-direction: column;
+  }
 }
 
 /*
@@ -61,6 +74,7 @@
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
   letter-spacing: 0.08em;
+  text-align: center;
   text-transform: uppercase;
 }
 
@@ -154,13 +168,14 @@
   align-items: center;
   justify-content: center;
   min-height: 3.25rem;
-  padding: 0 var(--space-7);
   border-radius: 12px;
   font-size: 1rem;
   cursor: pointer;
 }
 
+/* 4 px more padding on the right optically balances the play triangle that starts the label. */
 .timer-primary {
+  padding: 0 28px 0 24px;
   border: none;
   background-color: var(--tone);
   color: var(--on-tone);
@@ -181,7 +196,7 @@
   grid-area: 1 / 1;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
+  gap: 8px;
   white-space: nowrap;
 }
 
@@ -194,8 +209,8 @@
 }
 
 .timer-secondary {
-  padding: 0 var(--space-6);
-  border: 1px solid var(--color-line);
+  padding: 0 24px 0 20px;
+  border: 1px solid var(--color-border-strong);
   background-color: transparent;
   color: var(--color-text);
   transition: background-color var(--duration-fast) ease;
@@ -216,9 +231,5 @@
 @media (width < 720px) {
   .timer {
     padding: var(--space-6) 0;
-  }
-
-  .timer-button {
-    padding: 0 var(--space-5);
   }
 }
