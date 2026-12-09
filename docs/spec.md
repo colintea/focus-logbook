@@ -140,7 +140,7 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
 - Session dots show progress toward the long break. **During a break the dots stay as they were when the focus session ended**; they update when the next focus timer appears (e.g. a long break just after midnight still shows the 4 dots that earned it). [D-67]
 - **Browser tab title** shows the remaining time and mode while a timer is running or paused (e.g. `24:13 · Focus`, `Paused · 24:13 · Focus`) and returns to `Timer · Logbook` when idle. [D-68]
 - Tag picker below the time (focus only). During a break, the same spot shows what comes next.
-- Buttons: Start focus / Pause, Stop (focus); Start break / Pause, Skip break (break).
+- Buttons: Start focus / Pause, Stop (focus); Start break / Pause, Skip break (break). **Button icons** are sized to the label (16 px play, pause and skip; 14 px stop), filled in the label's color with rounded shapes, 8 px from the label; icons are hidden from screen readers, so the visible label is the button's name. [D-72]
 - Footer: keyboard shortcuts on the left; **Today** total and **Streak** on the right, slightly larger, with the values in the accent color. (Phase 1 shows Today only; Streak arrives in phase 2.)
 - Keyboard shortcuts: **Space** start/pause, **E** edit time, **S** stop / skip break, **T** tag.
 - **End-of-session alert:** a soft chime plus a desktop notification when a focus session or break ends. The browser's notification permission is requested the first time the user starts a timer (never on page load). A **mute** option turns the chime off; if notification permission is denied, the chime still plays. [D-41]
@@ -158,7 +158,7 @@ Direction **A · Paper**, revised and approved 2026-12-08. Mockups: design canva
 | Surfaces (popover, buttons) | White `#FFFFFF` | `#1E2026` |
 | Text | Primary `#1B1C21`, secondary `#62656E` | Primary `#ECEDF1`, secondary `#9EA1AB` |
 | Lines | `#E4E5EA` | `#2A2C33` |
-| Strong border (secondary button outline) | `border-strong` `#D8DAE0` [D-71] | `#3A3D46` [D-71] |
+| Strong border (secondary button outline) | `border-strong` `#D8DAE0` [D-72] | `#3A3D46` [D-72] |
 | Accent | Indigo `#4B4FD1` (≈5.9:1 on background), white text on accent buttons | Lighter indigo `#9395E3` (≈6.6:1 on background), dark text on accent buttons |
 | Break color | Green `#2E7D4F` (≈4.7:1), white text on green buttons | Lighter green `#5CC48A` (≈8.4:1), dark text on green buttons |
 | Selected chip | Dark chip, light text | Light chip, dark text |
@@ -175,6 +175,15 @@ Direction **A · Paper**, revised and approved 2026-12-08. Mockups: design canva
 - **No flash of the wrong theme:** a small script **file** (not an inline script) runs before the app loads and sets the theme, so a reload never shows the wrong theme first. [D-53]
 - Accent and break colors are lightened in the dark theme so they keep their contrast on a dark background.
 - Built from phase 1 with shared **design tokens** (CSS variables for every color), so every screen supports both themes from the start. Components never use hard-coded colors.
+
+### 6.5 Pop-out mini timer [D-71]
+- A **pop-out button** on the timer screen opens a small **always-on-top window** with the timer, using the browser's Document Picture-in-Picture feature. It floats above other apps while you work.
+- **Supported:** Chrome and Edge 116+, Firefox 151+. Needs a secure context (HTTPS, or `localhost` during development). **Where it isn't supported** (Safari, phones), the button is hidden.
+- **Contents:** the remaining time, the mode label, and a **ring that fills around the Start/Pause button** as time passes (accent for focus, green for breaks); **Stop** (focus) and **Skip break** (break). An **expandable section** reveals the preset switcher, mute and Today's total (Streak added in phase 2). Editing the time and choosing a tag stay in the main tab.
+- **Keyboard:** Space (start/pause) and S (stop / skip break) work when the pop-out has focus.
+- **Main tab:** keeps showing the full timer; both stay in sync because they read the same timer state. Closing the pop-out leaves the timer running. Closing the main tab closes the pop-out (browser rule); one pop-out per tab.
+- **Design:** 2–3 mockups of the mini window are reviewed before building, using the same design tokens and both themes. Own design (D-29); TickTick's mini timer is a functional reference only.
+- The phase 6 desktop app remains the full version: own window frame, pin toggle, editing the time, and it runs with the browser closed.
 
 ---
 
@@ -301,7 +310,7 @@ GitHub: public repo, GitHub Actions on standard hosted runners, rulesets, secret
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Interview, spec, design mockups | **Done** (2026-12-08) |
-| 1 | Core timer and settings, running locally (both themes) | **In progress** (slices 1–4 done 2026-12-08: repo, CI, protected `main`, app shell, timer logic; slice 5 timer screen in progress) |
+| 1 | Core timer and settings, running locally (both themes) | **In progress** (slices 1–4 done 2026-12-08: repo, CI, protected `main`, app shell, timer logic; slice 5 timer screen in progress) Includes the pop-out mini timer (D-71). |
 | 2 | Streaks and heat map (Stats page) | |
 | 3 | Accounts and database (sync) | |
 | 4 | Azure deployment: Terraform, GitHub Actions, Key Vault, RBAC, monitoring | Budget alert first |
@@ -330,6 +339,7 @@ Platform notes:
 - Running stretches: one per running period, inside the session's start/end, non-overlapping, summing exactly to focused time. [D-63]
 - Progress bar and remaining time calculated from timestamps (correct after a background tab or a pause).
 - Resume after reload: a running or paused timer continues after a reload; one that finished or auto-ended while the app was closed is recorded at the real moment. [D-66]
+- Pop-out: button hidden where the browser can't open it; pop-out and main tab show the same time and state; Start/Pause, Stop and Skip break in the pop-out act on the same timer; closing the pop-out leaves the timer running. [D-71]
 - Alerts: chime + notification fire once per end; mute silences the chime; denied notification permission doesn't break the timer.
 - Midnight crossing: session started 23:55 counts toward the start day.
 - Time zones: local date stored from the device's zone; DST days (23/25 hours); travel between zones.
@@ -339,7 +349,7 @@ Platform notes:
 - Overlapping sessions counted once in totals and heat map.
 - Idempotent upload: same session uploaded twice → one record.
 - Last-write-wins for settings, presets and tags using server time; tag tombstones.
-- Themes: first visit follows the device setting; a manual choice wins over the device setting and survives a reload with no flash; an invalid stored value falls back to the device setting; every text/background token pair is at least 4.5:1 and every progress fill/track pair at least 3:1 in both themes (automated contrast test). [D-53, D-58, D-70]
+- Themes: first visit follows the device setting; a manual choice wins over the device setting and survives a reload with no flash; an invalid stored value falls back to the device setting; every text/background token pair is at least 4.5:1 and every progress fill/track pair at least 3:1 in both themes, and the `border-strong` token is defined in both themes (automated contrast test). [D-53, D-58, D-70]
 - **Authorization:** user A can never read, export or delete user B's data.
 - Step-up: sensitive endpoints reject tokens without the authentication context claim.
 - Account cap: user 101 gets "beta is full".

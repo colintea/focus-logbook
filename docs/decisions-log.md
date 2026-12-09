@@ -350,7 +350,22 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** Matches spec 6.2 ("a light track of the same color") with one new token, and keeps the bar visible to people with low vision.
 - **Alternatives:** A neutral grey track for both modes (one less token, loses the focus/break color cue on the track).
 
-### D-71 Secondary buttons get a stronger outline token
+---
+
+## 2026-12-08 — Phase 1 scope change: pop-out mini timer
+
+### D-71 Pop-out mini timer in the web app (phase 1, slice 11)
+- **What:** A pop-out button opens an always-on-top mini timer using the browser's Document Picture-in-Picture feature (Chrome/Edge 116+, Firefox 151+). It shows the time, the mode, a ring filling around Start/Pause, Stop / Skip break, and an expandable section with the preset switcher, mute and Today's total. The button is hidden where unsupported. The main tab keeps the full timer and both stay in sync. Built as a new slice 11 after alerts; wrap-up moves to slice 12. Mockups are reviewed first.
+- **Why:** I want a mini timer that stays visible over other apps from the first working version, not only in the phase 6 desktop app. It needs no install and no cost, and it works on `localhost`. It comes after alerts because it reuses presets, Today's total and mute; building it earlier would mean redoing it. The thin-screen design (D-69) means the pop-out only displays the same tested timer logic.
+- **Alternatives:** Desktop app only (phase 6, as originally planned); a basic pop-out right after slice 6 (sooner, more rework); phase 2. For unsupported browsers: a normal small window (can hide behind other windows); a visible button that explains. Main tab: a placeholder while the pop-out is open.
+- **Limits:** No Safari or phone support; the main tab must stay open; the browser draws the window frame (no custom pin button); one pop-out per tab. Editing the time and tags stay in the main tab.
+
+---
+
+## 2026-12-08 — Phase 1, slice 5 polish (timer buttons)
+
+### D-72 Secondary buttons get a stronger outline token
 - **What:** A new `border-strong` color token, `#D8DAE0` light and `#3A3D46` dark, outlines the timer's secondary button (Stop / Skip break) instead of the Lines color.
-- **Why:** Next to the solid primary button, the Lines color (≈1.2:1 on the background in light, ≈1.3:1 in dark) left the secondary button's edge faint. `border-strong` is ≈1.3:1 light and ≈1.7:1 dark. The outline isn't contrast-checked: the visible label identifies the button, so WCAG 1.4.11 doesn't require a 3:1 boundary.
+- **Why:** The old outline nearly disappeared in dark mode, which made Stop look like plain text. Next to the solid primary button, the Lines color (≈1.2:1 on the background in light, ≈1.3:1 in dark) left the secondary button's edge faint. `border-strong` is ≈1.3:1 light and ≈1.7:1 dark. The outline isn't contrast-checked: the visible label identifies the button, so WCAG 1.4.11 doesn't require a 3:1 boundary.
 - **Alternatives:** Keep Lines; a filled surface-colored secondary button.
+- **Note:** first drafted in the repo as D-71, which clashed with the pop-out decision above; renumbered to D-72.
