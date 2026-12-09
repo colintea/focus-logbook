@@ -25,7 +25,10 @@ describe('App', () => {
     // The mode label and the time, each as an element's whole text.
     expect(html).toMatch(/>Focus</)
     expect(html).toMatch(/>25:00</)
-    expect(html).toContain('Start focus')
+    // Each button holds all its faces for a fixed width; only the current one is visible.
+    expect(html).toMatch(/data-current="true"><svg[^]*?<\/svg>Start focus</)
+    expect(html).toMatch(/data-current="false" aria-hidden="true"><svg[^]*?<\/svg>Start break</)
+    expect(html).toMatch(/data-current="true">Stop</)
   })
 
   it('marks only the current page in the sidebar', () => {

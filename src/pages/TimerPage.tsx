@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { PauseIcon, PlayIcon } from '../components/icons.tsx'
 import {
+  BUTTON_FACES,
   dotStates,
   dotsLabel,
   formatClock,
@@ -8,10 +9,46 @@ import {
   nextLine,
   progressLabel,
   tabTitle,
+  type TimerButtonFace,
   timerControls,
 } from '../timer/display.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import './TimerPage.css'
+
+/**
+ * A button's content at a fixed width: every face the button can show sits in
+ * the same grid cell, and only the current one is visible (and read by screen
+ * readers). The button is as wide as its longest face in any mode and font,
+ * so it never changes width when its label changes.
+ */
+function ButtonFaces({
+  faces,
+  current,
+  withIcons = false,
+}: {
+  faces: readonly TimerButtonFace[]
+  current: TimerButtonFace
+  withIcons?: boolean
+}) {
+  return (
+    <span className="timer-button-faces">
+      {faces.map((face) => {
+        const isCurrent = face.label === current.label
+        return (
+          <span
+            key={face.label}
+            className="timer-button-face"
+            data-current={isCurrent}
+            aria-hidden={isCurrent ? undefined : true}
+          >
+            {withIcons && (face.action === 'pause' ? <PauseIcon /> : <PlayIcon />)}
+            {face.label}
+          </span>
+        )
+      })}
+    </span>
+  )
+}
 
 /**
  * The timer screen (spec 6.2, 6.3). Display only (D-69): every rule and every
@@ -68,8 +105,7 @@ export function TimerPage() {
 
       <div className="timer-buttons">
         <button type="button" className="timer-button timer-primary" onClick={() => act(primary.action)}>
-          {primary.action === 'pause' ? <PauseIcon /> : <PlayIcon />}
-          {primary.label}
+          <ButtonFaces faces={BUTTON_FACES.primary} current={primary} withIcons />
         </button>
         <button
           type="button"
@@ -77,7 +113,7 @@ export function TimerPage() {
           disabled={!secondary.enabled}
           onClick={() => act(secondary.action)}
         >
-          {secondary.label}
+          <ButtonFaces faces={BUTTON_FACES.secondary} current={secondary} />
         </button>
       </div>
 

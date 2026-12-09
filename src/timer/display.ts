@@ -98,10 +98,34 @@ export function progressLabel(mode: TimerMode): string {
 /** What a timer button does. */
 export type TimerAction = 'start' | 'pause' | 'resume' | 'stop' | 'skip'
 
-export interface TimerControl {
+/** What a button shows: its action and label. */
+export interface TimerButtonFace {
   readonly action: TimerAction
   readonly label: string
+}
+
+export interface TimerControl extends TimerButtonFace {
   readonly enabled: boolean
+}
+
+const START_FOCUS: TimerButtonFace = { action: 'start', label: 'Start focus' }
+const START_BREAK: TimerButtonFace = { action: 'start', label: 'Start break' }
+const PAUSE: TimerButtonFace = { action: 'pause', label: 'Pause' }
+const RESUME: TimerButtonFace = { action: 'resume', label: 'Resume' }
+const STOP: TimerButtonFace = { action: 'stop', label: 'Stop' }
+const SKIP_BREAK: TimerButtonFace = { action: 'skip', label: 'Skip break' }
+
+/**
+ * Every face each button can show, in any mode. The screen sizes each button
+ * to fit its longest face, so a button never changes width when its label
+ * changes (Start focus → Pause → Resume) or when the mode changes.
+ */
+export const BUTTON_FACES: {
+  readonly primary: readonly TimerButtonFace[]
+  readonly secondary: readonly TimerButtonFace[]
+} = {
+  primary: [START_FOCUS, START_BREAK, PAUSE, RESUME],
+  secondary: [STOP, SKIP_BREAK],
 }
 
 /**
@@ -114,18 +138,18 @@ export function timerControls(view: Pick<TimerView, 'mode' | 'status'>): {
   readonly secondary: TimerControl
 } {
   const isFocus = view.mode === 'focus'
-  let primary: TimerControl
+  let primary: TimerButtonFace
   if (view.status === 'running') {
-    primary = { action: 'pause', label: 'Pause', enabled: true }
+    primary = PAUSE
   } else if (view.status === 'paused') {
-    primary = { action: 'resume', label: 'Resume', enabled: true }
+    primary = RESUME
   } else {
-    primary = { action: 'start', label: isFocus ? 'Start focus' : 'Start break', enabled: true }
+    primary = isFocus ? START_FOCUS : START_BREAK
   }
   const secondary: TimerControl = isFocus
-    ? { action: 'stop', label: 'Stop', enabled: view.status !== 'idle' }
-    : { action: 'skip', label: 'Skip break', enabled: true }
-  return { primary, secondary }
+    ? { ...STOP, enabled: view.status !== 'idle' }
+    : { ...SKIP_BREAK, enabled: true }
+  return { primary: { ...primary, enabled: true }, secondary }
 }
 
 const FOCUS_ENDED: { readonly [O in FocusOutcome]: string } = {

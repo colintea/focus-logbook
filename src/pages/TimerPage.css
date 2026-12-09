@@ -123,7 +123,6 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
   min-height: 3.25rem;
   padding: 0 var(--space-7);
   border-radius: 12px;
@@ -138,7 +137,29 @@
   font-weight: var(--font-weight-medium);
 }
 
-.timer-primary > svg {
+/*
+ * Fixed width: every face the button can show sits in one grid cell, so the
+ * button is as wide as the longest. Only the current face is visible; the
+ * others keep their space but are hidden from sight and screen readers.
+ */
+.timer-button-faces {
+  display: grid;
+}
+
+.timer-button-face {
+  display: inline-flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.timer-button-face[data-current='false'] {
+  visibility: hidden;
+}
+
+.timer-button-face > svg {
   flex: none;
 }
 

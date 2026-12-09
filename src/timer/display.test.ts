@@ -3,6 +3,7 @@ import { dotsShown } from './cycle.ts'
 import { POMODORO } from './defaults.ts'
 import {
   announcement,
+  BUTTON_FACES,
   dotStates,
   dotsLabel,
   formatClock,
@@ -298,6 +299,22 @@ describe('timerControls', () => {
     expect(labels(offered, at(25))).toEqual(['start', 'Start break', 'skip', 'Skip break', true])
     expect(labels(running, at(26))).toEqual(['pause', 'Pause', 'skip', 'Skip break', true])
     expect(labels(ok(pauseTimer(running, ctx(at(26)))), at(27))).toEqual(['resume', 'Resume', 'skip', 'Skip break', true])
+  })
+
+  it('lists in BUTTON_FACES exactly the faces each button shows in every mode and status, so its fixed width fits', () => {
+    const shown = { primary: new Set<string>(), secondary: new Set<string>() }
+    for (const mode of ['focus', 'short_break', 'long_break'] as const) {
+      for (const status of ['idle', 'running', 'paused'] as const) {
+        const { primary, secondary } = timerControls({ mode, status })
+        expect(BUTTON_FACES.primary).toContainEqual({ action: primary.action, label: primary.label })
+        expect(BUTTON_FACES.secondary).toContainEqual({ action: secondary.action, label: secondary.label })
+        shown.primary.add(primary.label)
+        shown.secondary.add(secondary.label)
+      }
+    }
+    // No unused face either: it would make the button wider than it needs to be.
+    expect(BUTTON_FACES.primary.map((face) => face.label).sort()).toEqual([...shown.primary].sort())
+    expect(BUTTON_FACES.secondary.map((face) => face.label).sort()).toEqual([...shown.secondary].sort())
   })
 })
 
