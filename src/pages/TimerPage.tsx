@@ -65,7 +65,7 @@ export function TimerPage() {
   const { snapshot, act } = useTimer()
   const { state, view, announcement } = snapshot
   const { primary, secondary } = timerControls(view)
-  const next = nextLine(state)
+  const next = nextLine(view, state.preset)
   const paused = pausedLabel(view)
   const title = tabTitle(view)
 

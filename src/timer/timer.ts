@@ -15,7 +15,15 @@
  * end, so it is never lost.
  */
 
-import { afterBreak, addCountedSession, type Cycle, dotsShown, NEW_CYCLE, nextBreakMode } from './cycle.ts'
+import {
+  afterBreak,
+  addCountedSession,
+  type Cycle,
+  dotsShown,
+  focusSessionNumber,
+  NEW_CYCLE,
+  nextBreakMode,
+} from './cycle.ts'
 import {
   type EndedCountdown,
   elapsedMs,
@@ -117,6 +125,11 @@ export interface TimerView {
    */
   readonly dots: number
   readonly longBreakAfter: number
+  /**
+   * The focus session's number, 1 to longBreakAfter: during focus, the
+   * session at hand; during a break, the one that comes next (spec 3.4, D-62).
+   */
+  readonly focusSession: number
 }
 
 const BREAK_OUTCOME: { readonly [R in EndedCountdown['endReason']]: BreakOutcome } = {
@@ -343,6 +356,7 @@ export function viewTimer(state: TimerState, context: TimerContext): TimerView {
   const { countdown } = timer
   const plannedSeconds = countdown.plannedMinutes * 60
   const elapsedSeconds = elapsedMs(countdown, now) / 1000
+  const today = localDateIn(now, context.timeZone)
   return {
     mode: timer.mode,
     status: countdown.status,
@@ -351,7 +365,8 @@ export function viewTimer(state: TimerState, context: TimerContext): TimerView {
     remainingSeconds: plannedSeconds - elapsedSeconds,
     progress: elapsedSeconds / plannedSeconds,
     tagId: timer.mode === 'focus' ? timer.tagId : null,
-    dots: Math.min(dotsShown(cycle, timer.mode, localDateIn(now, context.timeZone)), preset.longBreakAfter),
+    dots: Math.min(dotsShown(cycle, timer.mode, today), preset.longBreakAfter),
     longBreakAfter: preset.longBreakAfter,
+    focusSession: focusSessionNumber(cycle, timer.mode, today, preset.longBreakAfter),
   }
 }

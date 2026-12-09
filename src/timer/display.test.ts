@@ -315,22 +315,61 @@ describe('session dots (spec 3.4; D-67)', () => {
 })
 
 describe('nextLine', () => {
-  it('shows what comes next during a break, offered or running', () => {
+  /** The "Up next" line for a state at a moment. */
+  const next = (state: TimerState, now: number) => nextLine(view(state, now), state.preset)
+
+  it('shows the next focus session and its length during a break, offered, running or paused', () => {
     const shortBreak = shortBreakOffered()
-    expect(nextLine(shortBreak)).toBe('Next: Focus · 25 min')
-    expect(nextLine(ok(startTimer(shortBreak, ctx(at(25)))))).toBe('Next: Focus · 25 min')
-    expect(nextLine(longBreakOffered())).toBe('Next: Focus · 25 min')
+    const onBreak = ok(startTimer(shortBreak, ctx(at(25))))
+    expect(next(shortBreak, at(25))).toBe('Up next: Focus · Session 2 · 25:00')
+    expect(next(onBreak, at(26))).toBe('Up next: Focus · Session 2 · 25:00')
+    expect(next(ok(pauseTimer(onBreak, ctx(at(26)))), at(27))).toBe('Up next: Focus · Session 2 · 25:00')
+
+    const three = completeSessions(fresh(), at(0), 3)
+    expect(next(three.state, three.now)).toBe('Up next: Focus · Session 4 · 25:00')
   })
 
-  it('uses the selected preset’s focus length', () => {
+  it('starts again from session 1 after the long break', () => {
+    expect(next(longBreakOffered(), at(100))).toBe('Up next: Focus · Session 1 · 25:00')
+    expect(next(ok(startTimer(longBreakOffered(), ctx(at(100)))), at(105))).toBe('Up next: Focus · Session 1 · 25:00')
+  })
+
+  it('uses the selected preset’s focus length and cycle', () => {
     const deepWork = { focusMinutes: 50, shortBreakMinutes: 10, longBreakMinutes: 20, longBreakAfter: 2 }
     const switched = ok(switchPreset(shortBreakOffered(), deepWork, ctx(at(25))))
-    expect(nextLine(switched)).toBe('Next: Focus · 50 min')
+    expect(next(switched, at(25))).toBe('Up next: Focus · Session 2 · 50:00')
+
+    const long = { ...POMODORO, focusMinutes: 120 }
+    expect(next(ok(switchPreset(shortBreakOffered(), long, ctx(at(25)))), at(25))).toBe(
+      'Up next: Focus · Session 2 · 120:00',
+    )
+  })
+
+  it('names session 1 once a break runs past midnight, as the next focus timer will', () => {
+    // Two sessions from 22:00 on the 8th in Toronto; the short break is offered at 22:50.
+    const two = completeSessions(fresh(), Date.parse('2026-12-09T03:00:00Z'), 2)
+    expect(next(two.state, two.now)).toBe('Up next: Focus · Session 3 · 25:00')
+
+    // Started at 23:58, still running at 00:01: the next focus timer starts the new day.
+    const onBreak = ok(startTimer(two.state, ctx(Date.parse('2026-12-09T04:58:00Z'))))
+    const afterMidnight = Date.parse('2026-12-09T05:01:00Z')
+    expect(next(onBreak, afterMidnight)).toBe('Up next: Focus · Session 1 · 25:00')
+  })
+
+  it('names the session the next focus timer’s label shows', () => {
+    const breaks: ReadonlyArray<readonly [TimerState, number, string]> = [
+      [shortBreakOffered(), at(25), '2'],
+      [longBreakOffered(), at(100), '1'],
+    ]
+    for (const [offered, now, session] of breaks) {
+      expect(next(offered, now)).toContain(`Session ${session} ·`)
+      expect(modeLabel(view(ok(skipBreak(offered, ctx(now))), now))).toBe(`Focus · Session ${session} of 4`)
+    }
   })
 
   it('is empty during focus, where the tag picker goes', () => {
-    expect(nextLine(fresh())).toBeNull()
-    expect(nextLine(ok(startTimer(fresh(), ctx(at(0)))))).toBeNull()
+    expect(next(fresh(), at(0))).toBeNull()
+    expect(next(ok(startTimer(fresh(), ctx(at(0)))), at(1))).toBeNull()
   })
 })
 

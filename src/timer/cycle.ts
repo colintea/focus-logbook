@@ -58,3 +58,17 @@ export function countOn(cycle: Cycle, localDate: string): number {
 export function dotsShown(cycle: Cycle, mode: TimerMode, today: string): number {
   return mode === 'focus' ? countOn(cycle, today) : cycle.count
 }
+
+/**
+ * The focus session's number in the cycle: during focus, the session at
+ * hand; during a break, the one that comes next. One more than the counted
+ * sessions before it on today's local date, at most longBreakAfter (after a
+ * switch to a preset with a smaller "long break after" mid-cycle, never
+ * "session 3 of 2"). After a long break, or once the local date has changed,
+ * the count starts again (D-62), so the session after a break isn't always
+ * the frozen dots (D-67) plus one.
+ */
+export function focusSessionNumber(cycle: Cycle, mode: TimerMode, today: string, longBreakAfter: number): number {
+  const before = mode === 'focus' ? cycle : afterBreak(cycle, mode)
+  return Math.min(countOn(before, today) + 1, longBreakAfter)
+}

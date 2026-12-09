@@ -128,6 +128,7 @@ describe('focus session lifecycle: idle → running ⇄ paused → ended (spec 3
       tagId: null,
       dots: 0,
       longBreakAfter: 4,
+      focusSession: 1,
     })
 
     const running = ok(startTimer(idle, ctx(at(0))))

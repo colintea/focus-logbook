@@ -11,7 +11,7 @@ export function useTimer(): { snapshot: TimerSnapshot; act: (action: TimerAction
   if (store === null) {
     throw new Error('useTimer must be used inside TimerProvider.')
   }
-  // The server snapshot (the smoke test's server render) is the same fresh focus timer.
+  // The server snapshot (the smoke tests' server renders) is the store's current snapshot.
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   return { snapshot, act: store.act }
 }

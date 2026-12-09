@@ -141,7 +141,7 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
 - **Browser tab title** shows the remaining time and mode while a timer is running or paused (e.g. `24:13 · Focus`, `Paused · 24:13 · Focus`) and returns to `Timer · Logbook` when idle. [D-68]
 - Tag picker below the time (focus only). During a break, the same spot shows what comes next.
 - Buttons: Start focus / Pause, Stop (focus); Start break / Pause, Skip break (break). **Button icons** are sized to the label (16 px play, pause and skip; 14 px stop), filled in the label's color with rounded shapes, 8 px from the label; icons are hidden from screen readers, so the visible label is the button's name. [D-72]
-- Footer: keyboard shortcuts on the left; **Today** total and **Streak** on the right, slightly larger, with the values in the accent color. (Phase 1 shows Today only; Streak arrives in phase 2.)
+- Footer: keyboard shortcuts on the left; **Today's** total and **Streak** on the right, slightly larger, with the values in the accent color. (Phase 1 shows Today only; Streak arrives in phase 2.)
 - Keyboard shortcuts: **Space** start/pause, **E** edit time, **S** stop / skip break, **T** tag.
 - **End-of-session alert:** a soft chime plus a desktop notification when a focus session or break ends. The browser's notification permission is requested the first time the user starts a timer (never on page load). A **mute** option turns the chime off; if notification permission is denied, the chime still plays. [D-41]
 - Settings, presets and tags sync across devices (see section 7). The theme choice does not (section 6.4).
@@ -349,7 +349,7 @@ Platform notes:
 - Overlapping sessions counted once in totals and heat map.
 - Idempotent upload: same session uploaded twice → one record.
 - Last-write-wins for settings, presets and tags using server time; tag tombstones.
-- Themes: first visit follows the device setting; a manual choice wins over the device setting and survives a reload with no flash; an invalid stored value falls back to the device setting; every text/background token pair is at least 4.5:1 and every progress fill/track pair at least 3:1 in both themes, and the `border-strong` token is defined in both themes (automated contrast test). [D-53, D-58, D-70]
+- Themes: first visit follows the device setting; a manual choice wins over the device setting and survives a reload with no flash; an invalid stored value falls back to the device setting; every text/background token pair is at least 4.5:1 and every progress fill/track pair at least 3:1 in both themes, and the `border-strong` token is defined in both themes (automated contrast test). [D-53, D-58, D-70, D-72]
 - **Authorization:** user A can never read, export or delete user B's data.
 - Step-up: sensitive endpoints reject tokens without the authentication context claim.
 - Account cap: user 101 gets "beta is full".

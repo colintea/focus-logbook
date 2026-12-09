@@ -7,7 +7,7 @@
 
 import type { FocusOutcome } from './session.ts'
 import type { BreakOutcome, Step, TimerState, TimerView } from './timer.ts'
-import type { TimerMode } from './validation.ts'
+import type { PresetLengths, TimerMode } from './validation.ts'
 
 const MODE_NAMES: { readonly [M in TimerMode]: string } = {
   focus: 'Focus',
@@ -46,15 +46,10 @@ export function formatClock(seconds: number, { padMinutes = true }: { padMinutes
  * done ("Short break · 2 of 4 sessions done"), as the focus session left them
  * (D-67). The same while paused, so the label and dots stay put.
  */
-export function modeLabel(view: Pick<TimerView, 'mode' | 'dots' | 'longBreakAfter'>): string {
-  if (view.mode !== 'focus') {
-    return `${modeName(view.mode)} · ${dotsLabel(view)}`
-  }
-  // After a switch to a preset with a smaller "long break after" mid-cycle,
-  // the dots can already be full: the session at hand is then the last one
-  // before the long break, never "Session 3 of 2".
-  const session = Math.min(view.dots + 1, view.longBreakAfter)
-  return `Focus · Session ${session} of ${view.longBreakAfter}`
+export function modeLabel(view: Pick<TimerView, 'mode' | 'dots' | 'longBreakAfter' | 'focusSession'>): string {
+  return view.mode === 'focus'
+    ? `Focus · Session ${view.focusSession} of ${view.longBreakAfter}`
+    : `${modeName(view.mode)} · ${dotsLabel(view)}`
 }
 
 /** "Paused" while the timer is paused, shown above the mode label and dots; null otherwise. */
@@ -80,11 +75,19 @@ export function tabTitle(view: Pick<TimerView, 'mode' | 'status' | 'remainingSec
 
 /**
  * During a break, the line where the tag picker sits during focus: what comes
- * next ("Next: Focus · 25 min"). A break is always followed by a fresh focus
- * timer of the preset's length (spec 3.2, 6.2). Null during focus.
+ * next, as in the mockup ("Up next: Focus · Session 3 · 25:00"). A break is
+ * always followed by a fresh focus timer of the preset's length (spec 3.2,
+ * 6.2); its session number is the one its label will show, so session 1 after
+ * a long break or on a new day. Null during focus.
  */
-export function nextLine(state: TimerState): string | null {
-  return state.timer.mode === 'focus' ? null : `Next: Focus · ${state.preset.focusMinutes} min`
+export function nextLine(
+  view: Pick<TimerView, 'mode' | 'focusSession'>,
+  preset: Pick<PresetLengths, 'focusMinutes'>,
+): string | null {
+  if (view.mode === 'focus') {
+    return null
+  }
+  return `Up next: Focus · Session ${view.focusSession} · ${formatClock(preset.focusMinutes * 60)}`
 }
 
 export type DotState = 'done' | 'current' | 'todo'

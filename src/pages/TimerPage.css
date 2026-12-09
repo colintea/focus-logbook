@@ -152,6 +152,7 @@
   min-height: var(--size-hit);
   color: var(--color-text-secondary);
   font-size: 0.875rem; /* 14 px */
+  text-align: center; /* stays centered if it wraps in a narrow window */
 }
 
 .timer-buttons {
