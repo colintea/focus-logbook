@@ -1,0 +1,174 @@
+/**
+ * What the timer screen shows, as text and simple values (spec 6.2, 6.3;
+ * D-33, D-67, D-68). Pure functions over the logic's TimerView and
+ * TimerState, so every display rule is tested here and the screen only renders
+ * the results (D-69).
+ */
+
+import type { FocusOutcome } from './session.ts'
+import type { BreakOutcome, Step, TimerState, TimerView } from './timer.ts'
+import type { TimerMode } from './validation.ts'
+
+const MODE_NAMES: { readonly [M in TimerMode]: string } = {
+  focus: 'Focus',
+  short_break: 'Short break',
+  long_break: 'Long break',
+}
+
+/** The mode in words, so color is never the only signal (D-33): "Focus", "Short break", "Long break". */
+export function modeName(mode: TimerMode): string {
+  return MODE_NAMES[mode]
+}
+
+/**
+ * A time as minutes:seconds. Rounded up to the whole second, so a 25-minute
+ * timer shows 25:00 at the start and 00:00 only at the end. Minutes go past
+ * 59 (a 120-minute session shows 120:00).
+ *
+ * On the timer the minutes have at least two digits (05:00), so the digits
+ * keep their width as the time runs down; the tab title uses as few as
+ * needed (5:00). Throws a RangeError for a time that isn't a finite number.
+ */
+export function formatClock(seconds: number, { padMinutes = true }: { padMinutes?: boolean } = {}): string {
+  if (!Number.isFinite(seconds)) {
+    throw new RangeError('The time must be a finite number of seconds.')
+  }
+  const whole = Math.max(0, Math.ceil(seconds))
+  const minutes = String(Math.floor(whole / 60))
+  const rest = String(whole % 60).padStart(2, '0')
+  return `${padMinutes ? minutes.padStart(2, '0') : minutes}:${rest}`
+}
+
+/** The label above the time: the mode, after "Paused" while paused ("Paused · Focus"). */
+export function modeLabel(view: Pick<TimerView, 'mode' | 'status'>): string {
+  return view.status === 'paused' ? `Paused · ${modeName(view.mode)}` : modeName(view.mode)
+}
+
+/** The tab title on the timer screen when no timer has started (D-68). */
+export const IDLE_TITLE = 'Timer · Logbook'
+
+/**
+ * The browser tab title (D-68): "24:13 · Focus" while running,
+ * "Paused · 24:13 · Focus" while paused, "Timer · Logbook" before a focus
+ * session or break starts.
+ */
+export function tabTitle(view: Pick<TimerView, 'mode' | 'status' | 'remainingSeconds'>): string {
+  if (view.status === 'idle') {
+    return IDLE_TITLE
+  }
+  const time = `${formatClock(view.remainingSeconds, { padMinutes: false })} · ${modeName(view.mode)}`
+  return view.status === 'paused' ? `Paused · ${time}` : time
+}
+
+/**
+ * During a break, the line where the tag picker sits during focus: what comes
+ * next ("Next: Focus · 25 min"). A break is always followed by a fresh focus
+ * timer of the preset's length (spec 3.2, 6.2). Null during focus.
+ */
+export function nextLine(state: TimerState): string | null {
+  return state.timer.mode === 'focus' ? null : `Next: Focus · ${state.preset.focusMinutes} min`
+}
+
+export type DotState = 'done' | 'current' | 'todo'
+
+/**
+ * One dot per session before the long break (spec 3.4): done for each counted
+ * session; during focus, the next dot marks the session at hand. The count
+ * comes from the view, so it is frozen during a break (D-67).
+ */
+export function dotStates(view: Pick<TimerView, 'mode' | 'dots' | 'longBreakAfter'>): readonly DotState[] {
+  return Array.from({ length: view.longBreakAfter }, (_, index): DotState => {
+    if (index < view.dots) {
+      return 'done'
+    }
+    return index === view.dots && view.mode === 'focus' ? 'current' : 'todo'
+  })
+}
+
+/** The dots in words, for screen readers: "2 of 4 sessions done". */
+export function dotsLabel(view: Pick<TimerView, 'dots' | 'longBreakAfter'>): string {
+  return `${view.dots} of ${view.longBreakAfter} sessions done`
+}
+
+/** The progress bar's accessible name: "Focus progress", "Short break progress". */
+export function progressLabel(mode: TimerMode): string {
+  return `${modeName(mode)} progress`
+}
+
+/** What a timer button does. */
+export type TimerAction = 'start' | 'pause' | 'resume' | 'stop' | 'skip'
+
+export interface TimerControl {
+  readonly action: TimerAction
+  readonly label: string
+  readonly enabled: boolean
+}
+
+/**
+ * The two buttons (spec 6.2). The main one starts, pauses or resumes. The
+ * other is Stop during focus, usable once the session has started, or Skip
+ * break during a break, usable before or after the break starts.
+ */
+export function timerControls(view: Pick<TimerView, 'mode' | 'status'>): {
+  readonly primary: TimerControl
+  readonly secondary: TimerControl
+} {
+  const isFocus = view.mode === 'focus'
+  let primary: TimerControl
+  if (view.status === 'running') {
+    primary = { action: 'pause', label: 'Pause', enabled: true }
+  } else if (view.status === 'paused') {
+    primary = { action: 'resume', label: 'Resume', enabled: true }
+  } else {
+    primary = { action: 'start', label: isFocus ? 'Start focus' : 'Start break', enabled: true }
+  }
+  const secondary: TimerControl = isFocus
+    ? { action: 'stop', label: 'Stop', enabled: view.status !== 'idle' }
+    : { action: 'skip', label: 'Skip break', enabled: true }
+  return { primary, secondary }
+}
+
+const FOCUS_ENDED: { readonly [O in FocusOutcome]: string } = {
+  completed: 'Focus session complete.',
+  stopped_early: 'Focus session stopped.',
+  auto_ended: 'Focus session ended after 60 minutes paused.',
+}
+
+const BREAK_ENDED: { readonly [O in BreakOutcome]: string } = {
+  completed: 'complete.',
+  skipped: 'skipped.',
+  auto_ended: 'ended after 60 minutes paused.',
+}
+
+/** The status changes worth announcing, keyed "before>after". */
+const STATUS_CHANGED: { readonly [change: string]: string | undefined } = {
+  'idle>running': 'started.',
+  'running>paused': 'paused.',
+  'paused>running': 'resumed.',
+}
+
+/**
+ * What screen readers hear after an action or a tick: changes of state only,
+ * never the time ticking down (spec 6.3). A run that ended is announced with
+ * what comes next; a refused action with the reason. Null when nothing
+ * changed, so the last announcement stays.
+ */
+export function announcement(before: TimerState, step: Step): string | null {
+  const after = step.state.timer
+  const { ended } = step
+  if (ended !== null) {
+    let endText: string
+    if (ended.type === 'break_ended') {
+      endText = `${modeName(ended.mode)} ${BREAK_ENDED[ended.outcome]}`
+    } else {
+      endText = FOCUS_ENDED[ended.type === 'focus_saved' ? ended.record.outcome : ended.outcome]
+    }
+    const nextText = after.mode === 'focus' ? 'Ready to focus.' : `${modeName(after.mode)} ready to start.`
+    return `${endText} ${nextText}`
+  }
+  if (step.error !== null) {
+    return step.error
+  }
+  const change = STATUS_CHANGED[`${before.timer.countdown.status}>${after.countdown.status}`]
+  return change === undefined ? null : `${modeName(after.mode)} ${change}`
+}

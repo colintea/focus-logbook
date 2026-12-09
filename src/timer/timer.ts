@@ -15,7 +15,7 @@
  * end, so it is never lost.
  */
 
-import { afterBreak, addCountedSession, countOn, type Cycle, NEW_CYCLE, nextBreakMode } from './cycle.ts'
+import { afterBreak, addCountedSession, type Cycle, dotsShown, NEW_CYCLE, nextBreakMode } from './cycle.ts'
 import {
   type EndedCountdown,
   elapsedMs,
@@ -37,14 +37,6 @@ import {
   validatePlannedMinutes,
   validatePresetLengths,
 } from './validation.ts'
-
-/** The default preset: 25 min focus, 5 min short break, 15 min long break after 4 sessions (spec 6.1). */
-export const POMODORO: PresetLengths = Object.freeze({
-  focusMinutes: 25,
-  shortBreakMinutes: 5,
-  longBreakMinutes: 15,
-  longBreakAfter: 4,
-})
 
 /** What every operation is given, instead of reading the device itself. */
 export interface TimerContext {
@@ -119,7 +111,10 @@ export interface TimerView {
   readonly progress: number
   /** The focus session's tag; always null during a break. */
   readonly tagId: string | null
-  /** Session dots filled today, at most longBreakAfter (spec 3.4). */
+  /**
+   * Session dots filled, at most longBreakAfter (spec 3.4): today's count
+   * during focus, frozen as the focus session left it during a break (D-67).
+   */
   readonly dots: number
   readonly longBreakAfter: number
 }
@@ -356,7 +351,7 @@ export function viewTimer(state: TimerState, context: TimerContext): TimerView {
     remainingSeconds: plannedSeconds - elapsedSeconds,
     progress: elapsedSeconds / plannedSeconds,
     tagId: timer.mode === 'focus' ? timer.tagId : null,
-    dots: Math.min(countOn(cycle, localDateIn(now, context.timeZone)), preset.longBreakAfter),
+    dots: Math.min(dotsShown(cycle, timer.mode, localDateIn(now, context.timeZone)), preset.longBreakAfter),
     longBreakAfter: preset.longBreakAfter,
   }
 }

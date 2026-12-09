@@ -2,10 +2,13 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 // D-58: every text/background token pair must reach WCAG AA contrast (4.5:1)
-// in both themes. The colors are read from tokens.css itself, so a later
-// color change can't quietly make text unreadable.
+// in both themes. D-70: every progress bar fill/track pair must reach 3:1,
+// the WCAG minimum for non-text graphics. The colors are read from tokens.css
+// itself, so a later color change can't quietly make text or the progress bar
+// hard to see.
 
-const MIN_RATIO = 4.5
+const TEXT_MIN_RATIO = 4.5
+const NON_TEXT_MIN_RATIO = 3
 
 const COLOR_TOKENS = [
   'bg',
@@ -18,13 +21,14 @@ const COLOR_TOKENS = [
   'accent-tint',
   'break',
   'on-break',
+  'break-tint',
   'chip-selected-bg',
   'chip-selected-text',
 ] as const
 type ColorToken = (typeof COLOR_TOKENS)[number]
 
-/** Foreground on background. */
-const PAIRS: ReadonlyArray<readonly [ColorToken, ColorToken]> = [
+/** Text: foreground on background. */
+const TEXT_PAIRS: ReadonlyArray<readonly [ColorToken, ColorToken]> = [
   ['text', 'bg'],
   ['text', 'surface'],
   ['text-secondary', 'bg'],
@@ -35,6 +39,17 @@ const PAIRS: ReadonlyArray<readonly [ColorToken, ColorToken]> = [
   ['break', 'bg'],
   ['on-break', 'break'],
   ['chip-selected-text', 'chip-selected-bg'],
+]
+
+/** Progress bar: fill on track, focus then break (D-70). */
+const FILL_TRACK_PAIRS: ReadonlyArray<readonly [ColorToken, ColorToken]> = [
+  ['accent', 'accent-tint'],
+  ['break', 'break-tint'],
+]
+
+const CHECKS = [
+  ...TEXT_PAIRS.map(([fg, bg]) => ({ fg, bg, kind: 'text', min: TEXT_MIN_RATIO })),
+  ...FILL_TRACK_PAIRS.map(([fg, bg]) => ({ fg, bg, kind: 'fill/track', min: NON_TEXT_MIN_RATIO })),
 ]
 
 const THEME_SELECTORS = {
@@ -94,15 +109,15 @@ describe.each(Object.entries(THEME_SELECTORS))('%s theme', (theme, selector) => 
     expect(missing, `${theme} theme: missing, or not a 6-digit hex value: ${missing.join(', ')}`).toEqual([])
   })
 
-  for (const [fg, bg] of PAIRS) {
+  for (const { fg, bg, kind, min } of CHECKS) {
     const fgHex = colors.get(fg)
     const bgHex = colors.get(bg)
     const ratio = fgHex && bgHex ? contrastRatio(hexToRgb(fgHex), hexToRgb(bgHex)) : Number.NaN
 
-    it(`${fg} on ${bg}: ${ratio.toFixed(2)}:1`, () => {
+    it(`${kind} ${fg} on ${bg}: ${ratio.toFixed(2)}:1 (at least ${min}:1)`, () => {
       expect(fgHex && bgHex, `${theme} theme: ${fg} on ${bg} can't be checked, a color is missing`).toBeTruthy()
-      expect(ratio, `${theme} theme: ${fg} on ${bg} is ${ratio.toFixed(2)}:1, below ${MIN_RATIO}:1`).toBeGreaterThanOrEqual(
-        MIN_RATIO,
+      expect(ratio, `${theme} theme: ${kind} ${fg} on ${bg} is ${ratio.toFixed(2)}:1, below ${min}:1`).toBeGreaterThanOrEqual(
+        min,
       )
     })
   }

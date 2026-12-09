@@ -319,3 +319,33 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** Someone returning after an hour away has already rested, so offering a 5-minute break would be odd. Treating the pause as the break keeps the cycle consistent without a special case for "missed" breaks.
 - **Alternatives:** Offer the break as after a completed session (literal reading of D-61); save the session but don't fill a dot.
 - **Found by:** Claude Code flagged the ambiguity during slice 4; the spec had listed only "completed or stopped early" in brackets.
+
+---
+
+## 2026-12-08 — Phase 1, slice 5 (timer screen)
+
+### D-66 An in-progress timer survives a reload or accidental tab close
+- **What:** The running or paused timer (focus or break) is kept in the browser (IndexedDB, built in slice 7) and resumes when the app is reopened on that device. If it finished or auto-ended while closed, it is recorded at the real moment (D-64). No chime or notification can play while the app is closed.
+- **Why:** One stray reload shouldn't cost 40 minutes of focus. The timestamp-based logic (D-64) makes resuming exact with no extra rules.
+- **Alternatives:** A reload abandons the session (simpler, loses real work).
+- **Open for slice 7:** two tabs on the same device both resuming the same timer.
+
+### D-67 Session dots freeze during breaks
+- **What:** During a break the dots show the state when the focus session ended; they update when the next focus timer appears.
+- **Why:** A long break offered just after midnight (D-11, D-62) would otherwise show 0 dots and look like a bug. Freezing applies to every break, so there's one rule.
+- **Alternatives:** Always show today's count; hide the dots during breaks.
+
+### D-68 The browser tab title shows the remaining time while a timer runs
+- **What:** `24:13 · Focus` while running, `Paused · 24:13 · Focus` while paused, `Timer · Logbook` when idle.
+- **Why:** Lets you check the timer from another tab without switching. Common in focus timers.
+- **Alternatives:** Static title.
+
+### D-69 Screens stay thin; browser-level tests run against the deployed app from phase 4
+- **What:** All timer rules live in the tested logic (slice 4); screens only display it and call it. Screens are checked with the smoke render test and a manual checklist in each PR. In phase 4, a browser-level smoke test runs against the live Azure URL after each deployment.
+- **Why:** No new dependencies now, and the rules most likely to break are already covered by 144 tests. A post-deployment smoke test is the more valuable ops control: it proves the *deployed* app works, not just the code.
+- **Alternatives:** Component tests with jsdom + Testing Library now (2–3 dev dependencies); Playwright end-to-end tests in every PR (strongest signal, slower CI, browser downloads).
+
+### D-70 Progress bar tracks use light tints; fill/track pairs checked at 3:1
+- **What:** The focus bar fills in accent on the existing `accent-tint` track. The break bar fills in green on a new `break-tint` token (10% green mixed into the background): `#E3EBE8` light (≈4.2:1), `#1C2725` dark (≈7.1:1). The contrast test checks fill/track pairs at 3:1, the WCAG minimum for non-text graphics; text pairs stay at 4.5:1.
+- **Why:** Matches spec 6.2 ("a light track of the same color") with one new token, and keeps the bar visible to people with low vision.
+- **Alternatives:** A neutral grey track for both modes (one less token, loses the focus/break color cue on the track).

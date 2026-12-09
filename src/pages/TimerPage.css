@@ -1,0 +1,173 @@
+/*
+ * The timer screen (spec 6.2, 6.3). Sizes follow the approved mockup (design
+ * canvas, row A). Colors come from tokens only: focus uses the accent, breaks
+ * the break green (D-33), each through the --tone variables below.
+ */
+
+.timer {
+  --tone: var(--color-accent);
+  --on-tone: var(--color-on-accent);
+  --tone-tint: var(--color-accent-tint);
+  --time-color: var(--color-text);
+
+  /* The time scales with this element's width (cqi units below). */
+  container-type: inline-size;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-5);
+  padding: var(--space-8) 0;
+}
+
+/* Break state (D-33): the time, the main button and the progress bar turn green. */
+.timer[data-mode='short_break'],
+.timer[data-mode='long_break'] {
+  --tone: var(--color-break);
+  --on-tone: var(--color-on-break);
+  --tone-tint: var(--color-break-tint);
+  --time-color: var(--color-break);
+}
+
+/* Mode label and session dots. */
+.timer-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.timer-mode {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.timer-dots {
+  display: flex;
+  gap: 6px;
+}
+
+/* Dots still to come: an outline in the secondary text color, which keeps 3:1 against the background. */
+.timer-dot {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--color-text-secondary);
+  border-radius: var(--radius-full);
+}
+
+.timer-dot[data-state='done'] {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent);
+}
+
+/* The focus session at hand. */
+.timer-dot[data-state='current'] {
+  border-color: var(--tone);
+}
+
+/* Progress bar (D-32, D-70): fills left to right, on a light track of the same color. */
+.timer-progress {
+  width: 26.25rem; /* 420 px */
+  max-width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background-color: var(--tone-tint);
+}
+
+.timer-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background-color: var(--tone);
+}
+
+/*
+ * The time: Inter ExtraLight at 168 px, equal-width digits (spec 6.3). On
+ * narrow windows it shrinks with the content width, so even 120:00 fits.
+ */
+.timer-time {
+  padding: 0 var(--space-3) 10px;
+  color: var(--time-color);
+  font-size: min(var(--font-size-timer), 26cqi);
+  font-weight: var(--font-weight-extralight);
+  letter-spacing: -0.04em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/*
+ * The tag picker's place during focus (slice 9; empty for now) and the
+ * "Next" line during a break. The same height either way, so nothing moves
+ * when the mode changes.
+ */
+.timer-below {
+  display: flex;
+  align-items: center;
+  min-height: var(--size-hit);
+  color: var(--color-text-secondary);
+  font-size: 0.875rem; /* 14 px */
+}
+
+.timer-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  padding-top: var(--space-1);
+}
+
+/* 52 px tall: above the 44 px minimum target (spec 6.3). Keyboard focus gets the ring from global.css. */
+.timer-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 3.25rem;
+  padding: 0 var(--space-7);
+  border-radius: 12px;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.timer-primary {
+  border: none;
+  background-color: var(--tone);
+  color: var(--on-tone);
+  font-weight: var(--font-weight-medium);
+}
+
+.timer-primary > svg {
+  flex: none;
+}
+
+.timer-secondary {
+  padding: 0 var(--space-6);
+  border: 1px solid var(--color-line);
+  background-color: transparent;
+  color: var(--color-text);
+  transition: background-color var(--duration-fast) ease;
+}
+
+.timer-secondary:disabled {
+  color: var(--color-text-secondary);
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .timer-secondary:enabled:hover {
+    background-color: var(--color-surface);
+  }
+}
+
+/* Narrow windows (the icon rail, D-56). Keep the breakpoint in step with App.css. */
+@media (width < 720px) {
+  .timer {
+    padding: var(--space-6) 0;
+  }
+
+  .timer-button {
+    padding: 0 var(--space-5);
+  }
+}

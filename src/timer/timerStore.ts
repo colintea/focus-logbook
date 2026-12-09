@@ -1,0 +1,113 @@
+/**
+ * Holds the app's timer while the app is open: the logic's state, what the
+ * screen shows now, the latest screen-reader announcement, and the counted
+ * session records. Records are kept in memory only, and never logged; saving
+ * them, and resuming a timer after a reload (D-66), arrive in slice 7.
+ *
+ * No timer rules live here. Each button press or tick runs one timer.ts
+ * operation with the device inputs from `contextAt`, and the words come from
+ * display.ts. It is plain TypeScript with a subscribe/getSnapshot pair: React
+ * reads it with useSyncExternalStore, and tests drive it with their own clock.
+ */
+
+import { announcement, type TimerAction } from './display.ts'
+import type { SessionRecord } from './session.ts'
+import {
+  advanceTimer,
+  createTimerState,
+  pauseTimer,
+  resumeTimer,
+  skipBreak,
+  startTimer,
+  type Step,
+  stopFocus,
+  type TimerContext,
+  type TimerState,
+  type TimerView,
+  viewTimer,
+} from './timer.ts'
+import type { PresetLengths } from './validation.ts'
+
+export interface TimerSnapshot {
+  readonly state: TimerState
+  /** What to show, as of the last button press or tick. */
+  readonly view: TimerView
+  /** The latest change of state, for the screen reader status region; empty until the first one. */
+  readonly announcement: string
+  /** Counted sessions that ended since the app opened, oldest first. In memory only (slice 7 saves them). */
+  readonly records: readonly SessionRecord[]
+}
+
+export interface TimerStore {
+  readonly getSnapshot: () => TimerSnapshot
+  readonly subscribe: (listener: () => void) => () => void
+  /**
+   * Catches up with the clock. The app calls it about once a second while a
+   * timer has started, and as soon as the tab is visible again; a run that
+   * ended meanwhile is reported at the moment it really ended (D-64).
+   */
+  readonly tick: () => void
+  /** A button press. */
+  readonly act: (action: TimerAction) => void
+}
+
+type Operation = (state: TimerState, context: TimerContext) => Step
+
+const OPERATIONS: { readonly [A in TimerAction]: Operation } = {
+  start: startTimer,
+  pause: pauseTimer,
+  resume: resumeTimer,
+  stop: stopFocus,
+  skip: skipBreak,
+}
+
+function sameView(a: TimerView, b: TimerView): boolean {
+  return (Object.keys(a) as (keyof TimerView)[]).every((key) => a[key] === b[key])
+}
+
+/**
+ * Starts on a fresh focus timer with the given preset. `contextAt` returns
+ * the device inputs at the moment it is called: the current time, the time
+ * zone and a session ID maker (deviceContext(Date.now()) in the app).
+ */
+export function createTimerStore(preset: PresetLengths, contextAt: () => TimerContext): TimerStore {
+  const initial = createTimerState(preset)
+  let snapshot: TimerSnapshot = { state: initial, view: viewTimer(initial, contextAt()), announcement: '', records: [] }
+  const listeners = new Set<() => void>()
+
+  function apply(operation: Operation): void {
+    const context = contextAt()
+    const step = operation(snapshot.state, context)
+    const { ended } = step
+    const next: TimerSnapshot = {
+      state: step.state,
+      view: viewTimer(step.state, context),
+      announcement: announcement(snapshot.state, step) ?? snapshot.announcement,
+      records: ended?.type === 'focus_saved' ? [...snapshot.records, ended.record] : snapshot.records,
+    }
+    const unchanged =
+      next.state === snapshot.state &&
+      next.announcement === snapshot.announcement &&
+      next.records === snapshot.records &&
+      sameView(next.view, snapshot.view)
+    if (unchanged) {
+      return // Keep the same snapshot, so nothing re-renders.
+    }
+    snapshot = next
+    for (const listener of listeners) {
+      listener()
+    }
+  }
+
+  return {
+    getSnapshot: () => snapshot,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    tick: () => apply(advanceTimer),
+    act: (action) => apply(OPERATIONS[action]),
+  }
+}

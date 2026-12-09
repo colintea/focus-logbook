@@ -99,3 +99,28 @@ export function DeviceIcon({ className }: IconProps) {
     </Icon>
   )
 }
+
+/** Solid shapes for the timer's main button, which draw in the button's text color. */
+function SolidIcon({ className, children }: IconProps & { children: ReactNode }) {
+  return (
+    <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      {children}
+    </svg>
+  )
+}
+
+export function PlayIcon({ className }: IconProps) {
+  return (
+    <SolidIcon className={className}>
+      <path d="M8 5v14l11-7z" />
+    </SolidIcon>
+  )
+}
+
+export function PauseIcon({ className }: IconProps) {
+  return (
+    <SolidIcon className={className}>
+      <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />
+    </SolidIcon>
+  )
+}

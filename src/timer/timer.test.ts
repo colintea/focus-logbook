@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
+import { POMODORO } from './defaults.ts'
 import type { SessionRecord } from './session.ts'
 import {
   advanceTimer,
   createTimerState,
   pauseTimer,
-  POMODORO,
   resumeTimer,
   setPlannedMinutes,
   setTag,
@@ -594,11 +594,13 @@ describe('long-break cycle (spec 3.4; D-60, D-62)', () => {
     const two = completeSessions(createTimerState(POMODORO), at(0), 2)
     expect(viewTimer(two.state, ctx(two.now)).dots).toBe(2)
 
-    // Wednesday 2026-12-09, 08:00 in Toronto.
+    // Wednesday 2026-12-09, 08:00 in Toronto. The short break still on offer keeps its dots (D-67)...
     const nextMorning = Date.parse('2026-12-09T13:00:00Z')
-    expect(viewTimer(two.state, ctx(nextMorning)).dots).toBe(0)
+    expect(viewTimer(two.state, ctx(nextMorning)).dots).toBe(2)
 
+    // ...and the next focus timer shows the new date's empty dots.
     const focus = ok(skipBreak(two.state, ctx(nextMorning)))
+    expect(viewTimer(focus, ctx(nextMorning)).dots).toBe(0)
     const step = completeRun(focus, nextMorning)
     expect(saved(step).localDate).toBe('2026-12-09')
     expect(step.state.timer.mode).toBe('short_break')
@@ -618,10 +620,13 @@ describe('long-break cycle (spec 3.4; D-60, D-62)', () => {
       startedAt: '2026-12-09T04:55:00.000Z',
       endedAt: '2026-12-09T05:20:00.000Z',
     })
-    // It filled the 4th dot of the 8th, so the long break is offered...
+    // It filled the 4th dot of the 8th, so the long break is offered, and
+    // during the break the dots stay as the session left them (D-67)...
     expect(step.state.timer.mode).toBe('long_break')
-    // ...but it's now the 9th, which starts with empty dots.
-    expect(viewTimer(step.state, ctx(Date.parse('2026-12-09T05:20:00Z'))).dots).toBe(0)
+    expect(viewTimer(step.state, ctx(Date.parse('2026-12-09T05:20:00Z'))).dots).toBe(4)
+    // ...then the next focus timer shows the 9th, which starts with empty dots.
+    const next = ok(skipBreak(step.state, ctx(Date.parse('2026-12-09T05:21:00Z'))))
+    expect(viewTimer(next, ctx(Date.parse('2026-12-09T05:21:00Z'))).dots).toBe(0)
   })
 })
 

@@ -18,11 +18,14 @@ function linkTo(html: string, path: string): string | undefined {
 }
 
 describe('App', () => {
-  it('renders the shell with the Logbook wordmark and the timer page', () => {
+  it('renders the shell with the Logbook wordmark and the timer page on a fresh focus timer', () => {
     const html = renderAt('/')
 
     expect(html).toContain('Logbook')
-    expect(html).toContain('The timer arrives in the next slices.')
+    // The mode label and the time, each as an element's whole text.
+    expect(html).toMatch(/>Focus</)
+    expect(html).toMatch(/>25:00</)
+    expect(html).toContain('Start focus')
   })
 
   it('marks only the current page in the sidebar', () => {

@@ -3,8 +3,8 @@
  * Components use these custom properties and never hard-coded colors.
  *
  * Color tokens are literal hex values on purpose: src/styles/contrast.test.ts
- * parses them and fails CI if a text/background pair drops below 4.5:1 in
- * either theme (D-58).
+ * parses them and fails CI if a text/background pair drops below 4.5:1, or a
+ * progress bar fill/track pair below 3:1, in either theme (D-58, D-70).
  *
  * public/theme-init.js sets data-theme on <html> before the first paint
  * (D-53). Light is the default; dark overrides the colors only.
@@ -24,6 +24,7 @@
   --color-accent-tint: #E6E6F5; /* 10% accent on bg: current sidebar link (D-59) */
   --color-break: #2E7D4F;
   --color-on-break: #FFFFFF;
+  --color-break-tint: #E3EBE8; /* 10% break on bg: break progress bar track (D-70) */
   --color-chip-selected-bg: #1B1C21;
   --color-chip-selected-text: #F7F7F9;
 
@@ -84,6 +85,7 @@
   --color-accent-tint: #22232E;
   --color-break: #5CC48A;
   --color-on-break: #15161A;
+  --color-break-tint: #1C2725;
   --color-chip-selected-bg: #ECEDF1;
   --color-chip-selected-text: #15161A;
 }

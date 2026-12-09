@@ -1,4 +1,4 @@
-import type { BreakMode } from './validation.ts'
+import type { BreakMode, TimerMode } from './validation.ts'
 
 /**
  * The long-break cycle behind the session dots (spec 3.4; D-60, D-62).
@@ -46,4 +46,15 @@ export function afterBreak(cycle: Cycle, mode: BreakMode): Cycle {
 /** The count to show on a local date: zero on any other date than the count's own. */
 export function countOn(cycle: Cycle, localDate: string): number {
   return cycle.localDate === localDate ? cycle.count : 0
+}
+
+/**
+ * The dots the timer screen shows (D-67). During focus: the count on today's
+ * local date. During a break: the count as the focus session before it left
+ * it, whatever the date is now, so a long break offered just after midnight
+ * still shows the dots that earned it. The cycle only changes when the break
+ * ends, so the dots update when the next focus timer appears.
+ */
+export function dotsShown(cycle: Cycle, mode: TimerMode, today: string): number {
+  return mode === 'focus' ? countOn(cycle, today) : cycle.count
 }
