@@ -64,17 +64,29 @@
   text-transform: uppercase;
 }
 
+/*
+ * Session dots: filled = done, ring = still to come. The browser rounds each
+ * dot's edges to whole screen pixels, so a size or spacing that isn't whole
+ * on screen comes out a pixel different from one dot to the next. These sizes
+ * stay whole at 100%, 125% and 150% zoom or display scaling: the 12 px dot is
+ * 12, 15 and 18 screen pixels, and the dot plus the 8 px gap is 20, 25 and
+ * 30, so every dot is the same and evenly spaced. (A 10 px dot would be 12.5
+ * screen pixels at 125%.) The browser also rounds the 2 px ring to whole
+ * screen pixels, so it stays sharp. Pixels on purpose: rem would scale with
+ * the user's font size and break the arithmetic.
+ */
 .timer-dots {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 
-/* Dots still to come: an outline in the secondary text color, which keeps 3:1 against the background. */
+/* A dot still to come: a ring in the secondary text color, which keeps 3:1 against the background. */
 .timer-dot {
-  width: 8px;
-  height: 8px;
-  border: 1.5px solid var(--color-text-secondary);
-  border-radius: var(--radius-full);
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--color-text-secondary);
+  border-radius: 50%;
 }
 
 .timer-dot[data-state='done'] {
@@ -82,9 +94,9 @@
   background-color: var(--color-accent);
 }
 
-/* The focus session at hand. */
+/* The focus session at hand: a ring in the accent color. */
 .timer-dot[data-state='current'] {
-  border-color: var(--tone);
+  border-color: var(--color-accent);
 }
 
 /* Progress bar (D-32, D-70): fills left to right, on a light track of the same color. Square ends. */
