@@ -7,6 +7,7 @@ import {
   formatClock,
   modeLabel,
   nextLine,
+  pausedLabel,
   progressLabel,
   tabTitle,
   type TimerButtonFace,
@@ -63,6 +64,7 @@ export function TimerPage() {
   const { state, view, announcement } = snapshot
   const { primary, secondary } = timerControls(view)
   const next = nextLine(state)
+  const paused = pausedLabel(view)
   const title = tabTitle(view)
 
   useEffect(() => {
@@ -76,6 +78,7 @@ export function TimerPage() {
       </h1>
 
       <div className="timer-status">
+        {paused !== null && <p className="timer-paused">{paused}</p>}
         <p className="timer-mode">{modeLabel(view)}</p>
         <div className="timer-dots" role="img" aria-label={dotsLabel(view)}>
           {dotStates(view).map((dot, index) => (

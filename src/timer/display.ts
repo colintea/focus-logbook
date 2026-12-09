@@ -39,9 +39,14 @@ export function formatClock(seconds: number, { padMinutes = true }: { padMinutes
   return `${padMinutes ? minutes.padStart(2, '0') : minutes}:${rest}`
 }
 
-/** The label above the time: the mode, after "Paused" while paused ("Paused · Focus"). */
-export function modeLabel(view: Pick<TimerView, 'mode' | 'status'>): string {
-  return view.status === 'paused' ? `Paused · ${modeName(view.mode)}` : modeName(view.mode)
+/** The label beside the dots, above the time: the mode alone, so the label and dots stay put when the timer pauses. */
+export function modeLabel(view: Pick<TimerView, 'mode'>): string {
+  return modeName(view.mode)
+}
+
+/** "Paused" while the timer is paused, shown above the mode label and dots; null otherwise. */
+export function pausedLabel(view: Pick<TimerView, 'status'>): string | null {
+  return view.status === 'paused' ? 'Paused' : null
 }
 
 /** The tab title on the timer screen when no timer has started (D-68). */

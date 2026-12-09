@@ -32,9 +32,29 @@
 
 /* Mode label and session dots. */
 .timer-status {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-3);
+}
+
+/*
+ * "Paused" sits centered just above the mode label and dots, in the empty
+ * space there. It takes no layout space, so nothing moves when the timer
+ * pauses or resumes. In the mode's color (accent or break green), both of
+ * which keep 4.5:1 on the background.
+ */
+.timer-paused {
+  position: absolute;
+  bottom: calc(100% + var(--space-2));
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--tone);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .timer-mode {

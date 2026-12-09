@@ -10,6 +10,7 @@ import {
   IDLE_TITLE,
   modeLabel,
   nextLine,
+  pausedLabel,
   progressLabel,
   tabTitle,
   timerControls,
@@ -140,19 +141,36 @@ describe('formatClock', () => {
   })
 })
 
-describe('modeLabel', () => {
-  it('names the mode, after "Paused" while paused', () => {
+describe('modeLabel and pausedLabel', () => {
+  it('names the mode, the same while paused, so the label and dots never move', () => {
     const running = ok(startTimer(fresh(), ctx(at(0))))
     expect(modeLabel(view(fresh(), at(0)))).toBe('Focus')
     expect(modeLabel(view(running, at(1)))).toBe('Focus')
-    expect(modeLabel(view(ok(pauseTimer(running, ctx(at(1)))), at(2)))).toBe('Paused · Focus')
+    expect(modeLabel(view(ok(pauseTimer(running, ctx(at(1)))), at(2)))).toBe('Focus')
 
     const shortBreak = shortBreakOffered()
     expect(modeLabel(view(shortBreak, at(25)))).toBe('Short break')
     expect(modeLabel(view(ok(startTimer(shortBreak, ctx(at(25)))), at(26)))).toBe('Short break')
 
     const longBreak = ok(startTimer(longBreakOffered(), ctx(at(100))))
-    expect(modeLabel(view(ok(pauseTimer(longBreak, ctx(at(101)))), at(102)))).toBe('Paused · Long break')
+    expect(modeLabel(view(ok(pauseTimer(longBreak, ctx(at(101)))), at(102)))).toBe('Long break')
+  })
+
+  it('shows "Paused" only while paused, in focus and in breaks', () => {
+    const running = ok(startTimer(fresh(), ctx(at(0))))
+    expect(pausedLabel(view(fresh(), at(0)))).toBeNull()
+    expect(pausedLabel(view(running, at(1)))).toBeNull()
+    expect(pausedLabel(view(ok(pauseTimer(running, ctx(at(1)))), at(2)))).toBe('Paused')
+
+    const shortBreak = shortBreakOffered()
+    const onBreak = ok(startTimer(shortBreak, ctx(at(25))))
+    expect(pausedLabel(view(shortBreak, at(25)))).toBeNull()
+    expect(pausedLabel(view(onBreak, at(26)))).toBeNull()
+    expect(pausedLabel(view(ok(pauseTimer(onBreak, ctx(at(26)))), at(27)))).toBe('Paused')
+
+    // Resumed: gone again.
+    const resumed = ok(resumeTimer(ok(pauseTimer(running, ctx(at(1)))), ctx(at(2))))
+    expect(pausedLabel(view(resumed, at(3)))).toBeNull()
   })
 })
 
