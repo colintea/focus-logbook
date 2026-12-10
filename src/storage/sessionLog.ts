@@ -1,42 +1,60 @@
 /**
- * Saves the timer's counted sessions in this browser and keeps Today's total
- * (D-82, D-83, D-85). Plain TypeScript with a subscribe/getSnapshot pair, like
- * the timer store: React reads it with useSyncExternalStore, and tests drive
- * it with a timer store on their own clock and an in-memory database.
+ * Keeps the timer and its counted sessions in this browser (D-82 to D-88).
+ * Plain TypeScript with a subscribe/getSnapshot pair, like the timer store:
+ * React reads it with useSyncExternalStore, and tests drive it with a timer
+ * store on their own clock, an in-memory database, and fake tabs.
  *
- * It follows the timer store and never changes it, so the timer never waits
- * for storage:
- * - A counted session record (the slice 4 shape) is saved as soon as the timer
- *   produces it. Discarded sessions produce no record, so they never get here.
- * - If a save fails, the record stays in memory and is tried again at the
- *   next change of the timer's state (start, pause, resume, stop, skip, a run
- *   ending, a saved edit); until then the page says so in words. If the page
- *   closes first, it is lost (D-85).
- * - If the database can't be opened at all, nothing tries to save, and the
- *   status says "Not saving".
+ * It follows the timer store and decides when it runs here; the timer itself
+ * never waits for storage:
+ * - Start-up (D-88): the database opens, and the tab asks for the one-tab
+ *   lock (D-81). Once this tab runs the timer, the saved timer is read,
+ *   checked (D-87) and replayed at the current time (D-86), and only then
+ *   loaded into the timer store, so nothing can start a fresh timer that the
+ *   saved one would then overwrite. If the upgrade is blocked by an older
+ *   tab, the page says so and the open carries on by itself. If the database
+ *   can't be opened at all, a fresh timer is loaded and nothing is saved.
+ * - A saved timer that fails a check is deleted; a fresh timer is loaded, and
+ *   the page says "Couldn't restore the last timer." until the next timer
+ *   step. The console names the failed check, never the record (D-87).
+ * - At each timer step (a change of the timer's state: start, pause, resume,
+ *   stop, skip, discard, a saved edit, a run ending), the timer record and any
+ *   counted session not saved yet are saved in one transaction (D-86). Ticks
+ *   save nothing. If the save fails, the timer keeps going, a session waiting
+ *   to be saved is reported in words, and everything is tried again at the
+ *   next step. If the page closes first, that session is lost (D-85).
+ * - Use here in another tab (D-81): the timer is taken out of the store (the
+ *   Timer page shows the notice, which closes any popover or prompt without
+ *   applying it), saved, and the lock is let go.
  * - If the connection closes while the app is open (a newer version in
  *   another tab, or the browser), this tab stops saving: the status says
  *   "Not saving" and asks for a reload, and a session that ends afterwards
  *   is reported as not saved. The timer carries on; nothing reloads by itself.
- * - Today's total is read from the saved sessions after each save, and again
- *   when the timer's view moves to a new local date. The timer ticks at least
- *   once a minute in every state (TimerProvider), so that is within a minute.
- *   While the sessions can't be read, it is null, and Today is hidden.
- * - Right after a save, it may ask the browser for persistent storage (D-83).
+ * - Today's total is read from the saved sessions when the database opens,
+ *   after each save, when this tab takes the timer over, when the tab in
+ *   charge saves a session (a channel message), and when the timer's view
+ *   moves to a new local date (the timer ticks at least once a minute, in
+ *   every state). While the sessions can't be read, it is null, and Today is
+ *   hidden (D-82).
+ * - Right after a session is saved, it may ask the browser for persistent
+ *   storage (D-83).
  *
- * Storage work runs one task at a time, in order, so a retry, a total read and
- * a persistent storage request never overlap.
+ * Storage work runs one task at a time, in order, so a save, a load, a total
+ * read and a persistent storage request never overlap.
  */
 
 import { todayTotalSeconds } from '../stats/today.ts'
+import { createTabCoordinator, type TabDevice, type TabRole, timerIsElsewhere } from '../tabs/tabCoordinator.ts'
+import { type CheckedSavedTimer, checkSavedTimer, toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import type { TimerState } from '../timer/timer.ts'
 import type { TimerStore } from '../timer/timerStore.ts'
 import type { ClosedReason, LogbookStorage } from './db.ts'
 
 export type StorageStatus =
-  /** Until the database answers. Sessions that end meanwhile are saved once it is open. */
+  /** Until the database answers. */
   | 'opening'
+  /** The upgrade is waiting for an older Logbook tab to close its connection (D-88). It carries on by itself. */
+  | 'upgrade_blocked'
   | 'ready'
   /** The database couldn't be opened, so nothing is saved. */
   | 'unavailable'
@@ -63,6 +81,10 @@ export interface SessionLogSnapshot {
   readonly todaySeconds: number | null
   /** Why a counted session isn't saved, or null when there is none (or nothing tries to save). */
   readonly unsaved: Unsaved | null
+  /** The saved timer couldn't be restored, so a fresh one was loaded; true until the next timer step (D-87). */
+  readonly restoreFailed: boolean
+  /** Whether this tab runs the timer (D-81). */
+  readonly tab: TabRole
 }
 
 /** The browser's storage manager (navigator.storage); older or locked-down browsers lack it or its methods. */
@@ -71,28 +93,41 @@ export interface PersistentStorageManager {
   readonly persisted?: () => Promise<boolean>
 }
 
+/** What the database tells the session log while it is open, or while it opens. */
+export interface OpenEvents {
+  /** The connection closed while the app was using it. */
+  readonly onClosed: (reason: ClosedReason) => void
+  /** The upgrade is waiting for an older tab to close its connection. */
+  readonly onBlocked: () => void
+}
+
 export interface SessionLogOptions {
-  readonly timer: Pick<TimerStore, 'getSnapshot' | 'subscribe'>
-  /**
-   * Opens the database (openLogbook in the app). `onClosed` must be called if
-   * the connection closes while the app is using it.
-   */
-  readonly open: (onClosed: (reason: ClosedReason) => void) => Promise<LogbookStorage>
+  readonly timer: Pick<TimerStore, 'getSnapshot' | 'subscribe' | 'load' | 'unload'>
+  /** Opens the database (openLogbook in the app), reporting its events. */
+  readonly open: (events: OpenEvents) => Promise<LogbookStorage>
   /** navigator.storage in the app; undefined where the browser has none. */
   readonly storageManager: PersistentStorageManager | undefined
-  /** The current time in milliseconds (Date.now in the app), for when persistent storage was requested. */
+  /** The current time in milliseconds (Date.now in the app): when a record is saved, and the time saved records are checked against. */
   readonly now: () => number
+  /**
+   * navigator.locks and the channel to other tabs (D-81). Without them, or
+   * without locks, this tab runs the timer without the one-tab rule (D-88).
+   */
+  readonly tabs?: TabDevice
 }
 
 export interface SessionLog {
   readonly getSnapshot: () => SessionLogSnapshot
   readonly subscribe: (listener: () => void) => () => void
   /**
-   * Opens the database and starts following the timer. Returns the function
-   * that stops following it and closes the database. Starting again after
-   * that opens it again (React's development mode does this once).
+   * Opens the database, asks for the one-tab lock and starts following the
+   * timer. Returns the function that stops it all, lets the lock go and
+   * closes the database. Starting again after that opens it again (React's
+   * development mode does this once).
    */
   readonly start: () => () => void
+  /** Use here: asks the tab running the timer to hand it over (D-81). */
+  readonly askForTimer: () => void
   /** Settles once the storage work queued so far, and any work it queued, is done. For tests. */
   readonly settled: () => Promise<void>
 }
@@ -104,7 +139,17 @@ export const PERSIST_RETRY_MS = 30 * 24 * 60 * 60 * 1000
 export const STORAGE_WORDS = {
   saveFailed: "Couldn't save this session in this browser. Trying again at the next step.",
   stoppedSaving: "This session wasn't saved because this tab has stopped saving. Reload it to save new sessions.",
+  restoreFailed: "Couldn't restore the last timer.",
+  upgradeBlocked: 'Close other Logbook tabs to finish updating.',
+  /** For screen readers, once the spinner shows. */
+  loading: 'Loading the timer.',
 } as const
+
+/**
+ * Reading the saved timer is normally too quick to notice (D-88), so the
+ * Timer page shows a spinner only if it takes longer than this.
+ */
+export const SPINNER_AFTER_MS = 300
 
 /** The message near the timer footer for a session that isn't saved, or null for none. */
 export function unsavedMessage(unsaved: Unsaved | null): string | null {
@@ -112,6 +157,25 @@ export function unsavedMessage(unsaved: Unsaved | null): string | null {
     return STORAGE_WORDS.saveFailed
   }
   return unsaved === 'stopped' ? STORAGE_WORDS.stoppedSaving : null
+}
+
+/**
+ * What the Timer page shows (D-81, D-88):
+ * - `upgrading`: the database upgrade waits for an older tab: "Close other Logbook tabs to finish updating."
+ * - `elsewhere`: another tab runs the timer: the notice with Use here.
+ * - `loading`: no timer yet, until the saved one has been read; no input.
+ * - `ready`: the timer.
+ */
+export type TimerPagePhase = 'upgrading' | 'elsewhere' | 'loading' | 'ready'
+
+export function timerPagePhase(log: Pick<SessionLogSnapshot, 'status' | 'tab'>, timerLoaded: boolean): TimerPagePhase {
+  if (log.status === 'upgrade_blocked') {
+    return 'upgrading'
+  }
+  if (timerIsElsewhere(log.tab)) {
+    return 'elsewhere'
+  }
+  return timerLoaded ? 'ready' : 'loading'
 }
 
 /** Has this tab stopped saving for good (until it is reloaded)? */
@@ -153,19 +217,35 @@ export function deviceStatus(status: StorageStatus): {
   }
 }
 
-export function createSessionLog({ timer, open, storageManager, now }: SessionLogOptions): SessionLog {
-  let snapshot: SessionLogSnapshot = { status: 'opening', todaySeconds: null, unsaved: null }
+const NO_TABS: TabDevice = { locks: undefined, openChannel: () => undefined }
+
+export function createSessionLog({ timer, open, storageManager, now, tabs = NO_TABS }: SessionLogOptions): SessionLog {
+  let snapshot: SessionLogSnapshot = {
+    status: 'opening',
+    todaySeconds: null,
+    unsaved: null,
+    restoreFailed: false,
+    tab: 'starting',
+  }
   const listeners = new Set<() => void>()
 
   let storage: LogbookStorage | null = null
   /** Counted sessions not saved yet, oldest first. In memory only. */
   let pending: SessionRecord[] = []
-  /** The last try to save `pending` failed. */
+  /** The last try to save failed. */
   let lastSaveFailed = false
   /** How many of the timer's records have been taken into `pending`. */
   let taken = timer.getSnapshot().records.length
   let lastState: TimerState = timer.getSnapshot().state
+  let lastLoaded = timer.getSnapshot().loaded
   let lastToday = timer.getSnapshot().view.today
+  /** The timer state to save: the latest one while this tab runs the timer, null while it doesn't. */
+  let toSave: TimerState | null = null
+  /** Timer steps so far, and how many of them are saved. Ticks are not steps. */
+  let steps = 0
+  let savedSteps = 0
+  /** Bumped each time this tab takes the timer or hands it over: a load from an earlier turn does nothing. */
+  let charge = 0
   /** The current start() call, numbered; 0 while stopped. Work from an earlier start does nothing. */
   let run = 0
   let runs = 0
@@ -173,7 +253,7 @@ export function createSessionLog({ timer, open, storageManager, now }: SessionLo
 
   function update(change: Partial<SessionLogSnapshot>): void {
     const next = { ...snapshot, ...change }
-    if (next.status === snapshot.status && next.todaySeconds === snapshot.todaySeconds && next.unsaved === snapshot.unsaved) {
+    if ((Object.keys(next) as (keyof SessionLogSnapshot)[]).every((key) => next[key] === snapshot[key])) {
       return
     }
     snapshot = next
@@ -200,6 +280,17 @@ export function createSessionLog({ timer, open, storageManager, now }: SessionLo
     })
   }
 
+  const tabCoordinator = createTabCoordinator(tabs, {
+    takeCharge: () => {
+      const thisRun = run
+      const thisCharge = ++charge
+      enqueue(() => loadTimer(thisRun, thisCharge))
+    },
+    handOver: () => handOver(),
+    sessionSavedElsewhere: () => enqueue(refreshToday),
+    onRole: (tab) => update({ tab }),
+  })
+
   /** The connection closed under this tab (D-85): stop saving, hide Today, and say why. The timer carries on. */
   function onClosed(thisRun: number, reason: ClosedReason): void {
     if (thisRun !== run) {
@@ -220,7 +311,14 @@ export function createSessionLog({ timer, open, storageManager, now }: SessionLo
     }
     let opened: LogbookStorage
     try {
-      opened = await open((reason) => onClosed(thisRun, reason))
+      opened = await open({
+        onClosed: (reason) => onClosed(thisRun, reason),
+        onBlocked: () => {
+          if (thisRun === run && snapshot.status === 'opening') {
+            update({ status: 'upgrade_blocked' })
+          }
+        },
+      })
     } catch {
       if (thisRun === run) {
         // Nothing tries to save from now on, and today's total can't be read (D-82, D-85).
@@ -236,7 +334,84 @@ export function createSessionLog({ timer, open, storageManager, now }: SessionLo
     storage = opened
     update({ status: 'ready' })
     await refreshToday()
-    await saveUnsaved()
+  }
+
+  /**
+   * This tab runs the timer now (D-81, D-88). Queued after the database
+   * opens, so the saved timer is read first: checked (D-87), replayed at the
+   * current time and loaded. A run that ended while the app was closed is
+   * saved at once, with the new timer record, in one transaction.
+   */
+  async function loadTimer(thisRun: number, thisCharge: number): Promise<void> {
+    if (thisRun !== run || thisCharge !== charge) {
+      return
+    }
+    const target = storage
+    let saved: CheckedSavedTimer | null = null
+    let failed = false
+    if (target !== null) {
+      let stored: unknown
+      try {
+        stored = await target.readTimer()
+      } catch {
+        failed = true
+        console.warn("Couldn't restore the last timer: it couldn't be read.")
+      }
+      if (stored !== undefined) {
+        const checked = checkSavedTimer(stored, now())
+        if (checked.ok) {
+          saved = checked.value
+        } else {
+          failed = true
+          // The check's name only: the record itself is never logged (D-87).
+          console.warn(`Couldn't restore the last timer: its saved record failed the "${checked.check}" check.`)
+          try {
+            await target.deleteTimer()
+          } catch {
+            // Left for the next step to overwrite.
+          }
+        }
+      }
+    }
+    if (thisRun !== run || thisCharge !== charge) {
+      return
+    }
+    const changed = timer.load(saved)
+    update({ restoreFailed: failed })
+    if (changed) {
+      steps += 1
+      await saveStep()
+    }
+    // Today follows when this tab takes the timer over (D-82).
+    await refreshToday()
+  }
+
+  /**
+   * Use here in another tab (D-81): input stops at once, and the page shows
+   * the notice, which closes any popover or prompt without applying it. The
+   * timer is saved after any save still under way, and the returned promise
+   * settles once it is, so the lock is let go only then.
+   */
+  function handOver(): Promise<void> {
+    const thisRun = run
+    charge += 1 // A load still queued from taking the timer does nothing now.
+    if (!timer.getSnapshot().loaded) {
+      // The saved timer hasn't been loaded yet, so the saved record is still
+      // the latest, and no timer save can be queued: let go at once, without
+      // waiting for the database to open.
+      return Promise.resolve()
+    }
+    toSave = timer.unload()
+    steps += 1
+    return new Promise<void>((resolve) => {
+      enqueue(async () => {
+        if (thisRun === run) {
+          await saveStep()
+        }
+        toSave = null
+        resolve()
+      })
+    })
   }
 
   /** Reads today's total from the saved sessions, for the date the timer shows now. */
@@ -257,28 +432,32 @@ export function createSessionLog({ timer, open, storageManager, now }: SessionLo
     }
   }
 
-  /** Saves the sessions not saved yet, oldest first, stopping at the first failure. */
-  async function saveUnsaved(): Promise<void> {
+  /**
+   * Saves the latest timer state and every session not saved yet, in one
+   * transaction (D-86), if there is a step not saved yet. On failure nothing
+   * is saved, and the next step tries again with whatever it has by then.
+   */
+  async function saveStep(): Promise<void> {
     const target = storage
-    if (target === null || pending.length === 0) {
+    const state = toSave
+    const upTo = steps
+    if (target === null || state === null || upTo === savedSteps) {
       return
     }
-    let saved = false
+    const sessions = [...pending]
     lastSaveFailed = false
-    while (pending.length > 0) {
-      const record = pending[0]
-      try {
-        await target.saveSession(record)
-      } catch {
-        lastSaveFailed = true
-        break // Kept in memory and tried again at the next timer step, if this tab still saves.
-      }
-      // Saved, even if the connection closed just after.
-      pending = pending.filter((waiting) => waiting !== record)
-      saved = true
+    try {
+      await target.saveStep({ timer: toSavedTimer(state, now()), sessions })
+    } catch {
+      lastSaveFailed = true
+      update({ unsaved: unsavedNow() })
+      return
     }
+    savedSteps = upTo
+    pending = pending.filter((record) => !sessions.includes(record))
     update({ unsaved: unsavedNow() })
-    if (saved) {
+    if (sessions.length > 0) {
+      tabCoordinator.sessionSaved()
       await refreshToday()
       await requestPersistence()
     }
@@ -316,14 +495,24 @@ export function createSessionLog({ timer, open, storageManager, now }: SessionLo
   }
 
   function onTimerChange(): void {
-    const { state, view, records } = timer.getSnapshot()
+    const { state, view, records, loaded } = timer.getSnapshot()
     const fresh = records.slice(taken)
     taken = records.length
-    const stepped = state !== lastState
+    // A step is a change of state while the timer runs here. Loading or unloading the timer is not one.
+    const stepped = loaded && lastLoaded && state !== lastState
     lastState = state
+    lastLoaded = loaded
+    if (loaded) {
+      toSave = state
+    }
     const newDay = view.today !== lastToday
     lastToday = view.today
 
+    if (stepped) {
+      steps += 1
+      // The notice that the last timer couldn't be restored stays until the next timer step (D-87).
+      update({ restoreFailed: false })
+    }
     if (snapshot.status === 'unavailable') {
       return // Nothing tries to save (D-85).
     }
@@ -333,15 +522,14 @@ export function createSessionLog({ timer, open, storageManager, now }: SessionLo
       update({ unsaved: unsavedNow() })
       return
     }
-    if (snapshot.status === 'opening') {
-      return // Saved, and the total read, once the database is open.
+    if (snapshot.status !== 'ready') {
+      return // The timer loads only once the database is open, so nothing has run yet.
     }
     if (newDay) {
       enqueue(refreshToday)
     }
-    // A session that just ended is a step too, so it is saved at once.
-    if (stepped && pending.length > 0) {
-      enqueue(saveUnsaved)
+    if (stepped) {
+      enqueue(saveStep)
     }
   }
 
@@ -359,10 +547,13 @@ export function createSessionLog({ timer, open, storageManager, now }: SessionLo
       const unsubscribe = timer.subscribe(onTimerChange)
       onTimerChange() // Anything the timer did before this start.
       enqueue(() => openStorage(thisRun))
+      // May take the timer at once (no Web Locks); its load is queued after the open.
+      const stopTabs = tabCoordinator.start()
       return () => {
         if (run === thisRun) {
           run = 0
         }
+        stopTabs()
         unsubscribe()
         enqueue(async () => {
           storage?.close()
@@ -370,6 +561,7 @@ export function createSessionLog({ timer, open, storageManager, now }: SessionLo
         })
       }
     },
+    askForTimer: () => tabCoordinator.askForTimer(),
     settled: async () => {
       let current: Promise<void>
       do {

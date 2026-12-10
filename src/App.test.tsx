@@ -1,15 +1,21 @@
 import { renderToString } from 'react-dom/server'
 import { StaticRouter } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
 import { Sidebar } from './components/Sidebar.tsx'
 import { TimerPage } from './pages/TimerPage.tsx'
 import type { ClosedReason, LogbookStorage } from './storage/db.ts'
 import { createSessionLog, type SessionLog, STORAGE_WORDS } from './storage/sessionLog.ts'
 import { SessionLogContext } from './storage/useSessionLog.ts'
+import { ANSWER_TIMEOUT_MS, TAB_WORDS, type TabDevice, TIMER_LOCK } from './tabs/tabCoordinator.ts'
+import { FakeLocks, FakeTimeouts } from './testing/fakeTabs.ts'
 import { POMODORO } from './timer/defaults.ts'
 import { createTimerStore, type TimerStore } from './timer/timerStore.ts'
 import { TimerStoreContext } from './timer/useTimer.ts'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 /** Server-renders the app at a URL. StaticRouter is the router made for server rendering. */
 function renderAt(location: string): string {
@@ -20,33 +26,49 @@ function renderAt(location: string): string {
   )
 }
 
-/** A timer store on a clock the test moves, in Toronto. */
-function storeWithClock() {
+/**
+ * A timer store on a clock the test moves, in Toronto, running a fresh timer;
+ * with `loaded: false`, no timer is loaded yet (the session log loads it).
+ */
+function storeWithClock({ loaded = true } = {}) {
   const clock = { now: Date.parse('2026-12-08T14:00:00Z') }
   const store = createTimerStore(POMODORO, () => ({
     now: clock.now,
     timeZone: 'America/Toronto',
     newSessionId: () => 'session-id',
   }))
+  if (loaded) {
+    store.load(null)
+  }
   return { store, clock }
 }
 
 /**
  * A started session log on a stand-in database that holds `todaySeconds` of
- * sessions for any day asked, and whose saves fail if `failSaves`; with
- * `failOpen`, the database can't be opened at all; with `closeWith`, the
- * connection then closes under the app for that reason.
+ * sessions for any day asked, whose saves fail if `failSaves`, and whose
+ * saved timer is `savedTimer`; with `failOpen`, the database can't be opened
+ * at all; with `closeWith`, the connection then closes under the app for that
+ * reason. With `tabs`, it runs on those tab fakes; otherwise uncoordinated.
  */
 async function startedLog(
-  store: TimerStore,
-  { todaySeconds = 0, failSaves = false, failOpen = false, closeWith = undefined as ClosedReason | undefined } = {},
+  { store, clock }: { store: TimerStore; clock: { now: number } },
+  {
+    todaySeconds = 0,
+    failSaves = false,
+    failOpen = false,
+    closeWith = undefined as ClosedReason | undefined,
+    savedTimer = undefined as unknown,
+    tabs = undefined as TabDevice | undefined,
+  } = {},
 ): Promise<SessionLog> {
   const storage: LogbookStorage = {
-    saveSession: async () => {
+    saveStep: async () => {
       if (failSaves) {
         throw new DOMException('The disk is full.', 'QuotaExceededError')
       }
     },
+    readTimer: async () => savedTimer,
+    deleteTimer: async () => undefined,
     sessionsOn: async (localDate) => [
       {
         id: 'saved',
@@ -69,7 +91,7 @@ async function startedLog(
   let closeUnderTheApp: (reason: ClosedReason) => void = () => undefined
   const log = createSessionLog({
     timer: store,
-    open: async (onClosed) => {
+    open: async ({ onClosed }) => {
       if (failOpen) {
         throw new DOMException('IndexedDB is not available.', 'InvalidStateError')
       }
@@ -77,7 +99,8 @@ async function startedLog(
       return storage
     },
     storageManager: undefined,
-    now: () => 0,
+    now: () => clock.now,
+    tabs,
   })
   log.start()
   await log.settled()
@@ -128,10 +151,24 @@ function linkTo(html: string, path: string): string | undefined {
 }
 
 describe('App', () => {
-  it('renders the shell with the Logbook wordmark and the timer page on a fresh focus timer', () => {
+  it('renders the shell with the Logbook wordmark, and no timer until the saved one has been read (D-88)', () => {
+    // A server render is the first render: nothing has been read yet.
     const html = renderAt('/')
 
     expect(html).toContain('Logbook')
+    expect(html).toContain('<section class="timer" data-mode="focus" aria-labelledby="timer-heading">')
+    expect(html).not.toContain('role="timer"')
+    expect(html).not.toContain('25:00')
+    expect(html).not.toContain('Start focus')
+    expect(html).not.toContain('Keyboard shortcuts')
+    // A spinner only if reading takes over 300 ms.
+    expect(html).not.toContain('timer-spinner')
+    expect(html).not.toContain(TAB_WORDS.elsewhere)
+  })
+
+  it('renders the timer page on a fresh focus timer once it is loaded', () => {
+    const html = renderTimerPage(storeWithClock().store)
+
     // The mode label and the time, each as an element's whole text.
     expect(html).toMatch(/>Focus · Session 1 of 4</)
     expect(html).toMatch(/>25:00</)
@@ -145,7 +182,7 @@ describe('App', () => {
   })
 
   it('makes the time a button that opens the edit popover before the timer starts (D-29, D-78)', () => {
-    const html = renderAt('/')
+    const html = renderTimerPage(storeWithClock().store)
 
     // Named "Focus length 25:00", described by the "Click to edit" tooltip; it opens a dialog, closed for now.
     expect(html).toMatch(
@@ -158,7 +195,7 @@ describe('App', () => {
   })
 
   it('lists the shortcuts built so far in the footer: Space, E and S (D-75)', () => {
-    const html = renderAt('/')
+    const html = renderTimerPage(storeWithClock().store)
     const shortcuts = html.match(/<ul class="timer-shortcuts" aria-label="Keyboard shortcuts">.*?<\/ul>/)?.[0]
 
     expect(shortcuts).toBeDefined()
@@ -211,8 +248,8 @@ describe('App', () => {
   })
 
   it("shows Today's total on the right of the footer, the value in its own element for the accent color (D-82)", async () => {
-    const { store } = storeWithClock()
-    const html = renderTimerPage(store, await startedLog(store, { todaySeconds: 75 * 60 }))
+    const timer = storeWithClock({ loaded: false })
+    const html = renderTimerPage(timer.store, await startedLog(timer, { todaySeconds: 75 * 60 }))
     const footer = html.match(/<footer class="timer-footer">.*?<\/footer>/)?.[0]
 
     // After the shortcuts, so it sits on the right. "1h 15m" is for the eye; screen readers get it in words.
@@ -223,8 +260,8 @@ describe('App', () => {
   })
 
   it('says in words, near the footer, that a session could not be saved (D-85)', async () => {
-    const { store, clock } = storeWithClock()
-    const log = await startedLog(store, { failSaves: true })
+    const { store, clock } = storeWithClock({ loaded: false })
+    const log = await startedLog({ store, clock }, { failSaves: true })
     store.act('start')
     clock.now += 25 * 60 * 1000
     store.tick()
@@ -233,14 +270,15 @@ describe('App', () => {
     const html = renderTimerPage(store, log)
 
     expect(html).toContain(
-      `<footer class="timer-footer"><p class="timer-save-message" aria-hidden="true">${escaped(STORAGE_WORDS.saveFailed)}</p>`,
+      `<footer class="timer-footer"><p class="timer-message" aria-hidden="true">${escaped(STORAGE_WORDS.saveFailed)}</p>`,
     )
     expect(html).toContain(`<p class="visually-hidden" role="status">${escaped(STORAGE_WORDS.saveFailed)}</p>`)
   })
 
   it('says "Not saving" with the struck-through laptop, and hides Today, when the database cannot be opened (D-82, D-85)', async () => {
-    const { store } = storeWithClock()
-    const log = await startedLog(store, { todaySeconds: 75 * 60, failOpen: true })
+    const timer = storeWithClock({ loaded: false })
+    const { store } = timer
+    const log = await startedLog(timer, { todaySeconds: 75 * 60, failOpen: true })
 
     const status = deviceStatusLine(renderSidebar(log))
     expect(status).toMatch(/<span class="sidebar-label">Not saving<\/span>/)
@@ -250,6 +288,8 @@ describe('App', () => {
       `<span class="tooltip">${escaped("This browser's storage can't be opened, so sessions aren't saved. The timer still works.")}</span>`,
     )
     expect(renderTimerPage(store, log)).not.toContain('timer-today')
+    // A fresh timer runs.
+    expect(renderTimerPage(store, log)).toMatch(/>25:00</)
   })
 
   it.each([
@@ -258,15 +298,15 @@ describe('App', () => {
   ] as const)(
     'after the connection closes (%s): "Not saving" with its reason, Today hidden, and a session ending afterwards is reported not saved (D-85)',
     async (reason, tooltip) => {
-      const { store, clock } = storeWithClock()
-      const log = await startedLog(store, { todaySeconds: 75 * 60, closeWith: reason })
+      const { store, clock } = storeWithClock({ loaded: false })
+      const log = await startedLog({ store, clock }, { todaySeconds: 75 * 60, closeWith: reason })
 
       const status = deviceStatusLine(renderSidebar(log))
       expect(status).toMatch(/<span class="sidebar-label">Not saving<\/span>/)
       expect(status).toContain('<mask')
       expect(status).toContain(`<span class="tooltip">${escaped(tooltip)}</span>`)
       expect(renderTimerPage(store, log)).not.toContain('timer-today')
-      expect(renderTimerPage(store, log)).not.toContain('timer-save-message')
+      expect(renderTimerPage(store, log)).not.toContain('timer-message')
 
       store.act('start')
       clock.now += 25 * 60 * 1000
@@ -274,12 +314,79 @@ describe('App', () => {
       await log.settled()
 
       const html = renderTimerPage(store, log)
-      expect(html).toContain(`<p class="timer-save-message" aria-hidden="true">${escaped(STORAGE_WORDS.stoppedSaving)}</p>`)
+      expect(html).toContain(`<p class="timer-message" aria-hidden="true">${escaped(STORAGE_WORDS.stoppedSaving)}</p>`)
       expect(html).toContain(`<p class="visually-hidden" role="status">${escaped(STORAGE_WORDS.stoppedSaving)}</p>`)
       expect(html).not.toContain('Trying again')
       expect(html).not.toContain('timer-today')
     },
   )
+
+  it("says \"Couldn't restore the last timer.\" in words and in a status region, until the next timer step (D-87)", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const timer = storeWithClock({ loaded: false })
+    const log = await startedLog(timer, { savedTimer: { version: 99 } })
+
+    const words = escaped(STORAGE_WORDS.restoreFailed)
+    const html = renderTimerPage(timer.store, log)
+    expect(html).toContain(`<footer class="timer-footer"><p class="timer-message" aria-hidden="true">${words}</p>`)
+    expect(html).toContain(`<p class="visually-hidden" role="status">${words}</p>`)
+    expect(html).toMatch(/>25:00</)
+
+    timer.store.act('start')
+    expect(renderTimerPage(timer.store, log)).not.toContain(words)
+  })
+
+  it('while the upgrade waits for an older tab, says to close other tabs, in words and in a status region, and shows no timer (D-88)', async () => {
+    const { store } = storeWithClock({ loaded: false })
+    const log = createSessionLog({
+      timer: store,
+      open: ({ onBlocked }) => {
+        onBlocked()
+        return new Promise(() => undefined)
+      },
+      storageManager: undefined,
+      now: () => 0,
+    })
+    log.start()
+    await vi.waitFor(() => expect(log.getSnapshot().status).toBe('upgrade_blocked'))
+
+    const html = renderTimerPage(store, log)
+    const words = escaped(STORAGE_WORDS.upgradeBlocked)
+    expect(html).toContain(`<p class="timer-notice-title" aria-hidden="true">${words}</p>`)
+    expect(html).toContain(`<p class="visually-hidden" role="status">${words}</p>`)
+    expect(html).not.toContain('role="timer"')
+    expect(html).not.toContain('Keyboard shortcuts')
+  })
+
+  it('in a tab that waits, shows the notice with Use here instead of the timer and the shortcuts; Today stays (D-81)', async () => {
+    // Another tab holds the lock.
+    const locks = new FakeLocks()
+    void locks.forTab('other').request(TIMER_LOCK, {}, () => new Promise(() => undefined))
+    const timeouts = new FakeTimeouts()
+    const timer = storeWithClock({ loaded: false })
+    const log = await startedLog(timer, {
+      todaySeconds: 30 * 60,
+      tabs: { locks: locks.forTab('this'), openChannel: () => undefined, after: timeouts.after },
+    })
+    await vi.waitFor(() => expect(log.getSnapshot().tab).toBe('waiting'))
+
+    const html = renderTimerPage(timer.store, log)
+    expect(html).toContain(
+      `<div class="timer-notice"><p class="timer-notice-title">${TAB_WORDS.elsewhere}</p><button type="button" class="timer-button timer-primary">${TAB_WORDS.useHere}</button></div>`,
+    )
+    expect(html).not.toContain('role="timer"')
+    expect(html).not.toContain('Start focus')
+    expect(html).not.toContain('Keyboard shortcuts')
+    expect(html).toContain('<p class="timer-today">')
+
+    // Use here, and no answer within about 3 seconds: say to close that tab.
+    log.askForTimer()
+    timeouts.advance(ANSWER_TIMEOUT_MS)
+    expect(log.getSnapshot().tab).toBe('no_answer')
+    const noAnswer = renderTimerPage(timer.store, log)
+    expect(noAnswer).toContain(`<p class="timer-notice-detail" aria-hidden="true">${escaped(TAB_WORDS.noAnswer)}</p>`)
+    expect(noAnswer).toContain(`<p class="visually-hidden" role="status">${escaped(TAB_WORDS.noAnswer)}</p>`)
+  })
 
   it('marks only the current page in the sidebar', () => {
     const html = renderAt('/stats')

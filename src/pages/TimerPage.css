@@ -281,6 +281,63 @@
   padding: 0 24px;
 }
 
+/*
+ * In the timer's place when it isn't shown here (D-81, D-88): another tab
+ * runs it (with Use here), or a database upgrade waits for an older tab.
+ * Centered where the timer would be, in calm text.
+ */
+.timer-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 26.25rem; /* the progress bar's width */
+  text-align: center;
+}
+
+.timer-notice-title {
+  color: var(--color-text);
+  font-size: var(--font-size-lg);
+  text-align: center;
+}
+
+.timer-notice-detail {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-md);
+}
+
+/* Use here has no icon, so equal padding. */
+.timer-notice .timer-button {
+  margin-top: var(--space-2);
+  padding: 0 24px;
+}
+
+/*
+ * Shown only if reading the saved timer takes more than 300 ms (D-88): a ring
+ * on the accent's tint track, its accent arc turning. Slower, not stopped,
+ * with reduced motion, so it still says the page is working.
+ */
+.timer-spinner {
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--color-accent-tint);
+  border-top-color: var(--color-accent);
+  border-radius: 50%;
+  animation: timer-spin 0.9s linear infinite;
+}
+
+@keyframes timer-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timer-spinner {
+    animation-duration: 2.7s;
+  }
+}
+
 /* Footer: the keyboard shortcuts on the left, Today's total on the right (Streak joins it in phase 2). */
 .timer-footer {
   display: flex;
@@ -290,8 +347,12 @@
   gap: var(--space-4);
 }
 
-/* A session that couldn't be saved yet (D-85): a line of its own above the shortcuts and the total. */
-.timer-save-message {
+/*
+ * A message about storage: a session that couldn't be saved yet (D-85), or a
+ * saved timer that couldn't be restored (D-87). A line of its own above the
+ * shortcuts and the total.
+ */
+.timer-message {
   flex: 1 0 100%;
   color: var(--color-text);
   font-size: var(--font-size-sm);

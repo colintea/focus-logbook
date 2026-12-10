@@ -1,7 +1,7 @@
 # Logbook — Specification
 
 **App name:** Logbook ("A logbook for your focus.") · **Repo:** `focus-logbook` (public, GitHub) [D-38]
-**Version:** 1.17
+**Version:** 1.18
 **Last updated:** 2026-12-10
 **Status:** Phase 0 complete (spec and design approved 2026-12-08). Phase 1 in progress; phase status is tracked in section 13.
 **Design canvas:** https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw ("Focus Timer Design Directions"; row A = light, the row above it = dark; rows B and C are rejected directions kept for reference)
@@ -57,8 +57,8 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
 
 - **Running stretches:** a session is recorded as one or more running stretches (start and end in UTC), split by pauses. Focused time is the sum of the stretches. [D-63]
 - **End time:** `completed` ends when the countdown actually reached zero, even if the device was asleep or the tab in the background at that moment; `stopped_early` ends when Stop was pressed; `auto_ended` ends when the 60-minute pause ran out. [D-64]
-- **Reload or close mid-session:** the in-progress timer (focus or break) is kept in the browser and resumes when the app is reopened on that device. If it finished or auto-ended while the app was closed, it is recorded at the real moment (see End time). No chime or notification can play while the app is closed. [D-66] A reload restores a running or paused timer, an offered break, the session dots and a one-off length once its timer has started; it doesn't restore an open edit popover or typed value, a one-off length set before Start, or the discard prompt. An offered break that wasn't started is dropped if the local date has changed. [D-86]
-- **One tab runs the timer:** with Logbook open in several tabs on one device, only one tab runs the timer; the others show "Logbook is open in another tab" with a **Use here** button that hands the timer over. When the tab in charge closes, a waiting tab takes over. [D-81]
+- **Reload or close mid-session:** the in-progress timer (focus or break) is kept in the browser and resumes when the app is reopened on that device. If it finished or auto-ended while the app was closed, it is recorded at the real moment (see End time). No chime or notification can play while the app is closed. [D-66] A reload restores a running or paused timer, an offered break, the session dots and a one-off length once its timer has started; it doesn't restore an open edit popover or typed value, a one-off length set before Start, or the discard prompt. An offered break that wasn't started is dropped if the local date has changed. [D-86] The saved timer is checked before use; if it can't be read, a fresh timer starts and the page says "Couldn't restore the last timer." Saved sessions are unaffected. [D-87] The Timer page shows a timer only after the saved one has been read; if a database upgrade is waiting on an older Logbook tab, it says "Close other Logbook tabs to finish updating." [D-88]
+- **One tab runs the timer:** with Logbook open in several tabs on one device, only one tab runs the timer; the others show "Logbook is open in another tab" with a **Use here** button that hands the timer over. When the tab in charge closes, a waiting tab takes over. [D-81] Where the browser has no tab lock (plain HTTP during development, such as a phone on the home network), tabs aren't coordinated. [D-88]
 - **What comes next:** after a counted session that was completed or stopped early, the app offers the next break (short or long, started manually). After a counted session that was **auto-ended**, no break is offered: the 60-minute pause counts as the break that was due, and a fresh focus timer starts. After a discarded session, it goes straight back to a fresh focus timer. [D-61, D-65]
 
 ### 3.3 Timer bounds and validation
@@ -215,7 +215,7 @@ Direction **A · Paper**, revised and approved 2026-12-08. Mockups: design canva
 |---|---|
 | External ID (identity) | Email address, password (managed by Microsoft; the app never sees it). No name or other profile fields. |
 | App database | Anonymous user ID from the token (Entra object ID), sessions, tags, presets, settings. **No email, no name.** |
-| Browser storage (device) | **IndexedDB:** unsynced sessions, the in-progress timer [D-66], cached presets/tags/settings, and when persistent storage was last requested [D-83, D-85]. **localStorage:** the theme choice only [D-53]. Cleared on sign-out (the theme choice may stay). |
+| Browser storage (device) | **IndexedDB:** unsynced sessions, the in-progress timer (versioned, checked before use) [D-66, D-87], cached presets/tags/settings, and when persistent storage was last requested [D-83, D-85]. **localStorage:** the theme choice only [D-53]. Cleared on sign-out (the theme choice may stay). |
 | Logs (Application Insights) | Anonymous user ID only. Never emails, tokens or passwords. Client IP addresses are not stored (Application Insights default IP masking kept on). |
 
 ### 8.2 User rights
@@ -243,6 +243,7 @@ A plain-language privacy page in the app describing 8.1 and 8.2, including the 3
 - **CI supply chain:** workflows use a read-only token and only the `pull_request` trigger; only GitHub-created actions are allowed, pinned to full commit SHAs (enforced by repo setting); fork workflows from first-time outside contributors need approval; Dependabot proposes monthly grouped updates, reviewed and never auto-merged. [D-48, D-50, D-51]
 - **Content Security Policy readiness:** the web app uses no inline scripts and loads nothing from third-party hosts (fonts are self-hosted), so phase 4 can serve a strict CSP header (scripts, styles and fonts from the app's own origin only). [D-53, D-55]
 - **Azure access:** RBAC with least privilege; admin roles assigned to specific identities only; break-glass account documented.
+- **Stored browser data is untrusted:** the saved timer record is checked like API input before use, and a record that fails is discarded with a notice. [D-87]
 - **Input validation:** the API re-checks every timer, preset and tag value against sections 3.3 and 3.6, whatever the client sends. Session records are checked too: focused time at most the planned length, stretches inside the session's start and end, not overlapping each other, and summing to the focused time. [D-63]
 - **Account cap and email verification** limit abuse that could exhaust the free database allowance.
 
@@ -280,6 +281,7 @@ Exact schema is designed in phase 3. Phase 1 stores the same shapes in IndexedDB
 - **Tag:** ID (UUID), user ID, name, deleted flag (tombstone), updated at (server UTC).
 - **Preset:** ID (UUID), user ID, name, focus length, short break, long break, long break after N sessions, deleted flag, updated at (server UTC).
 - **Settings:** user ID, values (e.g. mute, keyboard shortcuts on/off [D-76]), updated at (server UTC) per item.
+- **In-progress timer (this device only, never synced):** one record with a format version, the timer state and when it was saved [D-86, D-87].
 
 ---
 
@@ -317,7 +319,7 @@ GitHub: public repo, GitHub Actions on standard hosted runners, rulesets, secret
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Interview, spec, design mockups | **Done** (2026-12-08) |
-| 1 | Core timer and settings, running locally (both themes) | **In progress** (slices 1–6 and 6b done 2026-12-08 to 2026-12-10: repo, CI, protected `main`, app shell, timer logic, timer screen, time edit popover and keyboard shortcuts, blue palette; slice 7, local storage, split into 7a (saving sessions, Today's total) and 7b (resume after reload, one tab in charge)). Includes the pop-out mini timer (D-71). |
+| 1 | Core timer and settings, running locally (both themes) | **In progress** (slices 1–7a done 2026-12-08 to 2026-12-10: repo, CI, protected `main`, app shell, timer logic, timer screen, time edit popover and keyboard shortcuts, blue palette, saving sessions and Today's total; next 7b: resume after reload, one tab in charge). Includes the pop-out mini timer (D-71). |
 | 2 | Streaks and heat map (Stats page) | |
 | 3 | Accounts and database (sync) | |
 | 4 | Azure deployment: Terraform, GitHub Actions, Key Vault, RBAC, monitoring | Budget alert first |
@@ -351,6 +353,8 @@ Platform notes:
 - Progress bar and remaining time calculated from timestamps (correct after a background tab or a pause).
 - Resume after reload: a running or paused timer continues after a reload; one that finished or auto-ended while the app was closed is recorded at the real moment; an open popover, a typed value, a one-off length set before Start and the discard prompt are not restored; an offered break is dropped on a later local date; saving a session and updating the timer record happen together or not at all. [D-66, D-86]
 - Two tabs: only one runs the timer; **Use here** hands it over cleanly (an open popover in the old tab closes without applying); closing the tab in charge lets a waiting tab take over; the lock is never taken by force. [D-81]
+- Saved timer record: a wrong version, a missing field, a value outside spec 3.3, an unparsable or impossible timestamp (start in the future, focused time over the planned length, stretches outside the session or overlapping) → deleted, fresh focus timer, "Couldn't restore the last timer." shown, saved sessions unchanged; the record itself is never logged. [D-87]
+- Start-up: no timer is shown before the saved one is read (a click can't start a duplicate); a blocked upgrade shows the close-other-tabs message and continues once the old tab closes; with no Web Locks the tab runs uncoordinated; with no database a fresh timer and "Not saving". [D-88]
 - Local storage: a counted session is saved once, keyed by its UUID (saving it twice leaves one record); a discarded session never reaches storage; a failed save leaves the timer running, says so and is retried at the next step; each schema upgrade keeps existing data; an open older tab closes its connection when a newer version upgrades, says to reload, and its timer keeps running. [D-85]
 - Today's total: only saved sessions with today's local date; seconds summed before rounding down (two 15:30 sessions = 31m); a session started at 23:55 counts toward its start day, not the new day; refreshes when the date changes; hidden while the sessions can't be read. [D-82]
 - Persistent storage: requested only right after a saved session, never on page load; not requested when already granted; if refused, not again for 30 days. [D-83]

@@ -43,6 +43,7 @@ function timerScreen() {
     timeZone: 'America/Toronto',
     newSessionId: () => `session-${++ids}`,
   }))
+  store.load(null) // No saved timer: a fresh one, as the session log loads it (D-88).
   let stored = SCREEN_AT_REST
   const view = () => store.getSnapshot().view
   const page = {
