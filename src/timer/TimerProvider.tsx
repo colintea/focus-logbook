@@ -4,7 +4,11 @@ import { deviceContext } from './device.ts'
 import { createTimerStore, type TimerStore } from './timerStore.ts'
 import { TimerStoreContext } from './useTimer.ts'
 
-/** Before a timer starts, check once a minute, so today's dots empty soon after midnight (D-62). */
+/**
+ * Before a timer starts, tick once a minute, so today's dots empty (D-62) and
+ * Today's total moves to the new day (D-82) soon after midnight. Once a timer
+ * has started, the ticks each second do the same.
+ */
 const IDLE_TICK_MS = 60_000
 
 /**
@@ -34,7 +38,8 @@ export function TimerProvider({ children }: { children: ReactNode }) {
   )
 
   // About once a second while a timer has started (running, or paused, which
-  // auto-ends after 60 minutes); once a minute before it starts.
+  // auto-ends after 60 minutes); once a minute before it starts. So the view's
+  // local date (view.today) is never more than a minute behind, in any state.
   useEffect(() => {
     let timeout = 0
     function schedule(): void {

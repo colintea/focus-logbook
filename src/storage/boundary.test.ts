@@ -1,0 +1,46 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+
+// D-84: the app reaches the browser database only through src/storage/, and
+// the timer logic never imports idb, directly or through src/storage/. These
+// checks read the source files, so a later import can't quietly cross the line.
+
+const SRC = new URL('../', import.meta.url)
+
+/** Every TypeScript file under src/, as a path relative to src/ with forward slashes. */
+function sourceFiles(): string[] {
+  return readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+    .map((path) => path.replaceAll('\\', '/'))
+    .filter((path) => /\.tsx?$/.test(path))
+}
+
+/** The module specifiers a file imports from (static imports, re-exports and dynamic imports). */
+function importsOf(path: string): string[] {
+  const source = readFileSync(new URL(path, SRC), 'utf8')
+  const specifiers = [...source.matchAll(/\bfrom\s+['"]([^'"]+)['"]|\bimport\s*\(?\s*['"]([^'"]+)['"]/g)]
+  return specifiers.map((match) => match[1] ?? match[2])
+}
+
+describe('storage boundary (D-84)', () => {
+  it('finds the source files it checks', () => {
+    const files = sourceFiles()
+    expect(files).toContain('storage/db.ts')
+    expect(files).toContain('timer/timerStore.ts')
+  })
+
+  it('only src/storage/ imports idb, and of its app code only db.ts', () => {
+    const importers = sourceFiles().filter((path) => importsOf(path).some((specifier) => specifier === 'idb' || specifier.startsWith('idb/')))
+    const appImporters = importers.filter((path) => !/\.test\.tsx?$/.test(path))
+
+    expect(importers.every((path) => path.startsWith('storage/'))).toBe(true)
+    expect(appImporters).toEqual(['storage/db.ts'])
+  })
+
+  it('nothing in src/timer/ imports src/storage/ or idb', () => {
+    const offenders = sourceFiles()
+      .filter((path) => path.startsWith('timer/'))
+      .filter((path) => importsOf(path).some((specifier) => specifier === 'idb' || specifier.includes('/storage/')))
+
+    expect(offenders).toEqual([])
+  })
+})

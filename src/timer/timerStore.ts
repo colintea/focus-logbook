@@ -1,8 +1,10 @@
 /**
  * Holds the app's timer while the app is open: the logic's state, what the
  * screen shows now, the latest screen-reader announcement, and the counted
- * session records. Records are kept in memory only, and never logged; saving
- * them, and resuming a timer after a reload (D-66), arrive in slice 7.
+ * session records. Records are never logged. The session log (src/storage)
+ * follows this store and saves each new record (D-85); the timer never waits
+ * for it and knows nothing about storage. Resuming a timer after a reload
+ * (D-66, D-86) arrives in slice 7b.
  *
  * No timer rules live here. Each button press or tick runs one timer.ts
  * operation with the device inputs from `contextAt`, and the words come from
@@ -35,7 +37,7 @@ export interface TimerSnapshot {
   readonly view: TimerView
   /** The latest change of state, for the screen reader status region; empty until the first one. */
   readonly announcement: string
-  /** Counted sessions that ended since the app opened, oldest first. In memory only (slice 7 saves them). */
+  /** Counted sessions that ended since the app opened, oldest first. Only ever added to; the session log saves each one. */
   readonly records: readonly SessionRecord[]
 }
 

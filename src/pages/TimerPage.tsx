@@ -1,6 +1,9 @@
 import { type ComponentType, type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { PauseIcon, PlayIcon, SkipIcon, StopIcon } from '../components/icons.tsx'
 import { PopoverDialog } from '../components/PopoverDialog.tsx'
+import { formatTotal } from '../stats/today.ts'
+import { STORAGE_WORDS } from '../storage/sessionLog.ts'
+import { useSessionLog } from '../storage/useSessionLog.ts'
 import {
   BUTTON_FACES,
   dotStates,
@@ -85,15 +88,17 @@ function isFocusOnTimer(): boolean {
  * word shown comes from src/timer. The time edit popover, the discard prompt
  * and where focus goes follow timerScreen.ts, and the shortcuts shortcuts.ts;
  * this component renders their state, runs the timer commands they return and
- * moves keyboard focus.
+ * moves keyboard focus. Today's total and the unsaved-session message come
+ * from the session log (src/storage, D-82, D-85).
  *
- * Not here yet: the Today total (slice 7), preset chips (slice 8), the tag
- * picker and T (slice 9; its place below the time is kept empty), chime,
- * notification and the shortcuts setting (slice 10).
+ * Not here yet: Streak (phase 2), preset chips (slice 8), the tag picker and T
+ * (slice 9; its place below the time is kept empty), chime, notification and
+ * the shortcuts setting (slice 10).
  */
 export function TimerPage() {
   const { snapshot, store } = useTimer()
   const { state, view, announcement } = snapshot
+  const { todaySeconds, unsaved } = useSessionLog()
   const [storedScreen, setStoredScreen] = useState<ScreenState>(SCREEN_AT_REST)
   // The latest screen state, for a key or a timer change that comes before React re-renders.
   const latestScreen = useRef<ScreenState>(SCREEN_AT_REST)
@@ -369,6 +374,12 @@ export function TimerPage() {
       </div>
 
       <footer className="timer-footer">
+        {/* A counted session that couldn't be saved yet (D-85). Screen readers get it from the status region below, once. */}
+        {unsaved && (
+          <p className="timer-save-message" aria-hidden="true">
+            {STORAGE_WORDS.saveFailed}
+          </p>
+        )}
         <ul className="timer-shortcuts" aria-label="Keyboard shortcuts">
           {shortcutHints(view).map((hint) => (
             <li key={hint.key}>
@@ -376,11 +387,21 @@ export function TimerPage() {
             </li>
           ))}
         </ul>
+        {/* Shown once the saved sessions have been read, so a wrong total never flashes first (D-82). */}
+        {todaySeconds !== null && (
+          <p className="timer-today">
+            Today <strong className="timer-today-value">{formatTotal(todaySeconds)}</strong>
+          </p>
+        )}
       </footer>
 
       {/* Changes of state only: session ended, break started, paused (spec 6.3). */}
       <p className="visually-hidden" role="status">
         {announcement}
+      </p>
+      {/* Always in the page, so the message is read out when it appears. */}
+      <p className="visually-hidden" role="status">
+        {unsaved ? STORAGE_WORDS.saveFailed : ''}
       </p>
     </section>
   )

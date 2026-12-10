@@ -1,8 +1,8 @@
 # Logbook — Specification
 
 **App name:** Logbook ("A logbook for your focus.") · **Repo:** `focus-logbook` (public, GitHub) [D-38]
-**Version:** 1.16
-**Last updated:** 2026-12-09
+**Version:** 1.17
+**Last updated:** 2026-12-10
 **Status:** Phase 0 complete (spec and design approved 2026-12-08). Phase 1 in progress; phase status is tracked in section 13.
 **Design canvas:** https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw ("Focus Timer Design Directions"; row A = light, the row above it = dark; rows B and C are rejected directions kept for reference)
 
@@ -57,7 +57,8 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
 
 - **Running stretches:** a session is recorded as one or more running stretches (start and end in UTC), split by pauses. Focused time is the sum of the stretches. [D-63]
 - **End time:** `completed` ends when the countdown actually reached zero, even if the device was asleep or the tab in the background at that moment; `stopped_early` ends when Stop was pressed; `auto_ended` ends when the 60-minute pause ran out. [D-64]
-- **Reload or close mid-session:** the in-progress timer (focus or break) is kept in the browser and resumes when the app is reopened on that device. If it finished or auto-ended while the app was closed, it is recorded at the real moment (see End time). No chime or notification can play while the app is closed. [D-66]
+- **Reload or close mid-session:** the in-progress timer (focus or break) is kept in the browser and resumes when the app is reopened on that device. If it finished or auto-ended while the app was closed, it is recorded at the real moment (see End time). No chime or notification can play while the app is closed. [D-66] A reload restores a running or paused timer, an offered break, the session dots and a one-off length once its timer has started; it doesn't restore an open edit popover or typed value, a one-off length set before Start, or the discard prompt. An offered break that wasn't started is dropped if the local date has changed. [D-86]
+- **One tab runs the timer:** with Logbook open in several tabs on one device, only one tab runs the timer; the others show "Logbook is open in another tab" with a **Use here** button that hands the timer over. When the tab in charge closes, a waiting tab takes over. [D-81]
 - **What comes next:** after a counted session that was completed or stopped early, the app offers the next break (short or long, started manually). After a counted session that was **auto-ended**, no break is offered: the 60-minute pause counts as the break that was due, and a fresh focus timer starts. After a discarded session, it goes straight back to a fresh focus timer. [D-61, D-65]
 
 ### 3.3 Timer bounds and validation
@@ -143,7 +144,7 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
 - Tag picker below the time (focus only). During a break, the same spot shows what comes next, e.g. "Up next: Focus · Session 3 · 25:00".
 - Buttons: Start focus / Pause, Stop (focus); Start break / Pause, Skip break (break). **Button icons** are sized to the label (16 px play, pause and skip; 14 px stop), filled in the label's color with rounded shapes, 8 px from the label; icons are hidden from screen readers, so the visible label is the button's name. [D-72]
 - **Stop asks first only when it would discard the session** (under 15 minutes focused): an inline prompt "Discard this session?" with **Keep going** (focused by default, so a stray Enter or Space is safe; Esc also keeps going) and **Discard**. The timer is unchanged while the prompt is open (running stays running, paused stays paused). If focused time reaches 15:00 while the prompt is open, it closes by itself. At 15+ minutes Stop acts immediately. **Skip break** never asks (breaks aren't stored). Applies to the Stop button and the S shortcut alike. [D-74]
-- Footer: keyboard shortcuts on the left; **Today's total** and **Streak** on the right, slightly larger, with the values in the accent color. (Phase 1 shows Today's total only; Streak arrives in phase 2.)
+- Footer: keyboard shortcuts on the left; **Today's total** and **Streak** on the right, slightly larger, with the values in the accent color. (Phase 1 shows Today's total only; Streak arrives in phase 2.) **Today** counts saved sessions only (local date = today): seconds are summed, then shown in whole minutes rounded down (`45m`, `1h 15m`). It changes when a session is saved and refreshes when the local date changes. [D-82]
 - Keyboard shortcuts: **Space** start/pause, **E** edit time, **S** stop / skip break, **T** tag (added in slice 9 with the tag picker). They work on the **Timer page only**. They are ignored while typing in a field, while the edit popover or the discard prompt is open, when Ctrl, Cmd or Alt is held (browser shortcuts keep working), and on key auto-repeat; a key that does nothing in the current state is ignored. The footer lists the shortcuts built so far (Space, E, S; T joins in slice 9), the same in every timer state, with S labelled for the current mode (Stop / Skip break). [D-75]
 - **Keyboard focus after each step:** whenever the timer moves to a new step (an edit saved with OK or Enter, Stop, Skip break, Discard, or a timer reaching zero) and keyboard focus was on the time, the edit popover or the timer buttons, focus moves to the **Start/Pause** button, so the next Space always starts or pauses. Focus elsewhere on the page is left alone. Cancel or Esc on the edit popover returns focus to the time; clicking outside leaves focus where you clicked; Keep going returns it to Stop. [D-77, D-78]
 - **Shortcuts can be turned off** in Settings ("Keyboard shortcuts", on by default; built in slice 10 next to mute), because speech-control users can trigger single-key shortcuts by accident (WCAG 2.1.4). The setting also applies to the pop-out. [D-76]
@@ -157,7 +158,7 @@ Direction **A · Paper**, revised and approved 2026-12-08. Mockups: design canva
 |---|---|---|
 | Layout | Left sidebar (Timer, Stats, Tags, Settings, sync status, theme toggle, account); content centered with generous whitespace | Same |
 | Narrow windows | Below about **720 px** the sidebar collapses to an **icon rail**: labels hidden (still available to screen readers), icons and tooltips kept [D-56] | Same |
-| Phase 1 sidebar footer | Status line **"On this device"** (sessions are saved in this browser) and the theme toggle; the account button is hidden until phase 3 [D-57] | Same |
+| Phase 1 sidebar footer | Status line **"On this device"** (sessions are saved in this browser), or **"Not saving on this device"** if the browser's database can't be opened [D-85]; the theme toggle; the account button is hidden until phase 3 [D-57] | Same |
 | Background | Cool blue-grey `#F3F5F8` [D-79] | Near-black with a blue cast `#14171C` [D-79] |
 | Surfaces (popover, buttons) | White `#FFFFFF` | `#1E2026` |
 | Text | Primary `#1B1C21`, secondary `#62656E` | Primary `#ECEDF1`, secondary `#9EA1AB` |
@@ -186,7 +187,7 @@ Direction **A · Paper**, revised and approved 2026-12-08. Mockups: design canva
 - **Contents:** the remaining time, the mode label, and a **ring that fills around the Start/Pause button** as time passes (accent for focus, green for breaks); **Stop** (focus) and **Skip break** (break). An **expandable section** reveals the preset switcher, mute and Today's total (Streak added in phase 2). Editing the time and choosing a tag stay in the main tab.
 - **Keyboard:** Space (start/pause) and S (stop / skip break) work when the pop-out has focus, with the same guards and on/off setting as the main tab. [D-75, D-76]
 - **Stop under 15 minutes** asks first in the pop-out too. [D-74]
-- **Main tab:** keeps showing the full timer; both stay in sync because they read the same timer state. Closing the pop-out leaves the timer running. Closing the main tab closes the pop-out (browser rule); one pop-out per tab.
+- **Main tab:** keeps showing the full timer; both stay in sync because they read the same timer state. Closing the pop-out leaves the timer running. Closing the main tab closes the pop-out (browser rule); one pop-out per tab. If another tab takes over the timer (**Use here**, D-81), the pop-out closes.
 - **Design:** 2–3 mockups of the mini window are reviewed before building, using the same design tokens and both themes. Own design (D-29); TickTick's mini timer is a functional reference only.
 - The phase 6 desktop app remains the full version: own window frame, pin toggle, editing the time, and it runs with the browser closed.
 
@@ -198,6 +199,7 @@ Direction **A · Paper**, revised and approved 2026-12-08. Mockups: design canva
 |---|---|---|
 | Offline-first | Finished sessions are saved on the device first, then uploaded when online. The timer never waits for the network. | D-17 |
 | Offline scope (v1) | The timer keeps working if the connection drops **while the app is open**. Opening the app with no connection (service worker / PWA) comes in phase 7. | D-17 |
+| Local durability | After a session is saved, the app asks the browser for **persistent storage** so saved sessions aren't cleared when disk space runs low (never on page load; if not granted, at most once every 30 days). Until sync, the browser holds the only copy. | D-83 |
 | Idempotent upload | Each session has a UUID created on the device. Re-uploading the same session never creates a duplicate. | D-16 |
 | Session conflicts | None possible: sessions are append-only. | D-08 |
 | Settings, preset and tag conflicts | **Most recent change wins, per item**, ordered by the **server's** receive time (not device clocks). Deleted tags are kept as "tombstones" so the deletion syncs to other devices. | D-16 |
@@ -213,7 +215,7 @@ Direction **A · Paper**, revised and approved 2026-12-08. Mockups: design canva
 |---|---|
 | External ID (identity) | Email address, password (managed by Microsoft; the app never sees it). No name or other profile fields. |
 | App database | Anonymous user ID from the token (Entra object ID), sessions, tags, presets, settings. **No email, no name.** |
-| Browser storage (device) | **IndexedDB:** unsynced sessions, the in-progress timer [D-66] and cached presets/tags/settings. **localStorage:** the theme choice only [D-53]. Cleared on sign-out (the theme choice may stay). |
+| Browser storage (device) | **IndexedDB:** unsynced sessions, the in-progress timer [D-66], cached presets/tags/settings, and when persistent storage was last requested [D-83, D-85]. **localStorage:** the theme choice only [D-53]. Cleared on sign-out (the theme choice may stay). |
 | Logs (Application Insights) | Anonymous user ID only. Never emails, tokens or passwords. Client IP addresses are not stored (Application Insights default IP masking kept on). |
 
 ### 8.2 User rights
@@ -255,8 +257,8 @@ Every client (web, then desktop, phone, watch) talks to the same Azure-hosted AP
 | Web front end | **React + TypeScript, built with Vite** [D-39] |
 | Routing | **React Router**, clean URLs (`/`, `/stats`, `/tags`, `/settings`) [D-54] |
 | Font | **Inter** via Fontsource, bundled with the app [D-55] |
-| Browser storage | **IndexedDB** (localStorage for the theme choice only) [D-39, D-53] |
-| Front-end tests | **Vitest** for logic; screens stay thin (display only) and are checked with a smoke render test and a manual checklist; browser-level smoke tests run against the deployed app from phase 4 [D-39, D-52, D-69] |
+| Browser storage | **IndexedDB** through the small `idb` library, one versioned database (localStorage for the theme choice only) [D-39, D-53, D-84, D-85] |
+| Front-end tests | **Vitest** for logic; screens stay thin (display only) and are checked with a smoke render test and a manual checklist; browser-level smoke tests run against the deployed app from phase 4; storage tests use `fake-indexeddb`, an in-memory IndexedDB [D-39, D-52, D-69, D-84] |
 | Linter | **Oxlint** (create-vite default), React hooks rules on [D-47] |
 | Node.js | **26 LTS**, major version pinned in `.nvmrc` [D-43] |
 | API language | To be decided in phase 3 planning |
@@ -271,7 +273,7 @@ Every client (web, then desktop, phone, watch) talks to the same Azure-hosted AP
 | Source control | GitHub, public repo `focus-logbook`, MIT license, SHA-1 object format, `main` protected by ruleset [D-40, D-46, D-49] |
 
 ### 10.1 Conceptual data model
-Exact schema is designed in phase 3. Phase 1 stores the same shapes in IndexedDB.
+Exact schema is designed in phase 3. Phase 1 stores the same shapes in IndexedDB: one database, one store per kind of record, each added by a tested versioned upgrade; sessions keyed by their UUID with an index on the local date [D-85].
 
 - **User:** internal ID, Entra object ID (unique), created at (UTC).
 - **Session:** ID (device-generated UUID), user ID, tag ID (optional), started at (UTC), ended at (UTC), local date, IANA time zone, UTC offset at start, planned length, focused seconds, running stretches (list of start/end UTC pairs; sum = focused seconds) [D-63], outcome (`completed` / `stopped_early` / `auto_ended`), received at (server UTC). Phase 3 stores the stretches as a child table or JSON column.
@@ -315,7 +317,7 @@ GitHub: public repo, GitHub Actions on standard hosted runners, rulesets, secret
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Interview, spec, design mockups | **Done** (2026-12-08) |
-| 1 | Core timer and settings, running locally (both themes) | **In progress** (slices 1–5 done 2026-12-08: repo, CI, protected `main`, app shell, timer logic, timer screen; slice 6, inline time edit + keyboard shortcuts, started 2026-12-09). Includes the pop-out mini timer (D-71). |
+| 1 | Core timer and settings, running locally (both themes) | **In progress** (slices 1–6 and 6b done 2026-12-08 to 2026-12-10: repo, CI, protected `main`, app shell, timer logic, timer screen, time edit popover and keyboard shortcuts, blue palette; slice 7, local storage, split into 7a (saving sessions, Today's total) and 7b (resume after reload, one tab in charge)). Includes the pop-out mini timer (D-71). |
 | 2 | Streaks and heat map (Stats page) | |
 | 3 | Accounts and database (sync) | |
 | 4 | Azure deployment: Terraform, GitHub Actions, Key Vault, RBAC, monitoring | Budget alert first |
@@ -347,7 +349,11 @@ Platform notes:
 - End times: a session that reaches zero while the device sleeps ends at the moment it reached zero; auto-ended ends 60 minutes after the pause began; a paused break ends after 60 minutes. [D-64]
 - Running stretches: one per running period, inside the session's start/end, non-overlapping, summing exactly to focused time. [D-63]
 - Progress bar and remaining time calculated from timestamps (correct after a background tab or a pause).
-- Resume after reload: a running or paused timer continues after a reload; one that finished or auto-ended while the app was closed is recorded at the real moment. [D-66]
+- Resume after reload: a running or paused timer continues after a reload; one that finished or auto-ended while the app was closed is recorded at the real moment; an open popover, a typed value, a one-off length set before Start and the discard prompt are not restored; an offered break is dropped on a later local date; saving a session and updating the timer record happen together or not at all. [D-66, D-86]
+- Two tabs: only one runs the timer; **Use here** hands it over cleanly (an open popover in the old tab closes without applying); closing the tab in charge lets a waiting tab take over; the lock is never taken by force. [D-81]
+- Local storage: a counted session is saved once, keyed by its UUID (saving it twice leaves one record); a discarded session never reaches storage; a failed save leaves the timer running, says so and is retried at the next step; each schema upgrade keeps existing data. [D-85]
+- Today's total: only saved sessions with today's local date; seconds summed before rounding down (two 15:30 sessions = 31m); a session started at 23:55 counts toward its start day, not the new day; refreshes when the date changes. [D-82]
+- Persistent storage: requested only right after a saved session, never on page load; not requested when already granted; if refused, not again for 30 days. [D-83]
 - Pop-out: button hidden where the browser can't open it; pop-out and main tab show the same time and state; Start/Pause, Stop and Skip break in the pop-out act on the same timer; closing the pop-out leaves the timer running. [D-71]
 - Alerts: chime + notification fire once per end; mute silences the chime; denied notification permission doesn't break the timer.
 - Shortcuts setting: turning shortcuts off disables Space, E, S and T in the main tab and the pop-out; buttons still work. [D-76]

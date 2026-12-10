@@ -1,4 +1,6 @@
 import { NavLink } from 'react-router'
+import { deviceStatus } from '../storage/sessionLog.ts'
+import { useSessionLog } from '../storage/useSessionLog.ts'
 import { DeviceIcon, LogbookMark, SettingsIcon, StatsIcon, TagsIcon, TimerIcon } from './icons.tsx'
 import { ThemeToggle } from './ThemeToggle.tsx'
 import './Sidebar.css'
@@ -12,11 +14,13 @@ const NAV_ITEMS = [
 
 /**
  * Left sidebar (spec 6.3): wordmark, main navigation, and a footer with the
- * "On this device" status and the theme toggle. The account button stays
- * hidden until phase 3 (D-57). Below 720 px it collapses to an icon rail
- * (D-56; see Sidebar.css).
+ * storage status and the theme toggle. The status reads "On this device", or
+ * "Not saving on this device" if the browser's database can't be opened
+ * (D-57, D-85). The account button stays hidden until phase 3 (D-57). Below
+ * 720 px it collapses to an icon rail (D-56; see Sidebar.css).
  */
 export function Sidebar() {
+  const status = deviceStatus(useSessionLog().status)
   return (
     <header className="sidebar">
       <p className="sidebar-brand">
@@ -44,8 +48,8 @@ export function Sidebar() {
       <div className="sidebar-footer">
         <p className="device-status has-tooltip">
           <DeviceIcon />
-          <span className="sidebar-label">On this device</span>
-          <span className="tooltip">Sessions are saved in this browser. Sync arrives with accounts.</span>
+          <span className="sidebar-label">{status.label}</span>
+          <span className="tooltip">{status.tooltip}</span>
         </p>
         <ThemeToggle />
       </div>
