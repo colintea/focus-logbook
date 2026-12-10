@@ -61,20 +61,56 @@ export interface LogbookStorage {
   readonly close: () => void
 }
 
+/** Why the connection closed while the app was using it (D-85). */
+export type ClosedReason =
+  /** A newer version of the app, in another tab, is upgrading the database. */
+  | 'newer_version'
+  /** The browser closed the connection itself, or the database is being deleted (site data cleared). */
+  | 'closed_by_browser'
+
+export interface OpenOptions {
+  /** The version to open; the app always opens DB_VERSION. */
+  readonly version?: number
+  /** Called once if the connection closes while the app is using it; the storage can't be used after that. */
+  readonly onClosed?: (reason: ClosedReason) => void
+}
+
 /**
  * Opens the database, creating it or upgrading it to `version` first. The
  * app always opens DB_VERSION; tests open older versions to check that each
  * upgrade keeps existing records. Rejects if the browser won't open it.
+ *
+ * An open tab steps aside for a newer version (D-85): when another tab asks
+ * to upgrade the database, this connection closes at once, so the upgrade
+ * isn't blocked, and `onClosed` says why. This has to be in every version,
+ * because a tab already running a version can't be changed later.
  */
-export async function openLogbook(version: number = DB_VERSION): Promise<LogbookStorage> {
+export async function openLogbook({ version = DB_VERSION, onClosed }: OpenOptions = {}): Promise<LogbookStorage> {
   if (!Number.isInteger(version) || version < 1 || version > DB_VERSION) {
     throw new RangeError(`The database version must be a whole number from 1 to ${DB_VERSION}.`)
+  }
+  let closed = false
+  function closeFor(reason: ClosedReason): void {
+    if (closed) {
+      return
+    }
+    closed = true
+    db.close()
+    onClosed?.(reason)
   }
   const db = await openDB<LogbookSchema>(DB_NAME, version, {
     upgrade(database, oldVersion, _newVersion, transaction) {
       for (let step = oldVersion; step < version; step++) {
         UPGRADES[step](database, transaction)
       }
+    },
+    // Another tab wants a newer version (or, with no version, to delete the database): close at once.
+    blocking(_currentVersion, blockedVersion) {
+      closeFor(blockedVersion === null ? 'closed_by_browser' : 'newer_version')
+    },
+    // The browser closed the connection itself, for example when site data is cleared.
+    terminated() {
+      closeFor('closed_by_browser')
     },
   })
 
@@ -91,6 +127,10 @@ export async function openLogbook(version: number = DB_VERSION): Promise<Logbook
     setPersistRequestedAt: async (at) => {
       await db.put('meta', new Date(at).toISOString(), 'persistRequestedAt')
     },
-    close: () => db.close(),
+    close: () => {
+      // Closed by the app: not a reason to report.
+      closed = true
+      db.close()
+    },
   }
 }

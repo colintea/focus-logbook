@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatTotal, todayTotalSeconds } from './today.ts'
+import { formatTotal, spokenTotal, todayTotalSeconds } from './today.ts'
 
 const session = (localDate: string, focusedSeconds: number) => ({ localDate, focusedSeconds })
 
@@ -44,5 +44,30 @@ describe('formatTotal: whole minutes, rounded down (D-82)', () => {
     [10 * 60 * 60 + 1 * 60, '10h 1m'],
   ])('%i seconds → %s', (seconds, shown) => {
     expect(formatTotal(seconds)).toBe(shown)
+  })
+})
+
+describe('spokenTotal: the same total in words for screen readers, singular and plural', () => {
+  it.each([
+    [0, '0 minutes'],
+    [59, '0 minutes'],
+    [60, '1 minute'],
+    [2 * 60, '2 minutes'],
+    [59 * 60 + 59, '59 minutes'],
+    [60 * 60, '1 hour'],
+    [61 * 60, '1 hour 1 minute'],
+    [65 * 60, '1 hour 5 minutes'],
+    [75 * 60, '1 hour 15 minutes'],
+    [120 * 60 + 59, '2 hours'],
+    [121 * 60, '2 hours 1 minute'],
+  ])('%i seconds → %s', (seconds, spoken) => {
+    expect(spokenTotal(seconds)).toBe(spoken)
+  })
+
+  it('rounds down exactly as the shown total does', () => {
+    for (let seconds = 0; seconds <= 3 * 60 * 60; seconds += 7) {
+      const shown = formatTotal(seconds).replace('h', ' hour').replace('m', ' minute')
+      expect(spokenTotal(seconds).replace(/s\b/g, '')).toBe(shown)
+    }
   })
 })

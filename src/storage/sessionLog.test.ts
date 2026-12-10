@@ -1,19 +1,21 @@
 import 'fake-indexeddb/auto'
-import { IDBFactory } from 'fake-indexeddb'
-import { openDB } from 'idb'
+import { forceCloseDatabase, IDBFactory } from 'fake-indexeddb'
+import { type IDBPDatabase, openDB } from 'idb'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatTotal } from '../stats/today.ts'
 import { POMODORO } from '../timer/defaults.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import type { TimerContext } from '../timer/timer.ts'
 import { createTimerStore, type TimerStore } from '../timer/timerStore.ts'
-import { DB_NAME, type LogbookStorage, openLogbook } from './db.ts'
+import { type ClosedReason, DB_NAME, DB_VERSION, type LogbookStorage, openLogbook } from './db.ts'
 import {
   createSessionLog,
   deviceStatus,
   PERSIST_RETRY_MS,
   type PersistentStorageManager,
   type SessionLog,
+  STORAGE_WORDS,
+  unsavedMessage,
 } from './sessionLog.ts'
 
 // A fresh, empty in-memory IndexedDB for every test.
@@ -45,10 +47,12 @@ function timerOn(clock: { now: number }): TimerStore {
   return createTimerStore(POMODORO, contextAt)
 }
 
+type OnClosed = (reason: ClosedReason) => void
+
 /** A timer store and a started session log on the same clock. By default the log opens the real (in-memory) database. */
 function harness({
   at = toronto('2026-12-10', '09:00'),
-  open = () => openLogbook(),
+  open = (onClosed: OnClosed) => openLogbook({ onClosed }),
   storageManager = undefined as PersistentStorageManager | undefined,
 } = {}): Harness {
   const clock = { now: at }
@@ -123,8 +127,8 @@ async function preload(...records: Pick<SessionRecord, 'id' | 'localDate' | 'foc
 /** Opens the real database, with saveSession wrapped in a spy that fails while `control.failing` is true. */
 function spiedStorage(control = { failing: false }) {
   const saveSession = vi.fn<(record: SessionRecord) => Promise<void>>()
-  const open = async (): Promise<LogbookStorage> => {
-    const storage = await openLogbook()
+  const open = async (onClosed: OnClosed): Promise<LogbookStorage> => {
+    const storage = await openLogbook({ onClosed })
     saveSession.mockImplementation(async (record) => {
       if (control.failing) {
         throw new DOMException('The disk is full.', 'QuotaExceededError')
@@ -187,11 +191,11 @@ describe('saving counted sessions (D-85)', () => {
     })
 
     completeFocus(h)
-    expect(h.log.getSnapshot()).toEqual({ status: 'opening', todaySeconds: null, unsaved: false })
+    expect(h.log.getSnapshot()).toEqual({ status: 'opening', todaySeconds: null, unsaved: null })
 
     finishOpening()
     await h.log.settled()
-    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: false })
+    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: null })
     expect(await savedSessions()).toHaveLength(1)
   })
 
@@ -226,7 +230,7 @@ describe("Today's total (D-82)", () => {
     )
     const h = harness()
     await h.log.settled()
-    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: false })
+    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: null })
 
     h.timer.act('start')
     h.clock.now += 24 * MINUTE
@@ -413,7 +417,7 @@ describe('persistent storage (D-83)', () => {
     completeFocus(h)
     await h.log.settled()
 
-    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: false })
+    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: null })
     expect(await storedPersistTime()).toBeUndefined()
   })
 })
@@ -432,7 +436,7 @@ describe('a failed save (D-85)', () => {
     completeFocus({ timer: control, clock: controlClock })
     await h.log.settled()
     expect(storage.saveSession).toHaveBeenCalledTimes(1)
-    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 0, unsaved: true })
+    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 0, unsaved: 'retrying' })
     expect(h.timer.getSnapshot().state).toEqual(control.getSnapshot().state)
     expect(h.timer.getSnapshot().view).toMatchObject({ mode: 'short_break', status: 'idle', dots: 1 })
     expect(manager.persist).not.toHaveBeenCalled()
@@ -447,7 +451,7 @@ describe('a failed save (D-85)', () => {
     h.timer.act('start')
     await h.log.settled()
     expect(storage.saveSession).toHaveBeenCalledTimes(2)
-    expect(h.log.getSnapshot().unsaved).toBe(true)
+    expect(h.log.getSnapshot().unsaved).toBe('retrying')
 
     // The step after that succeeds: saved once, the message clears, the total and the request follow.
     storage.control.failing = false
@@ -455,7 +459,7 @@ describe('a failed save (D-85)', () => {
     h.timer.act('pause')
     await h.log.settled()
     expect(storage.saveSession).toHaveBeenCalledTimes(3)
-    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: false })
+    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: null })
     expect(await savedSessions()).toEqual([h.timer.getSnapshot().records[0]])
     expect(manager.persist).toHaveBeenCalledTimes(1)
     expect(h.timer.getSnapshot().view).toMatchObject({ mode: 'short_break', status: 'paused' })
@@ -476,12 +480,12 @@ describe('a failed save (D-85)', () => {
     const [first, second] = h.timer.getSnapshot().records
     expect(storage.saveSession.mock.calls.slice(-2)).toEqual([[first], [second]])
     expect(await savedSessions()).toHaveLength(2)
-    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 3000, unsaved: false })
+    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 3000, unsaved: null })
   })
 })
 
 describe('a database that cannot be opened (D-85)', () => {
-  it('says "Not saving on this device", keeps the timer working and never tries to save', async () => {
+  it('says "Not saving", hides Today, keeps the timer working and never tries to save', async () => {
     const open = vi.fn(async (): Promise<LogbookStorage> => {
       throw new DOMException('IndexedDB is not available.', 'InvalidStateError')
     })
@@ -489,8 +493,12 @@ describe('a database that cannot be opened (D-85)', () => {
     const h = harness({ open, storageManager: manager })
     await h.log.settled()
 
-    expect(h.log.getSnapshot()).toEqual({ status: 'unavailable', todaySeconds: 0, unsaved: false })
-    expect(deviceStatus(h.log.getSnapshot().status).label).toBe('Not saving on this device')
+    expect(h.log.getSnapshot()).toEqual({ status: 'unavailable', todaySeconds: null, unsaved: null })
+    expect(deviceStatus(h.log.getSnapshot().status)).toEqual({
+      label: 'Not saving',
+      tooltip: "This browser's storage can't be opened, so sessions aren't saved. The timer still works.",
+      saving: false,
+    })
 
     completeFocus(h)
     h.timer.act('start')
@@ -498,14 +506,163 @@ describe('a database that cannot be opened (D-85)', () => {
 
     expect(h.timer.getSnapshot().records).toHaveLength(1)
     expect(h.timer.getSnapshot().view).toMatchObject({ mode: 'short_break', status: 'running', dots: 1 })
-    expect(h.log.getSnapshot()).toEqual({ status: 'unavailable', todaySeconds: 0, unsaved: false })
+    expect(h.log.getSnapshot()).toEqual({ status: 'unavailable', todaySeconds: null, unsaved: null })
     expect(open).toHaveBeenCalledTimes(1)
     expect(manager.persisted).not.toHaveBeenCalled()
     expect(manager.persist).not.toHaveBeenCalled()
   })
 
   it('says "On this device" otherwise, including while the database is opening', () => {
-    expect(deviceStatus('opening').label).toBe('On this device')
-    expect(deviceStatus('ready').label).toBe('On this device')
+    const saving = { label: 'On this device', tooltip: 'Sessions are saved in this browser. Sync arrives with accounts.', saving: true }
+    expect(deviceStatus('opening')).toEqual(saving)
+    expect(deviceStatus('ready')).toEqual(saving)
+  })
+})
+
+/**
+ * Another tab, on a newer version of the app, opens the database at the next
+ * version, with an empty upgrade step here (not in UPGRADES). If the open is
+ * still blocked after `timeoutMs`, it fails, so a tab that doesn't step aside
+ * fails fast instead of at the test timeout.
+ */
+async function openNewerVersion(timeoutMs = 500): Promise<{ readonly db: IDBPDatabase; readonly blocked: boolean }> {
+  let blocked = false
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  const tooLong = new Promise<never>((_resolve, reject) => {
+    timeout = setTimeout(() => {
+      reject(new Error(`Opening version ${DB_VERSION + 1} was still blocked after ${timeoutMs} ms.`))
+    }, timeoutMs)
+  })
+  try {
+    const db = await Promise.race([
+      openDB(DB_NAME, DB_VERSION + 1, {
+        upgrade() {},
+        blocked() {
+          blocked = true
+        },
+      }),
+      tooLong,
+    ])
+    return { db, blocked }
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
+/** Keeps every connection opened on the current in-memory IndexedDB from now on, so a test can act as the browser on it. */
+function captureConnections(): IDBDatabase[] {
+  const connections: IDBDatabase[] = []
+  const factory = globalThis.indexedDB
+  const open = factory.open.bind(factory)
+  factory.open = (name, version) => {
+    const request = open(name, version)
+    request.addEventListener('success', () => connections.push(request.result))
+    return request
+  }
+  return connections
+}
+
+describe('an older tab steps aside for a newer version (D-85)', () => {
+  it('lets a newer version open without a blocked event, hides Today, leaves the timer alone, and writes nothing more', async () => {
+    const storage = spiedStorage()
+    const h = harness({ open: storage.open })
+    completeFocus(h)
+    await h.log.settled()
+    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: null })
+
+    // Focusing again when the newer version arrives.
+    h.timer.act('skip')
+    h.timer.act('start')
+    h.clock.now += 10 * MINUTE
+    h.timer.tick()
+    const timerBefore = h.timer.getSnapshot()
+
+    const newer = await openNewerVersion()
+    await h.log.settled()
+
+    expect(newer.blocked).toBe(false)
+    expect(newer.db.version).toBe(DB_VERSION + 1)
+    expect(h.log.getSnapshot()).toEqual({ status: 'stepped_aside', todaySeconds: null, unsaved: null })
+    expect(deviceStatus('stepped_aside')).toEqual({
+      label: 'Not saving',
+      tooltip: 'Logbook was updated in another tab. Reload this tab to keep saving sessions.',
+      saving: false,
+    })
+    // The timer is exactly as it was: same snapshot, still running.
+    expect(h.timer.getSnapshot()).toBe(timerBefore)
+    expect(h.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'running' })
+
+    // The session ends: the timer records it, this tab doesn't write it, and the page says so.
+    h.clock.now += 15 * MINUTE
+    h.timer.tick()
+    await h.log.settled()
+    expect(h.timer.getSnapshot().records).toHaveLength(2)
+    expect(storage.saveSession).toHaveBeenCalledTimes(1)
+    expect(await newer.db.getAll('sessions')).toEqual([h.timer.getSnapshot().records[0]])
+    expect(h.log.getSnapshot()).toEqual({ status: 'stepped_aside', todaySeconds: null, unsaved: 'stopped' })
+    expect(unsavedMessage('stopped')).toBe(
+      "This session wasn't saved because this tab has stopped saving. Reload it to save new sessions.",
+    )
+
+    // Later steps don't try again.
+    h.timer.act('start')
+    await h.log.settled()
+    expect(storage.saveSession).toHaveBeenCalledTimes(1)
+    newer.db.close()
+  })
+
+  it('reports a session waiting for a retry as not saved, never "Trying again", and stops retrying', async () => {
+    const storage = spiedStorage({ failing: true })
+    const h = harness({ open: storage.open })
+    completeFocus(h)
+    await h.log.settled()
+    expect(unsavedMessage(h.log.getSnapshot().unsaved)).toBe(STORAGE_WORDS.saveFailed)
+
+    const newer = await openNewerVersion()
+    await h.log.settled()
+    expect(newer.blocked).toBe(false)
+    expect(h.log.getSnapshot()).toEqual({ status: 'stepped_aside', todaySeconds: null, unsaved: 'stopped' })
+    expect(unsavedMessage(h.log.getSnapshot().unsaved)).toBe(STORAGE_WORDS.stoppedSaving)
+
+    // The next step would have retried; it doesn't, even though saving would work now.
+    storage.control.failing = false
+    h.timer.act('start')
+    await h.log.settled()
+    expect(storage.saveSession).toHaveBeenCalledTimes(1)
+    expect(await newer.db.getAll('sessions')).toEqual([])
+    newer.db.close()
+  })
+
+  it('stops saving the same way when the browser closes the connection (idb terminated), with its own words', async () => {
+    const connections = captureConnections()
+    const storage = spiedStorage()
+    const h = harness({ open: storage.open })
+    await h.log.settled()
+    expect(connections).toHaveLength(1)
+    h.timer.act('start')
+    const timerBefore = h.timer.getSnapshot()
+
+    // The close event comes once the connection's transactions have finished.
+    const closed = new Promise((resolve) => connections[0].addEventListener('close', resolve, { once: true }))
+    // fake-indexeddb's typing asks for the IDBDatabase class, but it takes a connection.
+    forceCloseDatabase(connections[0] as unknown as Parameters<typeof forceCloseDatabase>[0])
+    await closed
+    await h.log.settled()
+
+    expect(h.log.getSnapshot()).toEqual({ status: 'closed_by_browser', todaySeconds: null, unsaved: null })
+    expect(deviceStatus('closed_by_browser')).toEqual({
+      label: 'Not saving',
+      tooltip: "This browser closed Logbook's storage. Reload this tab to keep saving sessions.",
+      saving: false,
+    })
+    expect(h.timer.getSnapshot()).toBe(timerBefore)
+
+    h.clock.now += 25 * MINUTE
+    h.timer.tick()
+    await h.log.settled()
+    expect(h.timer.getSnapshot().records).toHaveLength(1)
+    expect(storage.saveSession).not.toHaveBeenCalled()
+    expect(await savedSessions()).toEqual([])
+    expect(h.log.getSnapshot()).toEqual({ status: 'closed_by_browser', todaySeconds: null, unsaved: 'stopped' })
   })
 })

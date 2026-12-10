@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 
 // Our own simple line icons (spec 6.3: no icon library). They draw in
 // currentColor, so they follow the surrounding text color and both themes,
@@ -96,6 +96,28 @@ export function DeviceIcon({ className }: IconProps) {
     <Icon className={className}>
       <rect x="4" y="5" width="16" height="11" rx="1.5" />
       <path d="M2.5 19h19" />
+    </Icon>
+  )
+}
+
+/**
+ * The same laptop struck through: sessions aren't being saved (D-85). A mask
+ * cuts a gap in the laptop either side of the slash so the slash reads as its
+ * own stroke at 18 px; the mask's id is unique per icon on the page.
+ */
+export function NotSavingIcon({ className }: IconProps) {
+  const maskId = useId()
+  return (
+    <Icon className={className}>
+      <mask id={maskId}>
+        <rect width="24" height="24" fill="white" stroke="none" />
+        <path d="M3 3l18 18" stroke="black" strokeWidth="4.4" />
+      </mask>
+      <g mask={`url(#${maskId})`}>
+        <rect x="4" y="5" width="16" height="11" rx="1.5" />
+        <path d="M2.5 19h19" />
+      </g>
+      <path d="M3 3l18 18" />
     </Icon>
   )
 }

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import App from './App.tsx'
 import { Sidebar } from './components/Sidebar.tsx'
 import { TimerPage } from './pages/TimerPage.tsx'
-import type { LogbookStorage } from './storage/db.ts'
+import type { ClosedReason, LogbookStorage } from './storage/db.ts'
 import { createSessionLog, type SessionLog, STORAGE_WORDS } from './storage/sessionLog.ts'
 import { SessionLogContext } from './storage/useSessionLog.ts'
 import { POMODORO } from './timer/defaults.ts'
@@ -34,11 +34,12 @@ function storeWithClock() {
 /**
  * A started session log on a stand-in database that holds `todaySeconds` of
  * sessions for any day asked, and whose saves fail if `failSaves`; with
- * `failOpen`, the database can't be opened at all.
+ * `failOpen`, the database can't be opened at all; with `closeWith`, the
+ * connection then closes under the app for that reason.
  */
 async function startedLog(
   store: TimerStore,
-  { todaySeconds = 0, failSaves = false, failOpen = false } = {},
+  { todaySeconds = 0, failSaves = false, failOpen = false, closeWith = undefined as ClosedReason | undefined } = {},
 ): Promise<SessionLog> {
   const storage: LogbookStorage = {
     saveSession: async () => {
@@ -65,12 +66,14 @@ async function startedLog(
     setPersistRequestedAt: async () => undefined,
     close: () => undefined,
   }
+  let closeUnderTheApp: (reason: ClosedReason) => void = () => undefined
   const log = createSessionLog({
     timer: store,
-    open: async () => {
+    open: async (onClosed) => {
       if (failOpen) {
         throw new DOMException('IndexedDB is not available.', 'InvalidStateError')
       }
+      closeUnderTheApp = onClosed
       return storage
     },
     storageManager: undefined,
@@ -78,8 +81,30 @@ async function startedLog(
   })
   log.start()
   await log.settled()
+  if (closeWith !== undefined) {
+    closeUnderTheApp(closeWith)
+  }
   return log
 }
+
+/** Server-renders the sidebar on the given session log. */
+function renderSidebar(log: SessionLog): string {
+  return renderToString(
+    <StaticRouter location="/">
+      <SessionLogContext value={log}>
+        <Sidebar />
+      </SessionLogContext>
+    </StaticRouter>,
+  )
+}
+
+/** The storage status line in the sidebar. */
+function deviceStatusLine(html: string): string | undefined {
+  return html.match(/<p class="device-status has-tooltip">.*?<\/p>/)?.[0]
+}
+
+/** Text as React's server renderer escapes it. */
+const escaped = (text: string): string => text.replaceAll("'", '&#x27;')
 
 /** A session log not started yet: the database still opening, as on the first render. */
 function openingLog(store: TimerStore): SessionLog {
@@ -174,11 +199,14 @@ describe('App', () => {
     expect(html).toMatch(/data-current="false" aria-hidden="true"><svg[^]*?<\/svg>Stop</)
   })
 
-  it('shows no Today total until the saved sessions are read, and the sidebar says "On this device"', () => {
+  it('shows no Today total until the saved sessions are read, and the sidebar says "On this device" with the laptop', () => {
     const html = renderAt('/')
 
     expect(html).not.toContain('timer-today')
-    expect(html).toMatch(/<span class="sidebar-label">On this device<\/span>/)
+    const status = deviceStatusLine(html)
+    expect(status).toMatch(/<span class="sidebar-label">On this device<\/span>/)
+    expect(status).toContain('<rect x="4" y="5" width="16" height="11" rx="1.5"></rect>')
+    expect(status).not.toContain('<mask')
     expect(html).not.toContain('Not saving')
   })
 
@@ -187,9 +215,11 @@ describe('App', () => {
     const html = renderTimerPage(store, await startedLog(store, { todaySeconds: 75 * 60 }))
     const footer = html.match(/<footer class="timer-footer">.*?<\/footer>/)?.[0]
 
-    // After the shortcuts, so it sits on the right.
-    expect(footer).toMatch(/<\/ul><p class="timer-today">Today <strong class="timer-today-value">1h 15m<\/strong><\/p><\/footer>$/)
-    expect(html).not.toContain(STORAGE_WORDS.saveFailed)
+    // After the shortcuts, so it sits on the right. "1h 15m" is for the eye; screen readers get it in words.
+    expect(footer).toMatch(
+      /<\/ul><p class="timer-today">Today <strong class="timer-today-value"><span aria-hidden="true">1h 15m<\/span><span class="visually-hidden">1 hour 15 minutes<\/span><\/strong><\/p><\/footer>$/,
+    )
+    expect(html).not.toContain(escaped(STORAGE_WORDS.saveFailed))
   })
 
   it('says in words, near the footer, that a session could not be saved (D-85)', async () => {
@@ -203,26 +233,53 @@ describe('App', () => {
     const html = renderTimerPage(store, log)
 
     expect(html).toContain(
-      `<footer class="timer-footer"><p class="timer-save-message" aria-hidden="true">${STORAGE_WORDS.saveFailed.replace("'", '&#x27;')}</p>`,
+      `<footer class="timer-footer"><p class="timer-save-message" aria-hidden="true">${escaped(STORAGE_WORDS.saveFailed)}</p>`,
     )
-    expect(html).toContain(`<p class="visually-hidden" role="status">${STORAGE_WORDS.saveFailed.replace("'", '&#x27;')}</p>`)
+    expect(html).toContain(`<p class="visually-hidden" role="status">${escaped(STORAGE_WORDS.saveFailed)}</p>`)
   })
 
-  it('says "Not saving on this device" in the sidebar when the database cannot be opened (D-85)', async () => {
+  it('says "Not saving" with the struck-through laptop, and hides Today, when the database cannot be opened (D-82, D-85)', async () => {
     const { store } = storeWithClock()
-    const log = await startedLog(store, { failOpen: true })
+    const log = await startedLog(store, { todaySeconds: 75 * 60, failOpen: true })
 
-    const html = renderToString(
-      <StaticRouter location="/">
-        <SessionLogContext value={log}>
-          <Sidebar />
-        </SessionLogContext>
-      </StaticRouter>,
+    const status = deviceStatusLine(renderSidebar(log))
+    expect(status).toMatch(/<span class="sidebar-label">Not saving<\/span>/)
+    // Its own icon, so the icon rail shows the state without the label or tooltip.
+    expect(status).toMatch(/<svg [^>]*aria-hidden="true"><mask id="[^"]+">.*<\/mask><g mask="url\(#[^)]+\)">.*<\/g><path d="M3 3l18 18"><\/path><\/svg>/)
+    expect(status).toContain(
+      `<span class="tooltip">${escaped("This browser's storage can't be opened, so sessions aren't saved. The timer still works.")}</span>`,
     )
-
-    expect(html).toMatch(/<span class="sidebar-label">Not saving on this device<\/span>/)
-    expect(html).toContain("This browser&#x27;s storage can&#x27;t be opened, so sessions aren&#x27;t saved.")
+    expect(renderTimerPage(store, log)).not.toContain('timer-today')
   })
+
+  it.each([
+    ['newer_version', 'Logbook was updated in another tab. Reload this tab to keep saving sessions.'],
+    ['closed_by_browser', "This browser closed Logbook's storage. Reload this tab to keep saving sessions."],
+  ] as const)(
+    'after the connection closes (%s): "Not saving" with its reason, Today hidden, and a session ending afterwards is reported not saved (D-85)',
+    async (reason, tooltip) => {
+      const { store, clock } = storeWithClock()
+      const log = await startedLog(store, { todaySeconds: 75 * 60, closeWith: reason })
+
+      const status = deviceStatusLine(renderSidebar(log))
+      expect(status).toMatch(/<span class="sidebar-label">Not saving<\/span>/)
+      expect(status).toContain('<mask')
+      expect(status).toContain(`<span class="tooltip">${escaped(tooltip)}</span>`)
+      expect(renderTimerPage(store, log)).not.toContain('timer-today')
+      expect(renderTimerPage(store, log)).not.toContain('timer-save-message')
+
+      store.act('start')
+      clock.now += 25 * 60 * 1000
+      store.tick()
+      await log.settled()
+
+      const html = renderTimerPage(store, log)
+      expect(html).toContain(`<p class="timer-save-message" aria-hidden="true">${escaped(STORAGE_WORDS.stoppedSaving)}</p>`)
+      expect(html).toContain(`<p class="visually-hidden" role="status">${escaped(STORAGE_WORDS.stoppedSaving)}</p>`)
+      expect(html).not.toContain('Trying again')
+      expect(html).not.toContain('timer-today')
+    },
+  )
 
   it('marks only the current page in the sidebar', () => {
     const html = renderAt('/stats')

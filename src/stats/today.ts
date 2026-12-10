@@ -25,13 +25,31 @@ export function todayTotalSeconds(
     .reduce((sum, session) => sum + session.focusedSeconds, 0)
 }
 
+/** Whole hours and the minutes left over, with the seconds rounded down. */
+function hoursAndMinutes(seconds: number): { readonly hours: number; readonly minutes: number } {
+  const minutes = Math.floor(seconds / 60)
+  return { hours: Math.floor(minutes / 60), minutes: minutes % 60 }
+}
+
 /** A total as shown in the footer: whole minutes, rounded down. `0m`, `59m`, `1h`, `1h 5m`, `1h 15m` (D-82). */
 export function formatTotal(seconds: number): string {
-  const minutes = Math.floor(seconds / 60)
-  const hours = Math.floor(minutes / 60)
-  const rest = minutes % 60
+  const { hours, minutes } = hoursAndMinutes(seconds)
   if (hours === 0) {
-    return `${rest}m`
+    return `${minutes}m`
   }
-  return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`
+  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`
+}
+
+const count = (value: number, unit: string): string => `${value} ${unit}${value === 1 ? '' : 's'}`
+
+/**
+ * The same total in words, for screen readers, which would read `1h 15m` as
+ * letters: `0 minutes`, `1 minute`, `1 hour 15 minutes`, `2 hours`.
+ */
+export function spokenTotal(seconds: number): string {
+  const { hours, minutes } = hoursAndMinutes(seconds)
+  if (hours === 0) {
+    return count(minutes, 'minute')
+  }
+  return minutes === 0 ? count(hours, 'hour') : `${count(hours, 'hour')} ${count(minutes, 'minute')}`
 }

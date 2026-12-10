@@ -1,8 +1,8 @@
 import { type ComponentType, type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { PauseIcon, PlayIcon, SkipIcon, StopIcon } from '../components/icons.tsx'
 import { PopoverDialog } from '../components/PopoverDialog.tsx'
-import { formatTotal } from '../stats/today.ts'
-import { STORAGE_WORDS } from '../storage/sessionLog.ts'
+import { formatTotal, spokenTotal } from '../stats/today.ts'
+import { unsavedMessage } from '../storage/sessionLog.ts'
 import { useSessionLog } from '../storage/useSessionLog.ts'
 import {
   BUTTON_FACES,
@@ -99,6 +99,7 @@ export function TimerPage() {
   const { snapshot, store } = useTimer()
   const { state, view, announcement } = snapshot
   const { todaySeconds, unsaved } = useSessionLog()
+  const saveMessage = unsavedMessage(unsaved)
   const [storedScreen, setStoredScreen] = useState<ScreenState>(SCREEN_AT_REST)
   // The latest screen state, for a key or a timer change that comes before React re-renders.
   const latestScreen = useRef<ScreenState>(SCREEN_AT_REST)
@@ -374,10 +375,10 @@ export function TimerPage() {
       </div>
 
       <footer className="timer-footer">
-        {/* A counted session that couldn't be saved yet (D-85). Screen readers get it from the status region below, once. */}
-        {unsaved && (
+        {/* A counted session that isn't saved (D-85). Screen readers get it from the status region below, once. */}
+        {saveMessage !== null && (
           <p className="timer-save-message" aria-hidden="true">
-            {STORAGE_WORDS.saveFailed}
+            {saveMessage}
           </p>
         )}
         <ul className="timer-shortcuts" aria-label="Keyboard shortcuts">
@@ -387,10 +388,16 @@ export function TimerPage() {
             </li>
           ))}
         </ul>
-        {/* Shown once the saved sessions have been read, so a wrong total never flashes first (D-82). */}
+        {/*
+          Shown only while the saved sessions can be read, so a wrong total
+          never shows (D-82). Screen readers get the total in words, not "1h 15m".
+        */}
         {todaySeconds !== null && (
           <p className="timer-today">
-            Today <strong className="timer-today-value">{formatTotal(todaySeconds)}</strong>
+            Today <strong className="timer-today-value">
+              <span aria-hidden="true">{formatTotal(todaySeconds)}</span>
+              <span className="visually-hidden">{spokenTotal(todaySeconds)}</span>
+            </strong>
           </p>
         )}
       </footer>
@@ -401,7 +408,7 @@ export function TimerPage() {
       </p>
       {/* Always in the page, so the message is read out when it appears. */}
       <p className="visually-hidden" role="status">
-        {unsaved ? STORAGE_WORDS.saveFailed : ''}
+        {saveMessage ?? ''}
       </p>
     </section>
   )

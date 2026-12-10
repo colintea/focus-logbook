@@ -88,7 +88,7 @@
   padding-left: var(--space-3);
 }
 
-/* Storage status: "On this device", or "Not saving on this device" (D-57, D-85). */
+/* Storage status: "On this device", or "Not saving" (D-57, D-85). */
 .device-status {
   position: relative;
   display: flex;

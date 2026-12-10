@@ -10,13 +10,18 @@
  *   produces it. Discarded sessions produce no record, so they never get here.
  * - If a save fails, the record stays in memory and is tried again at the
  *   next change of the timer's state (start, pause, resume, stop, skip, a run
- *   ending, an edited length); until then the page says so in words. If the
- *   page closes first, it is lost (D-85).
+ *   ending, a saved edit); until then the page says so in words. If the page
+ *   closes first, it is lost (D-85).
  * - If the database can't be opened at all, nothing tries to save, and the
- *   status says "Not saving on this device".
+ *   status says "Not saving".
+ * - If the connection closes while the app is open (a newer version in
+ *   another tab, or the browser), this tab stops saving: the status says
+ *   "Not saving" and asks for a reload, and a session that ends afterwards
+ *   is reported as not saved. The timer carries on; nothing reloads by itself.
  * - Today's total is read from the saved sessions after each save, and again
  *   when the timer's view moves to a new local date. The timer ticks at least
  *   once a minute in every state (TimerProvider), so that is within a minute.
+ *   While the sessions can't be read, it is null, and Today is hidden.
  * - Right after a save, it may ask the browser for persistent storage (D-83).
  *
  * Storage work runs one task at a time, in order, so a retry, a total read and
@@ -27,17 +32,37 @@ import { todayTotalSeconds } from '../stats/today.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import type { TimerState } from '../timer/timer.ts'
 import type { TimerStore } from '../timer/timerStore.ts'
-import type { LogbookStorage } from './db.ts'
+import type { ClosedReason, LogbookStorage } from './db.ts'
 
-/** 'opening' until the database answers; 'unavailable' if it couldn't be opened, so nothing is saved. */
-export type StorageStatus = 'opening' | 'ready' | 'unavailable'
+export type StorageStatus =
+  /** Until the database answers. Sessions that end meanwhile are saved once it is open. */
+  | 'opening'
+  | 'ready'
+  /** The database couldn't be opened, so nothing is saved. */
+  | 'unavailable'
+  /** This tab closed its connection so a newer version in another tab could upgrade the database. */
+  | 'stepped_aside'
+  /** The browser closed the connection, or the database was deleted. */
+  | 'closed_by_browser'
+
+/** Why a counted session isn't saved. */
+export type Unsaved =
+  /** A save failed; it is tried again at the next timer step. */
+  | 'retrying'
+  /** This tab has stopped saving (stepped aside, or closed by the browser), so it never will be. */
+  | 'stopped'
 
 export interface SessionLogSnapshot {
   readonly status: StorageStatus
-  /** Today's total in seconds (D-82), or null until it has been read. 0 when nothing can be saved. */
+  /**
+   * Today's total in seconds (D-82), or null while the saved sessions can't
+   * be read: the database is opening, can't be opened, or this tab has
+   * stopped saving. Null hides Today, rather than showing a total that could
+   * be wrong.
+   */
   readonly todaySeconds: number | null
-  /** A counted session isn't saved yet: the last try failed, and it will be tried again (D-85). */
-  readonly unsaved: boolean
+  /** Why a counted session isn't saved, or null when there is none (or nothing tries to save). */
+  readonly unsaved: Unsaved | null
 }
 
 /** The browser's storage manager (navigator.storage); older or locked-down browsers lack it or its methods. */
@@ -48,8 +73,11 @@ export interface PersistentStorageManager {
 
 export interface SessionLogOptions {
   readonly timer: Pick<TimerStore, 'getSnapshot' | 'subscribe'>
-  /** Opens the database (openLogbook in the app). */
-  readonly open: () => Promise<LogbookStorage>
+  /**
+   * Opens the database (openLogbook in the app). `onClosed` must be called if
+   * the connection closes while the app is using it.
+   */
+  readonly open: (onClosed: (reason: ClosedReason) => void) => Promise<LogbookStorage>
   /** navigator.storage in the app; undefined where the browser has none. */
   readonly storageManager: PersistentStorageManager | undefined
   /** The current time in milliseconds (Date.now in the app), for when persistent storage was requested. */
@@ -75,26 +103,65 @@ export const PERSIST_RETRY_MS = 30 * 24 * 60 * 60 * 1000
 /** The words for storage on the page. */
 export const STORAGE_WORDS = {
   saveFailed: "Couldn't save this session in this browser. Trying again at the next step.",
+  stoppedSaving: "This session wasn't saved because this tab has stopped saving. Reload it to save new sessions.",
 } as const
 
-/** The sidebar status line (spec 6.3, D-57, D-85): what it says, and its tooltip. */
-export function deviceStatus(status: StorageStatus): { readonly label: string; readonly tooltip: string } {
-  if (status === 'unavailable') {
-    return {
-      label: 'Not saving on this device',
-      tooltip: "This browser's storage can't be opened, so sessions aren't saved. The timer still works.",
-    }
+/** The message near the timer footer for a session that isn't saved, or null for none. */
+export function unsavedMessage(unsaved: Unsaved | null): string | null {
+  if (unsaved === 'retrying') {
+    return STORAGE_WORDS.saveFailed
   }
-  return { label: 'On this device', tooltip: 'Sessions are saved in this browser. Sync arrives with accounts.' }
+  return unsaved === 'stopped' ? STORAGE_WORDS.stoppedSaving : null
+}
+
+/** Has this tab stopped saving for good (until it is reloaded)? */
+function hasStoppedSaving(status: StorageStatus): boolean {
+  return status === 'stepped_aside' || status === 'closed_by_browser'
+}
+
+/**
+ * The sidebar status line (spec 6.3, D-57, D-85): its label, its tooltip and
+ * which icon it shows (`saving`). "Not saving" has its own icon, so the icon
+ * rail shows it without a tooltip.
+ */
+export function deviceStatus(status: StorageStatus): {
+  readonly label: string
+  readonly tooltip: string
+  readonly saving: boolean
+} {
+  switch (status) {
+    case 'unavailable':
+      return {
+        label: 'Not saving',
+        tooltip: "This browser's storage can't be opened, so sessions aren't saved. The timer still works.",
+        saving: false,
+      }
+    case 'stepped_aside':
+      return {
+        label: 'Not saving',
+        tooltip: 'Logbook was updated in another tab. Reload this tab to keep saving sessions.',
+        saving: false,
+      }
+    case 'closed_by_browser':
+      return {
+        label: 'Not saving',
+        tooltip: "This browser closed Logbook's storage. Reload this tab to keep saving sessions.",
+        saving: false,
+      }
+    default:
+      return { label: 'On this device', tooltip: 'Sessions are saved in this browser. Sync arrives with accounts.', saving: true }
+  }
 }
 
 export function createSessionLog({ timer, open, storageManager, now }: SessionLogOptions): SessionLog {
-  let snapshot: SessionLogSnapshot = { status: 'opening', todaySeconds: null, unsaved: false }
+  let snapshot: SessionLogSnapshot = { status: 'opening', todaySeconds: null, unsaved: null }
   const listeners = new Set<() => void>()
 
   let storage: LogbookStorage | null = null
   /** Counted sessions not saved yet, oldest first. In memory only. */
   let pending: SessionRecord[] = []
+  /** The last try to save `pending` failed. */
+  let lastSaveFailed = false
   /** How many of the timer's records have been taken into `pending`. */
   let taken = timer.getSnapshot().records.length
   let lastState: TimerState = timer.getSnapshot().state
@@ -115,10 +182,35 @@ export function createSessionLog({ timer, open, storageManager, now }: SessionLo
     }
   }
 
+  /** Why the sessions in `pending` aren't saved, as of now. A save that is under way shows nothing. */
+  function unsavedNow(): Unsaved | null {
+    if (pending.length === 0) {
+      return null
+    }
+    if (hasStoppedSaving(snapshot.status)) {
+      return 'stopped'
+    }
+    return lastSaveFailed ? 'retrying' : null
+  }
+
   function enqueue(task: () => Promise<void>): void {
     work = work.then(task).catch((error: unknown) => {
       // Each task handles its own storage errors, so this is a bug; report it and keep the queue going.
       console.error(error)
+    })
+  }
+
+  /** The connection closed under this tab (D-85): stop saving, hide Today, and say why. The timer carries on. */
+  function onClosed(thisRun: number, reason: ClosedReason): void {
+    if (thisRun !== run) {
+      return
+    }
+    storage = null
+    update({
+      status: reason === 'newer_version' ? 'stepped_aside' : 'closed_by_browser',
+      todaySeconds: null,
+      // Sessions still waiting for a retry will never be saved here now.
+      unsaved: pending.length > 0 ? 'stopped' : null,
     })
   }
 
@@ -128,16 +220,16 @@ export function createSessionLog({ timer, open, storageManager, now }: SessionLo
     }
     let opened: LogbookStorage
     try {
-      opened = await open()
+      opened = await open((reason) => onClosed(thisRun, reason))
     } catch {
       if (thisRun === run) {
-        // Nothing tries to save from now on, and nothing is saved today (D-85).
+        // Nothing tries to save from now on, and today's total can't be read (D-82, D-85).
         pending = []
-        update({ status: 'unavailable', todaySeconds: 0, unsaved: false })
+        update({ status: 'unavailable', todaySeconds: null, unsaved: null })
       }
       return
     }
-    if (thisRun !== run) {
+    if (thisRun !== run || hasStoppedSaving(snapshot.status)) {
       opened.close()
       return
     }
@@ -149,14 +241,15 @@ export function createSessionLog({ timer, open, storageManager, now }: SessionLo
 
   /** Reads today's total from the saved sessions, for the date the timer shows now. */
   async function refreshToday(): Promise<void> {
-    if (storage === null) {
+    const target = storage
+    if (target === null) {
       return
     }
     const today = timer.getSnapshot().view.today
     try {
-      const sessions = await storage.sessionsOn(today)
-      // If the date moved on meanwhile, a read for the new date is already queued.
-      if (timer.getSnapshot().view.today === today) {
+      const sessions = await target.sessionsOn(today)
+      // If the date moved on meanwhile, a read for the new date is already queued; if the tab stopped saving, Today stays hidden.
+      if (storage === target && timer.getSnapshot().view.today === today) {
         update({ todaySeconds: todayTotalSeconds(sessions, today) })
       }
     } catch {
@@ -166,20 +259,25 @@ export function createSessionLog({ timer, open, storageManager, now }: SessionLo
 
   /** Saves the sessions not saved yet, oldest first, stopping at the first failure. */
   async function saveUnsaved(): Promise<void> {
-    if (storage === null || pending.length === 0) {
+    const target = storage
+    if (target === null || pending.length === 0) {
       return
     }
     let saved = false
+    lastSaveFailed = false
     while (pending.length > 0) {
+      const record = pending[0]
       try {
-        await storage.saveSession(pending[0])
+        await target.saveSession(record)
       } catch {
-        break // Kept in memory and tried again at the next timer step.
+        lastSaveFailed = true
+        break // Kept in memory and tried again at the next timer step, if this tab still saves.
       }
-      pending.shift()
+      // Saved, even if the connection closed just after.
+      pending = pending.filter((waiting) => waiting !== record)
       saved = true
     }
-    update({ unsaved: pending.length > 0 })
+    update({ unsaved: unsavedNow() })
     if (saved) {
       await refreshToday()
       await requestPersistence()
@@ -193,20 +291,21 @@ export function createSessionLog({ timer, open, storageManager, now }: SessionLo
    */
   async function requestPersistence(): Promise<void> {
     const manager = storageManager
-    if (storage === null || manager?.persist === undefined) {
+    const target = storage
+    if (target === null || manager?.persist === undefined) {
       return
     }
     try {
       if (manager.persisted !== undefined && (await manager.persisted())) {
         return
       }
-      const last = await storage.persistRequestedAt()
+      const last = await target.persistRequestedAt()
       const at = now()
       if (last !== null && at - last < PERSIST_RETRY_MS) {
         return
       }
       // Kept first, so a second save while Firefox's prompt is still open doesn't ask again.
-      await storage.setPersistRequestedAt(at)
+      await target.setPersistRequestedAt(at)
       // Not awaited: Firefox waits for the user's answer, and the next save mustn't wait with it.
       manager.persist().catch(() => {
         // Refused or failed: the app works the same either way.
@@ -229,6 +328,11 @@ export function createSessionLog({ timer, open, storageManager, now }: SessionLo
       return // Nothing tries to save (D-85).
     }
     pending.push(...fresh)
+    if (hasStoppedSaving(snapshot.status)) {
+      // These can't be saved in this tab any more: say so (D-85).
+      update({ unsaved: unsavedNow() })
+      return
+    }
     if (snapshot.status === 'opening') {
       return // Saved, and the total read, once the database is open.
     }

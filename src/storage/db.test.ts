@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { openDB } from 'idb'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionRecord } from '../timer/session.ts'
-import { DB_NAME, DB_VERSION, openLogbook, UPGRADES } from './db.ts'
+import { type ClosedReason, DB_NAME, DB_VERSION, openLogbook, UPGRADES } from './db.ts'
 
 // A fresh, empty in-memory IndexedDB for every test.
 beforeEach(() => {
@@ -99,7 +99,7 @@ describe('the logbook database (D-85)', () => {
 
   it('reopening a version 1 database keeps its sessions and meta (the check each new version repeats)', async () => {
     // A browser that last ran version 1, with data in it.
-    const before = await openLogbook(1)
+    const before = await openLogbook({ version: 1 })
     await before.saveSession(record('kept-1', '2026-12-09'))
     await before.saveSession(record('kept-2', '2026-12-10'))
     await before.setPersistRequestedAt(Date.parse('2026-12-01T12:00:00Z'))
@@ -118,7 +118,77 @@ describe('the logbook database (D-85)', () => {
   })
 
   it('refuses a version this code has no upgrade step for', async () => {
-    await expect(openLogbook(0)).rejects.toThrow(RangeError)
-    await expect(openLogbook(DB_VERSION + 1)).rejects.toThrow(RangeError)
+    await expect(openLogbook({ version: 0 })).rejects.toThrow(RangeError)
+    await expect(openLogbook({ version: DB_VERSION + 1 })).rejects.toThrow(RangeError)
+  })
+})
+
+/**
+ * Fails if `promise` hasn't settled within `ms`, so an open or a delete that a
+ * tab blocks fails fast instead of at the test timeout.
+ */
+async function within<T>(promise: Promise<T>, what: string, ms = 500): Promise<T> {
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  const tooLong = new Promise<never>((_resolve, reject) => {
+    timeout = setTimeout(() => reject(new Error(`${what} was still blocked after ${ms} ms.`)), ms)
+  })
+  try {
+    return await Promise.race([promise, tooLong])
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
+describe('an open tab steps aside for a newer version (D-85)', () => {
+  it('closes at once when another tab opens a newer version, so that open is not blocked, and says why', async () => {
+    const onClosed = vi.fn<(reason: ClosedReason) => void>()
+    const storage = await openLogbook({ onClosed })
+
+    // Another tab, on a newer version of the app (an empty step in the test, not in UPGRADES).
+    let blocked = false
+    const newer = await within(
+      openDB(DB_NAME, DB_VERSION + 1, {
+        upgrade() {},
+        blocked() {
+          blocked = true
+        },
+      }),
+      `Opening version ${DB_VERSION + 1}`,
+    )
+
+    expect(blocked).toBe(false)
+    expect(newer.version).toBe(DB_VERSION + 1)
+    expect(onClosed).toHaveBeenCalledExactlyOnceWith('newer_version')
+    await expect(storage.sessionsOn('2026-12-10')).rejects.toThrow()
+    newer.close()
+  })
+
+  it('closes when the database is deleted, and says the browser closed it', async () => {
+    const onClosed = vi.fn<(reason: ClosedReason) => void>()
+    await openLogbook({ onClosed })
+
+    let blocked = false
+    const deleting = globalThis.indexedDB.deleteDatabase(DB_NAME)
+    deleting.addEventListener('blocked', () => {
+      blocked = true
+    })
+    await within(
+      new Promise((resolve) => deleting.addEventListener('success', resolve)),
+      'Deleting the database',
+    )
+
+    expect(blocked).toBe(false)
+    expect(onClosed).toHaveBeenCalledExactlyOnceWith('closed_by_browser')
+  })
+
+  it('does not report its own close', async () => {
+    const onClosed = vi.fn<(reason: ClosedReason) => void>()
+    const storage = await openLogbook({ onClosed })
+    storage.close()
+
+    // A newer version now opens with nothing to close.
+    const newer = await openDB(DB_NAME, DB_VERSION + 1, { upgrade() {} })
+    newer.close()
+    expect(onClosed).not.toHaveBeenCalled()
   })
 })

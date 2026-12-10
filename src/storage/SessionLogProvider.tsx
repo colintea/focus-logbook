@@ -18,7 +18,7 @@ export function SessionLogProvider({ children }: { children: ReactNode }) {
   const [log] = useState(() =>
     createSessionLog({
       timer,
-      open: () => openLogbook(),
+      open: (onClosed) => openLogbook({ onClosed }),
       // Missing in insecure contexts and some browsers; then persistent storage is never requested (D-83).
       storageManager: typeof navigator === 'undefined' ? undefined : navigator.storage,
       now: () => Date.now(),
