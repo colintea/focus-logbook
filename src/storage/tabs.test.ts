@@ -1,14 +1,15 @@
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { type IDBPDatabase, openDB } from 'idb'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { TIMER_LOCK } from '../tabs/tabCoordinator.ts'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MESSAGE_WAIT_MS, TIMER_LOCK } from '../tabs/tabCoordinator.ts'
 import { FakeChannels, FakeLocks, FakeTimeouts } from '../testing/fakeTabs.ts'
 import {
   type Clock,
   completeFocus,
   MINUTE,
   openTab,
+  sessionOn,
   type Tab,
   type TabOptions,
   toronto,
@@ -17,8 +18,8 @@ import { POMODORO } from '../timer/defaults.ts'
 import { toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import { createTimerState } from '../timer/timer.ts'
-import { DB_NAME, openLogbook, TIMER_KEY } from './db.ts'
-import { timerPagePhase } from './sessionLog.ts'
+import { DB_NAME, type LogbookStorage, openLogbook, TIMER_KEY } from './db.ts'
+import { type OpenEvents, timerPagePhase } from './sessionLog.ts'
 
 /** Runs `action` on the database at the current version, opened directly around the code under test; creates it first if needed. */
 async function withDatabase<T>(action: (db: IDBPDatabase) => Promise<T>): Promise<T> {
@@ -64,6 +65,7 @@ beforeEach(() => {
 
 // The lock is never taken by force (D-81).
 afterEach(() => {
+  vi.restoreAllMocks()
   expect(locks.requests.filter((request) => request.options.steal === true)).toEqual([])
 })
 
@@ -94,6 +96,69 @@ async function settle(...tabs: Tab[]): Promise<void> {
 
 /** What the Timer page shows in a tab. */
 const phaseOf = (tab: Tab) => timerPagePhase(tab.log.getSnapshot(), tab.timer.getSnapshot().loaded)
+
+/**
+ * Opens the real database for one tab and keeps hold of it, so a test can
+ * make that tab step aside as when another tab upgrades the database (D-85):
+ * the connection closes under it, as db.ts closes it, and the app is told
+ * why. Or stall its saves, as in a tab that hangs mid-save.
+ */
+function storageHandle() {
+  let events: OpenEvents | undefined
+  let storage: LogbookStorage | undefined
+  let stalled = false
+  return {
+    open: async (opened: OpenEvents): Promise<LogbookStorage> => {
+      events = opened
+      const real = await openLogbook(opened)
+      storage = real
+      return { ...real, saveStep: (step) => (stalled ? new Promise<void>(() => undefined) : real.saveStep(step)) }
+    },
+    stepAside: () => {
+      storage?.close()
+      events?.onClosed('newer_version')
+    },
+    stallSaves: () => {
+      stalled = true
+    },
+  }
+}
+
+/**
+ * A tab in charge running other code (an older or broken version): it holds
+ * the timer lock, answers Use here with `state` in its hand-over message, and
+ * lets go. For handing over what this version never would (D-89).
+ */
+async function scriptedTabInCharge(name: string, state: unknown): Promise<void> {
+  const channel = channels.forTab(name)()
+  await new Promise<void>((granted) => {
+    void locks.forTab(name).request(
+      TIMER_LOCK,
+      {},
+      () =>
+        new Promise<void>((letGo) => {
+          channel.onmessage = (event) => {
+            const { type, request } = event.data as { readonly type?: unknown; readonly request?: unknown }
+            if (type === 'use_here') {
+              channel.postMessage({ type: 'handover', request, state })
+              letGo()
+            }
+          }
+          granted()
+        }),
+    )
+  })
+}
+
+/** A tag ID found only in a handed-over timer or session, to show the console never prints them. */
+const MARKER = 'tag-only-in-the-message-5b1e'
+
+function watchConsole() {
+  return (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) => vi.spyOn(console, method).mockImplementation(() => undefined))
+}
+
+/** Hand-over messages posted so far, with the tab that sent each. */
+const handovers = () => channels.posted.filter(({ message }) => (message as { readonly type?: unknown }).type === 'handover')
 
 describe('one tab runs the timer (D-81)', () => {
   it('the second tab waits: its Timer page shows the notice, its input does nothing, and it writes nothing; Today still shows', async () => {
@@ -217,7 +282,12 @@ describe('one tab runs the timer (D-81)', () => {
     expect(phaseOf(b)).toBe('elsewhere')
     expect(a.log.getSnapshot().tab).toBe('in_charge')
 
+    // Once A closes, B has the lock; it waits about 3 seconds for a hand-over message that may be on its way (D-89).
     a.crash()
+    await settle(b)
+    expect(locks.holder(TIMER_LOCK)).toBe('B')
+    expect(b.timer.getSnapshot().loaded).toBe(false)
+    timeouts.advance(MESSAGE_WAIT_MS)
     await settle(b)
     expect(b.log.getSnapshot().tab).toBe('in_charge')
     expect(b.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'running' })
@@ -279,6 +349,227 @@ describe('one tab runs the timer (D-81)', () => {
     expect(a.log.getSnapshot().tab).toBe('waiting')
     expect(a.timer.getSnapshot().loaded).toBe(false)
     expect(await savedTimerRecord()).toEqual(record)
+  })
+})
+
+describe("Use here from a tab that can't save (D-89)", () => {
+  it('a tab in charge that stepped aside, paused after that: the other tab shows it paused at the same remaining time, and saves the timer record', async () => {
+    const handle = storageHandle()
+    const c = tabNamed('C', { open: handle.open })
+    await settle(c)
+    c.timer.act('start')
+    await settle(c)
+    const running = await savedTimerRecord()
+    const a = tabNamed('A')
+    await settle(a, c)
+
+    handle.stepAside()
+    clock.now += 10 * MINUTE
+    c.timer.tick()
+    c.timer.act('pause')
+    await settle(a, c)
+    expect(c.log.getSnapshot().status).toBe('stepped_aside')
+    expect(c.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'paused', remainingSeconds: 15 * 60 })
+    // C couldn't save the pause: the stored record still says running.
+    expect(await savedTimerRecord()).toEqual(running)
+
+    clock.now += 2 * MINUTE
+    a.log.askForTimer()
+    await settle(a, c)
+
+    expect(a.log.getSnapshot()).toMatchObject({ tab: 'in_charge', restoreFailed: false })
+    expect(a.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'paused', remainingSeconds: 15 * 60 })
+    expect(await savedTimerRecord()).toEqual(toSavedTimer(a.timer.getSnapshot().state, clock.now))
+    expect(c.log.getSnapshot().tab).toBe('waiting')
+  })
+
+  it("the same, stopped early at 20 minutes: the session is saved once, the other tab offers the break, and Today's total follows in every tab", async () => {
+    const handle = storageHandle()
+    const c = tabNamed('C', { open: handle.open })
+    await settle(c)
+    c.timer.act('start')
+    await settle(c)
+    const b = tabNamed('B')
+    const a = tabNamed('A')
+    await settle(a, b, c)
+
+    handle.stepAside()
+    clock.now += 20 * MINUTE
+    c.timer.tick()
+    c.timer.act('stop')
+    await settle(a, b, c)
+    const [session] = c.timer.getSnapshot().records
+    expect(session).toMatchObject({ outcome: 'stopped_early', focusedSeconds: 20 * 60 })
+    expect(c.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', unsaved: 'stopped' })
+    expect(await savedSessions()).toEqual([])
+
+    a.log.askForTimer()
+    await settle(a, b, c)
+
+    expect(await savedSessions()).toEqual([session])
+    expect(a.timer.getSnapshot().view).toMatchObject({ mode: 'short_break', status: 'idle', dots: 1 })
+    expect(a.log.getSnapshot()).toMatchObject({ tab: 'in_charge', todaySeconds: 20 * 60, unsaved: null })
+    expect(b.log.getSnapshot()).toMatchObject({ tab: 'waiting', todaySeconds: 20 * 60 })
+    // C no longer holds the session, and still can't read the total.
+    expect(c.log.getSnapshot()).toMatchObject({ tab: 'waiting', unsaved: null, todaySeconds: null })
+
+    // Saved once: later steps in A don't save it again.
+    const writes = vi.spyOn(IDBObjectStore.prototype, 'put')
+    a.timer.act('start')
+    await settle(a, b, c)
+    expect(writes.mock.contexts.filter((store) => (store as IDBObjectStore).name === 'sessions')).toEqual([])
+    expect(await savedSessions()).toEqual([session])
+  })
+
+  it('a handed-over timer that fails a check: a fresh focus timer and the notice; the console names the check, never the timer', async () => {
+    const good = toSavedTimer(createTimerState(POMODORO), clock.now)
+    const lengthOutsideSpec = {
+      ...good,
+      state: { ...good.state, timer: { mode: 'focus', countdown: { status: 'idle', plannedMinutes: 300 }, tagId: MARKER, timeZone: null } },
+    }
+    await scriptedTabInCharge('X', { timer: lengthOutsideSpec, sessions: [] })
+    const a = tabNamed('A')
+    await settle(a)
+    expect(a.log.getSnapshot().tab).toBe('waiting')
+    const logged = watchConsole()
+
+    a.log.askForTimer()
+    await settle(a)
+
+    expect(a.log.getSnapshot()).toMatchObject({ tab: 'in_charge', restoreFailed: true })
+    expect(phaseOf(a)).toBe('ready')
+    expect(a.timer.getSnapshot().state).toEqual(createTimerState(POMODORO))
+    expect(await savedTimerRecord()).toEqual(toSavedTimer(createTimerState(POMODORO), clock.now))
+    const calls = logged.flatMap((spy) => spy.mock.calls)
+    expect(calls).toEqual([[`Couldn't restore the timer handed over by another tab: it failed the "lengths" check.`]])
+    expect(JSON.stringify(calls)).not.toContain(MARKER)
+  })
+
+  it("a handed-over session that fails a check isn't saved; the console names the check and prints nothing of it", async () => {
+    const good = sessionOn(crypto.randomUUID(), '2026-12-10', 25 * 60)
+    const tooShort = { ...sessionOn(crypto.randomUUID(), '2026-12-10', 10 * 60), tagId: MARKER }
+    await scriptedTabInCharge('X', { timer: toSavedTimer(createTimerState(POMODORO), clock.now), sessions: [tooShort, good] })
+    const a = tabNamed('A')
+    await settle(a)
+    const logged = watchConsole()
+
+    a.log.askForTimer()
+    await settle(a)
+
+    expect(await savedSessions()).toEqual([good])
+    expect(a.log.getSnapshot()).toMatchObject({ tab: 'in_charge', restoreFailed: false, todaySeconds: 25 * 60 })
+    const calls = logged.flatMap((spy) => spy.mock.calls)
+    expect(calls).toEqual([[`A session handed over by another tab wasn't saved: it failed the "focused_time" check.`]])
+    expect(JSON.stringify(calls)).not.toContain(MARKER)
+    expect(JSON.stringify(calls)).not.toContain(tooShort.id)
+  })
+
+  it('the lock is granted before the hand-over message arrives: the message state is used, not the stored record', async () => {
+    const handle = storageHandle()
+    const c = tabNamed('C', { open: handle.open })
+    await settle(c)
+    c.timer.act('start')
+    await settle(c)
+    const a = tabNamed('A')
+    await settle(a, c)
+    handle.stepAside()
+    clock.now += 10 * MINUTE
+    c.timer.act('pause')
+    await settle(a, c)
+    channels.hold('C')
+
+    a.log.askForTimer()
+    await settle(a, c)
+    // A has the lock, and has read nothing yet.
+    expect(locks.holder(TIMER_LOCK)).toBe('A')
+    expect(a.timer.getSnapshot().loaded).toBe(false)
+    expect(phaseOf(a)).toBe('elsewhere')
+
+    channels.release('C')
+    await settle(a, c)
+    expect(a.log.getSnapshot().tab).toBe('in_charge')
+    expect(a.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'paused', remainingSeconds: 15 * 60 })
+  })
+
+  it('the tab in charge crashes during a hand-over, before sending anything: the asking tab takes over with the stored record, not stuck', async () => {
+    const handle = storageHandle()
+    const c = tabNamed('C', { open: handle.open })
+    await settle(c)
+    c.timer.act('start')
+    clock.now += 10 * MINUTE
+    c.timer.act('pause')
+    await settle(c)
+    const paused = await savedTimerRecord()
+    const a = tabNamed('A')
+    await settle(a, c)
+    handle.stallSaves()
+
+    a.log.askForTimer()
+    await settle(a) // C's work is stalled from here on, so only A settles.
+    expect(c.log.getSnapshot().tab).toBe('handing_over')
+    c.crash()
+    await settle(a)
+    expect(locks.holder(TIMER_LOCK)).toBe('A')
+    expect(a.timer.getSnapshot().loaded).toBe(false)
+
+    timeouts.advance(MESSAGE_WAIT_MS)
+    await settle(a)
+    expect(handovers()).toEqual([])
+    expect(a.log.getSnapshot().tab).toBe('in_charge')
+    expect(a.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'paused', remainingSeconds: 15 * 60 })
+    expect(await savedTimerRecord()).toEqual(paused)
+  })
+
+  it('a hand-over whose save worked: no state in the message, and the stored record is used', async () => {
+    const c = tabNamed('C')
+    await settle(c)
+    c.timer.act('start')
+    clock.now += 10 * MINUTE
+    c.timer.act('pause')
+    await settle(c)
+    const a = tabNamed('A')
+    await settle(a, c)
+    const stateInC = c.timer.getSnapshot().state
+
+    a.log.askForTimer()
+    await settle(a, c)
+
+    expect(handovers()).toMatchObject([{ tab: 'C', message: { type: 'handover', state: null } }])
+    expect(a.timer.getSnapshot().state).toEqual(stateInC)
+    expect(await savedTimerRecord()).toEqual(toSavedTimer(stateInC, clock.now))
+  })
+
+  it("three tabs, the tab in charge can't save: its timer reaches the tab that pressed Use here, and no other tab uses it", async () => {
+    const handle = storageHandle()
+    const c = tabNamed('C', { open: handle.open })
+    await settle(c)
+    c.timer.act('start')
+    await settle(c)
+    const b = tabNamed('B')
+    await settle(b, c)
+    const a = tabNamed('A')
+    await settle(a, b, c)
+    expect(locks.queued(TIMER_LOCK)).toEqual(['B', 'A'])
+    handle.stepAside()
+    clock.now += 10 * MINUTE
+    c.timer.act('pause')
+    await settle(a, b, c)
+
+    a.log.askForTimer()
+    await settle(a, b, c)
+
+    expect(a.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'paused', remainingSeconds: 15 * 60 })
+    expect(b.log.getSnapshot().tab).toBe('waiting')
+    expect(b.timer.getSnapshot().loaded).toBe(false)
+
+    // B kept nothing from the message: once A resumes and closes (and C, queued ahead of it, too), B takes the timer A saved.
+    a.timer.act('resume')
+    await settle(a, b, c)
+    c.stop()
+    a.crash()
+    await settle(b)
+    expect(b.log.getSnapshot().tab).toBe('in_charge')
+    expect(b.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'running', remainingSeconds: 15 * 60 })
   })
 })
 

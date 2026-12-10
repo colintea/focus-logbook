@@ -181,11 +181,14 @@ class FakeChannel implements TabChannel {
 /**
  * BroadcastChannel between tabs: a message goes to every other open channel,
  * never back to its sender, as a copy, in a later task. A frozen tab hears
- * nothing; a closed tab's channels are gone.
+ * nothing; a closed tab's channels are gone. A test can hold back what one
+ * tab sends, to have it arrive later than usual.
  */
 export class FakeChannels {
   private readonly open = new Set<FakeChannel>()
   private readonly frozen = new Set<string>()
+  /** Messages held back, by the tab that sent them. */
+  private readonly holding = new Map<string, { readonly from: FakeChannel; readonly message: unknown }[]>()
   /** Every message posted, in order, with the tab that posted it. */
   readonly posted: { readonly tab: string; readonly message: unknown }[] = []
 
@@ -203,6 +206,20 @@ export class FakeChannels {
     this.frozen.add(tab)
   }
 
+  /** What the tab sends from now on waits, undelivered, until `release`: a message slower than a lock grant. */
+  hold(tab: string): void {
+    this.holding.set(tab, this.holding.get(tab) ?? [])
+  }
+
+  /** Sends what the tab sent while held, in order, and stops holding it back. */
+  release(tab: string): void {
+    const held = this.holding.get(tab) ?? []
+    this.holding.delete(tab)
+    for (const { from, message } of held) {
+      this.send(from, message)
+    }
+  }
+
   closeTab(tab: string): void {
     for (const channel of [...this.open]) {
       if (channel.tab === tab) {
@@ -214,6 +231,15 @@ export class FakeChannels {
   /** @internal */
   deliver(from: FakeChannel, message: unknown): void {
     this.posted.push({ tab: from.tab, message })
+    const held = this.holding.get(from.tab)
+    if (held !== undefined) {
+      held.push({ from, message: structuredClone(message) })
+      return
+    }
+    this.send(from, message)
+  }
+
+  private send(from: FakeChannel, message: unknown): void {
     for (const channel of this.open) {
       if (channel !== from && !this.frozen.has(channel.tab)) {
         const data: unknown = structuredClone(message)

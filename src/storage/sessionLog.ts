@@ -24,7 +24,13 @@
  *   next step. If the page closes first, that session is lost (D-85).
  * - Use here in another tab (D-81): the timer is taken out of the store (the
  *   Timer page shows the notice, which closes any popover or prompt without
- *   applying it), saved, and the lock is let go.
+ *   applying it), saved, and the lock is let go. If it can't be saved (this
+ *   tab stopped saving, say), the timer and the sessions still waiting go to
+ *   the other tab in the hand-over message instead (D-89).
+ * - Taking the timer from a tab that couldn't save it, the timer it sent gets
+ *   the same checks and replay as a saved one, and each session it sent the
+ *   session checks (spec 9); what passes is saved at once, in one
+ *   transaction. The console names a failed check, never the data (D-89).
  * - If the connection closes while the app is open (a newer version in
  *   another tab, or the browser), this tab stops saving: the status says
  *   "Not saving" and asks for a reload, and a session that ends afterwards
@@ -43,11 +49,18 @@
  */
 
 import { todayTotalSeconds } from '../stats/today.ts'
-import { createTabCoordinator, type TabDevice, type TabRole, timerIsElsewhere } from '../tabs/tabCoordinator.ts'
+import {
+  createTabCoordinator,
+  type HandedOver,
+  type TabDevice,
+  type TabRole,
+  timerIsElsewhere,
+} from '../tabs/tabCoordinator.ts'
 import { type CheckedSavedTimer, checkSavedTimer, toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import type { TimerState } from '../timer/timer.ts'
 import type { TimerStore } from '../timer/timerStore.ts'
+import { checkSessionRecord } from '../timer/validation.ts'
 import type { ClosedReason, LogbookStorage } from './db.ts'
 
 export type StorageStatus =
@@ -281,10 +294,10 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
   }
 
   const tabCoordinator = createTabCoordinator(tabs, {
-    takeCharge: () => {
+    takeCharge: (handedOver) => {
       const thisRun = run
       const thisCharge = ++charge
-      enqueue(() => loadTimer(thisRun, thisCharge))
+      enqueue(() => loadTimer(thisRun, thisCharge, handedOver))
     },
     handOver: () => handOver(),
     sessionSavedElsewhere: () => enqueue(refreshToday),
@@ -341,15 +354,32 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
    * opens, so the saved timer is read first: checked (D-87), replayed at the
    * current time and loaded. A run that ended while the app was closed is
    * saved at once, with the new timer record, in one transaction.
+   *
+   * With `handedOver`, the tab that had the timer couldn't save it and sent
+   * it instead (D-89), so the stored record is older and isn't read. The
+   * timer gets the same checks and replay as a stored one; each session gets
+   * the session checks. The timer and the sessions that pass are saved at
+   * once, in one transaction.
    */
-  async function loadTimer(thisRun: number, thisCharge: number): Promise<void> {
+  async function loadTimer(thisRun: number, thisCharge: number, handedOver: HandedOver | null): Promise<void> {
     if (thisRun !== run || thisCharge !== charge) {
       return
     }
     const target = storage
     let saved: CheckedSavedTimer | null = null
     let failed = false
-    if (target !== null) {
+    let received: SessionRecord[] = []
+    if (handedOver !== null) {
+      const checked = checkSavedTimer(handedOver.timer, now())
+      if (checked.ok) {
+        saved = checked.value
+      } else {
+        failed = true
+        // The check's name only: the timer itself is never logged (D-87, D-89).
+        console.warn(`Couldn't restore the timer handed over by another tab: it failed the "${checked.check}" check.`)
+      }
+      received = checkedSessions(handedOver.sessions)
+    } else if (target !== null) {
       let stored: unknown
       try {
         stored = await target.readTimer()
@@ -376,9 +406,15 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
     if (thisRun !== run || thisCharge !== charge) {
       return
     }
+    if (received.length > 0 && snapshot.status !== 'unavailable') {
+      // Finished before anything the replay ends, so saved first.
+      pending.push(...received)
+      update({ unsaved: unsavedNow() })
+    }
     const changed = timer.load(saved)
     update({ restoreFailed: failed })
-    if (changed) {
+    // A handed-over timer is newer than the stored record, so it is saved even if the replay changed nothing.
+    if (changed || handedOver !== null) {
       steps += 1
       await saveStep()
     }
@@ -386,30 +422,53 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
     await refreshToday()
   }
 
+  /** The handed-over sessions that pass the session checks (spec 9, D-89). The console names each failed check, never the session. */
+  function checkedSessions(sessions: readonly unknown[]): SessionRecord[] {
+    const passed: SessionRecord[] = []
+    for (const session of sessions) {
+      const checked = checkSessionRecord(session)
+      if (checked.ok) {
+        passed.push(checked.value)
+      } else {
+        console.warn(`A session handed over by another tab wasn't saved: it failed the "${checked.check}" check.`)
+      }
+    }
+    return passed
+  }
+
   /**
    * Use here in another tab (D-81): input stops at once, and the page shows
    * the notice, which closes any popover or prompt without applying it. The
    * timer is saved after any save still under way, and the returned promise
-   * settles once it is, so the lock is let go only then.
+   * settles once it is, so the lock is let go only then. If it couldn't be
+   * saved, it settles with the timer and the sessions still waiting, which go
+   * to the other tab in the hand-over message instead (D-89); this tab no
+   * longer holds them.
    */
-  function handOver(): Promise<void> {
+  function handOver(): Promise<HandedOver | null> {
     const thisRun = run
     charge += 1 // A load still queued from taking the timer does nothing now.
     if (!timer.getSnapshot().loaded) {
       // The saved timer hasn't been loaded yet, so the saved record is still
       // the latest, and no timer save can be queued: let go at once, without
       // waiting for the database to open.
-      return Promise.resolve()
+      return Promise.resolve(null)
     }
-    toSave = timer.unload()
+    const state = timer.unload()
+    toSave = state
     steps += 1
-    return new Promise<void>((resolve) => {
+    return new Promise<HandedOver | null>((resolve) => {
       enqueue(async () => {
-        if (thisRun === run) {
-          await saveStep()
-        }
+        const saved = thisRun !== run || (await saveStep())
         toSave = null
-        resolve()
+        if (saved) {
+          resolve(null)
+          return
+        }
+        const sessions = pending
+        pending = []
+        update({ unsaved: unsavedNow() })
+        resolve({ timer: toSavedTimer(state, now()), sessions })
       })
     })
   }
@@ -436,13 +495,17 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
    * Saves the latest timer state and every session not saved yet, in one
    * transaction (D-86), if there is a step not saved yet. On failure nothing
    * is saved, and the next step tries again with whatever it has by then.
+   * Settles with false if there was a step to save and it couldn't be saved.
    */
-  async function saveStep(): Promise<void> {
+  async function saveStep(): Promise<boolean> {
     const target = storage
     const state = toSave
     const upTo = steps
-    if (target === null || state === null || upTo === savedSteps) {
-      return
+    if (state === null || upTo === savedSteps) {
+      return true
+    }
+    if (target === null) {
+      return false
     }
     const sessions = [...pending]
     lastSaveFailed = false
@@ -451,7 +514,7 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
     } catch {
       lastSaveFailed = true
       update({ unsaved: unsavedNow() })
-      return
+      return false
     }
     savedSteps = upTo
     pending = pending.filter((record) => !sessions.includes(record))
@@ -461,6 +524,7 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
       await refreshToday()
       await requestPersistence()
     }
+    return true
   }
 
   /**
@@ -529,7 +593,9 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
       enqueue(refreshToday)
     }
     if (stepped) {
-      enqueue(saveStep)
+      enqueue(async () => {
+        await saveStep()
+      })
     }
   }
 

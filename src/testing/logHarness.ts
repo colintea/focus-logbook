@@ -31,14 +31,12 @@ export interface Clock {
   now: number
 }
 
-let sessionIds = 0
-
-/** The timer store on a clock the test moves, in Toronto. Session IDs are unique across tabs. */
+/** The timer store on a clock the test moves, in Toronto. Session IDs are UUIDs, as in the app, so a handed-over session passes its checks (D-89). */
 export function timerOn(clock: Clock): TimerStore {
   const contextAt = (): TimerContext => ({
     now: clock.now,
     timeZone: TORONTO,
-    newSessionId: () => `session-${++sessionIds}`,
+    newSessionId: () => crypto.randomUUID(),
   })
   return createTimerStore(POMODORO, contextAt)
 }

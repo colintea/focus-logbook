@@ -11,9 +11,18 @@
  *   a waiting tab takes over by itself.
  * - Use here asks the tab in charge, by a channel message, to hand over. It
  *   stops its timer (the session log saves it and closes any popover or
- *   prompt without applying it), releases the lock and waits like the others.
- *   The lock is never taken by force (no `steal`): if the tab in charge
- *   doesn't answer within about 3 seconds, the page asks you to close it.
+ *   prompt without applying it), answers with a hand-over message, releases
+ *   the lock and waits like the others. The lock is never taken by force (no
+ *   `steal`): if the tab in charge doesn't answer within about 3 seconds, the
+ *   page asks you to close it.
+ * - If the tab in charge couldn't save its timer (it stepped aside for a newer
+ *   database version, say), its hand-over message carries the timer and the
+ *   sessions it couldn't save instead (D-89); otherwise it carries nothing,
+ *   and the stored record is read. A message and a lock grant can arrive in
+ *   either order, so the tab that pressed Use here, once it has the lock,
+ *   waits for the message (about 3 seconds at most, for a tab that crashed
+ *   before sending it) before it takes the timer. Each Use here has its own
+ *   ID, which the hand-over message repeats, so no other tab uses it.
  * - Locks are granted in the order they were asked for, so with three tabs
  *   the lock could reach a tab other than the one that pressed Use here. The
  *   tab that pressed it first holds a second lock, the handover lock, until
@@ -34,13 +43,19 @@ export const HANDOVER_LOCK = 'logbook.timer.handover'
 export const TAB_CHANNEL = 'logbook'
 /** How long Use here waits for the tab in charge before saying to close it (D-81). */
 export const ANSWER_TIMEOUT_MS = 3000
+/**
+ * How long the tab that pressed Use here, once it has the lock, waits for the
+ * hand-over message before reading the stored timer: only a tab in charge
+ * that crashed before sending it makes it wait this long (D-89).
+ */
+export const MESSAGE_WAIT_MS = 3000
 
 /**
  * - `starting`: asking for the lock.
  * - `in_charge`: this tab runs the timer.
  * - `handing_over`: another tab pressed Use here; stopping and saving the timer before letting go.
  * - `waiting`: another tab runs the timer.
- * - `asking`: Use here was pressed here; waiting for the tab in charge to hand over.
+ * - `asking`: Use here was pressed here; waiting for the tab in charge to hand over, and then for its hand-over message.
  * - `no_answer`: the tab in charge didn't hand over within about 3 seconds.
  * - `uncoordinated`: no Web Locks, so this tab runs the timer without the one-tab rule.
  */
@@ -80,15 +95,32 @@ export interface TabDevice {
   readonly after?: (ms: number, run: () => void) => () => void
 }
 
+/**
+ * What a tab in charge that couldn't save its timer at Use here sends in its
+ * hand-over message instead (D-89): the timer in its stored format, with its
+ * format version (D-87), and the finished sessions it still holds unsaved.
+ * Untrusted on arrival: the tab taking over checks both before use.
+ */
+export interface HandedOver {
+  readonly timer: unknown
+  readonly sessions: readonly unknown[]
+}
+
 /** What the coordinator asks of the rest of the app. */
 export interface TabHandlers {
-  /** This tab now runs the timer: read the saved one and show it (D-88). */
-  readonly takeCharge: () => void
   /**
-   * Another tab pressed Use here: stop the timer here and save it. The lock
-   * is released once this settles, whether or not the save worked.
+   * This tab now runs the timer. With `handedOver`, the tab that had it
+   * couldn't save it and sent it instead (D-89); with null, read the saved
+   * one (D-88).
    */
-  readonly handOver: () => Promise<void>
+  readonly takeCharge: (handedOver: HandedOver | null) => void
+  /**
+   * Another tab pressed Use here: stop the timer here and save it. Settles
+   * with null once it is saved, or with what to send instead if it couldn't
+   * be (D-89). The hand-over message goes out, and the lock is released, once
+   * this settles; if it fails, the message carries nothing.
+   */
+  readonly handOver: () => Promise<HandedOver | null>
   /** The tab in charge saved a session. */
   readonly sessionSavedElsewhere: () => void
   /** The role changed. */
@@ -105,7 +137,14 @@ export interface TabCoordinator {
   readonly sessionSaved: () => void
 }
 
-type Message = { readonly type: 'use_here' } | { readonly type: 'session_saved' }
+/** What the tabs say to each other. Anything else on the channel is ignored. */
+type Message =
+  /** Use here, with the ID of this press: the tab in charge repeats it in its hand-over message. */
+  | { readonly type: 'use_here'; readonly request: string }
+  /** The tab in charge has handed over for that request: with what it couldn't save, or null if it saved it all (D-89). */
+  | { readonly type: 'handover'; readonly request: string; readonly state: HandedOver | null }
+  /** The tab in charge saved a session (D-82). */
+  | { readonly type: 'session_saved' }
 
 /** A lock this tab holds. */
 interface Held {
@@ -141,9 +180,40 @@ function requestLock(locks: TabLocks, name: string, options: LockOptions): Promi
   })
 }
 
-function readMessage(data: unknown): Message['type'] | null {
-  const type = typeof data === 'object' && data !== null ? (data as { readonly type?: unknown }).type : undefined
-  return type === 'use_here' || type === 'session_saved' ? type : null
+type Fields = Readonly<Record<string, unknown>>
+
+function fieldsOf(data: unknown): Fields | null {
+  return typeof data === 'object' && data !== null && !Array.isArray(data) ? (data as Fields) : null
+}
+
+/** A message from another Logbook tab, or null for one that is unknown or malformed. Only its own fields are read. */
+function readMessage(data: unknown): Message | null {
+  const fields = fieldsOf(data)
+  const field = (name: string): unknown => (fields !== null && Object.hasOwn(fields, name) ? fields[name] : undefined)
+  const type = field('type')
+  const request = field('request')
+  if (type === 'session_saved') {
+    return { type }
+  }
+  if (typeof request !== 'string') {
+    return null
+  }
+  if (type === 'use_here') {
+    return { type, request }
+  }
+  if (type !== 'handover') {
+    return null
+  }
+  const state = field('state')
+  if (state === null) {
+    return { type, request, state }
+  }
+  const handed = fieldsOf(state)
+  const sessions = handed !== null && Object.hasOwn(handed, 'sessions') ? handed.sessions : undefined
+  if (handed === null || !Object.hasOwn(handed, 'timer') || !Array.isArray(sessions)) {
+    return null
+  }
+  return { type, request, state: { timer: handed.timer, sessions: sessions as readonly unknown[] } }
 }
 
 function defaultAfter(ms: number, run: () => void): () => void {
@@ -165,6 +235,12 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
   /** The queued request for the handover lock, after Use here. */
   let handoverRequest: AbortController | null = null
   let cancelAnswerWait: (() => void) | null = null
+  /** The ID of this tab's Use here, from the moment it is asked until this tab takes the timer. */
+  let request: string | null = null
+  /** The hand-over message for `request`, once it has arrived. */
+  let arrived: { readonly state: HandedOver | null } | null = null
+  /** Holding the timer lock after Use here, waiting for the hand-over message (D-89). */
+  let awaiting: { readonly held: Held; readonly cancel: () => void } | null = null
   let channel: TabChannel | undefined
   /** Settles once an earlier start's locks are let go, so the next start doesn't find its own lock still held. */
   let letGo: Promise<void> = Promise.resolve()
@@ -176,8 +252,8 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
     }
   }
 
-  function post(type: Message['type']): void {
-    channel?.postMessage({ type } satisfies Message)
+  function post(message: Message): void {
+    channel?.postMessage(message)
   }
 
   function stopAnswerWait(): void {
@@ -185,15 +261,46 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
     cancelAnswerWait = null
   }
 
-  function takeCharge(held: Held): void {
+  function stopMessageWait(): void {
+    awaiting?.cancel()
+    awaiting = null
+  }
+
+  function takeCharge(held: Held, handedOver: HandedOver | null): void {
     timerLock = held
     stopAnswerWait()
+    stopMessageWait()
+    request = null
+    arrived = null
     handoverRequest?.abort()
     handoverRequest = null
     handoverLock?.release()
     handoverLock = null
     setRole('in_charge')
-    handlers.takeCharge()
+    handlers.takeCharge(handedOver)
+  }
+
+  /**
+   * This tab pressed Use here and now has the lock: take the timer with the
+   * hand-over message, waiting for it if it hasn't arrived yet (D-89). If it
+   * doesn't come (the tab in charge crashed before sending it), read the
+   * stored record after about 3 seconds.
+   */
+  function takeChargeWithMessage(held: Held): void {
+    if (arrived !== null) {
+      takeCharge(held, arrived.state)
+      return
+    }
+    timerLock = held
+    stopAnswerWait()
+    setRole('asking')
+    const cancel = after(MESSAGE_WAIT_MS, () => {
+      if (awaiting?.held === held) {
+        awaiting = null
+        takeCharge(held, null)
+      }
+    })
+    awaiting = { held, cancel }
   }
 
   /** Queues for the timer lock, so this tab takes over when the tab in charge hands over, closes or crashes. */
@@ -216,22 +323,25 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
       return
     }
     waitingRequest = null
-    if (handoverLock === null) {
-      // Another tab's Use here may be under way: if so, that tab gets the timer.
-      const gate = await requestLock(locks, HANDOVER_LOCK, { ifAvailable: true }).catch(() => null)
-      if (thisRun !== run) {
-        gate?.release()
-        held.release()
-        return
-      }
-      if (gate === null) {
-        held.release()
-        queue(locks, thisRun)
-        return
-      }
-      gate.release()
+    if (handoverLock !== null) {
+      // This tab pressed Use here: the tab that had the timer sends a hand-over message.
+      takeChargeWithMessage(held)
+      return
     }
-    takeCharge(held)
+    // Another tab's Use here may be under way: if so, that tab gets the timer.
+    const gate = await requestLock(locks, HANDOVER_LOCK, { ifAvailable: true }).catch(() => null)
+    if (thisRun !== run) {
+      gate?.release()
+      held.release()
+      return
+    }
+    if (gate === null) {
+      held.release()
+      queue(locks, thisRun)
+      return
+    }
+    gate.release()
+    takeCharge(held, null)
   }
 
   async function begin(locks: TabLocks, thisRun: number): Promise<void> {
@@ -245,22 +355,24 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
       return
     }
     if (held !== null) {
-      takeCharge(held)
+      takeCharge(held, null)
     } else {
       setRole('waiting')
       queue(locks, thisRun)
     }
   }
 
-  function handOver(locks: TabLocks, thisRun: number): void {
+  function handOver(locks: TabLocks, thisRun: number, forRequest: string): void {
     setRole('handing_over')
     handlers
       .handOver()
-      .catch(() => undefined)
-      .then(() => {
+      .catch(() => null)
+      .then((state) => {
         if (thisRun !== run) {
           return
         }
+        // Sent before the lock is let go, though the asking tab may still get the lock first (D-89).
+        post({ type: 'handover', request: forRequest, state })
         timerLock?.release()
         timerLock = null
         setRole('waiting')
@@ -272,11 +384,28 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
     if (thisRun !== run) {
       return
     }
-    const type = readMessage(event.data)
-    if (type === 'use_here' && role === 'in_charge' && locks !== undefined) {
-      handOver(locks, thisRun)
-    } else if (type === 'session_saved') {
-      handlers.sessionSavedElsewhere()
+    const message = readMessage(event.data)
+    if (message === null) {
+      return
+    }
+    switch (message.type) {
+      case 'use_here':
+        if (role === 'in_charge' && locks !== undefined) {
+          handOver(locks, thisRun, message.request)
+        }
+        return
+      case 'handover':
+        // Only the tab whose Use here this answers uses it, and only once.
+        if (message.request === request && arrived === null) {
+          arrived = { state: message.state }
+          if (awaiting !== null) {
+            takeCharge(awaiting.held, message.state)
+          }
+        }
+        return
+      case 'session_saved':
+        handlers.sessionSavedElsewhere()
+        return
     }
   }
 
@@ -295,6 +424,9 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
     waitingRequest = null
     handoverRequest = null
     stopAnswerWait()
+    stopMessageWait()
+    request = null
+    arrived = null
     if (channel !== undefined) {
       channel.onmessage = null
       channel.close()
@@ -315,7 +447,7 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
       }
       if (locks === undefined) {
         setRole('uncoordinated')
-        handlers.takeCharge()
+        handlers.takeCharge(null)
       } else {
         setRole('starting')
         void begin(locks, thisRun)
@@ -335,8 +467,8 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
           setRole('no_answer')
         }
       })
-      if (handoverLock !== null) {
-        post('use_here') // Asked before and still holding the handover lock: ask again.
+      if (handoverLock !== null && request !== null) {
+        post({ type: 'use_here', request }) // Asked before and still holding the handover lock: ask again.
         return
       }
       if (handoverRequest !== null) {
@@ -355,11 +487,12 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
           }
           handoverRequest = null
           handoverLock = gate
-          post('use_here')
+          request = crypto.randomUUID()
+          post({ type: 'use_here', request })
         },
         () => undefined, // Aborted: this tab took charge or was stopped.
       )
     },
-    sessionSaved: () => post('session_saved'),
+    sessionSaved: () => post({ type: 'session_saved' }),
   }
 }

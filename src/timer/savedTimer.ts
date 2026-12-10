@@ -29,7 +29,9 @@ import {
 } from './timer.ts'
 import {
   type BreakMode,
+  isLocalDate,
   LIMITS,
+  parseUtcSecond,
   type PresetLengths,
   type TimerMode,
   validatePlannedMinutes,
@@ -236,31 +238,24 @@ function oneOf<T extends string>(value: unknown, options: readonly T[]): T {
   return value as T
 }
 
-/** Exactly what toISOString writes for a whole second. */
-const UTC_SECOND = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.000Z$/
-
 /** A UTC time as saved: a string in toISOString's own form, a real date and time, whole seconds. */
 function instant(value: unknown): Instant {
   if (typeof value !== 'string') {
     fail('fields')
   }
-  const at = Date.parse(value)
-  // The round trip rejects dates that Date.parse would roll over, such as February 30.
-  if (!UTC_SECOND.test(value) || !Number.isFinite(at) || iso(at) !== value) {
+  const at = parseUtcSecond(value)
+  if (at === null) {
     fail('timestamps')
   }
   return at
 }
-
-const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /** A local calendar date, YYYY-MM-DD, that exists. */
 function localDate(value: unknown): string {
   if (typeof value !== 'string') {
     fail('fields')
   }
-  const at = Date.parse(`${value}T00:00:00.000Z`)
-  if (!LOCAL_DATE.test(value) || !Number.isFinite(at) || iso(at).slice(0, 10) !== value) {
+  if (!isLocalDate(value)) {
     fail('timestamps')
   }
   return value

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { validateField, validatePlannedMinutes, validatePresetLengths } from './validation.ts'
+import type { SessionRecord } from './session.ts'
+import {
+  checkSessionRecord,
+  isLocalDate,
+  parseUtcSecond,
+  type SessionCheck,
+  validateField,
+  validatePlannedMinutes,
+  validatePresetLengths,
+} from './validation.ts'
 
 // Spec 3.3 and 14: focus 15–180 minutes, short break 1–30, long break 5–60,
 // long break after 2–8 sessions; whole numbers only.
@@ -87,5 +96,170 @@ describe('validatePresetLengths', () => {
       longBreakMinutes: 'Long break must be a number.',
       longBreakAfter: '"Long break after" must be a number.',
     })
+  })
+})
+
+describe('stored times and dates (spec 10.1)', () => {
+  it('parses a UTC time only in toISOString form, whole seconds, on a real date', () => {
+    expect(parseUtcSecond('2026-12-10T14:00:00.000Z')).toBe(Date.UTC(2026, 11, 10, 14))
+    expect(parseUtcSecond('2026-12-10T14:00:00Z')).toBeNull()
+    expect(parseUtcSecond('2026-12-10T14:00:00.500Z')).toBeNull()
+    expect(parseUtcSecond('2026-12-10T09:00:00.000-05:00')).toBeNull()
+    expect(parseUtcSecond('2026-02-30T14:00:00.000Z')).toBeNull()
+    expect(parseUtcSecond('yesterday')).toBeNull()
+  })
+
+  it('accepts a local date only if it exists', () => {
+    expect(isLocalDate('2026-12-10')).toBe(true)
+    expect(isLocalDate('2028-02-29')).toBe(true)
+    expect(isLocalDate('2026-02-29')).toBe(false)
+    expect(isLocalDate('2026-12-1')).toBe(false)
+    expect(isLocalDate('2026-12-10T00:00')).toBe(false)
+  })
+})
+
+describe('checkSessionRecord: the session rules (spec 9, D-89)', () => {
+  /** Stopped early at 20 minutes, with a 5-minute pause: 09:00–09:10 and 09:15–09:25 in Toronto. */
+  const GOOD: SessionRecord = {
+    id: '3f1c2a4e-8b7d-4c6a-9e2f-1a2b3c4d5e6f',
+    tagId: null,
+    startedAt: '2026-12-10T14:00:00.000Z',
+    endedAt: '2026-12-10T14:25:00.000Z',
+    localDate: '2026-12-10',
+    timeZone: 'America/Toronto',
+    utcOffsetMinutes: -300,
+    plannedMinutes: 25,
+    focusedSeconds: 1200,
+    stretches: [
+      { start: '2026-12-10T14:00:00.000Z', end: '2026-12-10T14:10:00.000Z' },
+      { start: '2026-12-10T14:15:00.000Z', end: '2026-12-10T14:25:00.000Z' },
+    ],
+    outcome: 'stopped_early',
+  }
+
+  const withChanges = (changes: Partial<Record<keyof SessionRecord, unknown>>): unknown => ({ ...GOOD, ...changes })
+  const without = (name: keyof SessionRecord): unknown => {
+    const copy: Partial<SessionRecord> = { ...GOOD }
+    delete copy[name]
+    return copy
+  }
+
+  it('a good session passes, and comes back built from its checked fields only', () => {
+    const result = checkSessionRecord({ ...GOOD, extra: 'not kept' })
+    expect(result).toEqual({ ok: true, value: GOOD })
+    expect(checkSessionRecord({ ...GOOD, tagId: 'a-tag' })).toEqual({ ok: true, value: { ...GOOD, tagId: 'a-tag' } })
+  })
+
+  it('accepts the bounds: exactly 15 minutes focused, and focused time equal to the planned length', () => {
+    const fifteen = withChanges({
+      endedAt: '2026-12-10T14:15:00.000Z',
+      focusedSeconds: 900,
+      plannedMinutes: 15,
+      stretches: [{ start: '2026-12-10T14:00:00.000Z', end: '2026-12-10T14:15:00.000Z' }],
+      outcome: 'completed',
+    })
+    expect(checkSessionRecord(fifteen)).toMatchObject({ ok: true })
+  })
+
+  const BAD: readonly (readonly [SessionCheck, string, unknown])[] = [
+    ['fields', 'not an object', null],
+    ['fields', 'a list', [GOOD]],
+    ['fields', 'a missing field', without('outcome')],
+    ['fields', 'an inherited field', Object.create(GOOD)],
+    ['fields', 'a number as text', withChanges({ focusedSeconds: '1200' })],
+    ['fields', 'a tag that is neither text nor null', withChanges({ tagId: 5 })],
+    ['fields', 'an offset that is not a number', withChanges({ utcOffsetMinutes: Number.NaN })],
+    ['fields', 'stretches that are not a list', withChanges({ stretches: 'all morning' })],
+    ['fields', 'a stretch with no end', withChanges({ stretches: [{ start: '2026-12-10T14:00:00.000Z' }] })],
+    ['id', 'an ID that is not a UUID', withChanges({ id: 'session-1' })],
+    ['timestamps', 'a start not in toISOString form', withChanges({ startedAt: '2026-12-10T14:00:00Z' })],
+    ['timestamps', 'an end with milliseconds', withChanges({ endedAt: '2026-12-10T14:25:00.500Z' })],
+    [
+      'timestamps',
+      'a stretch on a date that does not exist',
+      withChanges({
+        stretches: [
+          { start: '2026-02-30T14:00:00.000Z', end: '2026-12-10T14:10:00.000Z' },
+          { start: '2026-12-10T14:15:00.000Z', end: '2026-12-10T14:25:00.000Z' },
+        ],
+      }),
+    ],
+    ['local_date', 'a local date that does not exist', withChanges({ localDate: '2026-02-30' })],
+    ['time_zone', 'an unknown time zone', withChanges({ timeZone: 'Mars/Olympus_Mons' })],
+    ['time_zone', 'an offset instead of a zone', withChanges({ timeZone: '+05:30' })],
+    ['outcome', 'an unknown outcome', withChanges({ outcome: 'finished' })],
+    ['lengths', 'a planned length over 180 minutes', withChanges({ plannedMinutes: 181 })],
+    ['lengths', 'a planned length that is not whole', withChanges({ plannedMinutes: 25.5 })],
+    ['start_end', 'an end before the start', withChanges({ endedAt: '2026-12-10T13:00:00.000Z' })],
+    [
+      'stretch_overlap',
+      'stretches that overlap',
+      withChanges({
+        stretches: [
+          { start: '2026-12-10T14:00:00.000Z', end: '2026-12-10T14:12:00.000Z' },
+          { start: '2026-12-10T14:10:00.000Z', end: '2026-12-10T14:18:00.000Z' },
+        ],
+      }),
+    ],
+    [
+      'stretch_overlap',
+      'a stretch that ends before it starts',
+      withChanges({
+        stretches: [
+          { start: '2026-12-10T14:10:00.000Z', end: '2026-12-10T14:00:00.000Z' },
+          { start: '2026-12-10T14:15:00.000Z', end: '2026-12-10T14:25:00.000Z' },
+        ],
+      }),
+    ],
+    [
+      'stretch_outside',
+      'a stretch before the start',
+      withChanges({
+        stretches: [
+          { start: '2026-12-10T13:59:00.000Z', end: '2026-12-10T14:09:00.000Z' },
+          { start: '2026-12-10T14:15:00.000Z', end: '2026-12-10T14:25:00.000Z' },
+        ],
+      }),
+    ],
+    [
+      'stretch_outside',
+      'a stretch after the end',
+      withChanges({
+        endedAt: '2026-12-10T14:24:00.000Z',
+      }),
+    ],
+    ['stretch_sum', 'stretches that do not add up to the focused seconds', withChanges({ focusedSeconds: 1260 })],
+    [
+      'focused_time',
+      'under 15 minutes focused',
+      withChanges({
+        endedAt: '2026-12-10T14:14:00.000Z',
+        focusedSeconds: 840,
+        stretches: [{ start: '2026-12-10T14:00:00.000Z', end: '2026-12-10T14:14:00.000Z' }],
+      }),
+    ],
+    ['focused_time', 'more focused time than the planned length', withChanges({ plannedMinutes: 15 })],
+  ]
+
+  it.each(BAD)('fails "%s": %s', (check, _what, input) => {
+    expect(checkSessionRecord(input)).toEqual({ ok: false, check })
+  })
+
+  it('has a bad session for every check', () => {
+    const checks: readonly SessionCheck[] = [
+      'fields',
+      'id',
+      'timestamps',
+      'local_date',
+      'time_zone',
+      'outcome',
+      'lengths',
+      'start_end',
+      'stretch_overlap',
+      'stretch_outside',
+      'stretch_sum',
+      'focused_time',
+    ]
+    expect(new Set(BAD.map(([check]) => check))).toEqual(new Set(checks))
   })
 })
