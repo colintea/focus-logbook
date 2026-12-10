@@ -15,6 +15,13 @@
   display: flex;
   flex: 1;
   flex-direction: column;
+}
+
+/* Everything but the footer, centered in the space above it. */
+.timer-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: var(--space-5);
@@ -142,6 +149,67 @@
 }
 
 /*
+ * Before the run starts, the time is a button that opens the inline edit
+ * (D-29): a dashed underline and a "Click to edit" tooltip. 8 px of padding
+ * plus the 2 px underline match the 10 px under the running time, so the
+ * digits don't move when the timer starts.
+ */
+.timer-time-button {
+  position: relative;
+  padding-bottom: 8px;
+  border: none;
+  border-bottom: 2px dashed var(--color-border-strong);
+  background: none;
+  cursor: text;
+}
+
+.timer-time-button > .tooltip {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/*
+ * The inline edit (D-73): the length in whole minutes, in the same type as the
+ * time, with a small "min" after it. A solid underline in the mode's color
+ * replaces the dashed one, and shows where keyboard focus is.
+ */
+.timer-edit {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+/*
+ * As tall as the time button (one line at line-height 1, plus 8 px and the
+ * 2 px underline), so nothing moves when the field opens or closes. Browsers
+ * lay text inputs out at line-height: normal or more, so the height is set.
+ */
+.timer-edit-field {
+  height: calc(1em + 10px);
+  padding: 0 0 8px;
+  border: none;
+  border-bottom: 2px solid var(--tone);
+  border-radius: 0;
+  background: none;
+  font-family: inherit;
+  text-align: right;
+}
+
+.timer-edit-field:focus-visible {
+  outline: none;
+}
+
+.timer-edit-unit {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xl);
+}
+
+/* The allowed range, in place of the line below the time. */
+.timer-edit-error {
+  color: var(--color-text);
+}
+
+/*
  * The tag picker's place during focus (slice 9; empty for now) and the
  * "Next" line during a break. The same height either way, so nothing moves
  * when the mode changes.
@@ -228,9 +296,58 @@
   }
 }
 
+/*
+ * The discard prompt (D-74), in place of the buttons: the question beside
+ * Keep going and Discard, on one row where it fits, so nothing above moves.
+ * No icons, so equal padding.
+ */
+.timer-prompt {
+  align-items: center;
+}
+
+.timer-prompt-question {
+  color: var(--color-text);
+  font-size: 1rem;
+}
+
+.timer-prompt .timer-button {
+  padding: 0 24px;
+}
+
+/* Footer: the keyboard shortcuts on the left (the Today total joins on the right in slice 7). */
+.timer-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.timer-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  list-style: none;
+}
+
+.timer-shortcuts kbd {
+  padding: 2px 7px;
+  border: 1px solid var(--color-border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--font-size-xs);
+}
+
 /* Narrow windows (the icon rail, D-56). Keep the breakpoint in step with App.css. */
 @media (width < 720px) {
-  .timer {
+  .timer-main {
     padding: var(--space-6) 0;
   }
 }

@@ -59,6 +59,29 @@ describe('createTimerStore', () => {
     expect(store.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'idle', dots: 0 })
   })
 
+  it('edits the length of the run on offer only: the preset, and the run after it, keep the preset length (D-35)', () => {
+    const { store, clock } = storeWithClock()
+    store.editLength(50)
+    expect(store.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'idle', plannedMinutes: 50 })
+
+    store.act('start')
+    clock.now = T0 + 50 * MINUTE
+    store.tick()
+    expect(store.getSnapshot().records[0]).toMatchObject({ plannedMinutes: 50, focusedSeconds: 50 * 60 })
+    expect(store.getSnapshot().state.preset).toEqual(POMODORO)
+
+    store.act('skip')
+    expect(store.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'idle', plannedMinutes: 25 })
+  })
+
+  it('announces why an edit was refused once the run has started', () => {
+    const { store } = storeWithClock()
+    store.act('start')
+    store.editLength(50)
+    expect(store.getSnapshot().view.plannedMinutes).toBe(25)
+    expect(store.getSnapshot().announcement).toBe('The length can only be changed before the timer starts.')
+  })
+
   it('notifies listeners only when what the screen shows changes', () => {
     const { store, clock } = storeWithClock()
     let calls = 0

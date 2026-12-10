@@ -365,7 +365,32 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 ## 2026-12-08 — Phase 1, slice 5 polish (timer buttons)
 
 ### D-72 Secondary buttons get a stronger outline token
-- **What:** A new `border-strong` color token, `#D8DAE0` light and `#3A3D46` dark, outlines the timer's secondary button (Stop / Skip break) instead of the Lines color.
+- **What:** A new `border-strong` color token, `#D8DAE0` light and `#3A3D46` dark, outlines the timer's secondary button (Stop / Skip break) instead of the Lines color. Same pass: icons sized to the label (16 px play/pause/skip, 14 px stop), rounded shapes, 8 px icon–label gap, optically balanced padding.
 - **Why:** The old outline nearly disappeared in dark mode, which made Stop look like plain text. Next to the solid primary button, the Lines color (≈1.2:1 on the background in light, ≈1.3:1 in dark) left the secondary button's edge faint. `border-strong` is ≈1.3:1 light and ≈1.7:1 dark. The outline isn't contrast-checked: the visible label identifies the button, so WCAG 1.4.11 doesn't require a 3:1 boundary.
 - **Alternatives:** Keep Lines; a filled surface-colored secondary button.
 - **Note:** first drafted in the repo as D-71, which clashed with the pop-out decision above; renumbered to D-72.
+
+---
+
+## 2026-12-09 — Phase 1, slice 6 (inline time edit + keyboard shortcuts)
+
+### D-73 The inline time edit field takes whole minutes only
+- **What:** Clicking the time (or pressing E) before a session or break starts turns the digits into a field showing the length in whole minutes with a small "min" label. Digits only; spaces around the number are ignored; empty input, decimals, negative numbers and letters are rejected. Enter or clicking away saves a valid value; Esc cancels. An invalid or out-of-range value is never applied: Enter keeps the field open and shows the allowed range (e.g. "Focus: 15–180 min"); clicking away cancels. Ranges come from the slice 4 validation module (spec 3.3). The saved session's planned length is the edited value; the next timer and "Up next" use the preset again (D-35).
+- **Why:** The timer only accepts whole minutes, so a minutes-only field has one format to validate and is the quickest to type. Showing the range on Enter tells the user what's wrong instead of quietly changing their number. Treating click-away as "never mind" means focus is never stuck in an invalid field.
+- **Alternatives:** Keep the `mm:ss` look and type minutes into it (closer to the mockup, fiddlier); accept minutes or `h:mm` (more formats to validate and test); clamp invalid values to the nearest limit (changes what the user typed without asking).
+
+### D-74 Stop asks before discarding a session under 15 minutes
+- **What:** If Stop (button or S) would discard the session (under 15 minutes focused, D-07), an inline prompt "Discard this session?" appears with **Keep going** and **Discard**. Keep going has focus, so a stray Enter or Space is safe; Esc also keeps going. The timer is unchanged while the prompt is open, and the prompt closes by itself if focused time reaches 15:00. At 15+ minutes Stop acts immediately. Skip break never asks.
+- **Why:** One stray S could throw away up to 14:59 of focus, and sessions can't be added afterwards (D-08). Asking only when data would be lost keeps the normal case to one keystroke. Defaulting to the safe choice is the usual pattern for destructive confirmations.
+- **Alternatives:** Always stop immediately (fastest, easy to lose work); undo for a few seconds (smoother, but reopening an ended session adds timer logic and edge cases).
+
+### D-75 Keyboard shortcuts work on the Timer page only, with guards
+- **What:** Space (start/pause), E (edit time), S (stop / skip break); T (tag) arrives in slice 9 with the tag picker. Shortcuts are ignored while typing in a field, while the discard prompt is open, when Ctrl, Cmd or Alt is held, and on key auto-repeat. A key that does nothing in the current state is ignored. Space never acts twice when a button has keyboard focus and never scrolls the page. The footer lists only the shortcuts that currently work. The key-to-action rules are a pure, unit-tested function, in line with D-69.
+- **Why:** Shortcuts that fire while typing, override browser shortcuts (Ctrl+S, Ctrl+E) or repeat when a key is held cause surprising actions. Keeping them to the Timer page leaves other pages free to use those keys later. The pop-out (slice 11) handles its own Space and S.
+- **Alternatives:** Every page (pause from Stats; more risk of clashing with other controls).
+
+### D-76 Keyboard shortcuts can be turned off (WCAG 2.1.4), built in slice 10
+- **What:** A "Keyboard shortcuts" setting, on by default, built in slice 10 next to mute. It is stored and synced like other settings and also applies to the pop-out.
+- **Why:** WCAG 2.1.4 (Level A) requires single-character shortcuts to be possible to turn off, remap, or limit to when a control has focus, because speech-control users can trigger them by saying a word. An on/off switch is the simplest of the three. Slice 10 is where the mute setting is built, so both land together.
+- **Alternatives:** Build it in slice 6 (the choice would reset on reload until storage exists in slice 7); a documented gap on the later list; remappable keys (more UI; later list).
+- **Known gap:** slices 6–9 have shortcuts without an off switch.

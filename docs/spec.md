@@ -1,12 +1,12 @@
 # Logbook — Specification
 
 **App name:** Logbook ("A logbook for your focus.") · **Repo:** `focus-logbook` (public, GitHub) [D-38]
-**Version:** 1.8
-**Last updated:** 2026-12-08
+**Version:** 1.12
+**Last updated:** 2026-12-09
 **Status:** Phase 0 complete (spec and design approved 2026-12-08). Phase 1 in progress; phase status is tracked in section 13.
 **Design canvas:** https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw ("Focus Timer Design Directions"; row A = light, the row above it = dark; rows B and C are rejected directions kept for reference)
 
-This spec is the source of truth. Any change to a rule here must be recorded in the decisions log (decision numbers in brackets, e.g. [D-07]). A copy lives in the repo as `docs/spec.md` so Claude Code can read it; keep both in sync.
+This spec is the source of truth. Any change to a rule here must be recorded in the decisions log (decision numbers in brackets, e.g. [D-07]). A copy lives in the repo as `docs/spec.md` so Claude Code can read it; keep both in sync. **New decision numbers are assigned in the project copy first**, then copied into the repo, so the two never reuse a number.
 
 ---
 
@@ -134,15 +134,18 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
 
 ### 6.2 Timer screen
 - **The time is edited directly on the timer, before it starts:** before a focus session or a break starts, click the time (or press **E**) and type a new length. The change applies to **that one session or break only**; preset defaults change only in the preset editor. Once a session or break has started, its length can't be changed in v1. [D-35]
+- **Edit field:** the digits become a field showing the length in **whole minutes** with a small "min" label (e.g. `25 min`). Digits only; spaces around the number are ignored; decimals, letters and empty input are rejected. **Enter** or clicking away saves a valid value; **Esc** cancels. An invalid or out-of-range value is never applied: Enter keeps the field open and shows the allowed range (e.g. "Focus: 15–180 min"); clicking away cancels. Ranges come from section 3.3. The saved session's planned length is the edited value; the next timer and the "Up next" line use the preset again. [D-73]
 - Editable state is signalled by a dashed underline, a "Click to edit" tooltip and the **E** shortcut. No helper text under the timer. [D-29]
 - **Progress bar** above the time, filling left to right as time passes. Focus = accent color, break = green, each on a light track of the same color. [D-32]
 - **Break state:** the time, the Start/Pause button and the progress bar turn **green**. The label above the timer also names the mode ("Short break"), so color is never the only signal. [D-33]
 - Session dots show progress toward the long break. **During a break the dots stay as they were when the focus session ended**; they update when the next focus timer appears (e.g. a long break just after midnight still shows the 4 dots that earned it). [D-67]
 - **Browser tab title** shows the remaining time and mode while a timer is running or paused (e.g. `24:13 · Focus`, `Paused · 24:13 · Focus`) and returns to `Timer · Logbook` when idle. [D-68]
-- Tag picker below the time (focus only). During a break, the same spot shows what comes next.
+- Tag picker below the time (focus only). During a break, the same spot shows what comes next, e.g. "Up next: Focus · Session 3 · 25:00".
 - Buttons: Start focus / Pause, Stop (focus); Start break / Pause, Skip break (break). **Button icons** are sized to the label (16 px play, pause and skip; 14 px stop), filled in the label's color with rounded shapes, 8 px from the label; icons are hidden from screen readers, so the visible label is the button's name. [D-72]
-- Footer: keyboard shortcuts on the left; **Today's** total and **Streak** on the right, slightly larger, with the values in the accent color. (Phase 1 shows Today only; Streak arrives in phase 2.)
-- Keyboard shortcuts: **Space** start/pause, **E** edit time, **S** stop / skip break, **T** tag.
+- **Stop asks first only when it would discard the session** (under 15 minutes focused): an inline prompt "Discard this session?" with **Keep going** (focused by default, so a stray Enter or Space is safe; Esc also keeps going) and **Discard**. The timer is unchanged while the prompt is open (running stays running, paused stays paused). If focused time reaches 15:00 while the prompt is open, it closes by itself. At 15+ minutes Stop acts immediately. **Skip break** never asks (breaks aren't stored). Applies to the Stop button and the S shortcut alike. [D-74]
+- Footer: keyboard shortcuts on the left; **Today's total** and **Streak** on the right, slightly larger, with the values in the accent color. (Phase 1 shows Today's total only; Streak arrives in phase 2.)
+- Keyboard shortcuts: **Space** start/pause, **E** edit time, **S** stop / skip break, **T** tag (added in slice 9 with the tag picker). They work on the **Timer page only**. They are ignored while typing in a field, while the discard prompt is open, when Ctrl, Cmd or Alt is held (browser shortcuts keep working), and on key auto-repeat; a key that does nothing in the current state is ignored. The footer lists only the shortcuts that currently work. [D-75]
+- **Shortcuts can be turned off** in Settings ("Keyboard shortcuts", on by default; built in slice 10 next to mute), because speech-control users can trigger single-key shortcuts by accident (WCAG 2.1.4). The setting also applies to the pop-out. [D-76]
 - **End-of-session alert:** a soft chime plus a desktop notification when a focus session or break ends. The browser's notification permission is requested the first time the user starts a timer (never on page load). A **mute** option turns the chime off; if notification permission is denied, the chime still plays. [D-41]
 - Settings, presets and tags sync across devices (see section 7). The theme choice does not (section 6.4).
 
@@ -166,7 +169,7 @@ Direction **A · Paper**, revised and approved 2026-12-08. Mockups: design canva
 | Sidebar links | Current page: accent text on an accent tint `#E6E6F5` (≈5.1:1); other links: primary text [D-59] | Current page: accent text on tint `#22232E` (≈5.7:1); other links: primary text [D-59] |
 | Type | Inter, **self-hosted** (bundled with the app; no third-party font requests) [D-55]; timer digits 168 px ExtraLight with tabular numbers | Same |
 | Icons | Our own inline SVG icons; no icon library | Same |
-| Accessibility | Text contrast at least 4.5:1, **checked by an automated test in CI for every text/background token pair** [D-58]; touch targets at least 44 px; real buttons, links and inputs; visible keyboard focus; mode shown in words as well as color | Same |
+| Accessibility | Text contrast at least 4.5:1, **checked by an automated test in CI for every text/background token pair** [D-58]; touch targets at least 44 px; real buttons, links and inputs; visible keyboard focus; mode shown in words as well as color; single-key shortcuts can be turned off [D-76] | Same |
 
 ### 6.4 Themes [D-36, D-53]
 - **Light and dark themes**, switched with a sun/moon **toggle button** at the bottom of the sidebar.
@@ -178,9 +181,10 @@ Direction **A · Paper**, revised and approved 2026-12-08. Mockups: design canva
 
 ### 6.5 Pop-out mini timer [D-71]
 - A **pop-out button** on the timer screen opens a small **always-on-top window** with the timer, using the browser's Document Picture-in-Picture feature. It floats above other apps while you work.
-- **Supported:** Chrome and Edge 116+, Firefox 151+. Needs a secure context (HTTPS, or `localhost` during development). **Where it isn't supported** (Safari, phones), the button is hidden.
+- **Supported:** Chrome and Edge 116+, Firefox 151+ (verified 2026-12-08). Needs a secure context (HTTPS, or `localhost` during development). **Where it isn't supported** (Safari, phones), the button is hidden.
 - **Contents:** the remaining time, the mode label, and a **ring that fills around the Start/Pause button** as time passes (accent for focus, green for breaks); **Stop** (focus) and **Skip break** (break). An **expandable section** reveals the preset switcher, mute and Today's total (Streak added in phase 2). Editing the time and choosing a tag stay in the main tab.
-- **Keyboard:** Space (start/pause) and S (stop / skip break) work when the pop-out has focus.
+- **Keyboard:** Space (start/pause) and S (stop / skip break) work when the pop-out has focus, with the same guards and on/off setting as the main tab. [D-75, D-76]
+- **Stop under 15 minutes** asks first in the pop-out too. [D-74]
 - **Main tab:** keeps showing the full timer; both stay in sync because they read the same timer state. Closing the pop-out leaves the timer running. Closing the main tab closes the pop-out (browser rule); one pop-out per tab.
 - **Design:** 2–3 mockups of the mini window are reviewed before building, using the same design tokens and both themes. Own design (D-29); TickTick's mini timer is a functional reference only.
 - The phase 6 desktop app remains the full version: own window frame, pin toggle, editing the time, and it runs with the browser closed.
@@ -272,7 +276,7 @@ Exact schema is designed in phase 3. Phase 1 stores the same shapes in IndexedDB
 - **Session:** ID (device-generated UUID), user ID, tag ID (optional), started at (UTC), ended at (UTC), local date, IANA time zone, UTC offset at start, planned length, focused seconds, running stretches (list of start/end UTC pairs; sum = focused seconds) [D-63], outcome (`completed` / `stopped_early` / `auto_ended`), received at (server UTC). Phase 3 stores the stretches as a child table or JSON column.
 - **Tag:** ID (UUID), user ID, name, deleted flag (tombstone), updated at (server UTC).
 - **Preset:** ID (UUID), user ID, name, focus length, short break, long break, long break after N sessions, deleted flag, updated at (server UTC).
-- **Settings:** user ID, values (e.g. mute), updated at (server UTC) per item.
+- **Settings:** user ID, values (e.g. mute, keyboard shortcuts on/off [D-76]), updated at (server UTC) per item.
 
 ---
 
@@ -310,7 +314,7 @@ GitHub: public repo, GitHub Actions on standard hosted runners, rulesets, secret
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Interview, spec, design mockups | **Done** (2026-12-08) |
-| 1 | Core timer and settings, running locally (both themes) | **In progress** (slices 1–4 done 2026-12-08: repo, CI, protected `main`, app shell, timer logic; slice 5 timer screen in progress) Includes the pop-out mini timer (D-71). |
+| 1 | Core timer and settings, running locally (both themes) | **In progress** (slices 1–5 done 2026-12-08: repo, CI, protected `main`, app shell, timer logic, timer screen; slice 6, inline time edit + keyboard shortcuts, started 2026-12-09). Includes the pop-out mini timer (D-71). |
 | 2 | Streaks and heat map (Stats page) | |
 | 3 | Accounts and database (sync) | |
 | 4 | Azure deployment: Terraform, GitHub Actions, Key Vault, RBAC, monitoring | Budget alert first |
@@ -331,7 +335,9 @@ Platform notes:
 - Pause auto-end at exactly 60 minutes; save vs. discard depending on focused time.
 - Timer and preset validation: focus 15–180, short break 1–30, long break 5–60, long break after 2–8; rejected by the API as well as the UI.
 - Tag validation: max 30 tags, names 1–24 characters, unique (case-insensitive).
-- Inline time edit: allowed only before start; changes that run only, not the preset.
+- Inline time edit: allowed only before start; changes that run only, not the preset; the saved session's planned length is the edited value; the next timer uses the preset again. Input: boundaries 14/15/180/181 (focus), 0/1/30/31 (short break), 4/5/60/61 (long break); empty, decimals, negative numbers and letters rejected; spaces around the number ignored; Esc and clicking away with an invalid value leave the length unchanged. [D-35, D-73]
+- Stop confirmation: under 15:00 focused asks first, 15:00 and over stops immediately; Keep going leaves the timer exactly as it was (running or paused); the prompt closes when focused time reaches 15:00; Skip break never asks. [D-74]
+- Keyboard shortcuts: each key does the right thing in each timer state (ready, running, paused, break offered, break running) and nothing where it doesn't apply; ignored in text fields, with Ctrl/Cmd/Alt held, on auto-repeat, outside the Timer page and while the discard prompt is open; Space never acts twice (focused button plus shortcut). [D-75]
 - Long break comes after the configured number of counted sessions; a stopped-early session with 15+ minutes counts, a discarded one doesn't; skipping a short break keeps the count; taking or skipping the long break resets it; the count resets when the local date changes (a 23:55 session fills a dot on its start day). [D-60, D-62]
 - After Stop: 15+ minutes focused → break offered; under 15 → fresh focus timer. [D-61]
 - After auto-end with 15+ minutes focused: saved, fills a dot, no break offered, fresh focus timer; if that dot made a long break due, the count resets. [D-65]
@@ -341,6 +347,7 @@ Platform notes:
 - Resume after reload: a running or paused timer continues after a reload; one that finished or auto-ended while the app was closed is recorded at the real moment. [D-66]
 - Pop-out: button hidden where the browser can't open it; pop-out and main tab show the same time and state; Start/Pause, Stop and Skip break in the pop-out act on the same timer; closing the pop-out leaves the timer running. [D-71]
 - Alerts: chime + notification fire once per end; mute silences the chime; denied notification permission doesn't break the timer.
+- Shortcuts setting: turning shortcuts off disables Space, E, S and T in the main tab and the pop-out; buttons still work. [D-76]
 - Midnight crossing: session started 23:55 counts toward the start day.
 - Time zones: local date stored from the device's zone; DST days (23/25 hours); travel between zones.
 - Week boundary: "this week" runs Sunday 00:00 to Saturday 23:59 local; a Saturday-night session counts toward that week.
@@ -360,6 +367,7 @@ Platform notes:
 
 1. Heat map shading scale. Mockup uses fixed steps: 1–30, 31–60, 61–120 and 120+ minutes. (phase 2)
 2. API language. (phase 3)
+3. Pop-out label: the full timer label ("Focus · Session 2 of 4") or only the mode ("Focus")? (slice 11 mockup review)
 
 ---
 
@@ -385,3 +393,4 @@ Platform notes:
 - Automated accessibility audit in CI (e.g. axe) beyond the token contrast test
 - "System" theme option to go back to following the device after a manual choice
 - Theme change applied to other open tabs without a reload
+- Remappable keyboard shortcuts (beyond the on/off setting, D-76)
