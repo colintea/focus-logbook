@@ -12,7 +12,7 @@ It is also a portfolio project for cloud administration, identity and access man
 
 ## Status
 
-**Phase 1 in progress.** The app shell is in place: sidebar navigation, placeholder pages, and light and dark themes. The timer comes next. The phase plan is in the [spec](docs/spec.md) (section 13, "Platforms and roadmap").
+**Phase 1 in progress.** The timer runs in the browser, with focus sessions and breaks, time editing and keyboard shortcuts; sessions aren't saved yet. The phase plan is in the [spec](docs/spec.md) (section 13, "Platforms and roadmap").
 
 ## Prerequisites
 

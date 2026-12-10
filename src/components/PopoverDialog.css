@@ -1,0 +1,101 @@
+/*
+ * The popover shell (D-78): a small dialog in the browser's top layer, over
+ * the page, so nothing under it moves. Logbook tokens only. The page's own
+ * class names the element it opens next to (position-anchor).
+ */
+
+.popover-dialog {
+  min-width: 13rem;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-normal);
+}
+
+/*
+ * Just below its anchor, centered on it, or just above when there isn't room
+ * below. A browser without anchor positioning keeps its own place for a
+ * popover: the middle of the window.
+ */
+@supports (position-area: bottom) {
+  .popover-dialog {
+    inset: auto;
+    margin: var(--space-2) 0;
+    position-area: bottom;
+    position-try-fallbacks: flip-block;
+  }
+}
+
+/* A field with its unit beside it, such as "25 min". */
+.popover-field-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* 44 px tall: the minimum touch target (spec 6.3). Keyboard focus gets the ring from global.css. */
+.popover-field {
+  width: calc(4ch + 2 * var(--space-3));
+  min-height: var(--size-hit);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-lg);
+  text-align: right;
+}
+
+.popover-unit {
+  color: var(--color-text-secondary);
+}
+
+/* Small secondary text under the field, such as the allowed range; primary text when it says what's wrong. */
+.popover-hint {
+  margin-top: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.popover-hint[data-error='true'] {
+  color: var(--color-text);
+}
+
+.popover-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+/* OK and Cancel share the width, each at least 44 px tall. Keyboard focus gets the ring from global.css. */
+.popover-button {
+  flex: 1;
+  min-height: var(--size-hit);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.popover-ok {
+  border: 1px solid var(--color-accent);
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: var(--font-weight-medium);
+}
+
+.popover-cancel {
+  border: 1px solid var(--color-border-strong);
+  background-color: transparent;
+  color: var(--color-text);
+  transition: background-color var(--duration-fast) ease;
+}
+
+@media (hover: hover) {
+  .popover-cancel:hover {
+    background-color: var(--color-bg);
+  }
+}

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { lengthButtonPrefix, lengthFieldName, lengthRangeText, parseLengthInput } from './timeEdit.ts'
+import { lengthFieldName, lengthName, lengthRangeText, parseLengthInput } from './timeEdit.ts'
 import type { TimerMode } from './validation.ts'
 
-// Spec 14 (D-35, D-73): the inline edit field takes whole minutes. Boundaries
-// 14/15/180/181 (focus), 0/1/30/31 (short break), 4/5/60/61 (long break);
-// empty, decimals, negative numbers and letters rejected; spaces around the
-// number ignored. Every rejection shows the allowed range.
+// Spec 14 (D-35, D-73, D-78): the edit popover's field takes whole minutes.
+// Boundaries 14/15/180/181 (focus), 0/1/30/31 (short break), 4/5/60/61 (long
+// break); empty, decimals, negative numbers and letters rejected; spaces
+// around the number ignored. Every rejection says what's wrong, then the
+// allowed range.
 
 const RANGE_TEXT: { readonly [M in TimerMode]: string } = {
   focus: 'Focus: 15–180 min',
@@ -13,29 +14,43 @@ const RANGE_TEXT: { readonly [M in TimerMode]: string } = {
   long_break: 'Long break: 5–60 min',
 }
 
+const MODES = ['focus', 'short_break', 'long_break'] as const
+
+/** The range line after OK or Enter on a value that can't be used. */
+const refused = (problem: string, mode: TimerMode) => ({ ok: false, error: `${problem}. ${RANGE_TEXT[mode]}` })
+
 describe('parseLengthInput: both sides of each mode’s range', () => {
   it.each([
     { mode: 'focus', below: '14', min: '15', max: '180', above: '181' },
     { mode: 'short_break', below: '0', min: '1', max: '30', above: '31' },
     { mode: 'long_break', below: '4', min: '5', max: '60', above: '61' },
-  ] as const)('$mode accepts $min and $max, rejects $below and $above', ({ mode, below, min, max, above }) => {
+  ] as const)('$mode accepts $min and $max, refuses $below as too short and $above as too long', ({ mode, below, min, max, above }) => {
     expect(parseLengthInput(min, mode)).toEqual({ ok: true, value: Number(min) })
     expect(parseLengthInput(max, mode)).toEqual({ ok: true, value: Number(max) })
-    expect(parseLengthInput(below, mode)).toEqual({ ok: false, error: RANGE_TEXT[mode] })
-    expect(parseLengthInput(above, mode)).toEqual({ ok: false, error: RANGE_TEXT[mode] })
+    expect(parseLengthInput(below, mode)).toEqual(refused('Too short', mode))
+    expect(parseLengthInput(above, mode)).toEqual(refused('Too long', mode))
   })
 
   it('checks each mode against its own range: 45 is too long for a short break, fine for focus and a long break', () => {
-    expect(parseLengthInput('45', 'short_break').ok).toBe(false)
+    expect(parseLengthInput('45', 'short_break')).toEqual(refused('Too long', 'short_break'))
     expect(parseLengthInput('45', 'focus')).toEqual({ ok: true, value: 45 })
     expect(parseLengthInput('45', 'long_break')).toEqual({ ok: true, value: 45 })
+  })
+
+  it('reads zero and a number too big for a float by their size', () => {
+    expect(parseLengthInput('000', 'focus')).toEqual(refused('Too short', 'focus'))
+    expect(parseLengthInput('9'.repeat(400), 'focus')).toEqual(refused('Too long', 'focus'))
   })
 })
 
 describe('parseLengthInput: whole minutes, digits only', () => {
+  it.each(['', '   ', '\t'])('asks for a number when the field is empty ("%s")', (text) => {
+    for (const mode of MODES) {
+      expect(parseLengthInput(text, mode)).toEqual(refused('Enter a number', mode))
+    }
+  })
+
   it.each([
-    { name: 'empty input', text: '' },
-    { name: 'only spaces', text: '   ' },
     { name: 'a decimal', text: '25.5' },
     { name: 'a decimal of a whole number', text: '25.0' },
     { name: 'a decimal comma', text: '25,5' },
@@ -50,10 +65,9 @@ describe('parseLengthInput: whole minutes, digits only', () => {
     { name: 'hexadecimal', text: '0x19' },
     { name: 'full-width digits', text: '２５' },
     { name: 'Arabic-Indic digits', text: '٢٥' },
-    { name: 'a number too big for a float', text: '9'.repeat(400) },
-  ])('rejects $name ("$text") with the allowed range', ({ text }) => {
-    for (const mode of ['focus', 'short_break', 'long_break'] as const) {
-      expect(parseLengthInput(text, mode)).toEqual({ ok: false, error: RANGE_TEXT[mode] })
+  ])('refuses $name ("$text"): whole minutes only', ({ text }) => {
+    for (const mode of MODES) {
+      expect(parseLengthInput(text, mode)).toEqual(refused('Whole minutes only', mode))
     }
   })
 
@@ -73,13 +87,13 @@ describe('parseLengthInput: whole minutes, digits only', () => {
 })
 
 describe('the words around the edit', () => {
-  it('names the allowed range, the field and the time button for each mode', () => {
-    expect(lengthRangeText('focus')).toBe('Focus: 15–180 min')
-    expect(lengthRangeText('short_break')).toBe('Short break: 1–30 min')
-    expect(lengthRangeText('long_break')).toBe('Long break: 5–60 min')
-    expect(lengthFieldName('focus')).toBe('Focus length in minutes')
-    expect(lengthFieldName('short_break')).toBe('Short break length in minutes')
-    expect(lengthFieldName('long_break')).toBe('Long break length in minutes')
-    expect(lengthButtonPrefix('focus')).toBe('Focus length')
+  it('names the allowed range, the popover and its field for each mode', () => {
+    expect(MODES.map(lengthRangeText)).toEqual(['Focus: 15–180 min', 'Short break: 1–30 min', 'Long break: 5–60 min'])
+    expect(MODES.map(lengthName)).toEqual(['Focus length', 'Short break length', 'Long break length'])
+    expect(MODES.map(lengthFieldName)).toEqual([
+      'Focus length in minutes',
+      'Short break length in minutes',
+      'Long break length in minutes',
+    ])
   })
 })

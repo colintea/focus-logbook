@@ -38,18 +38,20 @@ describe('App', () => {
     expect(html).not.toContain('Up next')
   })
 
-  it('makes the time a button that opens the edit before the timer starts (D-29, D-73)', () => {
+  it('makes the time a button that opens the edit popover before the timer starts (D-29, D-78)', () => {
     const html = renderAt('/')
 
-    // Named "Focus length 25:00", described by the "Click to edit" tooltip.
+    // Named "Focus length 25:00", described by the "Click to edit" tooltip; it opens a dialog, closed for now.
     expect(html).toMatch(
-      /<button type="button" class="timer-time timer-time-button[^"]*" aria-describedby="timer-time-tooltip">/,
+      /<button type="button" class="timer-time timer-time-button[^"]*" aria-describedby="timer-time-tooltip" aria-haspopup="dialog" aria-expanded="false" data-timer-control="">/,
     )
     expect(html).toMatch(/<span class="visually-hidden">Focus length <\/span>25:00/)
     expect(html).toMatch(/<span id="timer-time-tooltip" class="tooltip" aria-hidden="true">Click to edit<\/span>/)
+    // The popover is in the page only while it is open.
+    expect(html).not.toContain('role="dialog"')
   })
 
-  it('lists only the shortcuts that are built in the footer: Space, E and S (D-75)', () => {
+  it('lists the shortcuts built so far in the footer: Space, E and S (D-75)', () => {
     const html = renderAt('/')
     const shortcuts = html.match(/<ul class="timer-shortcuts" aria-label="Keyboard shortcuts">.*?<\/ul>/)?.[0]
 

@@ -3,10 +3,12 @@ import { type KeyPress, type KeyTarget, keyTargetOf, shortcutFor, shortcutHints 
 import type { ScreenEvent } from './timerScreen.ts'
 import type { TimerView } from './timer.ts'
 
-// Spec 14 (D-75): each key does the right thing in each timer state and
+// Spec 14 (D-75, D-78): each key does the right thing in each timer state and
 // nothing where it doesn't apply; ignored in text fields, with Ctrl/Cmd/Alt
-// held, on auto-repeat and while the discard prompt is open; Space never acts
-// twice. (Outside the Timer page there is no listener at all: the page adds it.)
+// held, on auto-repeat and while the edit popover or the discard prompt is
+// open (S with focus on the popover's OK button does nothing); Space never
+// acts twice; the footer list is the same in every state. (Outside the Timer
+// page there is no listener at all: the page adds it.)
 
 type TimerFacts = Pick<TimerView, 'mode' | 'status'>
 
@@ -30,9 +32,15 @@ const press = (key: string, more: Partial<KeyPress> = {}): KeyPress => ({
   ...more,
 })
 
-/** A key press on the Timer page, with the prompt closed and focus on the page itself unless given. */
-function shortcut(state: string, key: KeyPress, { target = 'other', promptOpen = false }: { target?: KeyTarget; promptOpen?: boolean } = {}) {
-  return shortcutFor(key, { target, promptOpen, view: STATES[state] })
+interface Where {
+  readonly target?: KeyTarget
+  readonly editOpen?: boolean
+  readonly promptOpen?: boolean
+}
+
+/** A key press on the Timer page, with the popover and the prompt closed and focus on the page itself unless given. */
+function shortcut(state: string, key: KeyPress, { target = 'other', editOpen = false, promptOpen = false }: Where = {}) {
+  return shortcutFor(key, { target, editOpen, promptOpen, view: STATES[state] })
 }
 
 const act = (action: 'start' | 'pause' | 'resume' | 'stop' | 'skip'): ScreenEvent => ({ type: 'act', action })
@@ -100,6 +108,33 @@ describe('guards, in every timer state', () => {
     expect(shortcut(state, press('Escape'), { promptOpen: true, target: 'space_control' })).toEqual(keepGoing)
   })
 
+  // The popover opens only before a run starts.
+  it.each(['ready', 'break offered', 'long break offered'])(
+    '%s: every shortcut is ignored while the edit popover is open; its own keys are left to it',
+    (state) => {
+      for (const target of ['field', 'space_control', 'other'] as const) {
+        for (const key of ['e', 'E', 's', 'S', 't', 'Escape', 'Enter', 'Tab']) {
+          expect(shortcut(state, press(key), { target, editOpen: true })).toEqual(IGNORED)
+        }
+      }
+      // Space types in the field and presses OK or Cancel; elsewhere in the popover it doesn't scroll the page.
+      expect(shortcut(state, press(' '), { target: 'field', editOpen: true })).toEqual(IGNORED)
+      expect(shortcut(state, press(' '), { target: 'space_control', editOpen: true })).toEqual(IGNORED)
+      expect(shortcut(state, press(' '), { target: 'other', editOpen: true })).toEqual(IGNORED_NO_SCROLL)
+    },
+  )
+
+  it('S with focus on the popover’s OK button does nothing, though S skips a break on offer', () => {
+    expect(shortcut('break offered', press('s'), { target: 'space_control' })).toEqual({
+      event: act('skip'),
+      preventDefault: true,
+    })
+    for (const key of ['s', 'S']) {
+      expect(shortcut('break offered', press(key), { target: 'space_control', editOpen: true })).toEqual(IGNORED)
+      expect(shortcut('long break offered', press(key), { target: 'space_control', editOpen: true })).toEqual(IGNORED)
+    }
+  })
+
   it.each(STATE_NAMES)('%s: Space on a focused button is left to that button, so it never acts twice', (state) => {
     expect(shortcut(state, press(' '), { target: 'space_control' })).toEqual(IGNORED)
     expect(shortcut(state, press(' ', { repeat: true }), { target: 'space_control' })).toEqual(IGNORED)
@@ -157,18 +192,29 @@ describe('keyTargetOf', () => {
   })
 })
 
-describe('shortcutHints', () => {
-  it('lists only the shortcuts that are built, S named for the mode', () => {
+describe('shortcutHints: the footer list', () => {
+  it('lists the shortcuts built so far (T joins in slice 9)', () => {
     expect(shortcutHints({ mode: 'focus' })).toEqual([
       { key: 'Space', label: 'Start / pause' },
       { key: 'E', label: 'Edit time' },
       { key: 'S', label: 'Stop' },
     ])
-    expect(shortcutHints({ mode: 'short_break' }).map((hint) => `${hint.key} ${hint.label}`)).toEqual([
-      'Space Start / pause',
-      'E Edit time',
-      'S Skip break',
-    ])
-    expect(shortcutHints({ mode: 'long_break' }).at(-1)).toEqual({ key: 'S', label: 'Skip break' })
+  })
+
+  it('is the same in every timer state, E included while a timer runs; only S’s label follows the mode', () => {
+    const lists = Object.fromEntries(
+      STATE_NAMES.map((name) => [name, shortcutHints(STATES[name]).map((hint) => `${hint.key} ${hint.label}`)]),
+    )
+    const duringFocus = ['Space Start / pause', 'E Edit time', 'S Stop']
+    const duringBreak = ['Space Start / pause', 'E Edit time', 'S Skip break']
+    expect(lists).toEqual({
+      ready: duringFocus,
+      running: duringFocus,
+      paused: duringFocus,
+      'break offered': duringBreak,
+      'break running': duringBreak,
+      'break paused': duringBreak,
+      'long break offered': duringBreak,
+    })
   })
 })

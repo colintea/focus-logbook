@@ -65,6 +65,8 @@ export interface KeyPress {
 
 export interface ShortcutContext {
   readonly target: KeyTarget
+  /** The time edit popover is open (D-78). Its own keys (Enter, Esc, Tab) are handled by the popover. */
+  readonly editOpen: boolean
   /** The discard prompt is open (D-74). */
   readonly promptOpen: boolean
   readonly view: Pick<TimerView, 'mode' | 'status'>
@@ -85,8 +87,9 @@ const IGNORED: ShortcutResult = Object.freeze({ event: null, preventDefault: fal
 /**
  * What a key press does on the Timer page (D-75). Ignored while typing in a
  * field, with Ctrl, Cmd or Alt held (browser shortcuts keep working), on key
- * auto-repeat, and while the discard prompt is open, where Esc means Keep
- * going. A key that does nothing in the current state is ignored.
+ * auto-repeat, while the edit popover is open (D-78: S on its OK button does
+ * nothing), and while the discard prompt is open, where Esc means Keep going.
+ * A key that does nothing in the current state is ignored.
  *
  * Space on a focused button is left to the browser, which presses that
  * button: Space never acts twice. Anywhere else Space never scrolls the page,
@@ -101,6 +104,9 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
     return IGNORED
   }
   const ignored: ShortcutResult = isSpace ? { event: null, preventDefault: true } : IGNORED
+  if (context.editOpen) {
+    return ignored
+  }
   if (context.promptOpen) {
     return press.key === 'Escape' ? { event: { type: 'keep_going' }, preventDefault: true } : ignored
   }
@@ -126,9 +132,11 @@ export interface ShortcutHint {
 }
 
 /**
- * The shortcuts listed in the footer, as in the mockup: only those that are
- * built (D-75), so T joins in slice 9. S is named for what it does in the
- * current mode.
+ * The shortcuts listed in the footer (D-75, as clarified in the slice 6
+ * review): the ones built so far, so T joins in slice 9. The list is the same
+ * in every timer state, as in the mockup: E stays listed while a timer runs,
+ * though it does nothing then. Only S's label follows the mode: Stop during
+ * focus, Skip break during a break.
  */
 export function shortcutHints(view: Pick<TimerView, 'mode'>): readonly ShortcutHint[] {
   return [
