@@ -125,6 +125,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 ## 2026-12-08 — Design stage
 
 ### D-29 Design direction: A · Paper, with C's indigo accent and a neutral background
+- **Colors superseded by D-79** (blue accent, blue-grey background). **Dashed underline replaced by the hand cursor (D-80).** Layout, type and the rest of this decision still apply.
 - **What:** Sidebar layout from direction A; accent indigo `#4B4FD1`; background changed from warm cream to neutral off-white `#F7F7F9` with cool greys; no helper text under the timer or the heat map (dashed underline, tooltip and the E shortcut show the time is editable); Today and Streak in the timer footer slightly larger, values in the accent color.
 - **Why:** A was the calmest and closest to the Things 3 principles. The cool indigo looked muddy against A's warm greys, so the neutrals were cooled to match.
 - **Alternatives:** B · Night (dark, immersive); C · Ledger (stats beside the timer); keep A's warm background or coral accent.
@@ -143,6 +144,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** A draining bar (repeats what the digits say); a progress ring.
 
 ### D-33 Break state is green
+- **Extended by D-80:** the edit popover's OK button is green during breaks too.
 - **What:** During a break the time, Start/Pause button and progress bar are green `#2E7D4F`; the label also says "Short break".
 - **Why:** An instant visual cue for rest vs. focus. The label means color isn't the only signal (accessibility).
 - **Alternatives:** Same accent color for both modes.
@@ -158,6 +160,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Also allow editing while paused (later list); allow editing anytime; inline edits update the preset.
 
 ### D-36 Light and dark themes with a toggle button; follows the device on first visit; remembered per device
+- **Dark accent and background values superseded by D-79.**
 - **What:** A sun/moon toggle at the bottom of the sidebar switches between light and dark. On first visit the app follows the device's light/dark setting; a manual choice is stored in the browser on that device only (not synced, not in the database). Dark theme: background `#15161A`, lighter indigo `#9395E3` and lighter green `#5CC48A` so both keep their contrast. Built from phase 1 with shared design tokens (CSS variables).
 - **Why:** Many people focus at night or in dark rooms. Following the device respects what the user already chose for their system. Per-device storage fits how people use themes and keeps one more setting out of the database. Building on tokens from the start is far cheaper than retrofitting.
 - **Alternatives:** Light only; always start light; sync the theme through the account.
@@ -282,6 +285,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Manual checks with a contrast tool (easy to forget); a full accessibility audit tool such as axe in CI (broader, but more dependencies; later list).
 
 ### D-59 The current page in the sidebar is shown with an indigo tint
+- **Tint values superseded by D-79** (now a blue tint, same 10% mix).
 - **What:** The active sidebar link uses accent text on a new `accent-tint` token, which is 10% accent mixed into the background: `#E6E6F5` light (5.1:1) and `#22232E` dark (5.7:1). Other links use the primary text color. The pair is added to the contrast test (D-58).
 - **Why:** It matches the approved mockup, which is part of phase 1's definition of done, and costs one token per theme.
 - **Alternatives:** A white surface row with a thin border (no new token, but it doesn't match the mockup); accent text with a 3 px side bar (no new token, visually heavier).
@@ -346,6 +350,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Component tests with jsdom + Testing Library now (2–3 dev dependencies); Playwright end-to-end tests in every PR (strongest signal, slower CI, browser downloads).
 
 ### D-70 Progress bar tracks use light tints; fill/track pairs checked at 3:1
+- **Track values superseded by D-79** (same 10% mix, new accent and background).
 - **What:** The focus bar fills in accent on the existing `accent-tint` track. The break bar fills in green on a new `break-tint` token (10% green mixed into the background): `#E3EBE8` light (≈4.2:1), `#1C2725` dark (≈7.1:1). The contrast test checks fill/track pairs at 3:1, the WCAG minimum for non-text graphics; text pairs stay at 4.5:1.
 - **Why:** Matches spec 6.2 ("a light track of the same color") with one new token, and keeps the bar visible to people with low vision.
 - **Alternatives:** A neutral grey track for both modes (one less token, loses the focus/break color cue on the track).
@@ -412,4 +417,27 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** The digits keep their size, so the layout can't jump (the inline field needed a fix for exactly that). OK and Cancel make it obvious what saves, and give touch-sized targets for the phone (phase 7). With an OK button, clicking outside as Cancel is the usual popover behavior, so nothing changes by accident. Showing the range up front prevents the mistake instead of reporting it. One popover pattern for the time and the preset editor keeps the screens consistent and the code smaller. No library keeps the dependency count, and the supply-chain surface, flat.
 - **Alternatives:** Keep the inline field (D-73 as first built); clicking outside saves a valid value; range shown only after a mistake; big digits follow what you type (more states to test); a UI component library for popovers (more dependencies).
 - **Reference:** TickTick's duration popover, as a functional reference only (own design, D-29).
+- **Refined by D-80:** compact size, 44 px press areas, error wording, green OK in breaks.
 - **Found by:** PR #6 review, before merge.
+
+---
+
+## 2026-12-09 — Palette change
+
+### D-79 Blue accent and a cool blue-grey background replace the indigo
+- **What:** Palette A ("clear blue"). Light: accent `#1F5FD6`, background `#F3F5F8`, accent tint `#DEE6F5`, break tint `#DFE9E7`. Dark: accent `#79A9FA`, background `#14171C`, accent tint `#1E2632`, break tint `#1B2827`. Tints stay a 10% mix of the color into the background (D-59, D-70). Text, surfaces, lines, `border-strong` and the break greens are unchanged. Every checked pair passes in both themes: accent on the background 5.2:1 light / 7.6:1 dark, text on accent buttons 5.7:1 / 7.6:1, accent on its tint 4.6:1 / 6.4:1, break green on the background 4.6:1 / 8.3:1. The favicon is recolored to match. Built as its own small PR after PR #6, before slice 7.
+- **Why:** I prefer the calm blue feel of Things 3 to the indigo. The bright sky blue Things uses (about `#4A89F3`) is only ≈3.2:1 on the background and ≈3.4:1 for white text on it, so it fails the CI contrast test (D-58). The chosen blue is the brightest-looking one that passes every pair with a small margin. Our own hex values, icons and layout keep it from being a look-alike (D-29 principle: borrow the principles, not the assets).
+- **Alternatives:** Deep blue `#2456C2` / `#8FB0F0` on the existing neutral background (calmer, most clearly our own, more contrast margin); blue-indigo `#3A5BD9` / `#93A6F2` (smallest change); keep indigo; Things' exact bright blue (fails contrast).
+- **Effect on phase 1:** "both themes match the mockups" now means the canvas layout and type, with the D-79 colors. The canvas isn't redrawn.
+- **Watch:** break green on the light background drops from ≈4.7:1 to ≈4.6:1, close to the 4.5:1 floor; lines and `border-strong` are slightly fainter on the blue-grey (≈1.15:1 and ≈1.28:1, decorative, not contrast-checked). Check both by eye.
+
+---
+
+## 2026-12-10 — Phase 1, slice 6 review (popover polish)
+
+### D-80 No underline on the time; compact edit popover with 44 px press areas
+- **What:** The dashed underline under the time is removed. Hovering the time shows the hand (pointer) cursor; the "Click to edit" tooltip and the E shortcut stay. The edit popover is compact (about 208 × 118 px, smaller padding and corner radius). The field runs from the popover's left edge to the "min" label, left-aligned, and looks 28 px tall; OK and Cancel sit side by side and look 28 px tall. Each of the three still has a press area at least 44 px tall (reaching into the space around it, without overlapping), and a press on "min" or beside the field goes to the field. Invalid input says how to fix it: "At least 15 min", "At most 180 min" (limits for the mode), "Whole minutes only", "Enter a number". During a break, OK is green like the break's Start button (extends D-33).
+- **Why:** The underline under 168 px digits looked busy; the hand cursor is the standard desktop signal that something is clickable, and the timer is calmer without the extra mark (Things 3 principle: fewer marks). A popover sized to its content (one number) covers less of the screen. Separating the visual size from the press size keeps the 44 px touch-target rule (spec 6.3) without large-looking controls. Error text that names the limit tells you how to fix the value, since the range line is replaced while the error shows. A green OK keeps the mode color consistent.
+- **Alternatives:** Keep the dashed underline (clearer cue, busier); controls that look 44 px tall (as first built); errors "Too short" / "Too long" (don't say the limit) or "Too short · 15–180 min" (longer); OK always in the accent color.
+- **Known limitation:** touch screens have no hover, so on a phone nothing visible says the time can be tapped. Revisit with the phone PWA (phase 7).
+- **Number note:** Claude Code proposed D-79 for this, which the project had already used for the palette; it asked before drafting, as the numbering rule requires, and the clash never reached the repo.

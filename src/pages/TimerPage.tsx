@@ -287,10 +287,9 @@ export function TimerPage() {
             onCancel={() => dispatch({ type: 'edit_cancel' })}
             onDismiss={() => dispatch({ type: 'edit_dismiss' })}
           >
-            <div className="popover-field-row">
-              <label htmlFor="timer-edit-field" className="visually-hidden">
-                {lengthFieldName(view.mode)}
-              </label>
+            {/* The whole row is the label, so a press beside the field or on "min" goes to the field (PopoverDialog.css). */}
+            <label htmlFor="timer-edit-field" className="popover-field-row">
+              <span className="visually-hidden">{lengthFieldName(view.mode)}</span>
               <input
                 ref={editField}
                 id="timer-edit-field"
@@ -308,7 +307,7 @@ export function TimerPage() {
               <span className="popover-unit" aria-hidden="true">
                 {EDIT_WORDS.unit}
               </span>
-            </div>
+            </label>
             <p id="timer-edit-range" className="popover-hint" data-error={edit.error !== null}>
               {edit.error ?? lengthRangeText(view.mode)}
             </p>

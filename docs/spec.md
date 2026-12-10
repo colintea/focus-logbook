@@ -1,7 +1,7 @@
 # Logbook — Specification
 
 **App name:** Logbook ("A logbook for your focus.") · **Repo:** `focus-logbook` (public, GitHub) [D-38]
-**Version:** 1.14
+**Version:** 1.16
 **Last updated:** 2026-12-09
 **Status:** Phase 0 complete (spec and design approved 2026-12-08). Phase 1 in progress; phase status is tracked in section 13.
 **Design canvas:** https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw ("Focus Timer Design Directions"; row A = light, the row above it = dark; rows B and C are rejected directions kept for reference)
@@ -134,10 +134,10 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
 
 ### 6.2 Timer screen
 - **The time is edited directly on the timer, before it starts:** before a focus session or a break starts, click the time (or press **E**) and type a new length. The change applies to **that one session or break only**; preset defaults change only in the preset editor. Once a session or break has started, its length can't be changed in v1. [D-35]
-- **Edit popover:** clicking the time (or pressing **E**) opens a small popover just below the time. The big digits stay as they are until a new length is saved. The popover holds a field with the length in **whole minutes** and a "min" label (the number is selected, so typing replaces it), the allowed range in small secondary text (e.g. "Focus: 15–180 min"), and **OK** / **Cancel** buttons. It behaves as a small dialog: focus starts in the field, and Tab moves between the field, OK and Cancel. Typing rules: digits only; spaces around the number are ignored; decimals, letters and empty input are rejected [D-73]. **OK** or **Enter** saves a valid value; **Cancel**, **Esc** or clicking outside the popover closes it with no change; the click that closes it does nothing else (clicking Start while the popover is open never starts the old length). An invalid or out-of-range value is never applied: OK or Enter keeps the popover open, and the range line switches to primary text and says what's wrong (announced to screen readers). Ranges come from section 3.3. The saved session's planned length is the edited value; the next timer and the "Up next" line use the preset again. Built with Logbook's own tokens and no UI library; the same popover shell is reused by the preset editor (6.1, slice 8). [D-73, D-78]
-- Editable state is signalled by a dashed underline, a "Click to edit" tooltip and the **E** shortcut. No helper text under the timer. [D-29]
+- **Edit popover:** clicking the time (or pressing **E**) opens a small popover just below the time. The big digits stay as they are until a new length is saved. The popover holds a field with the length in **whole minutes** and a "min" label (the number is selected, so typing replaces it), the allowed range in small secondary text (e.g. "Focus: 15–180 min"), and **OK** / **Cancel** buttons. It behaves as a small dialog: focus starts in the field, and Tab moves between the field, OK and Cancel. Typing rules: digits only; spaces around the number are ignored; decimals, letters and empty input are rejected [D-73]. **OK** or **Enter** saves a valid value; **Cancel**, **Esc** or clicking outside the popover closes it with no change; the click that closes it does nothing else (clicking Start while the popover is open never starts the old length). An invalid or out-of-range value is never applied: OK or Enter keeps the popover open, and the range line switches to primary text and says how to fix it: "At least 15 min", "At most 180 min", "Whole minutes only" or "Enter a number" (announced to screen readers). The popover is compact (about 208 px wide): the field runs from its left edge to the "min" label, left-aligned; the field, OK and Cancel look 28 px tall, but each has a 44 px press area, and a press on "min" or beside the field goes to the field. During a break, OK is green like the break's Start button. [D-80] Ranges come from section 3.3. The saved session's planned length is the edited value; the next timer and the "Up next" line use the preset again. Built with Logbook's own tokens and no UI library; the same popover shell is reused by the preset editor (6.1, slice 8). [D-73, D-78]
+- Editable state is signalled by the **hand (pointer) cursor** on hover, a "Click to edit" tooltip and the **E** shortcut. No underline and no helper text under the timer. [D-29, D-80]
 - **Progress bar** above the time, filling left to right as time passes. Focus = accent color, break = green, each on a light track of the same color. [D-32]
-- **Break state:** the time, the Start/Pause button and the progress bar turn **green**. The label above the timer also names the mode ("Short break"), so color is never the only signal. [D-33]
+- **Break state:** the time, the Start/Pause button, the progress bar and the edit popover's OK button turn **green** [D-80]. The label above the timer also names the mode ("Short break"), so color is never the only signal. [D-33]
 - Session dots show progress toward the long break. **During a break the dots stay as they were when the focus session ended**; they update when the next focus timer appears (e.g. a long break just after midnight still shows the 4 dots that earned it). [D-67]
 - **Browser tab title** shows the remaining time and mode while a timer is running or paused (e.g. `24:13 · Focus`, `Paused · 24:13 · Focus`) and returns to `Timer · Logbook` when idle. [D-68]
 - Tag picker below the time (focus only). During a break, the same spot shows what comes next, e.g. "Up next: Focus · Session 3 · 25:00".
@@ -151,26 +151,26 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
 - Settings, presets and tags sync across devices (see section 7). The theme choice does not (section 6.4).
 
 ### 6.3 Visual design [D-29]
-Direction **A · Paper**, revised and approved 2026-12-08. Mockups: design canvas linked at the top, row A (light) and the row above it (dark).
+Direction **A · Paper**, revised and approved 2026-12-08. Mockups: design canvas linked at the top, row A (light) and the row above it (dark). **Colors changed 2026-12-09 (D-79):** a blue accent and a cool blue-grey background replace the indigo and the neutral background. The canvas still shows the original indigo; layout and type still follow it, colors follow this table.
 
 | Element | Light theme | Dark theme |
 |---|---|---|
 | Layout | Left sidebar (Timer, Stats, Tags, Settings, sync status, theme toggle, account); content centered with generous whitespace | Same |
 | Narrow windows | Below about **720 px** the sidebar collapses to an **icon rail**: labels hidden (still available to screen readers), icons and tooltips kept [D-56] | Same |
 | Phase 1 sidebar footer | Status line **"On this device"** (sessions are saved in this browser) and the theme toggle; the account button is hidden until phase 3 [D-57] | Same |
-| Background | Neutral off-white `#F7F7F9` | Near-black `#15161A` |
+| Background | Cool blue-grey `#F3F5F8` [D-79] | Near-black with a blue cast `#14171C` [D-79] |
 | Surfaces (popover, buttons) | White `#FFFFFF` | `#1E2026` |
 | Text | Primary `#1B1C21`, secondary `#62656E` | Primary `#ECEDF1`, secondary `#9EA1AB` |
 | Lines | `#E4E5EA` | `#2A2C33` |
 | Strong border (secondary button outline) | `border-strong` `#D8DAE0` [D-72] | `#3A3D46` [D-72] |
-| Accent | Indigo `#4B4FD1` (≈5.9:1 on background), white text on accent buttons | Lighter indigo `#9395E3` (≈6.6:1 on background), dark text on accent buttons |
-| Break color | Green `#2E7D4F` (≈4.7:1), white text on green buttons | Lighter green `#5CC48A` (≈8.4:1), dark text on green buttons |
+| Accent | Blue `#1F5FD6` (≈5.2:1 on background), white text on accent buttons (≈5.7:1) [D-79] | Lighter blue `#79A9FA` (≈7.6:1 on background), dark text on accent buttons [D-79] |
+| Break color | Green `#2E7D4F` (≈4.6:1), white text on green buttons | Lighter green `#5CC48A` (≈8.3:1), dark text on green buttons |
 | Selected chip | Dark chip, light text | Light chip, dark text |
-| Progress bar | Focus: accent fill on the `accent-tint` track; break: green fill on a `break-tint` track `#E3EBE8` (≈4.2:1) [D-70] | Focus: accent on `#22232E`; break: green on `#1C2725` (≈7.1:1) [D-70] |
-| Sidebar links | Current page: accent text on an accent tint `#E6E6F5` (≈5.1:1); other links: primary text [D-59] | Current page: accent text on tint `#22232E` (≈5.7:1); other links: primary text [D-59] |
+| Progress bar | Focus: accent fill on the `accent-tint` track `#DEE6F5` (≈4.6:1); break: green fill on a `break-tint` track `#DFE9E7` (≈4.1:1) [D-70, D-79] | Focus: accent on `#1E2632` (≈6.4:1); break: green on `#1B2827` (≈7.1:1) [D-70, D-79] |
+| Sidebar links | Current page: accent text on an accent tint `#DEE6F5` (≈4.6:1); other links: primary text [D-59, D-79] | Current page: accent text on tint `#1E2632` (≈6.4:1); other links: primary text [D-59, D-79] |
 | Type | Inter, **self-hosted** (bundled with the app; no third-party font requests) [D-55]; timer digits 168 px ExtraLight with tabular numbers | Same |
 | Icons | Our own inline SVG icons; no icon library | Same |
-| Accessibility | Text contrast at least 4.5:1, **checked by an automated test in CI for every text/background token pair** [D-58]; touch targets at least 44 px; real buttons, links and inputs; visible keyboard focus; mode shown in words as well as color; single-key shortcuts can be turned off [D-76] | Same |
+| Accessibility | Text contrast at least 4.5:1, **checked by an automated test in CI for every text/background token pair** [D-58]; touch targets at least 44 px (the press area; a control may look smaller, as in the edit popover [D-80]); real buttons, links and inputs; visible keyboard focus; mode shown in words as well as color; single-key shortcuts can be turned off [D-76] | Same |
 
 ### 6.4 Themes [D-36, D-53]
 - **Light and dark themes**, switched with a sun/moon **toggle button** at the bottom of the sidebar.
@@ -337,6 +337,7 @@ Platform notes:
 - Timer and preset validation: focus 15–180, short break 1–30, long break 5–60, long break after 2–8; rejected by the API as well as the UI.
 - Tag validation: max 30 tags, names 1–24 characters, unique (case-insensitive).
 - Inline time edit: allowed only before start; changes that run only, not the preset; the saved session's planned length is the edited value; the next timer uses the preset again. Input: boundaries 14/15/180/181 (focus), 0/1/30/31 (short break), 4/5/60/61 (long break); empty, decimals, negative numbers and letters rejected; spaces around the number ignored; Cancel, Esc and clicking outside the popover leave the length unchanged, even with a valid value typed; a click outside that lands on Start only closes the popover; OK or Enter with an invalid value keeps the popover open. [D-35, D-73, D-78]
+- Edit popover: the field, OK and Cancel each have a press area at least 44 px tall, and the areas don't overlap; each invalid input shows its message ("At least 15 min", "At most 180 min", "Whole minutes only", "Enter a number") with the right limit for the mode; OK is green during breaks. [D-80]
 - Stop confirmation: under 15:00 focused asks first, 15:00 and over stops immediately; Keep going leaves the timer exactly as it was (running or paused); the prompt closes when focused time reaches 15:00; Skip break never asks. [D-74]
 - Keyboard shortcuts: each key does the right thing in each timer state (ready, running, paused, break offered, break running) and nothing where it doesn't apply; ignored in text fields, with Ctrl/Cmd/Alt held, on auto-repeat, outside the Timer page and while the edit popover or the discard prompt is open (S with focus on the popover's OK button does nothing); Space never acts twice (focused button plus shortcut); the footer list is the same in every state. [D-75]
 - Focus after each step: after an edit saved with OK or Enter, Stop (15+ minutes), Skip break, Discard, or a timer reaching zero, the next Space starts or pauses; after Cancel or Esc it is back on the time. [D-77, D-78]

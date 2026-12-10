@@ -7,7 +7,11 @@
 import { modeName } from './display.ts'
 import { plannedLengthRange, type TimerMode, type Validation, validatePlannedMinutes } from './validation.ts'
 
-/** The words of the edit: the tooltip on the time (D-29), the unit after the field, the popover's buttons and what's wrong with a value. */
+/**
+ * The words of the edit: the tooltip on the time (D-29, D-80), the unit after
+ * the field, the popover's buttons, and how to fix a value that can't be used
+ * (D-80): "At least" and "At most" come before the mode's limit.
+ */
 export const EDIT_WORDS = {
   tooltip: 'Click to edit',
   unit: 'min',
@@ -15,8 +19,8 @@ export const EDIT_WORDS = {
   cancel: 'Cancel',
   empty: 'Enter a number',
   notWhole: 'Whole minutes only',
-  tooShort: 'Too short',
-  tooLong: 'Too long',
+  atLeast: 'At least',
+  atMost: 'At most',
 } as const
 
 /** The allowed range, always shown under the field: "Focus: 15–180 min". */
@@ -47,24 +51,25 @@ const DIGITS_ONLY = /^[0-9]+$/
  * (D-73). Spaces around the number are ignored. Anything else that isn't
  * digits (empty input, decimals, signs, letters, spaces inside the number)
  * and any value outside the mode's range is rejected, never corrected. The
- * error is the range line as it then reads: what's wrong, then the allowed
- * range ("Too short. Focus: 15–180 min", D-78).
+ * error replaces the range line and says how to fix the value (D-80):
+ * "Enter a number", "Whole minutes only", or the limit that was crossed,
+ * "At least 15 min" or "At most 180 min" for focus.
  */
 export function parseLengthInput(text: string, mode: TimerMode): Validation<number> {
   const trimmed = text.trim()
-  let problem: string
   if (trimmed === '') {
-    problem = EDIT_WORDS.empty
-  } else if (!DIGITS_ONLY.test(trimmed)) {
-    problem = EDIT_WORDS.notWhole
-  } else {
-    const minutes = Number(trimmed)
-    const checked = validatePlannedMinutes(mode, minutes)
-    if (checked.ok) {
-      return checked
-    }
-    // Digits only, so the number is whole, and out of range: too long beyond the top (a number too big for a float included).
-    problem = minutes < plannedLengthRange(mode).min ? EDIT_WORDS.tooShort : EDIT_WORDS.tooLong
+    return { ok: false, error: EDIT_WORDS.empty }
   }
-  return { ok: false, error: `${problem}. ${lengthRangeText(mode)}` }
+  if (!DIGITS_ONLY.test(trimmed)) {
+    return { ok: false, error: EDIT_WORDS.notWhole }
+  }
+  const minutes = Number(trimmed)
+  const checked = validatePlannedMinutes(mode, minutes)
+  if (checked.ok) {
+    return checked
+  }
+  // Digits only, so the number is whole, and out of range: past the top if not below the bottom (a number too big for a float included).
+  const { min, max } = plannedLengthRange(mode)
+  const error = minutes < min ? `${EDIT_WORDS.atLeast} ${min} ${EDIT_WORDS.unit}` : `${EDIT_WORDS.atMost} ${max} ${EDIT_WORDS.unit}`
+  return { ok: false, error }
 }

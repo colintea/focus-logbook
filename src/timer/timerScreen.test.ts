@@ -30,8 +30,6 @@ const MINUTE = 60 * SECOND
 /** Tuesday 2026-12-08, 09:00 in Toronto (14:00 UTC). */
 const T0 = Date.parse('2026-12-08T14:00:00Z')
 
-const FOCUS_RANGE = 'Focus: 15–180 min'
-
 /**
  * The timer screen as the page runs it: the real timer store on a clock the
  * test moves, and each user event through screenStep, with its command run on
@@ -154,13 +152,13 @@ describe('time edit popover: saving and closing (D-73, D-78)', () => {
   })
 
   it.each([
-    { text: '14', error: `Too short. ${FOCUS_RANGE}` },
-    { text: '181', error: `Too long. ${FOCUS_RANGE}` },
-    { text: '', error: `Enter a number. ${FOCUS_RANGE}` },
-    { text: '25.5', error: `Whole minutes only. ${FOCUS_RANGE}` },
-    { text: '-25', error: `Whole minutes only. ${FOCUS_RANGE}` },
-    { text: 'abc', error: `Whole minutes only. ${FOCUS_RANGE}` },
-  ])('OK or Enter on "$text" keeps the popover open, says what’s wrong and changes nothing', ({ text, error }) => {
+    { text: '14', error: 'At least 15 min' },
+    { text: '181', error: 'At most 180 min' },
+    { text: '', error: 'Enter a number' },
+    { text: '25.5', error: 'Whole minutes only' },
+    { text: '-25', error: 'Whole minutes only' },
+    { text: 'abc', error: 'Whole minutes only' },
+  ])('OK or Enter on "$text" keeps the popover open, says how to fix it ("$error") and changes nothing', ({ text, error }) => {
     const page = timerScreen()
     typeLength(page, text)
     expect(page.send({ type: 'edit_ok' })).toEqual({
@@ -234,7 +232,7 @@ describe('time edit popover: saving and closing (D-73, D-78)', () => {
     { mode: 'short break', below: '0', min: '1', max: '30', above: '31' },
     { mode: 'long break', below: '4', min: '5', max: '60', above: '61' },
     { mode: 'focus', below: '14', min: '15', max: '180', above: '181' },
-  ])('a $mode takes $min and $max, refuses $below and $above', ({ mode, below, min, max, above }) => {
+  ])('a $mode takes $min and $max; $below says "At least $min min", $above "At most $max min"', ({ mode, below, min, max, above }) => {
     const page = timerScreen()
     if (mode === 'short break') {
       page.send({ type: 'act', action: 'start' })
@@ -242,9 +240,14 @@ describe('time edit popover: saving and closing (D-73, D-78)', () => {
     } else if (mode === 'long break') {
       reachLongBreak(page)
     }
-    for (const refused of [below, above]) {
+    for (const [refused, error] of [
+      [below, `At least ${min} min`],
+      [above, `At most ${max} min`],
+    ]) {
       typeLength(page, refused)
-      expect(page.send({ type: 'edit_ok' }).command).toBeNull()
+      const step = page.send({ type: 'edit_ok' })
+      expect(step.command).toBeNull()
+      expect(step.screen.edit).toEqual({ text: refused, error })
       page.send({ type: 'edit_cancel' })
     }
     for (const accepted of [min, max]) {

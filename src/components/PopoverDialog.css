@@ -2,16 +2,24 @@
  * The popover shell (D-78): a small dialog in the browser's top layer, over
  * the page, so nothing under it moves. Logbook tokens only. The page's own
  * class names the element it opens next to (position-anchor).
+ *
+ * Compact (D-80): the field and the buttons look 28 px tall, but each takes
+ * a press 44 px tall, the minimum touch target (spec 6.3): the press area
+ * reaches 8 px above and below them, into the space around them, which
+ * nothing else that can be pressed shares.
  */
 
 .popover-dialog {
-  min-width: 13rem;
-  padding: var(--space-4);
+  --popover-control: 1.75rem; /* 28 px: what the field and buttons look like */
+  --popover-reach: calc((var(--size-hit) - var(--popover-control)) / 2); /* 8 px */
+
+  width: 13rem; /* 208 px; a longer message wraps to a second line */
+  padding: var(--space-3);
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background-color: var(--color-surface);
   color: var(--color-text);
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-sm);
   line-height: var(--line-height-normal);
 }
 
@@ -29,61 +37,85 @@
   }
 }
 
-/* A field with its unit beside it, such as "25 min". */
+/*
+ * A field with its unit beside it, such as "25 min", the field taking the
+ * rest of the width. The row is the field's label, so a press anywhere on it,
+ * or in the reach above and below it (padding that the negative margin hides
+ * from the layout), goes to the field.
+ */
 .popover-field-row {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  margin-block: calc(-1 * var(--popover-reach));
+  padding-block: var(--popover-reach);
 }
 
-/* 44 px tall: the minimum touch target (spec 6.3). Keyboard focus gets the ring from global.css. */
+/* Keyboard focus gets the ring from global.css. */
 .popover-field {
-  width: calc(4ch + 2 * var(--space-3));
-  min-height: var(--size-hit);
-  padding: 0 var(--space-3);
+  flex: 1;
+  min-width: 0;
+  height: var(--popover-control);
+  padding: 0 var(--space-2);
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background-color: var(--color-bg);
   color: var(--color-text);
   font: inherit;
-  font-size: var(--font-size-lg);
-  text-align: right;
+  font-size: var(--font-size-md);
 }
 
 .popover-unit {
   color: var(--color-text-secondary);
 }
 
-/* Small secondary text under the field, such as the allowed range; primary text when it says what's wrong. */
+/*
+ * Small secondary text under the field, such as the allowed range; primary
+ * text when it says what's wrong. As far below the field as the field's
+ * reach, so a press on the text isn't taken for the field.
+ */
 .popover-hint {
-  margin-top: var(--space-2);
+  margin-top: var(--popover-reach);
   color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
 }
 
 .popover-hint[data-error='true'] {
   color: var(--color-text);
 }
 
+/* As far below the range line as the buttons' reach. */
 .popover-actions {
   display: flex;
   gap: var(--space-2);
-  margin-top: var(--space-4);
+  margin-top: var(--popover-reach);
 }
 
-/* OK and Cancel share the width, each at least 44 px tall. Keyboard focus gets the ring from global.css. */
+/* OK and Cancel share the width. Keyboard focus gets the ring from global.css. */
 .popover-button {
+  position: relative;
   flex: 1;
-  min-height: var(--size-hit);
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-md);
+  height: var(--popover-control);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
   cursor: pointer;
 }
 
+/* The button's 44 px press area: centered on it, whatever its border. */
+.popover-button::before {
+  content: '';
+  position: absolute;
+  inset: calc((100% - var(--size-hit)) / 2) 0;
+}
+
+/*
+ * OK is in the accent color unless the page sets --popover-ok and
+ * --popover-on-ok (the timer turns it green during a break, D-80).
+ */
 .popover-ok {
-  border: 1px solid var(--color-accent);
-  background-color: var(--color-accent);
-  color: var(--color-on-accent);
+  border: 1px solid var(--popover-ok, var(--color-accent));
+  background-color: var(--popover-ok, var(--color-accent));
+  color: var(--popover-on-ok, var(--color-on-accent));
   font-weight: var(--font-weight-medium);
 }
 

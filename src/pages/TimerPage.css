@@ -28,7 +28,7 @@
   padding: var(--space-8) 0;
 }
 
-/* Break state (D-33): the time, the main button and the progress bar turn green. */
+/* Break state (D-33, D-80): the time, the main button, the progress bar and the edit popover's OK turn green. */
 .timer[data-mode='short_break'],
 .timer[data-mode='long_break'] {
   --tone: var(--color-break);
@@ -150,18 +150,16 @@
 
 /*
  * Before the run starts, the time is a button that opens the edit popover
- * (D-29, D-78): a dashed underline and a "Click to edit" tooltip. 8 px of
- * padding plus the 2 px underline match the 10 px under the running time, so
- * the digits don't move when the timer starts. The popover opens just below
- * it (PopoverDialog.css), over the page.
+ * (D-78, D-80): the pointer and a "Click to edit" tooltip show it can be
+ * pressed. Its padding is the running time's, so the digits don't move when
+ * the timer starts. The popover opens just below it (PopoverDialog.css), over
+ * the page.
  */
 .timer-time-button {
   position: relative;
-  padding-bottom: 8px;
   border: none;
-  border-bottom: 2px dashed var(--color-border-strong);
   background: none;
-  cursor: text;
+  cursor: pointer;
   anchor-name: --timer-time;
 }
 
@@ -170,7 +168,11 @@
   transform: translateX(-50%);
 }
 
+/* Its OK button takes the mode's color, like Start: accent for focus, green for a break (D-80). */
 .timer-edit-popover {
+  --popover-ok: var(--tone);
+  --popover-on-ok: var(--on-tone);
+
   position-anchor: --timer-time;
 }
 
