@@ -17,6 +17,7 @@ import {
   createTimerState,
   pauseTimer,
   resumeTimer,
+  setPlannedMinutes,
   skipBreak,
   startTimer,
   type Step,
@@ -49,6 +50,11 @@ export interface TimerStore {
   readonly tick: () => void
   /** A button press. */
   readonly act: (action: TimerAction) => void
+  /**
+   * The inline time edit (D-35, D-73): this run's length in whole minutes,
+   * before it starts. The preset is not changed, so the next run uses it again.
+   */
+  readonly editLength: (minutes: number) => void
 }
 
 type Operation = (state: TimerState, context: TimerContext) => Step
@@ -109,5 +115,6 @@ export function createTimerStore(preset: PresetLengths, contextAt: () => TimerCo
     },
     tick: () => apply(advanceTimer),
     act: (action) => apply(OPERATIONS[action]),
+    editLength: (minutes) => apply((state, context) => setPlannedMinutes(state, minutes, context)),
   }
 }

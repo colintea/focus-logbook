@@ -60,6 +60,58 @@ button {
   white-space: nowrap;
 }
 
+/*
+ * Tooltips, for the sidebar and the timer. Hidden visually (screen readers can
+ * still read them unless they are aria-hidden) until the trigger is hovered or
+ * has keyboard focus. Above the trigger by default. The trigger needs
+ * position: relative.
+ */
+.tooltip {
+  position: absolute;
+  bottom: calc(100% + var(--space-2));
+  left: 0;
+  z-index: 1;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  max-width: 15rem;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-text);
+  color: var(--color-bg);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-regular);
+  letter-spacing: normal;
+  line-height: var(--line-height-normal);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tooltip-end {
+  right: 0;
+  left: auto;
+}
+
+.has-tooltip:focus-visible > .tooltip {
+  width: max-content;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+}
+
+/* Hover only where there is a real pointer, so a tap on a touch screen doesn't leave a tooltip behind. */
+@media (hover: hover) {
+  .has-tooltip:hover > .tooltip {
+    width: max-content;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

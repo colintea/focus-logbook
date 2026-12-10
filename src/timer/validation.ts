@@ -65,6 +65,12 @@ export function validatePlannedMinutes(mode: TimerMode, value: unknown): Validat
   return validateField(PLANNED_LENGTH_FIELD[mode], value)
 }
 
+/** The allowed planned length for one run in a mode, in whole minutes, inclusive (spec 3.3). */
+export function plannedLengthRange(mode: TimerMode): { readonly min: number; readonly max: number } {
+  const { min, max } = LIMITS[PLANNED_LENGTH_FIELD[mode]]
+  return { min, max }
+}
+
 export type PresetValidation =
   | { readonly ok: true; readonly value: PresetLengths }
   | { readonly ok: false; readonly errors: { readonly [F in PresetField]?: string } }

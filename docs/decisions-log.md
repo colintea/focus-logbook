@@ -125,6 +125,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 ## 2026-12-08 — Design stage
 
 ### D-29 Design direction: A · Paper, with C's indigo accent and a neutral background
+- **Colors superseded by D-79** (blue accent, blue-grey background). **Dashed underline replaced by the hand cursor (D-80).** Layout, type and the rest of this decision still apply.
 - **What:** Sidebar layout from direction A; accent indigo `#4B4FD1`; background changed from warm cream to neutral off-white `#F7F7F9` with cool greys; no helper text under the timer or the heat map (dashed underline, tooltip and the E shortcut show the time is editable); Today and Streak in the timer footer slightly larger, values in the accent color.
 - **Why:** A was the calmest and closest to the Things 3 principles. The cool indigo looked muddy against A's warm greys, so the neutrals were cooled to match.
 - **Alternatives:** B · Night (dark, immersive); C · Ledger (stats beside the timer); keep A's warm background or coral accent.
@@ -143,6 +144,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** A draining bar (repeats what the digits say); a progress ring.
 
 ### D-33 Break state is green
+- **Extended by D-80:** the edit popover's OK button is green during breaks too.
 - **What:** During a break the time, Start/Pause button and progress bar are green `#2E7D4F`; the label also says "Short break".
 - **Why:** An instant visual cue for rest vs. focus. The label means color isn't the only signal (accessibility).
 - **Alternatives:** Same accent color for both modes.
@@ -158,6 +160,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Also allow editing while paused (later list); allow editing anytime; inline edits update the preset.
 
 ### D-36 Light and dark themes with a toggle button; follows the device on first visit; remembered per device
+- **Dark accent and background values superseded by D-79.**
 - **What:** A sun/moon toggle at the bottom of the sidebar switches between light and dark. On first visit the app follows the device's light/dark setting; a manual choice is stored in the browser on that device only (not synced, not in the database). Dark theme: background `#15161A`, lighter indigo `#9395E3` and lighter green `#5CC48A` so both keep their contrast. Built from phase 1 with shared design tokens (CSS variables).
 - **Why:** Many people focus at night or in dark rooms. Following the device respects what the user already chose for their system. Per-device storage fits how people use themes and keeps one more setting out of the database. Building on tokens from the start is far cheaper than retrofitting.
 - **Alternatives:** Light only; always start light; sync the theme through the account.
@@ -282,6 +285,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Manual checks with a contrast tool (easy to forget); a full accessibility audit tool such as axe in CI (broader, but more dependencies; later list).
 
 ### D-59 The current page in the sidebar is shown with an indigo tint
+- **Tint values superseded by D-79** (now a blue tint, same 10% mix).
 - **What:** The active sidebar link uses accent text on a new `accent-tint` token, which is 10% accent mixed into the background: `#E6E6F5` light (5.1:1) and `#22232E` dark (5.7:1). Other links use the primary text color. The pair is added to the contrast test (D-58).
 - **Why:** It matches the approved mockup, which is part of phase 1's definition of done, and costs one token per theme.
 - **Alternatives:** A white surface row with a thin border (no new token, but it doesn't match the mockup); accent text with a 3 px side bar (no new token, visually heavier).
@@ -346,6 +350,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Component tests with jsdom + Testing Library now (2–3 dev dependencies); Playwright end-to-end tests in every PR (strongest signal, slower CI, browser downloads).
 
 ### D-70 Progress bar tracks use light tints; fill/track pairs checked at 3:1
+- **Track values superseded by D-79** (same 10% mix, new accent and background).
 - **What:** The focus bar fills in accent on the existing `accent-tint` track. The break bar fills in green on a new `break-tint` token (10% green mixed into the background): `#E3EBE8` light (≈4.2:1), `#1C2725` dark (≈7.1:1). The contrast test checks fill/track pairs at 3:1, the WCAG minimum for non-text graphics; text pairs stay at 4.5:1.
 - **Why:** Matches spec 6.2 ("a light track of the same color") with one new token, and keeps the bar visible to people with low vision.
 - **Alternatives:** A neutral grey track for both modes (one less token, loses the focus/break color cue on the track).
@@ -365,7 +370,74 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 ## 2026-12-08 — Phase 1, slice 5 polish (timer buttons)
 
 ### D-72 Secondary buttons get a stronger outline token
-- **What:** A new `border-strong` color token, `#D8DAE0` light and `#3A3D46` dark, outlines the timer's secondary button (Stop / Skip break) instead of the Lines color.
+- **What:** A new `border-strong` color token, `#D8DAE0` light and `#3A3D46` dark, outlines the timer's secondary button (Stop / Skip break) instead of the Lines color. Same pass: icons sized to the label (16 px play/pause/skip, 14 px stop), rounded shapes, 8 px icon–label gap, optically balanced padding.
 - **Why:** The old outline nearly disappeared in dark mode, which made Stop look like plain text. Next to the solid primary button, the Lines color (≈1.2:1 on the background in light, ≈1.3:1 in dark) left the secondary button's edge faint. `border-strong` is ≈1.3:1 light and ≈1.7:1 dark. The outline isn't contrast-checked: the visible label identifies the button, so WCAG 1.4.11 doesn't require a 3:1 boundary.
 - **Alternatives:** Keep Lines; a filled surface-colored secondary button.
 - **Note:** first drafted in the repo as D-71, which clashed with the pop-out decision above; renumbered to D-72.
+
+---
+
+## 2026-12-09 — Phase 1, slice 6 (inline time edit + keyboard shortcuts)
+
+### D-73 The inline time edit field takes whole minutes only
+- **What:** Clicking the time (or pressing E) before a session or break starts turns the digits into a field showing the length in whole minutes with a small "min" label. Digits only; spaces around the number are ignored; empty input, decimals, negative numbers and letters are rejected. Enter or clicking away saves a valid value; Esc cancels. An invalid or out-of-range value is never applied: Enter keeps the field open and shows the allowed range (e.g. "Focus: 15–180 min"); clicking away cancels. Ranges come from the slice 4 validation module (spec 3.3). The saved session's planned length is the edited value; the next timer and "Up next" use the preset again (D-35).
+- **Why:** The timer only accepts whole minutes, so a minutes-only field has one format to validate and is the quickest to type. Showing the range on Enter tells the user what's wrong instead of quietly changing their number. Treating click-away as "never mind" means focus is never stuck in an invalid field.
+- **Alternatives:** Keep the `mm:ss` look and type minutes into it (closer to the mockup, fiddlier); accept minutes or `h:mm` (more formats to validate and test); clamp invalid values to the nearest limit (changes what the user typed without asking).
+- **Partly superseded (slice 6 review):** the inline field and the click-away rule are replaced by the edit popover (D-78). The typing rules and the "that run only" rule above still apply.
+
+### D-74 Stop asks before discarding a session under 15 minutes
+- **What:** If Stop (button or S) would discard the session (under 15 minutes focused, D-07), an inline prompt "Discard this session?" appears with **Keep going** and **Discard**. Keep going has focus, so a stray Enter or Space is safe; Esc also keeps going. The timer is unchanged while the prompt is open, and the prompt closes by itself if focused time reaches 15:00. At 15+ minutes Stop acts immediately. Skip break never asks.
+- **Why:** One stray S could throw away up to 14:59 of focus, and sessions can't be added afterwards (D-08). Asking only when data would be lost keeps the normal case to one keystroke. Defaulting to the safe choice is the usual pattern for destructive confirmations.
+- **Alternatives:** Always stop immediately (fastest, easy to lose work); undo for a few seconds (smoother, but reopening an ended session adds timer logic and edge cases).
+
+### D-75 Keyboard shortcuts work on the Timer page only, with guards
+- **What:** Space (start/pause), E (edit time), S (stop / skip break); T (tag) arrives in slice 9 with the tag picker. Shortcuts are ignored while typing in a field, while the discard prompt is open, when Ctrl, Cmd or Alt is held, and on key auto-repeat. A key that does nothing in the current state is ignored. Space never acts twice when a button has keyboard focus and never scrolls the page. The footer lists only the shortcuts that currently work. The key-to-action rules are a pure, unit-tested function, in line with D-69.
+- **Why:** Shortcuts that fire while typing, override browser shortcuts (Ctrl+S, Ctrl+E) or repeat when a key is held cause surprising actions. Keeping them to the Timer page leaves other pages free to use those keys later. The pop-out (slice 11) handles its own Space and S.
+- **Alternatives:** Every page (pause from Stats; more risk of clashing with other controls).
+- **Clarified (slice 6 review):** the footer lists the shortcuts built so far, the same in every timer state (E stays listed while a timer runs, as in the mockup), with S labelled for the current mode. "Currently work" meant "built", not "does something at this moment".
+
+### D-76 Keyboard shortcuts can be turned off (WCAG 2.1.4), built in slice 10
+- **What:** A "Keyboard shortcuts" setting, on by default, built in slice 10 next to mute. It is stored and synced like other settings and also applies to the pop-out.
+- **Why:** WCAG 2.1.4 (Level A) requires single-character shortcuts to be possible to turn off, remap, or limit to when a control has focus, because speech-control users can trigger them by saying a word. An on/off switch is the simplest of the three. Slice 10 is where the mute setting is built, so both land together.
+- **Alternatives:** Build it in slice 6 (the choice would reset on reload until storage exists in slice 7); a documented gap on the later list; remappable keys (more UI; later list).
+- **Known gap:** slices 6–9 have shortcuts without an off switch.
+
+---
+
+## 2026-12-09 — Phase 1, slice 6 review
+
+### D-77 After each timer step, keyboard focus moves to Start/Pause
+- **What:** Whenever the timer moves to a new step (an edit saved with OK or Enter, Stop, Skip break, Discard, or a timer reaching zero) and keyboard focus was on the time, the edit popover or the timer buttons, focus moves to the Start/Pause button. Focus elsewhere on the page is left alone. Cancel or Esc on the edit popover returns focus to the time; clicking outside leaves focus where you clicked; Keep going returns it to Stop. (Wording updated for the popover, D-78.)
+- **Why:** Space presses whichever button has focus. That standard browser behavior is kept for keyboard and screen reader users (D-75). The timer's buttons change meaning between steps, so focus left on them made Space do the wrong thing at the moments people use it most: it reopened the edit after Enter, and skipped the break right after Stop (focus stayed on the button that now read "Skip break"). Moving focus to the primary button keeps "Space = start/pause" true after every step.
+- **Alternatives:** Move focus only after a saved edit (Space could still skip a break after Stop); leave focus where it was (standard, but Space does the wrong thing); let the Space shortcut override any focused button (breaks Space on other buttons for keyboard users).
+- **Found by:** Claude Code's scripted browser run (Enter case) and the PR #6 review (Stop case). The unit tests passed in both cases, because the problem only appears in a real browser.
+
+### D-78 The time is edited in a small popover below the time
+- **What:** Clicking the time or pressing E opens a small popover just below the time; the big digits don't change until a new length is saved. The popover has a field (whole minutes, "min" label, number selected so typing replaces it), the allowed range always shown in small secondary text (e.g. "Focus: 15–180 min"), and OK and Cancel buttons. OK or Enter saves a valid value; Cancel, Esc or clicking outside closes it with no change, and the click that closes it does nothing else (so a click on Start can't start the timer with the old length). An invalid value keeps the popover open on OK or Enter, and the range line switches to primary text and says what's wrong, announced to screen readers. It behaves as a small dialog (focus starts in the field; Tab moves between the field, OK and Cancel). Shortcuts are ignored while it is open, as with the discard prompt (extends D-75). Built on the browser's own popover/dialog support with Logbook tokens, no UI library; the preset editor (slice 8) reuses the same shell. Replaces D-73's inline field and click-away rule; D-73's typing rules are unchanged.
+- **Why:** The digits keep their size, so the layout can't jump (the inline field needed a fix for exactly that). OK and Cancel make it obvious what saves, and give touch-sized targets for the phone (phase 7). With an OK button, clicking outside as Cancel is the usual popover behavior, so nothing changes by accident. Showing the range up front prevents the mistake instead of reporting it. One popover pattern for the time and the preset editor keeps the screens consistent and the code smaller. No library keeps the dependency count, and the supply-chain surface, flat.
+- **Alternatives:** Keep the inline field (D-73 as first built); clicking outside saves a valid value; range shown only after a mistake; big digits follow what you type (more states to test); a UI component library for popovers (more dependencies).
+- **Reference:** TickTick's duration popover, as a functional reference only (own design, D-29).
+- **Refined by D-80:** compact size, 44 px press areas, error wording, green OK in breaks.
+- **Found by:** PR #6 review, before merge.
+
+---
+
+## 2026-12-09 — Palette change
+
+### D-79 Blue accent and a cool blue-grey background replace the indigo
+- **What:** Palette A ("clear blue"). Light: accent `#1F5FD6`, background `#F3F5F8`, accent tint `#DEE6F5`, break tint `#DFE9E7`. Dark: accent `#79A9FA`, background `#14171C`, accent tint `#1E2632`, break tint `#1B2827`. Tints stay a 10% mix of the color into the background (D-59, D-70). Text, surfaces, lines, `border-strong` and the break greens are unchanged. Every checked pair passes in both themes: accent on the background 5.2:1 light / 7.6:1 dark, text on accent buttons 5.7:1 / 7.6:1, accent on its tint 4.6:1 / 6.4:1, break green on the background 4.6:1 / 8.3:1. The favicon is recolored to match. Built as its own small PR after PR #6, before slice 7.
+- **Why:** I prefer the calm blue feel of Things 3 to the indigo. The bright sky blue Things uses (about `#4A89F3`) is only ≈3.2:1 on the background and ≈3.4:1 for white text on it, so it fails the CI contrast test (D-58). The chosen blue is the brightest-looking one that passes every pair with a small margin. Our own hex values, icons and layout keep it from being a look-alike (D-29 principle: borrow the principles, not the assets).
+- **Alternatives:** Deep blue `#2456C2` / `#8FB0F0` on the existing neutral background (calmer, most clearly our own, more contrast margin); blue-indigo `#3A5BD9` / `#93A6F2` (smallest change); keep indigo; Things' exact bright blue (fails contrast).
+- **Effect on phase 1:** "both themes match the mockups" now means the canvas layout and type, with the D-79 colors. The canvas isn't redrawn.
+- **Watch:** break green on the light background drops from ≈4.7:1 to ≈4.6:1, close to the 4.5:1 floor; lines and `border-strong` are slightly fainter on the blue-grey (≈1.15:1 and ≈1.28:1, decorative, not contrast-checked). Check both by eye.
+
+---
+
+## 2026-12-10 — Phase 1, slice 6 review (popover polish)
+
+### D-80 No underline on the time; compact edit popover with 44 px press areas
+- **What:** The dashed underline under the time is removed. Hovering the time shows the hand (pointer) cursor; the "Click to edit" tooltip and the E shortcut stay. The edit popover is compact (about 208 × 118 px, smaller padding and corner radius). The field runs from the popover's left edge to the "min" label, left-aligned, and looks 28 px tall; OK and Cancel sit side by side and look 28 px tall. Each of the three still has a press area at least 44 px tall (reaching into the space around it, without overlapping), and a press on "min" or beside the field goes to the field. Invalid input says how to fix it: "At least 15 min", "At most 180 min" (limits for the mode), "Whole minutes only", "Enter a number". During a break, OK is green like the break's Start button (extends D-33).
+- **Why:** The underline under 168 px digits looked busy; the hand cursor is the standard desktop signal that something is clickable, and the timer is calmer without the extra mark (Things 3 principle: fewer marks). A popover sized to its content (one number) covers less of the screen. Separating the visual size from the press size keeps the 44 px touch-target rule (spec 6.3) without large-looking controls. Error text that names the limit tells you how to fix the value, since the range line is replaced while the error shows. A green OK keeps the mode color consistent.
+- **Alternatives:** Keep the dashed underline (clearer cue, busier); controls that look 44 px tall (as first built); errors "Too short" / "Too long" (don't say the limit) or "Too short · 15–180 min" (longer); OK always in the accent color.
+- **Known limitation:** touch screens have no hover, so on a phone nothing visible says the time can be tapped. Revisit with the phone PWA (phase 7).
+- **Number note:** Claude Code proposed D-79 for this, which the project had already used for the palette; it asked before drafting, as the numbering rule requires, and the clash never reached the repo.

@@ -38,6 +38,54 @@ describe('App', () => {
     expect(html).not.toContain('Up next')
   })
 
+  it('makes the time a button that opens the edit popover before the timer starts (D-29, D-78)', () => {
+    const html = renderAt('/')
+
+    // Named "Focus length 25:00", described by the "Click to edit" tooltip; it opens a dialog, closed for now.
+    expect(html).toMatch(
+      /<button type="button" class="timer-time timer-time-button[^"]*" aria-describedby="timer-time-tooltip" aria-haspopup="dialog" aria-expanded="false" data-timer-control="">/,
+    )
+    expect(html).toMatch(/<span class="visually-hidden">Focus length <\/span>25:00/)
+    expect(html).toMatch(/<span id="timer-time-tooltip" class="tooltip" aria-hidden="true">Click to edit<\/span>/)
+    // The popover is in the page only while it is open.
+    expect(html).not.toContain('role="dialog"')
+  })
+
+  it('lists the shortcuts built so far in the footer: Space, E and S (D-75)', () => {
+    const html = renderAt('/')
+    const shortcuts = html.match(/<ul class="timer-shortcuts" aria-label="Keyboard shortcuts">.*?<\/ul>/)?.[0]
+
+    expect(shortcuts).toBeDefined()
+    expect(shortcuts?.match(/<kbd>[^<]*<\/kbd>/g)).toEqual(['<kbd>Space</kbd>', '<kbd>E</kbd>', '<kbd>S</kbd>'])
+    expect(shortcuts).toContain('Start / pause')
+    expect(shortcuts).toContain('Edit time')
+    expect(shortcuts).toContain('Stop')
+    // No shortcuts footer on other pages.
+    expect(renderAt('/stats')).not.toContain('Keyboard shortcuts')
+  })
+
+  it('shows a running time as a timer, not a button', () => {
+    let now = Date.parse('2026-12-08T14:00:00Z')
+    const store = createTimerStore(POMODORO, () => ({
+      now,
+      timeZone: 'America/Toronto',
+      newSessionId: () => 'session-id',
+    }))
+    store.act('start')
+    now += 61 * 1000
+    store.tick()
+
+    const html = renderToString(
+      <TimerStoreContext value={store}>
+        <TimerPage />
+      </TimerStoreContext>,
+    )
+
+    expect(html).toMatch(/<p class="timer-time tabular-nums" role="timer">23:59<\/p>/)
+    expect(html).not.toContain('timer-time-button')
+    expect(html).not.toContain('Click to edit')
+  })
+
   it('renders the timer page with a break on offer and what comes next under the time', () => {
     // The real store on a clock the test moves: one 25-minute focus session, run to the end.
     let now = Date.parse('2026-12-08T14:00:00Z')
