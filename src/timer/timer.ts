@@ -130,6 +130,12 @@ export interface TimerView {
    * session at hand; during a break, the one that comes next (spec 3.4, D-62).
    */
   readonly focusSession: number
+  /**
+   * The device's local date (YYYY-MM-DD) as of this view (D-10): the day the
+   * dots count and the day Today's total covers (D-82). It changes at the
+   * first tick after midnight, in every timer state.
+   */
+  readonly today: string
 }
 
 const BREAK_OUTCOME: { readonly [R in EndedCountdown['endReason']]: BreakOutcome } = {
@@ -368,5 +374,6 @@ export function viewTimer(state: TimerState, context: TimerContext): TimerView {
     dots: Math.min(dotsShown(cycle, timer.mode, today), preset.longBreakAfter),
     longBreakAfter: preset.longBreakAfter,
     focusSession: focusSessionNumber(cycle, timer.mode, today, preset.longBreakAfter),
+    today,
   }
 }

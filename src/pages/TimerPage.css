@@ -281,13 +281,37 @@
   padding: 0 24px;
 }
 
-/* Footer: the keyboard shortcuts on the left (the Today total joins on the right in slice 7). */
+/* Footer: the keyboard shortcuts on the left, Today's total on the right (Streak joins it in phase 2). */
 .timer-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
+}
+
+/* A session that couldn't be saved yet (D-85): a line of its own above the shortcuts and the total. */
+.timer-save-message {
+  flex: 1 0 100%;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+
+/*
+ * Today's total (spec 6.2, D-82), as in the mockup: the label in secondary
+ * text and the value in the accent, both slightly larger than the shortcut
+ * hints (15 px against 13 px). It stays on the right when the row wraps.
+ */
+.timer-today {
+  margin-left: auto;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-md);
+  white-space: nowrap;
+}
+
+.timer-today-value {
+  color: var(--color-accent);
+  font-weight: var(--font-weight-semibold);
 }
 
 .timer-shortcuts {

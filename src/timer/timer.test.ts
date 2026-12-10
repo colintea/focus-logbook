@@ -129,6 +129,7 @@ describe('focus session lifecycle: idle → running ⇄ paused → ended (spec 3
       dots: 0,
       longBreakAfter: 4,
       focusSession: 1,
+      today: '2026-12-08',
     })
 
     const running = ok(startTimer(idle, ctx(at(0))))
@@ -781,6 +782,18 @@ describe('remaining time and progress come from timestamps (spec 3.3)', () => {
 })
 
 describe('time zones (spec 4, D-10)', () => {
+  it("the view's today is the device's local date, not the UTC date, and changes at local midnight (D-82)", () => {
+    const state = createTimerState(POMODORO)
+
+    // 21:30 in Toronto on 2026-12-10 is already 02:30 on 2026-12-11 in UTC.
+    expect(viewTimer(state, ctx(Date.parse('2026-12-11T02:30:00Z'))).today).toBe('2026-12-10')
+    // 23:59:59 and 00:00:00 in Toronto.
+    expect(viewTimer(state, ctx(Date.parse('2026-12-11T04:59:59Z'))).today).toBe('2026-12-10')
+    expect(viewTimer(state, ctx(Date.parse('2026-12-11T05:00:00Z'))).today).toBe('2026-12-11')
+    // The same instant is already 2026-12-11 in Kolkata.
+    expect(viewTimer(state, ctx(Date.parse('2026-12-10T20:00:00Z'), KOLKATA)).today).toBe('2026-12-11')
+  })
+
   it('Toronto 2026-03-08: a session across the spring-forward change keeps its start date and offset', () => {
     // Starts 01:50 EST; at 02:00 clocks jump to 03:00 EDT; it ends at 03:15 EDT after 25 real minutes.
     const record = saved(completeRun(createTimerState(POMODORO), Date.parse('2026-03-08T06:50:00Z')))

@@ -17,6 +17,7 @@ Read [docs/spec.md](docs/spec.md) and [docs/decisions-log.md](docs/decisions-log
 
 - Never commit secrets, `.env` files, Terraform state or real `.tfvars` files.
 - Don't add dependencies without asking.
+- Scripted browser checks close every browser they start and confirm none are left running.
 
 ## Before saying a slice is done
 
