@@ -12,7 +12,7 @@ It is also a portfolio project for cloud administration, identity and access man
 
 ## Status
 
-**Phase 1 in progress.** The timer runs in the browser, with focus sessions and breaks, time editing and keyboard shortcuts. Counted sessions (15 minutes or more) are saved in this browser, and the timer footer shows Today's total. The phase plan is in the [spec](docs/spec.md) (section 13, "Platforms and roadmap").
+**Phase 1 in progress.** The timer runs in the browser, with focus sessions and breaks, time editing and keyboard shortcuts. Counted sessions (15 minutes or more) are saved in this browser, and the timer footer shows Today's total. A running timer survives a reload, and with Logbook open in several tabs, one tab runs the timer. The phase plan is in the [spec](docs/spec.md) (section 13, "Platforms and roadmap").
 
 **Where your data lives:** in this browser only (IndexedDB), until sync arrives with accounts in phase 3.
 

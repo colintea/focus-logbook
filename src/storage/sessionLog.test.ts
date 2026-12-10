@@ -3,17 +3,25 @@ import { forceCloseDatabase, IDBFactory } from 'fake-indexeddb'
 import { type IDBPDatabase, openDB } from 'idb'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatTotal } from '../stats/today.ts'
-import { POMODORO } from '../timer/defaults.ts'
+import {
+  completeFocus,
+  focusThenStop,
+  MINUTE,
+  openedTab,
+  SECOND,
+  sessionOn,
+  type Tab,
+  timerOn,
+  toronto,
+} from '../testing/logHarness.ts'
+import { toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
-import type { TimerContext } from '../timer/timer.ts'
-import { createTimerStore, type TimerStore } from '../timer/timerStore.ts'
-import { type ClosedReason, DB_NAME, DB_VERSION, type LogbookStorage, openLogbook } from './db.ts'
+import { DB_NAME, DB_VERSION, type LogbookStorage, openLogbook, type StepToSave, TIMER_KEY } from './db.ts'
 import {
   createSessionLog,
   deviceStatus,
+  type OpenEvents,
   PERSIST_RETRY_MS,
-  type PersistentStorageManager,
-  type SessionLog,
   STORAGE_WORDS,
   unsavedMessage,
 } from './sessionLog.ts'
@@ -23,73 +31,40 @@ beforeEach(() => {
   globalThis.indexedDB = new IDBFactory()
 })
 
-const SECOND = 1000
-const MINUTE = 60 * SECOND
-
-/** A time in Toronto in December 2026 (UTC-5), e.g. toronto('2026-12-10', '21:30'). */
-const toronto = (date: string, time: string): number => Date.parse(`${date}T${time}:00-05:00`)
-
-interface Harness {
-  readonly clock: { now: number }
-  readonly timer: TimerStore
-  readonly log: SessionLog
-  readonly stop: () => void
+/** The storage half of the session log's snapshot. */
+function storageOf(tab: Pick<Tab, 'log'>) {
+  const { status, todaySeconds, unsaved } = tab.log.getSnapshot()
+  return { status, todaySeconds, unsaved }
 }
 
-/** The timer store on a clock the test moves, in Toronto. */
-function timerOn(clock: { now: number }): TimerStore {
-  let ids = 0
-  const contextAt = (): TimerContext => ({
-    now: clock.now,
-    timeZone: 'America/Toronto',
-    newSessionId: () => `session-${++ids}`,
-  })
-  return createTimerStore(POMODORO, contextAt)
-}
-
-type OnClosed = (reason: ClosedReason) => void
-
-/** A timer store and a started session log on the same clock. By default the log opens the real (in-memory) database. */
-function harness({
-  at = toronto('2026-12-10', '09:00'),
-  open = (onClosed: OnClosed) => openLogbook({ onClosed }),
-  storageManager = undefined as PersistentStorageManager | undefined,
-} = {}): Harness {
-  const clock = { now: at }
-  const timer = timerOn(clock)
-  const log = createSessionLog({ timer, open, storageManager, now: () => clock.now })
-  const stop = log.start()
-  return { clock, timer, log, stop }
-}
-
-/** One 25-minute focus session run to zero, from the current time (an offered break is skipped first). */
-function completeFocus({ timer, clock }: Pick<Harness, 'timer' | 'clock'>): void {
-  if (timer.getSnapshot().view.mode !== 'focus') {
-    timer.act('skip')
-  }
-  timer.act('start')
-  clock.now += 25 * MINUTE
-  timer.tick()
-}
-
-/** Focus for `seconds`, then Stop (an offered break is skipped first). */
-function focusThenStop({ timer, clock }: Pick<Harness, 'timer' | 'clock'>, seconds: number): void {
-  if (timer.getSnapshot().view.mode !== 'focus') {
-    timer.act('skip')
-  }
-  timer.act('start')
-  clock.now += seconds * SECOND
-  timer.act('stop')
-}
-
-/** Every saved session, read straight from the database. */
-async function savedSessions(): Promise<SessionRecord[]> {
+/** Runs `action` on the database at the current version, opened directly around the code under test; creates it first if needed. */
+async function withDatabase<T>(action: (db: IDBPDatabase) => Promise<T>): Promise<T> {
+  ;(await openLogbook()).close()
   const db = await openDB(DB_NAME)
   try {
-    return (await db.getAll('sessions')) as SessionRecord[]
+    return await action(db)
   } finally {
     db.close()
   }
+}
+
+/** Every saved session, read straight from the database. */
+function savedSessions(): Promise<SessionRecord[]> {
+  return withDatabase(async (db) => (await db.getAll('sessions')) as SessionRecord[])
+}
+
+/** The saved timer record exactly as stored, or undefined. */
+function savedTimerRecord(): Promise<unknown> {
+  return withDatabase((db) => db.get('timer', TIMER_KEY))
+}
+
+/** Saves sessions into the database before the app opens, as an earlier visit would have. */
+function preload(...sessions: SessionRecord[]): Promise<void> {
+  return withDatabase(async (db) => {
+    for (const session of sessions) {
+      await db.put('sessions', session)
+    }
+  })
 }
 
 async function storedPersistTime(): Promise<unknown> {
@@ -101,43 +76,22 @@ async function storedPersistTime(): Promise<unknown> {
   }
 }
 
-/** Saves sessions into the database before the app opens, as an earlier visit would have. */
-async function preload(...records: Pick<SessionRecord, 'id' | 'localDate' | 'focusedSeconds'>[]): Promise<void> {
-  const storage = await openLogbook()
-  for (const { id, localDate, focusedSeconds } of records) {
-    const start = toronto(localDate, '08:00')
-    const iso = (instant: number) => new Date(instant).toISOString()
-    await storage.saveSession({
-      id,
-      tagId: null,
-      startedAt: iso(start),
-      endedAt: iso(start + focusedSeconds * SECOND),
-      localDate,
-      timeZone: 'America/Toronto',
-      utcOffsetMinutes: -300,
-      plannedMinutes: 25,
-      focusedSeconds,
-      stretches: [{ start: iso(start), end: iso(start + focusedSeconds * SECOND) }],
-      outcome: 'completed',
-    })
-  }
-  storage.close()
-}
-
-/** Opens the real database, with saveSession wrapped in a spy that fails while `control.failing` is true. */
+/** Opens the real database, with saveStep wrapped in a spy that fails while `control.failing` is true. */
 function spiedStorage(control = { failing: false }) {
-  const saveSession = vi.fn<(record: SessionRecord) => Promise<void>>()
-  const open = async (onClosed: OnClosed): Promise<LogbookStorage> => {
-    const storage = await openLogbook({ onClosed })
-    saveSession.mockImplementation(async (record) => {
+  const saveStep = vi.fn<(step: StepToSave) => Promise<void>>()
+  const open = async (events: OpenEvents): Promise<LogbookStorage> => {
+    const storage = await openLogbook(events)
+    saveStep.mockImplementation(async (step) => {
       if (control.failing) {
         throw new DOMException('The disk is full.', 'QuotaExceededError')
       }
-      await storage.saveSession(record)
+      await storage.saveStep(step)
     })
-    return { ...storage, saveSession }
+    return { ...storage, saveStep }
   }
-  return { open, saveSession, control }
+  /** The sessions each call tried to save, call by call. */
+  const sessionsTried = () => saveStep.mock.calls.map(([step]) => step.sessions)
+  return { open, saveStep, control, sessionsTried }
 }
 
 /** A storage manager whose persisted() answers `granted`. */
@@ -148,13 +102,14 @@ function spiedManager(granted = false) {
   }
 }
 
-describe('saving counted sessions (D-85)', () => {
-  it('saves a counted session once, exactly as the timer recorded it', async () => {
-    const h = harness()
+describe('saving counted sessions (D-85, D-86)', () => {
+  it('saves a counted session once, exactly as the timer recorded it, with the timer record', async () => {
+    const h = await openedTab()
     completeFocus(h)
     await h.log.settled()
 
     expect(await savedSessions()).toEqual([h.timer.getSnapshot().records[0]])
+    expect(await savedTimerRecord()).toEqual(toSavedTimer(h.timer.getSnapshot().state, h.clock.now))
 
     // Later steps don't save it again.
     h.timer.act('start')
@@ -165,49 +120,29 @@ describe('saving counted sessions (D-85)', () => {
 
   it('never writes a discarded session: 14:59 is not saved, 15:00 is', async () => {
     const storage = spiedStorage()
-    const h = harness({ open: storage.open })
+    const h = await openedTab({ open: storage.open })
 
     focusThenStop(h, 14 * 60 + 59)
     await h.log.settled()
-    expect(storage.saveSession).not.toHaveBeenCalled()
+    expect(storage.sessionsTried().flat()).toEqual([])
     expect(await savedSessions()).toEqual([])
 
     focusThenStop(h, 15 * 60)
     await h.log.settled()
-    expect(storage.saveSession).toHaveBeenCalledTimes(1)
+    expect(storage.sessionsTried().flat()).toHaveLength(1)
     expect(await savedSessions()).toMatchObject([{ focusedSeconds: 900, outcome: 'stopped_early' }])
-  })
-
-  it('saves a session that ended while the database was still opening, once it opens', async () => {
-    let finishOpening: () => void = () => undefined
-    const opened = new Promise<void>((resolve) => {
-      finishOpening = resolve
-    })
-    const h = harness({
-      open: async () => {
-        await opened
-        return openLogbook()
-      },
-    })
-
-    completeFocus(h)
-    expect(h.log.getSnapshot()).toEqual({ status: 'opening', todaySeconds: null, unsaved: null })
-
-    finishOpening()
-    await h.log.settled()
-    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: null })
-    expect(await savedSessions()).toHaveLength(1)
   })
 
   it('opens the database once when started, stopped and started again (React development mode), and saves once', async () => {
     const clock = { now: toronto('2026-12-10', '09:00') }
     const timer = timerOn(clock)
-    const open = vi.fn(() => openLogbook())
+    const open = vi.fn((events: OpenEvents) => openLogbook(events))
     const log = createSessionLog({ timer, open, storageManager: undefined, now: () => clock.now })
 
     const stopFirst = log.start()
     stopFirst()
     const stop = log.start()
+    await log.settled()
     completeFocus({ timer, clock })
     await log.settled()
 
@@ -224,13 +159,9 @@ describe('saving counted sessions (D-85)', () => {
 
 describe("Today's total (D-82)", () => {
   it('starts from what is saved for today and changes after each save, never while a session runs', async () => {
-    await preload(
-      { id: 'yesterday', localDate: '2026-12-09', focusedSeconds: 3000 },
-      { id: 'earlier-today', localDate: '2026-12-10', focusedSeconds: 1500 },
-    )
-    const h = harness()
-    await h.log.settled()
-    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: null })
+    await preload(sessionOn('yesterday', '2026-12-09', 3000), sessionOn('earlier-today', '2026-12-10', 1500))
+    const h = await openedTab()
+    expect(storageOf(h)).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: null })
 
     h.timer.act('start')
     h.clock.now += 24 * MINUTE
@@ -246,7 +177,7 @@ describe("Today's total (D-82)", () => {
   })
 
   it("counts today's local date, not the UTC date: a 21:00 session in Toronto (02:00 UTC the next day) is in today's total", async () => {
-    const h = harness({ at: toronto('2026-12-10', '21:00') })
+    const h = await openedTab({ at: toronto('2026-12-10', '21:00') })
     completeFocus(h)
     await h.log.settled()
 
@@ -255,7 +186,7 @@ describe("Today's total (D-82)", () => {
   })
 
   it('sums seconds before rounding: two 15:30 sessions show 31m', async () => {
-    const h = harness()
+    const h = await openedTab()
     focusThenStop(h, 15 * 60 + 30)
     focusThenStop(h, 15 * 60 + 30)
     await h.log.settled()
@@ -265,7 +196,7 @@ describe("Today's total (D-82)", () => {
   })
 
   it("leaves a session started at 23:55 and saved after midnight out of the new day's total (D-11)", async () => {
-    const h = harness({ at: toronto('2026-12-10', '20:00') })
+    const h = await openedTab({ at: toronto('2026-12-10', '20:00') })
     completeFocus(h)
     await h.log.settled()
     expect(h.log.getSnapshot().todaySeconds).toBe(1500)
@@ -287,7 +218,7 @@ describe("Today's total (D-82)", () => {
   })
 
   /** Puts the timer, which has a break on offer, into a state at 23:50 or later on 2026-12-10. */
-  const STATES: readonly [string, (h: Harness) => void][] = [
+  const STATES: readonly [string, (h: Tab) => void][] = [
     ['ready to start', (h) => h.timer.act('skip')],
     ['running', (h) => {
       h.timer.act('skip')
@@ -309,7 +240,7 @@ describe("Today's total (D-82)", () => {
   ]
 
   it.each(STATES)('moves to the new day at the first tick after midnight with the timer %s', async (_name, putInState) => {
-    const h = harness({ at: toronto('2026-12-10', '21:00') })
+    const h = await openedTab({ at: toronto('2026-12-10', '21:00') })
     completeFocus(h)
     await h.log.settled()
     expect(h.log.getSnapshot().todaySeconds).toBe(1500)
@@ -331,10 +262,9 @@ describe("Today's total (D-82)", () => {
 
 describe('persistent storage (D-83)', () => {
   it('is never requested on page load', async () => {
-    await preload({ id: 'earlier', localDate: '2026-12-10', focusedSeconds: 1500 })
+    await preload(sessionOn('earlier', '2026-12-10'))
     const manager = spiedManager()
-    const h = harness({ storageManager: manager })
-    await h.log.settled()
+    const h = await openedTab({ storageManager: manager })
 
     expect(h.log.getSnapshot().status).toBe('ready')
     expect(manager.persist).not.toHaveBeenCalled()
@@ -344,7 +274,7 @@ describe('persistent storage (D-83)', () => {
 
   it('is requested right after the first save, and the time is kept', async () => {
     const manager = spiedManager()
-    const h = harness({ storageManager: manager })
+    const h = await openedTab({ storageManager: manager })
     completeFocus(h)
     await h.log.settled()
 
@@ -354,7 +284,7 @@ describe('persistent storage (D-83)', () => {
 
   it('is not requested when the browser already keeps the data', async () => {
     const manager = spiedManager(true)
-    const h = harness({ storageManager: manager })
+    const h = await openedTab({ storageManager: manager })
     completeFocus(h)
     await h.log.settled()
 
@@ -365,7 +295,7 @@ describe('persistent storage (D-83)', () => {
 
   it('is not requested again within 30 days, and is again at 30 days, each time right after a save', async () => {
     const manager = spiedManager()
-    const h = harness({ storageManager: manager })
+    const h = await openedTab({ storageManager: manager })
     completeFocus(h)
     await h.log.settled()
     const first = toronto('2026-12-10', '09:25')
@@ -401,7 +331,7 @@ describe('persistent storage (D-83)', () => {
     await storage.setPersistRequestedAt(saveAt - age)
     storage.close()
     const manager = spiedManager()
-    const h = harness({ storageManager: manager })
+    const h = await openedTab({ storageManager: manager })
     completeFocus(h)
     await h.log.settled()
 
@@ -413,30 +343,32 @@ describe('persistent storage (D-83)', () => {
     ['no storage manager', undefined],
     ['a storage manager without persist()', {}],
   ])('does nothing with %s', async (_name, manager) => {
-    const h = harness({ storageManager: manager })
+    const h = await openedTab({ storageManager: manager })
     completeFocus(h)
     await h.log.settled()
 
-    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: null })
+    expect(storageOf(h)).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: null })
     expect(await storedPersistTime()).toBeUndefined()
   })
 })
 
-describe('a failed save (D-85)', () => {
+describe('a failed save (D-85, D-86)', () => {
   it('leaves the timer as it would be, says so, retries at the next timer step and clears the message once saved', async () => {
-    const storage = spiedStorage({ failing: true })
+    const storage = spiedStorage()
     const manager = spiedManager()
-    const h = harness({ open: storage.open, storageManager: manager })
+    const h = await openedTab({ open: storage.open, storageManager: manager })
     // The same timer with nothing saving, on its own clock, for comparison.
     const controlClock = { now: h.clock.now }
     const control = timerOn(controlClock)
-    await h.log.settled()
+    control.load(null)
 
+    storage.control.failing = true
     completeFocus(h)
     completeFocus({ timer: control, clock: controlClock })
     await h.log.settled()
-    expect(storage.saveSession).toHaveBeenCalledTimes(1)
-    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 0, unsaved: 'retrying' })
+    // Start, then the end of the run: two steps, both failed.
+    expect(storage.saveStep).toHaveBeenCalledTimes(2)
+    expect(storageOf(h)).toEqual({ status: 'ready', todaySeconds: 0, unsaved: 'retrying' })
     expect(h.timer.getSnapshot().state).toEqual(control.getSnapshot().state)
     expect(h.timer.getSnapshot().view).toMatchObject({ mode: 'short_break', status: 'idle', dots: 1 })
     expect(manager.persist).not.toHaveBeenCalled()
@@ -445,29 +377,31 @@ describe('a failed save (D-85)', () => {
     h.clock.now += 30 * SECOND
     h.timer.tick()
     await h.log.settled()
-    expect(storage.saveSession).toHaveBeenCalledTimes(1)
+    expect(storage.saveStep).toHaveBeenCalledTimes(2)
 
     // The next step retries; it fails again, so the message stays.
     h.timer.act('start')
     await h.log.settled()
-    expect(storage.saveSession).toHaveBeenCalledTimes(2)
+    expect(storage.saveStep).toHaveBeenCalledTimes(3)
     expect(h.log.getSnapshot().unsaved).toBe('retrying')
 
-    // The step after that succeeds: saved once, the message clears, the total and the request follow.
+    // The step after that succeeds: saved once with the timer as it is now, the message clears, the total and the request follow.
     storage.control.failing = false
     h.clock.now += MINUTE
     h.timer.act('pause')
     await h.log.settled()
-    expect(storage.saveSession).toHaveBeenCalledTimes(3)
-    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: null })
+    expect(storage.saveStep).toHaveBeenCalledTimes(4)
+    expect(storageOf(h)).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: null })
     expect(await savedSessions()).toEqual([h.timer.getSnapshot().records[0]])
+    expect(await savedTimerRecord()).toEqual(toSavedTimer(h.timer.getSnapshot().state, h.clock.now))
     expect(manager.persist).toHaveBeenCalledTimes(1)
     expect(h.timer.getSnapshot().view).toMatchObject({ mode: 'short_break', status: 'paused' })
   })
 
-  it('keeps every unsaved session in memory and saves them all, oldest first', async () => {
-    const storage = spiedStorage({ failing: true })
-    const h = harness({ open: storage.open })
+  it('keeps every unsaved session in memory and saves them all at the next step, oldest first, with the timer record', async () => {
+    const storage = spiedStorage()
+    const h = await openedTab({ open: storage.open })
+    storage.control.failing = true
     completeFocus(h)
     completeFocus(h)
     await h.log.settled()
@@ -478,27 +412,45 @@ describe('a failed save (D-85)', () => {
     await h.log.settled()
 
     const [first, second] = h.timer.getSnapshot().records
-    expect(storage.saveSession.mock.calls.slice(-2)).toEqual([[first], [second]])
+    expect(storage.sessionsTried().at(-1)).toEqual([first, second])
     expect(await savedSessions()).toHaveLength(2)
-    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 3000, unsaved: null })
+    expect(storageOf(h)).toEqual({ status: 'ready', todaySeconds: 3000, unsaved: null })
+  })
+
+  it('says nothing when only the timer record failed to save, and saves it at the next step', async () => {
+    const storage = spiedStorage()
+    const h = await openedTab({ open: storage.open })
+
+    storage.control.failing = true
+    h.timer.act('start')
+    await h.log.settled()
+    expect(storageOf(h)).toEqual({ status: 'ready', todaySeconds: 0, unsaved: null })
+    expect(await savedTimerRecord()).toBeUndefined()
+
+    storage.control.failing = false
+    h.clock.now += 5 * MINUTE
+    h.timer.act('pause')
+    await h.log.settled()
+    expect(await savedTimerRecord()).toEqual(toSavedTimer(h.timer.getSnapshot().state, h.clock.now))
   })
 })
 
-describe('a database that cannot be opened (D-85)', () => {
-  it('says "Not saving", hides Today, keeps the timer working and never tries to save', async () => {
+describe('a database that cannot be opened (D-85, D-88)', () => {
+  it('says "Not saving", hides Today, runs a fresh timer and never tries to save', async () => {
     const open = vi.fn(async (): Promise<LogbookStorage> => {
       throw new DOMException('IndexedDB is not available.', 'InvalidStateError')
     })
     const manager = spiedManager()
-    const h = harness({ open, storageManager: manager })
-    await h.log.settled()
+    const h = await openedTab({ open, storageManager: manager })
 
-    expect(h.log.getSnapshot()).toEqual({ status: 'unavailable', todaySeconds: null, unsaved: null })
+    expect(storageOf(h)).toEqual({ status: 'unavailable', todaySeconds: null, unsaved: null })
+    expect(h.log.getSnapshot().restoreFailed).toBe(false)
     expect(deviceStatus(h.log.getSnapshot().status)).toEqual({
       label: 'Not saving',
       tooltip: "This browser's storage can't be opened, so sessions aren't saved. The timer still works.",
       saving: false,
     })
+    expect(h.timer.getSnapshot()).toMatchObject({ loaded: true, view: { mode: 'focus', status: 'idle', dots: 0 } })
 
     completeFocus(h)
     h.timer.act('start')
@@ -506,15 +458,16 @@ describe('a database that cannot be opened (D-85)', () => {
 
     expect(h.timer.getSnapshot().records).toHaveLength(1)
     expect(h.timer.getSnapshot().view).toMatchObject({ mode: 'short_break', status: 'running', dots: 1 })
-    expect(h.log.getSnapshot()).toEqual({ status: 'unavailable', todaySeconds: null, unsaved: null })
+    expect(storageOf(h)).toEqual({ status: 'unavailable', todaySeconds: null, unsaved: null })
     expect(open).toHaveBeenCalledTimes(1)
     expect(manager.persisted).not.toHaveBeenCalled()
     expect(manager.persist).not.toHaveBeenCalled()
   })
 
-  it('says "On this device" otherwise, including while the database is opening', () => {
+  it('says "On this device" otherwise, including while the database is opening or its upgrade waits', () => {
     const saving = { label: 'On this device', tooltip: 'Sessions are saved in this browser. Sync arrives with accounts.', saving: true }
     expect(deviceStatus('opening')).toEqual(saving)
+    expect(deviceStatus('upgrade_blocked')).toEqual(saving)
     expect(deviceStatus('ready')).toEqual(saving)
   })
 })
@@ -565,24 +518,26 @@ function captureConnections(): IDBDatabase[] {
 describe('an older tab steps aside for a newer version (D-85)', () => {
   it('lets a newer version open without a blocked event, hides Today, leaves the timer alone, and writes nothing more', async () => {
     const storage = spiedStorage()
-    const h = harness({ open: storage.open })
+    const h = await openedTab({ open: storage.open })
     completeFocus(h)
     await h.log.settled()
-    expect(h.log.getSnapshot()).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: null })
+    expect(storageOf(h)).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: null })
 
     // Focusing again when the newer version arrives.
     h.timer.act('skip')
     h.timer.act('start')
     h.clock.now += 10 * MINUTE
     h.timer.tick()
+    await h.log.settled()
     const timerBefore = h.timer.getSnapshot()
+    const savesBefore = storage.saveStep.mock.calls.length
 
     const newer = await openNewerVersion()
     await h.log.settled()
 
     expect(newer.blocked).toBe(false)
     expect(newer.db.version).toBe(DB_VERSION + 1)
-    expect(h.log.getSnapshot()).toEqual({ status: 'stepped_aside', todaySeconds: null, unsaved: null })
+    expect(storageOf(h)).toEqual({ status: 'stepped_aside', todaySeconds: null, unsaved: null })
     expect(deviceStatus('stepped_aside')).toEqual({
       label: 'Not saving',
       tooltip: 'Logbook was updated in another tab. Reload this tab to keep saving sessions.',
@@ -597,9 +552,9 @@ describe('an older tab steps aside for a newer version (D-85)', () => {
     h.timer.tick()
     await h.log.settled()
     expect(h.timer.getSnapshot().records).toHaveLength(2)
-    expect(storage.saveSession).toHaveBeenCalledTimes(1)
+    expect(storage.saveStep).toHaveBeenCalledTimes(savesBefore)
     expect(await newer.db.getAll('sessions')).toEqual([h.timer.getSnapshot().records[0]])
-    expect(h.log.getSnapshot()).toEqual({ status: 'stepped_aside', todaySeconds: null, unsaved: 'stopped' })
+    expect(storageOf(h)).toEqual({ status: 'stepped_aside', todaySeconds: null, unsaved: 'stopped' })
     expect(unsavedMessage('stopped')).toBe(
       "This session wasn't saved because this tab has stopped saving. Reload it to save new sessions.",
     )
@@ -607,28 +562,30 @@ describe('an older tab steps aside for a newer version (D-85)', () => {
     // Later steps don't try again.
     h.timer.act('start')
     await h.log.settled()
-    expect(storage.saveSession).toHaveBeenCalledTimes(1)
+    expect(storage.saveStep).toHaveBeenCalledTimes(savesBefore)
     newer.db.close()
   })
 
   it('reports a session waiting for a retry as not saved, never "Trying again", and stops retrying', async () => {
-    const storage = spiedStorage({ failing: true })
-    const h = harness({ open: storage.open })
+    const storage = spiedStorage()
+    const h = await openedTab({ open: storage.open })
+    storage.control.failing = true
     completeFocus(h)
     await h.log.settled()
     expect(unsavedMessage(h.log.getSnapshot().unsaved)).toBe(STORAGE_WORDS.saveFailed)
+    const savesBefore = storage.saveStep.mock.calls.length
 
     const newer = await openNewerVersion()
     await h.log.settled()
     expect(newer.blocked).toBe(false)
-    expect(h.log.getSnapshot()).toEqual({ status: 'stepped_aside', todaySeconds: null, unsaved: 'stopped' })
+    expect(storageOf(h)).toEqual({ status: 'stepped_aside', todaySeconds: null, unsaved: 'stopped' })
     expect(unsavedMessage(h.log.getSnapshot().unsaved)).toBe(STORAGE_WORDS.stoppedSaving)
 
     // The next step would have retried; it doesn't, even though saving would work now.
     storage.control.failing = false
     h.timer.act('start')
     await h.log.settled()
-    expect(storage.saveSession).toHaveBeenCalledTimes(1)
+    expect(storage.saveStep).toHaveBeenCalledTimes(savesBefore)
     expect(await newer.db.getAll('sessions')).toEqual([])
     newer.db.close()
   })
@@ -636,11 +593,12 @@ describe('an older tab steps aside for a newer version (D-85)', () => {
   it('stops saving the same way when the browser closes the connection (idb terminated), with its own words', async () => {
     const connections = captureConnections()
     const storage = spiedStorage()
-    const h = harness({ open: storage.open })
-    await h.log.settled()
+    const h = await openedTab({ open: storage.open })
     expect(connections).toHaveLength(1)
     h.timer.act('start')
+    await h.log.settled()
     const timerBefore = h.timer.getSnapshot()
+    const savesBefore = storage.saveStep.mock.calls.length
 
     // The close event comes once the connection's transactions have finished.
     const closed = new Promise((resolve) => connections[0].addEventListener('close', resolve, { once: true }))
@@ -649,7 +607,7 @@ describe('an older tab steps aside for a newer version (D-85)', () => {
     await closed
     await h.log.settled()
 
-    expect(h.log.getSnapshot()).toEqual({ status: 'closed_by_browser', todaySeconds: null, unsaved: null })
+    expect(storageOf(h)).toEqual({ status: 'closed_by_browser', todaySeconds: null, unsaved: null })
     expect(deviceStatus('closed_by_browser')).toEqual({
       label: 'Not saving',
       tooltip: "This browser closed Logbook's storage. Reload this tab to keep saving sessions.",
@@ -661,8 +619,8 @@ describe('an older tab steps aside for a newer version (D-85)', () => {
     h.timer.tick()
     await h.log.settled()
     expect(h.timer.getSnapshot().records).toHaveLength(1)
-    expect(storage.saveSession).not.toHaveBeenCalled()
+    expect(storage.saveStep).toHaveBeenCalledTimes(savesBefore)
     expect(await savedSessions()).toEqual([])
-    expect(h.log.getSnapshot()).toEqual({ status: 'closed_by_browser', todaySeconds: null, unsaved: 'stopped' })
+    expect(storageOf(h)).toEqual({ status: 'closed_by_browser', todaySeconds: null, unsaved: 'stopped' })
   })
 })

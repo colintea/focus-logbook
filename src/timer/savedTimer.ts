@@ -1,0 +1,463 @@
+/**
+ * The saved timer record (D-86, D-87): the in-progress timer, kept in this
+ * browser so that a reload or reopen carries on where it left off.
+ *
+ * Pure functions over plain data, like the rest of src/timer: no storage and
+ * no clock. src/storage keeps the record; this module says what it holds,
+ * checks a stored one before use, and replays it at the current time.
+ *
+ * - toSavedTimer: the record for a timer state, saved at each timer step.
+ * - checkSavedTimer: a stored record is untrusted input, checked like any
+ *   outside input (spec 9). It names the first check that fails, so the app
+ *   can say which without ever printing the record.
+ * - restoreTimer: a checked record, replayed through the timer logic at the
+ *   current time, so a run that ended while the app was closed ends at the
+ *   moment it really ended (D-64), and what comes next follows D-61, D-62 and
+ *   D-65.
+ */
+
+import type { Instant, OpenCountdown, Stretch } from './countdown.ts'
+import type { Cycle } from './cycle.ts'
+import { isTimeZone, localDateIn } from './localTime.ts'
+import {
+  advanceTimer,
+  createTimerState,
+  type Timer,
+  type TimerContext,
+  type TimerEnd,
+  type TimerState,
+} from './timer.ts'
+import {
+  type BreakMode,
+  isLocalDate,
+  LIMITS,
+  parseUtcSecond,
+  type PresetLengths,
+  type TimerMode,
+  validatePlannedMinutes,
+  validatePresetLengths,
+} from './validation.ts'
+
+/** The record's format version. A later slice that changes the format adds a new version on purpose (D-87). */
+export const SAVED_TIMER_VERSION = 1
+
+/**
+ * How far in the future a saved time may be, for a device clock that was
+ * corrected backwards since the save. Five minutes, the usual allowance for
+ * clock skew when checking sign-in tokens.
+ */
+export const CLOCK_ALLOWANCE_MS = 5 * 60 * 1000
+
+/** A running stretch in UTC, ISO 8601. */
+export interface SavedStretch {
+  readonly start: string
+  readonly end: string
+}
+
+/** A countdown that hasn't ended, with its times in UTC, ISO 8601, whole seconds. */
+export type SavedCountdown =
+  | { readonly status: 'idle'; readonly plannedMinutes: number }
+  | {
+      readonly status: 'running'
+      readonly plannedMinutes: number
+      readonly startedAt: string
+      readonly stretches: readonly SavedStretch[]
+      readonly runningSince: string
+    }
+  | {
+      readonly status: 'paused'
+      readonly plannedMinutes: number
+      readonly startedAt: string
+      readonly stretches: readonly SavedStretch[]
+      readonly pausedAt: string
+    }
+
+export type SavedRun =
+  | {
+      readonly mode: 'focus'
+      readonly countdown: SavedCountdown
+      readonly tagId: string | null
+      readonly timeZone: string | null
+    }
+  | { readonly mode: BreakMode; readonly countdown: SavedCountdown }
+
+/** The record as stored: a format version, the timer logic's state and when it was saved (spec 10.1, D-87). */
+export interface SavedTimer {
+  readonly version: typeof SAVED_TIMER_VERSION
+  /** When the record was saved, UTC, ISO 8601. */
+  readonly savedAt: string
+  readonly state: {
+    readonly preset: PresetLengths
+    readonly timer: SavedRun
+    readonly cycle: Cycle
+  }
+}
+
+/** A record that passed every check, with its times as instants again. */
+export interface CheckedSavedTimer {
+  readonly savedAt: Instant
+  readonly state: TimerState
+}
+
+/**
+ * The checks a stored record must pass (D-87), in the order they run. The
+ * console names the first one that fails.
+ */
+export type SavedTimerCheck =
+  /** Not a format version this code knows. */
+  | 'version'
+  /** A field is missing or has the wrong type. */
+  | 'fields'
+  /** A time or a date doesn't parse: not an exact UTC time in whole seconds, or not a real calendar date. */
+  | 'timestamps'
+  /** A preset length, the planned length or the dots count is outside spec 3.3. */
+  | 'lengths'
+  /** A focus session that has started has no known IANA time zone. */
+  | 'time_zone'
+  /** A time is later than now, beyond the clock allowance. */
+  | 'future'
+  /** Running stretches overlap each other, or one ends before it starts. */
+  | 'stretch_overlap'
+  /** A running stretch lies outside the session: before it started, or after its latest pause or resume. */
+  | 'stretch_outside'
+  /** More focused time than the planned length. */
+  | 'focused_time'
+
+export type SavedTimerCheckResult =
+  | { readonly ok: true; readonly value: CheckedSavedTimer }
+  | { readonly ok: false; readonly check: SavedTimerCheck }
+
+const iso = (instant: Instant): string => new Date(instant).toISOString()
+
+function saveStretches(stretches: readonly Stretch[]): SavedStretch[] {
+  return stretches.map((stretch) => ({ start: iso(stretch.start), end: iso(stretch.end) }))
+}
+
+function saveCountdown(countdown: OpenCountdown): SavedCountdown {
+  const { plannedMinutes } = countdown
+  switch (countdown.status) {
+    case 'idle':
+      return { status: 'idle', plannedMinutes }
+    case 'running':
+      return {
+        status: 'running',
+        plannedMinutes,
+        startedAt: iso(countdown.startedAt),
+        stretches: saveStretches(countdown.stretches),
+        runningSince: iso(countdown.runningSince),
+      }
+    case 'paused':
+      return {
+        status: 'paused',
+        plannedMinutes,
+        startedAt: iso(countdown.startedAt),
+        stretches: saveStretches(countdown.stretches),
+        pausedAt: iso(countdown.pausedAt),
+      }
+  }
+}
+
+/**
+ * The record to save for a timer state, at `savedAt` (Date.now() in the app),
+ * rounded down to the second like every stored time (spec 10.1). Plain data,
+ * so IndexedDB stores it as it is.
+ */
+export function toSavedTimer(state: TimerState, savedAt: Instant): SavedTimer {
+  const { preset, timer, cycle } = state
+  const countdown = saveCountdown(timer.countdown)
+  const run: SavedRun =
+    timer.mode === 'focus'
+      ? { mode: 'focus', countdown, tagId: timer.tagId, timeZone: timer.timeZone }
+      : { mode: timer.mode, countdown }
+  return {
+    version: SAVED_TIMER_VERSION,
+    savedAt: iso(Math.floor(savedAt / 1000) * 1000),
+    state: {
+      preset: {
+        focusMinutes: preset.focusMinutes,
+        shortBreakMinutes: preset.shortBreakMinutes,
+        longBreakMinutes: preset.longBreakMinutes,
+        longBreakAfter: preset.longBreakAfter,
+      },
+      timer: run,
+      cycle: { localDate: cycle.localDate, count: cycle.count },
+    },
+  }
+}
+
+// --- Checking a stored record --------------------------------------------
+
+/** Thrown inside checkSavedTimer at the first failed check, and caught there. */
+class CheckFailed {
+  readonly check: SavedTimerCheck
+  constructor(check: SavedTimerCheck) {
+    this.check = check
+  }
+}
+
+function fail(check: SavedTimerCheck): never {
+  throw new CheckFailed(check)
+}
+
+type Fields = Readonly<Record<string, unknown>>
+
+/** A plain object. Anything else, arrays included, fails 'fields'. */
+function object(value: unknown): Fields {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    fail('fields')
+  }
+  return value as Fields
+}
+
+/** A field the record must have. Only own properties count. */
+function field(fields: Fields, name: string): unknown {
+  if (!Object.hasOwn(fields, name)) {
+    fail('fields')
+  }
+  return fields[name]
+}
+
+function number(value: unknown): number {
+  if (typeof value !== 'number') {
+    fail('fields')
+  }
+  return value
+}
+
+function stringOrNull(value: unknown): string | null {
+  if (value !== null && typeof value !== 'string') {
+    fail('fields')
+  }
+  return value
+}
+
+function oneOf<T extends string>(value: unknown, options: readonly T[]): T {
+  if (typeof value !== 'string' || !options.includes(value as T)) {
+    fail('fields')
+  }
+  return value as T
+}
+
+/** A UTC time as saved: a string in toISOString's own form, a real date and time, whole seconds. */
+function instant(value: unknown): Instant {
+  if (typeof value !== 'string') {
+    fail('fields')
+  }
+  const at = parseUtcSecond(value)
+  if (at === null) {
+    fail('timestamps')
+  }
+  return at
+}
+
+/** A local calendar date, YYYY-MM-DD, that exists. */
+function localDate(value: unknown): string {
+  if (typeof value !== 'string') {
+    fail('fields')
+  }
+  if (!isLocalDate(value)) {
+    fail('timestamps')
+  }
+  return value
+}
+
+const PRESET_FIELDS = ['focusMinutes', 'shortBreakMinutes', 'longBreakMinutes', 'longBreakAfter'] as const
+
+function readPreset(value: unknown): PresetLengths {
+  const fields = object(value)
+  const preset = Object.fromEntries(PRESET_FIELDS.map((name) => [name, number(field(fields, name))]))
+  const checked = validatePresetLengths(preset)
+  if (!checked.ok) {
+    fail('lengths')
+  }
+  return checked.value
+}
+
+function readCycle(value: unknown): Cycle {
+  const fields = object(value)
+  const date = field(fields, 'localDate')
+  const count = number(field(fields, 'count'))
+  // The count never goes past the largest "long break after" (spec 3.3).
+  if (!Number.isInteger(count) || count < 0 || count > LIMITS.longBreakAfter.max) {
+    fail('lengths')
+  }
+  return { localDate: date === null ? null : localDate(date), count }
+}
+
+function readStretches(value: unknown): Stretch[] {
+  if (!Array.isArray(value)) {
+    fail('fields')
+  }
+  return value.map((item: unknown) => {
+    const stretch = object(item)
+    return { start: instant(field(stretch, 'start')), end: instant(field(stretch, 'end')) }
+  })
+}
+
+function readCountdown(value: unknown, mode: TimerMode): OpenCountdown {
+  const fields = object(value)
+  const status = oneOf(field(fields, 'status'), ['idle', 'running', 'paused'])
+  const planned = validatePlannedMinutes(mode, number(field(fields, 'plannedMinutes')))
+  if (!planned.ok) {
+    fail('lengths')
+  }
+  const plannedMinutes = planned.value
+  if (status === 'idle') {
+    return { status, plannedMinutes }
+  }
+  const startedAt = instant(field(fields, 'startedAt'))
+  const stretches = readStretches(field(fields, 'stretches'))
+  if (status === 'running') {
+    return { status, plannedMinutes, startedAt, stretches, runningSince: instant(field(fields, 'runningSince')) }
+  }
+  return { status, plannedMinutes, startedAt, stretches, pausedAt: instant(field(fields, 'pausedAt')) }
+}
+
+function readTimer(value: unknown): Timer {
+  const fields = object(value)
+  const mode = oneOf(field(fields, 'mode'), ['focus', 'short_break', 'long_break'])
+  const countdown = readCountdown(field(fields, 'countdown'), mode)
+  if (mode !== 'focus') {
+    return { mode, countdown }
+  }
+  const tagId = stringOrNull(field(fields, 'tagId'))
+  const timeZone = stringOrNull(field(fields, 'timeZone'))
+  // A session that has started is saved with the zone it started in (D-10).
+  if (countdown.status !== 'idle' && (timeZone === null || !isTimeZone(timeZone))) {
+    fail('time_zone')
+  }
+  return { mode, countdown, tagId, timeZone }
+}
+
+/** The times a started countdown holds, in the order they happened: start, the stretches, and its latest pause or resume. */
+function checkTimes(countdown: OpenCountdown, savedAt: Instant, now: Instant): void {
+  if (savedAt > now + CLOCK_ALLOWANCE_MS) {
+    fail('future')
+  }
+  if (countdown.status === 'idle') {
+    return
+  }
+  const latest = countdown.status === 'running' ? countdown.runningSince : countdown.pausedAt
+  const times = [countdown.startedAt, latest, ...countdown.stretches.flatMap((stretch) => [stretch.start, stretch.end])]
+  if (times.some((time) => time > now + CLOCK_ALLOWANCE_MS)) {
+    fail('future')
+  }
+  // In order and not overlapping (D-63).
+  let previousEnd = Number.NEGATIVE_INFINITY
+  for (const stretch of countdown.stretches) {
+    if (stretch.end < stretch.start || stretch.start < previousEnd) {
+      fail('stretch_overlap')
+    }
+    previousEnd = stretch.end
+  }
+  // Inside the session: from its start to its latest pause or resume (D-63).
+  const first = countdown.stretches.at(0)
+  const last = countdown.stretches.at(-1)
+  if (latest < countdown.startedAt || (first !== undefined && first.start < countdown.startedAt) || (last !== undefined && last.end > latest)) {
+    fail('stretch_outside')
+  }
+  const focusedMs = countdown.stretches.reduce((sum, stretch) => sum + (stretch.end - stretch.start), 0)
+  if (focusedMs > countdown.plannedMinutes * 60_000) {
+    fail('focused_time')
+  }
+}
+
+/**
+ * Checks a record read from storage before anything uses it (D-87): a known
+ * version, every field present with the right type, times that parse,
+ * lengths within spec 3.3, a known time zone for a session that has started,
+ * nothing later than now beyond the clock allowance, stretches in order,
+ * inside the session and not overlapping, and focused time no more than the
+ * planned length. Returns the timer state it holds, built from the checked
+ * fields only, or the first check that failed.
+ */
+export function checkSavedTimer(input: unknown, now: Instant): SavedTimerCheckResult {
+  try {
+    const record = object(input)
+    if (!Object.hasOwn(record, 'version') || record.version !== SAVED_TIMER_VERSION) {
+      fail('version')
+    }
+    const savedAt = instant(field(record, 'savedAt'))
+    const state = object(field(record, 'state'))
+    const preset = readPreset(field(state, 'preset'))
+    const timer = readTimer(field(state, 'timer'))
+    const cycle = readCycle(field(state, 'cycle'))
+    checkTimes(timer.countdown, savedAt, now)
+    return { ok: true, value: { savedAt, state: { preset, timer, cycle } } }
+  } catch (error) {
+    if (error instanceof CheckFailed) {
+      return { ok: false, check: error.check }
+    }
+    throw error
+  }
+}
+
+// --- Replaying a checked record ------------------------------------------
+
+/** A restored timer, ready to run. */
+export interface RestoredTimer {
+  readonly state: TimerState
+  /** The run that ended while the app was closed, if one did: a focus session's record is saved at load. */
+  readonly ended: TimerEnd | null
+  /** The state differs from the saved one (a run ended, or an offered break was dropped), so it is saved again. */
+  readonly changed: boolean
+}
+
+/** A break on offer that hasn't started. */
+function isOfferedBreak(timer: Timer): boolean {
+  return timer.mode !== 'focus' && timer.countdown.status === 'idle'
+}
+
+/**
+ * A run that hasn't started takes its mode's preset length: a one-off length
+ * set before Start is not restored (D-86). One that has started keeps its
+ * length, which is part of that run.
+ */
+function withoutOneOffLength(timer: Timer, preset: PresetLengths): Timer {
+  if (timer.countdown.status !== 'idle') {
+    return timer
+  }
+  if (timer.mode === 'focus') {
+    return { ...timer, countdown: { status: 'idle', plannedMinutes: preset.focusMinutes } }
+  }
+  const plannedMinutes = timer.mode === 'long_break' ? preset.longBreakMinutes : preset.shortBreakMinutes
+  return { mode: timer.mode, countdown: { status: 'idle', plannedMinutes } }
+}
+
+/** A fresh focus timer, keeping the cycle: its count belongs to its own date, so on a new day the dots read empty (D-62). */
+function freshFocus(preset: PresetLengths, cycle: Cycle): TimerState {
+  return { ...createTimerState(preset), cycle }
+}
+
+/**
+ * Replays a checked record at the current time (D-64, D-86):
+ *
+ * - A running or paused focus session or break carries on. One that reached
+ *   zero, or whose pause ran out, while the app was closed ends at that
+ *   moment, however long ago; the session is recorded with its start day's
+ *   local date, and what comes next follows D-61, D-62 and D-65.
+ * - A break on offer that hasn't started is dropped if the local date has
+ *   changed since it was offered: a new day starts with a fresh focus timer
+ *   and empty dots. A break already on offer was offered when the record was
+ *   saved; one that the replay offers was offered when the session ended.
+ * - A one-off length set before Start is not restored.
+ */
+export function restoreTimer(saved: CheckedSavedTimer, context: TimerContext): RestoredTimer {
+  const { preset, cycle } = saved.state
+  const today = localDateIn(context.now, context.timeZone)
+  const timer = withoutOneOffLength(saved.state.timer, preset)
+  if (isOfferedBreak(timer) && localDateIn(saved.savedAt, context.timeZone) !== today) {
+    return { state: freshFocus(preset, cycle), ended: null, changed: true }
+  }
+  const step = advanceTimer({ preset, timer, cycle }, context)
+  const { ended } = step
+  if (ended === null) {
+    return { state: step.state, ended: null, changed: false }
+  }
+  // Only a completed focus session that counted is followed by an offered break (D-61, D-65).
+  const offeredOn = ended.type === 'focus_saved' ? localDateIn(Date.parse(ended.record.endedAt), context.timeZone) : today
+  if (isOfferedBreak(step.state.timer) && offeredOn !== today) {
+    return { state: freshFocus(preset, step.state.cycle), ended, changed: true }
+  }
+  return { state: step.state, ended, changed: true }
+}

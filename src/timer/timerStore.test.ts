@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { POMODORO } from './defaults.ts'
-import type { TimerContext } from './timer.ts'
+import { checkSavedTimer, toSavedTimer } from './savedTimer.ts'
+import { createTimerState, type TimerContext } from './timer.ts'
 import { createTimerStore } from './timerStore.ts'
 
 const MINUTE = 60_000
@@ -8,8 +9,8 @@ const MINUTE = 60_000
 /** Tuesday 2026-12-08, 09:00 in Toronto (14:00 UTC). */
 const T0 = Date.parse('2026-12-08T14:00:00Z')
 
-/** A store on a clock the test moves by hand. */
-function storeWithClock() {
+/** A store on a clock the test moves by hand, with no timer loaded yet. */
+function unloadedStore() {
   const clock = { now: T0 }
   let ids = 0
   const contextAt = (): TimerContext => ({
@@ -18,6 +19,13 @@ function storeWithClock() {
     newSessionId: () => `session-${++ids}`,
   })
   return { store: createTimerStore(POMODORO, contextAt), clock }
+}
+
+/** A store on a clock the test moves by hand, running a fresh timer (no saved one). */
+function storeWithClock() {
+  const { store, clock } = unloadedStore()
+  store.load(null)
+  return { store, clock }
 }
 
 describe('createTimerStore', () => {
@@ -110,5 +118,70 @@ describe('createTimerStore', () => {
     clock.now = T0 + 2000
     store.tick()
     expect(calls).toBe(2)
+  })
+})
+
+describe('loading the timer (D-81, D-86, D-88)', () => {
+  it('starts with no timer loaded: presses and edits do nothing, and ticks only move the date', () => {
+    const { store, clock } = unloadedStore()
+    const before = store.getSnapshot()
+    expect(before.loaded).toBe(false)
+
+    store.act('start')
+    store.editLength(50)
+    store.act('stop')
+    expect(store.getSnapshot()).toBe(before)
+
+    clock.now = Date.parse('2026-12-09T05:00:30Z') // 00:00:30 the next day in Toronto
+    store.tick()
+    expect(store.getSnapshot().view.today).toBe('2026-12-09')
+    expect(store.getSnapshot().state).toBe(before.state)
+    expect(store.getSnapshot().loaded).toBe(false)
+  })
+
+  it('loads a fresh focus timer when there is no saved one, and runs it from then on', () => {
+    const { store } = unloadedStore()
+
+    expect(store.load(null)).toBe(false)
+    expect(store.getSnapshot()).toMatchObject({ loaded: true, announcement: '', records: [] })
+    expect(store.getSnapshot().state).toEqual(createTimerState(POMODORO))
+
+    store.act('start')
+    expect(store.getSnapshot().view.status).toBe('running')
+  })
+
+  it('loads a saved timer replayed at the current time, keeps a session that ended meanwhile, and announces it', () => {
+    const { store: first } = storeWithClock()
+    first.act('start')
+    const saved = checkSavedTimer(structuredClone(toSavedTimer(first.getSnapshot().state, T0)), T0 + 40 * MINUTE)
+    if (!saved.ok) {
+      throw new Error(saved.check)
+    }
+
+    // The app opened again 40 minutes later.
+    const { store, clock } = unloadedStore()
+    clock.now = T0 + 40 * MINUTE
+    const changed = store.load(saved.value)
+
+    expect(changed).toBe(true)
+    expect(store.getSnapshot().records).toMatchObject([{ endedAt: new Date(T0 + 25 * MINUTE).toISOString(), outcome: 'completed' }])
+    expect(store.getSnapshot().announcement).toBe('Focus session complete. Short break ready to start.')
+  })
+
+  it('unloads: returns the timer it had, then ignores input, and ticks cannot end what it held', () => {
+    const { store, clock } = storeWithClock()
+    store.act('start')
+    const running = store.getSnapshot().state
+
+    expect(store.unload()).toBe(running)
+    expect(store.getSnapshot()).toMatchObject({ loaded: false, announcement: '' })
+    expect(store.getSnapshot().state).toEqual(createTimerState(POMODORO))
+
+    store.editLength(50)
+    store.act('start')
+    clock.now = T0 + 60 * MINUTE
+    store.tick()
+    expect(store.getSnapshot().records).toEqual([])
+    expect(store.getSnapshot().state).toEqual(createTimerState(POMODORO))
   })
 })

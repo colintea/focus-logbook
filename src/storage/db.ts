@@ -6,6 +6,7 @@
  */
 
 import { type DBSchema, type IDBPDatabase, type IDBPTransaction, openDB, type StoreNames } from 'idb'
+import type { SavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
 
 export const DB_NAME = 'logbook'
@@ -15,10 +16,19 @@ export type MetaKey =
   /** When the app last asked for persistent storage, UTC ISO 8601 (D-83). */
   'persistRequestedAt'
 
+/** The one key in the `timer` store. */
+export const TIMER_KEY = 'current'
+
 interface LogbookSchema extends DBSchema {
   /** Counted sessions in the spec 10.1 shape, keyed by their UUID (D-16), with an index on the local date. */
   sessions: { key: string; value: SessionRecord; indexes: { localDate: string } }
   meta: { key: MetaKey; value: string }
+  /**
+   * The in-progress timer (D-86, D-87): one record under TIMER_KEY. Typed as
+   * unknown because what is read back is untrusted until checked
+   * (checkSavedTimer); the app writes SavedTimer records.
+   */
+  timer: { key: typeof TIMER_KEY; value: unknown }
 }
 
 type UpgradeStep = (
@@ -41,18 +51,35 @@ export const UPGRADES: readonly UpgradeStep[] = [
     sessions.createIndex('localDate', 'localDate')
     db.createObjectStore('meta')
   },
+  // Version 2 (slice 7b): the in-progress timer, one record under TIMER_KEY (D-86, D-87).
+  (db) => {
+    db.createObjectStore('timer')
+  },
 ]
 
 /** The version this code expects: one per upgrade step. */
 export const DB_VERSION = UPGRADES.length
 
+/** What one timer step saves: the timer record, and any counted sessions not saved yet, oldest first. */
+export interface StepToSave {
+  readonly timer: SavedTimer
+  readonly sessions: readonly SessionRecord[]
+}
+
 /** What the app can do with the database. */
 export interface LogbookStorage {
   /**
-   * Saves a counted session. Keyed by its UUID with `put`, so saving the same
-   * session again leaves one record (D-16, D-85).
+   * Saves a timer step in one transaction over both stores (D-86): the
+   * sessions and the timer record are saved together or not at all, so a
+   * crash can't leave a session saved with the timer still running, or the
+   * other way round. Sessions are keyed by their UUID with `put`, so saving
+   * one again leaves one record (D-16, D-85).
    */
-  readonly saveSession: (record: SessionRecord) => Promise<void>
+  readonly saveStep: (step: StepToSave) => Promise<void>
+  /** The saved timer record exactly as stored, unchecked, or undefined if there is none (D-87). */
+  readonly readTimer: () => Promise<unknown>
+  /** Deletes the saved timer record (one that failed its checks, D-87). */
+  readonly deleteTimer: () => Promise<void>
   /** The saved sessions whose local date (D-10) is `localDate`, through the index. */
   readonly sessionsOn: (localDate: string) => Promise<SessionRecord[]>
   /** When persistent storage was last requested, in milliseconds since the epoch, or null if never (D-83). */
@@ -73,6 +100,12 @@ export interface OpenOptions {
   readonly version?: number
   /** Called once if the connection closes while the app is using it; the storage can't be used after that. */
   readonly onClosed?: (reason: ClosedReason) => void
+  /**
+   * Called if the upgrade has to wait for an older connection that hasn't
+   * closed (a Logbook tab older than 7a, or one that is frozen). The open
+   * carries on by itself once that connection closes (D-88).
+   */
+  readonly onBlocked?: () => void
 }
 
 /**
@@ -85,7 +118,7 @@ export interface OpenOptions {
  * isn't blocked, and `onClosed` says why. This has to be in every version,
  * because a tab already running a version can't be changed later.
  */
-export async function openLogbook({ version = DB_VERSION, onClosed }: OpenOptions = {}): Promise<LogbookStorage> {
+export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked }: OpenOptions = {}): Promise<LogbookStorage> {
   if (!Number.isInteger(version) || version < 1 || version > DB_VERSION) {
     throw new RangeError(`The database version must be a whole number from 1 to ${DB_VERSION}.`)
   }
@@ -104,6 +137,10 @@ export async function openLogbook({ version = DB_VERSION, onClosed }: OpenOption
         UPGRADES[step](database, transaction)
       }
     },
+    // An older connection hasn't closed for this upgrade yet; the open waits for it.
+    blocked() {
+      onBlocked?.()
+    },
     // Another tab wants a newer version (or, with no version, to delete the database): close at once.
     blocking(_currentVersion, blockedVersion) {
       closeFor(blockedVersion === null ? 'closed_by_browser' : 'newer_version')
@@ -115,8 +152,26 @@ export async function openLogbook({ version = DB_VERSION, onClosed }: OpenOption
   })
 
   return {
-    saveSession: async (record) => {
-      await db.put('sessions', record)
+    saveStep: async ({ timer, sessions }) => {
+      const transaction = db.transaction(['sessions', 'timer'], 'readwrite')
+      const writes: Promise<unknown>[] = []
+      try {
+        for (const session of sessions) {
+          writes.push(transaction.objectStore('sessions').put(session))
+        }
+        writes.push(transaction.objectStore('timer').put(timer, TIMER_KEY))
+      } catch (error) {
+        // A write refused at once (a value that can't be stored, say): abort,
+        // so the writes already queued in this transaction are undone too.
+        transaction.abort()
+        await Promise.allSettled([...writes, transaction.done])
+        throw error
+      }
+      await Promise.all([...writes, transaction.done])
+    },
+    readTimer: () => db.get('timer', TIMER_KEY),
+    deleteTimer: async () => {
+      await db.delete('timer', TIMER_KEY)
     },
     sessionsOn: (localDate) => db.getAllFromIndex('sessions', 'localDate', localDate),
     persistRequestedAt: async () => {

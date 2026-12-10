@@ -2,9 +2,14 @@
  * Holds the app's timer while the app is open: the logic's state, what the
  * screen shows now, the latest screen-reader announcement, and the counted
  * session records. Records are never logged. The session log (src/storage)
- * follows this store and saves each new record (D-85); the timer never waits
- * for it and knows nothing about storage. Resuming a timer after a reload
- * (D-66, D-86) arrives in slice 7b.
+ * follows this store, saves the timer at each step and each new record
+ * (D-85, D-86), and decides when this tab runs the timer (D-81, D-88); the
+ * timer never waits for it and knows nothing about storage.
+ *
+ * The store starts with no timer loaded: until the saved timer has been read
+ * (D-88), and after the timer has moved to another tab (D-81), button presses
+ * and edits do nothing and ticks don't advance it. `load` puts the timer in
+ * place, `unload` takes it away again.
  *
  * No timer rules live here. Each button press or tick runs one timer.ts
  * operation with the device inputs from `contextAt`, and the words come from
@@ -13,6 +18,7 @@
  */
 
 import { announcement, type TimerAction } from './display.ts'
+import { type CheckedSavedTimer, restoreTimer, type RestoredTimer } from './savedTimer.ts'
 import type { SessionRecord } from './session.ts'
 import {
   advanceTimer,
@@ -39,6 +45,12 @@ export interface TimerSnapshot {
   readonly announcement: string
   /** Counted sessions that ended since the app opened, oldest first. Only ever added to; the session log saves each one. */
   readonly records: readonly SessionRecord[]
+  /**
+   * This tab runs the timer: the saved one has been read, or there was none
+   * (D-88). False until then, and after the timer moves to another tab
+   * (D-81): the Timer page shows no timer, and input does nothing.
+   */
+  readonly loaded: boolean
 }
 
 export interface TimerStore {
@@ -47,16 +59,32 @@ export interface TimerStore {
   /**
    * Catches up with the clock. The app calls it about once a second while a
    * timer has started, and as soon as the tab is visible again; a run that
-   * ended meanwhile is reported at the moment it really ended (D-64).
+   * ended meanwhile is reported at the moment it really ended (D-64). Before
+   * the timer is loaded it only moves the view's date along (D-82).
    */
   readonly tick: () => void
-  /** A button press. */
+  /** A button press. Does nothing until the timer is loaded. */
   readonly act: (action: TimerAction) => void
   /**
    * The inline time edit (D-35, D-73): this run's length in whole minutes,
    * before it starts. The preset is not changed, so the next run uses it again.
+   * Does nothing until the timer is loaded.
    */
   readonly editLength: (minutes: number) => void
+  /**
+   * Puts the timer in place and runs it from now on: a checked saved timer,
+   * replayed at the current time (D-64, D-86), or a fresh focus timer for
+   * null. A focus session that ended while the app was closed joins
+   * `records`. Returns whether the replay changed the saved state, in which
+   * case the record is saved again.
+   */
+  readonly load: (saved: CheckedSavedTimer | null) => boolean
+  /**
+   * Stops running the timer here, because another tab takes it over (D-81):
+   * input is ignored from now on, and the store holds a fresh, idle timer
+   * that ticks can't end. Returns the state it had, to save for that tab.
+   */
+  readonly unload: () => TimerState
 }
 
 type Operation = (state: TimerState, context: TimerContext) => Step
@@ -74,29 +102,27 @@ function sameView(a: TimerView, b: TimerView): boolean {
 }
 
 /**
- * Starts on a fresh focus timer with the given preset. `contextAt` returns
- * the device inputs at the moment it is called: the current time, the time
- * zone and a session ID maker (deviceContext(Date.now()) in the app).
+ * Starts with no timer loaded, on the given preset. `contextAt` returns the
+ * device inputs at the moment it is called: the current time, the time zone
+ * and a session ID maker (deviceContext(Date.now()) in the app).
  */
 export function createTimerStore(preset: PresetLengths, contextAt: () => TimerContext): TimerStore {
   const initial = createTimerState(preset)
-  let snapshot: TimerSnapshot = { state: initial, view: viewTimer(initial, contextAt()), announcement: '', records: [] }
+  let snapshot: TimerSnapshot = {
+    state: initial,
+    view: viewTimer(initial, contextAt()),
+    announcement: '',
+    records: [],
+    loaded: false,
+  }
   const listeners = new Set<() => void>()
 
-  function apply(operation: Operation): void {
-    const context = contextAt()
-    const step = operation(snapshot.state, context)
-    const { ended } = step
-    const next: TimerSnapshot = {
-      state: step.state,
-      view: viewTimer(step.state, context),
-      announcement: announcement(snapshot.state, step) ?? snapshot.announcement,
-      records: ended?.type === 'focus_saved' ? [...snapshot.records, ended.record] : snapshot.records,
-    }
+  function publish(next: TimerSnapshot): void {
     const unchanged =
       next.state === snapshot.state &&
       next.announcement === snapshot.announcement &&
       next.records === snapshot.records &&
+      next.loaded === snapshot.loaded &&
       sameView(next.view, snapshot.view)
     if (unchanged) {
       return // Keep the same snapshot, so nothing re-renders.
@@ -107,6 +133,22 @@ export function createTimerStore(preset: PresetLengths, contextAt: () => TimerCo
     }
   }
 
+  function apply(operation: Operation): void {
+    if (!snapshot.loaded) {
+      return // No timer runs here yet, or any more (D-81, D-88).
+    }
+    const context = contextAt()
+    const step = operation(snapshot.state, context)
+    const { ended } = step
+    publish({
+      state: step.state,
+      view: viewTimer(step.state, context),
+      announcement: announcement(snapshot.state, step) ?? snapshot.announcement,
+      records: ended?.type === 'focus_saved' ? [...snapshot.records, ended.record] : snapshot.records,
+      loaded: true,
+    })
+  }
+
   return {
     getSnapshot: () => snapshot,
     subscribe: (listener) => {
@@ -115,8 +157,36 @@ export function createTimerStore(preset: PresetLengths, contextAt: () => TimerCo
         listeners.delete(listener)
       }
     },
-    tick: () => apply(advanceTimer),
+    tick: () => {
+      if (snapshot.loaded) {
+        apply(advanceTimer)
+      } else {
+        // Nothing to advance, but the view's local date moves on, so Today's total follows midnight here too.
+        publish({ ...snapshot, view: viewTimer(snapshot.state, contextAt()) })
+      }
+    },
     act: (action) => apply(OPERATIONS[action]),
     editLength: (minutes) => apply((state, context) => setPlannedMinutes(state, minutes, context)),
+    load: (saved) => {
+      const context = contextAt()
+      const restored: RestoredTimer =
+        saved === null ? { state: createTimerState(preset), ended: null, changed: false } : restoreTimer(saved, context)
+      const { state, ended } = restored
+      publish({
+        state,
+        view: viewTimer(state, context),
+        // A run that ended while the app was closed is announced with what comes next.
+        announcement: ended === null ? '' : (announcement(state, { state, ended, error: null }) ?? ''),
+        records: ended?.type === 'focus_saved' ? [...snapshot.records, ended.record] : snapshot.records,
+        loaded: true,
+      })
+      return restored.changed
+    },
+    unload: () => {
+      const { state } = snapshot
+      const fresh = createTimerState(state.preset)
+      publish({ ...snapshot, state: fresh, view: viewTimer(fresh, contextAt()), announcement: '', loaded: false })
+      return state
+    },
   }
 }

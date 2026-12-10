@@ -1,9 +1,13 @@
 /**
- * Timer and preset limits (spec 3.3; D-14, D-30, D-35).
+ * Timer and preset limits (spec 3.3; D-14, D-30, D-35), the form of stored
+ * times and dates (spec 10.1), and the session record rules (spec 9; D-63).
  *
  * Plain TypeScript with no browser APIs, so the phase 3 API can apply the
  * same rules to whatever a client sends (spec 9, input validation).
  */
+
+import { isTimeZone } from './localTime.ts'
+import { type FocusOutcome, MIN_COUNTED_SECONDS, type SessionRecord } from './session.ts'
 
 /** The three kinds of timer run. */
 export type TimerMode = 'focus' | 'short_break' | 'long_break'
@@ -89,4 +93,215 @@ export function validatePresetLengths(input: unknown): PresetValidation {
     }
   }
   return Object.keys(errors).length === 0 ? { ok: true, value: value as PresetLengths } : { ok: false, errors }
+}
+
+// --- Stored times and session records (spec 9, spec 10.1) ----------------
+
+/** Exactly what toISOString writes for a whole second. */
+const UTC_SECOND = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.000Z$/
+
+/**
+ * A UTC time as Logbook stores it (spec 10.1): toISOString's own form, a real
+ * date and time, in whole seconds. Returns it in milliseconds since the
+ * epoch, or null if it isn't one.
+ */
+export function parseUtcSecond(value: string): number | null {
+  const at = Date.parse(value)
+  // The round trip refuses dates that Date.parse would roll over, such as February 30.
+  return UTC_SECOND.test(value) && Number.isFinite(at) && new Date(at).toISOString() === value ? at : null
+}
+
+const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+/** A local calendar date, YYYY-MM-DD, that exists. */
+export function isLocalDate(value: string): boolean {
+  const at = Date.parse(`${value}T00:00:00.000Z`)
+  return LOCAL_DATE.test(value) && Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === value
+}
+
+/** A UUID in its usual text form: hex digits in groups of 8-4-4-4-12. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+const FOCUS_OUTCOMES: readonly FocusOutcome[] = ['completed', 'stopped_early', 'auto_ended']
+
+/**
+ * The rules a session record must meet (spec 9, spec 10.1; D-07, D-63), in
+ * the order they are checked. A failure names the first one broken.
+ */
+export type SessionCheck =
+  /** Not an object, or a field is missing or has the wrong type. */
+  | 'fields'
+  /** The ID isn't in UUID format. */
+  | 'id'
+  /** A time doesn't parse: not an exact UTC time in whole seconds. */
+  | 'timestamps'
+  /** The local date isn't a real calendar date. */
+  | 'local_date'
+  /** The time zone isn't a known IANA zone. */
+  | 'time_zone'
+  /** Not one of the three outcomes. */
+  | 'outcome'
+  /** The planned length is outside spec 3.3. */
+  | 'lengths'
+  /** The session doesn't start before it ends. */
+  | 'start_end'
+  /** Running stretches overlap each other, or one ends before it starts. */
+  | 'stretch_overlap'
+  /** A running stretch lies outside the session: before its start or after its end. */
+  | 'stretch_outside'
+  /** The running stretches don't add up to the focused seconds. */
+  | 'stretch_sum'
+  /** Focused for under 15 minutes, so it wouldn't count, or for longer than the planned length. */
+  | 'focused_time'
+
+export type SessionCheckResult =
+  | { readonly ok: true; readonly value: SessionRecord }
+  | { readonly ok: false; readonly check: SessionCheck }
+
+/** Thrown inside checkSessionRecord at the first failed check, and caught there. */
+class SessionCheckFailed {
+  readonly check: SessionCheck
+  constructor(check: SessionCheck) {
+    this.check = check
+  }
+}
+
+function failSession(check: SessionCheck): never {
+  throw new SessionCheckFailed(check)
+}
+
+type Fields = Readonly<Record<string, unknown>>
+
+/** A plain object. Anything else, arrays included, fails 'fields'. */
+function plainObject(value: unknown): Fields {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    failSession('fields')
+  }
+  return value as Fields
+}
+
+/** A field the record must have, as its own property; any other fails 'fields'. */
+function own(fields: Fields, name: string): unknown {
+  if (!Object.hasOwn(fields, name)) {
+    failSession('fields')
+  }
+  return fields[name]
+}
+
+function text(value: unknown): string {
+  if (typeof value !== 'string') {
+    failSession('fields')
+  }
+  return value
+}
+
+function finiteNumber(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    failSession('fields')
+  }
+  return value
+}
+
+/** A stored time in milliseconds; one that doesn't parse fails 'timestamps'. */
+function utcSecond(value: string): number {
+  const at = parseUtcSecond(value)
+  if (at === null) {
+    failSession('timestamps')
+  }
+  return at
+}
+
+/**
+ * Checks a session record from outside this tab's own memory, such as one
+ * handed over by another tab (D-89), against the session rules (spec 9): an
+ * ID in UUID format, times that parse in whole seconds, start before end,
+ * stretches inside the session, not overlapping and adding up to the focused
+ * seconds, focused time at least 15 minutes and no more than the planned
+ * length, a planned length within spec 3.3, a known outcome, a real local
+ * date and a known time zone. Returns a record built from the checked fields
+ * only, or the first check that failed.
+ */
+export function checkSessionRecord(input: unknown): SessionCheckResult {
+  try {
+    const fields = plainObject(input)
+    const id = text(own(fields, 'id'))
+    const tagIdField = own(fields, 'tagId')
+    const tagId = tagIdField === null ? null : text(tagIdField)
+    const startedAt = text(own(fields, 'startedAt'))
+    const endedAt = text(own(fields, 'endedAt'))
+    const localDate = text(own(fields, 'localDate'))
+    const timeZone = text(own(fields, 'timeZone'))
+    const utcOffsetMinutes = finiteNumber(own(fields, 'utcOffsetMinutes'))
+    const plannedMinutes = finiteNumber(own(fields, 'plannedMinutes'))
+    const focusedSeconds = finiteNumber(own(fields, 'focusedSeconds'))
+    const outcome = text(own(fields, 'outcome'))
+    const stretchesField = own(fields, 'stretches')
+    if (!Array.isArray(stretchesField)) {
+      failSession('fields')
+    }
+    const stretches = stretchesField.map((item: unknown) => {
+      const stretch = plainObject(item)
+      return { start: text(own(stretch, 'start')), end: text(own(stretch, 'end')) }
+    })
+
+    if (!UUID.test(id)) {
+      failSession('id')
+    }
+    const start = utcSecond(startedAt)
+    const end = utcSecond(endedAt)
+    const spans = stretches.map((stretch) => ({ start: utcSecond(stretch.start), end: utcSecond(stretch.end) }))
+    if (!isLocalDate(localDate)) {
+      failSession('local_date')
+    }
+    if (!isTimeZone(timeZone)) {
+      failSession('time_zone')
+    }
+    if (!FOCUS_OUTCOMES.includes(outcome as FocusOutcome)) {
+      failSession('outcome')
+    }
+    if (!validatePlannedMinutes('focus', plannedMinutes).ok) {
+      failSession('lengths')
+    }
+    if (start >= end) {
+      failSession('start_end')
+    }
+    // In order and not overlapping (D-63).
+    let previousEnd = Number.NEGATIVE_INFINITY
+    for (const span of spans) {
+      if (span.end < span.start || span.start < previousEnd) {
+        failSession('stretch_overlap')
+      }
+      previousEnd = span.end
+    }
+    if (spans.some((span) => span.start < start || span.end > end)) {
+      failSession('stretch_outside')
+    }
+    if (spans.reduce((sum, span) => sum + (span.end - span.start), 0) !== focusedSeconds * 1000) {
+      failSession('stretch_sum')
+    }
+    if (focusedSeconds < MIN_COUNTED_SECONDS || focusedSeconds > plannedMinutes * 60) {
+      failSession('focused_time')
+    }
+    return {
+      ok: true,
+      value: {
+        id,
+        tagId,
+        startedAt,
+        endedAt,
+        localDate,
+        timeZone,
+        utcOffsetMinutes,
+        plannedMinutes,
+        focusedSeconds,
+        stretches,
+        outcome: outcome as FocusOutcome,
+      },
+    }
+  } catch (error) {
+    if (error instanceof SessionCheckFailed) {
+      return { ok: false, check: error.check }
+    }
+    throw error
+  }
 }
