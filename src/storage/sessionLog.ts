@@ -56,6 +56,19 @@
  *   hidden (D-82).
  * - Right after a session is saved, it may ask the browser for persistent
  *   storage (D-83).
+ * - Tags (D-102, D-103) are read in every tab, since the Tags page works in
+ *   every tab (D-81): when the database opens, and again whenever another
+ *   tab says they changed. They are checked before use: one that fails is
+ *   left out and stays stored, and the console names the check, never the
+ *   record. The tags in use are kept in the snapshot (null while they can't
+ *   be read) and given to the timer store, which, in the tab running the
+ *   timer, drops a chosen tag that is no longer in use: a timer step, so it
+ *   is saved. While they can't be read, the chosen tag is kept as it is.
+ * - Adding, renaming and deleting a tag each run in one transaction that
+ *   reads the stored tags again and runs the rules there, so two tabs can't
+ *   both get past them (D-103). Once saved, the other tabs are told, with no
+ *   tag data in the message. A delete that drops the chosen tag in the tab
+ *   running the timer saves the timer step in the same transaction.
  *
  * Storage work runs one task at a time, in order, so a save, a load, a total
  * read and a persistent storage request never overlap.
@@ -73,10 +86,19 @@ import { POMODORO_ID } from '../timer/defaults.ts'
 import { checkStoredPresets, type Preset } from '../timer/presets.ts'
 import { type CheckedSavedTimer, checkSavedTimer, toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
-import type { TimerState } from '../timer/timer.ts'
+import {
+  addTag as addTagRule,
+  checkStoredTags,
+  deleteTag as deleteTagRule,
+  renameTag as renameTagRule,
+  type Tag,
+  type TagChange,
+  tagsInUse,
+} from '../timer/tags.ts'
+import { dropMissingTag, type TimerState } from '../timer/timer.ts'
 import type { TimerStore } from '../timer/timerStore.ts'
 import { checkSessionRecord } from '../timer/validation.ts'
-import type { ClosedReason, LogbookStorage } from './db.ts'
+import type { ClosedReason, LogbookStorage, StepToSave } from './db.ts'
 
 export type StorageStatus =
   /** Until the database answers. */
@@ -113,7 +135,22 @@ export interface SessionLogSnapshot {
   readonly restoreFailed: boolean
   /** Whether this tab runs the timer (D-81). */
   readonly tab: TabRole
+  /**
+   * The tags in use, A–Z (D-102), as last read from the database, in every
+   * tab; or null while they can't be read: the database is opening, can't be
+   * opened, or this tab has stopped saving or is out of date (D-103).
+   */
+  readonly tags: readonly Tag[] | null
 }
+
+/** What became of a tag change (D-102, D-103). */
+export type TagChangeResult =
+  /** Saved. `tag` is the tag as it is now: new, renamed, or deleted with its flag set. */
+  | { readonly type: 'applied'; readonly tag: Tag }
+  /** Refused by the tag rules, checked against the stored tags: `message` says why, in the words the page shows. */
+  | { readonly type: 'refused'; readonly message: string }
+  /** Nothing was saved: this tab can't reach the database (none, stopped saving, or out of date), or the save failed. */
+  | { readonly type: 'failed' }
 
 /** The browser's storage manager (navigator.storage); older or locked-down browsers lack it or its methods. */
 export interface PersistentStorageManager {
@@ -130,7 +167,7 @@ export interface OpenEvents {
 }
 
 export interface SessionLogOptions {
-  readonly timer: Pick<TimerStore, 'getSnapshot' | 'subscribe' | 'load' | 'unload'>
+  readonly timer: Pick<TimerStore, 'getSnapshot' | 'subscribe' | 'load' | 'unload' | 'setTagsInUse'>
   /** Opens the database (openLogbook in the app), reporting its events. */
   readonly open: (events: OpenEvents) => Promise<LogbookStorage>
   /** navigator.storage in the app; undefined where the browser has none. */
@@ -142,6 +179,8 @@ export interface SessionLogOptions {
    * without locks, this tab runs the timer without the one-tab rule (D-88).
    */
   readonly tabs?: TabDevice
+  /** Makes a UUID for a new tag: crypto.randomUUID by default. */
+  readonly newId?: () => string
 }
 
 export interface SessionLog {
@@ -156,6 +195,16 @@ export interface SessionLog {
   readonly start: () => () => void
   /** Use here: asks the tab running the timer to hand it over (D-81). */
   readonly askForTimer: () => void
+  /**
+   * The tag changes (D-102, D-103), from any tab. Each runs in one
+   * transaction that checks the rules against the tags stored at that
+   * moment. Once saved, the other tabs are told, and this tab's tags follow.
+   * Deleting the chosen tag in the tab running the timer drops it from the
+   * timer, saved in the same transaction. Settles with what became of it.
+   */
+  readonly addTag: (name: string) => Promise<TagChangeResult>
+  readonly renameTag: (tagId: string, name: string) => Promise<TagChangeResult>
+  readonly deleteTag: (tagId: string) => Promise<TagChangeResult>
   /** Settles once the storage work queued so far, and any work it queued, is done. For tests. */
   readonly settled: () => Promise<void>
 }
@@ -257,6 +306,32 @@ function isNewerDatabase(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'name' in error && error.name === 'VersionError'
 }
 
+/** Are the two lists the same tags, as far as anything shows? Keeps the snapshot as it is after a read that found no change. */
+function sameTags(a: readonly Tag[] | null, b: readonly Tag[] | null): boolean {
+  if (a === null || b === null) {
+    return a === b
+  }
+  return (
+    a.length === b.length &&
+    a.every((tag, index) => {
+      const other = b[index]
+      return tag.id === other.id && tag.name === other.name && tag.deleted === other.deleted && tag.updatedAt === other.updatedAt
+    })
+  )
+}
+
+/**
+ * A timer step that drops the chosen tag, made inside a tag delete's
+ * transaction (D-103): the state it was made from, and what is saved.
+ */
+interface TagDrop {
+  readonly base: TimerState
+  readonly step: StepToSave
+}
+
+/** A tag rule (tags.ts), given every checked tag stored and the current time. */
+type TagRule = (tags: readonly Tag[], now: number) => TagChange
+
 /** A record's ID, if it has one as text: to put a handed-over preset in place of the stored one. */
 function idOf(record: unknown): string | undefined {
   if (typeof record !== 'object' || record === null || !Object.hasOwn(record, 'id')) {
@@ -266,13 +341,21 @@ function idOf(record: unknown): string | undefined {
   return typeof id === 'string' ? id : undefined
 }
 
-export function createSessionLog({ timer, open, storageManager, now, tabs = NO_TABS }: SessionLogOptions): SessionLog {
+export function createSessionLog({
+  timer,
+  open,
+  storageManager,
+  now,
+  tabs = NO_TABS,
+  newId = () => crypto.randomUUID(),
+}: SessionLogOptions): SessionLog {
   let snapshot: SessionLogSnapshot = {
     status: 'opening',
     todaySeconds: null,
     unsaved: null,
     restoreFailed: false,
     tab: 'starting',
+    tags: null,
   }
   const listeners = new Set<() => void>()
 
@@ -290,6 +373,8 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
   let toSave: TimerState | null = null
   /** The presets as they are stored, as of the last load or save: any other in the timer state is saved at the next step (D-93). */
   let savedPresets: readonly Preset[] = []
+  /** The last read of the tags failed: the console said so, and says it again only after a read that works. */
+  let tagReadFailed = false
   /** Timer steps so far, and how many of them are saved. Ticks are not steps. */
   let steps = 0
   let savedSteps = 0
@@ -337,6 +422,8 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
     },
     handOver: () => handOver(),
     sessionSavedElsewhere: () => enqueue(refreshToday),
+    // The message carries nothing: the tags are read from the database (D-103).
+    tagsChangedElsewhere: () => enqueue(refreshTags),
     onRole: (tab) => update({ tab }),
   })
 
@@ -352,6 +439,8 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
       // Sessions still waiting for a retry will never be saved here now.
       unsaved: pending.length > 0 ? 'stopped' : null,
     })
+    // The tags can't be read here now: the chosen tag is kept as it is (D-103).
+    setTagsInUse(null)
     if (reason === 'newer_version') {
       becomeOutOfDate()
     }
@@ -405,6 +494,7 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
     storage = opened
     update({ status: 'ready' })
     await refreshToday()
+    await refreshTags()
   }
 
   /**
@@ -437,6 +527,12 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
       } catch {
         presetsUnread = true
         console.warn("Couldn't read the saved presets.")
+      }
+      // The tags were read when the database opened and follow every change since (another tab's
+      // notice); only if that read failed are they tried again, so a chosen tag deleted meanwhile
+      // can be dropped as the timer loads.
+      if (snapshot.tags === null) {
+        await refreshTags()
       }
     }
     if (handedOver !== null) {
@@ -578,6 +674,157 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
         resolve({ timer: toSavedTimer(state, now()), sessions, presets })
       })
     })
+  }
+
+  /**
+   * Reads the tags from the database again, checks them (D-102) and passes
+   * the ones in use on (setTagsInUse). The console names each failed check, never
+   * the record. If they can't be read, they are null, and the chosen tag is
+   * kept; the console says so once, not at each try.
+   */
+  async function refreshTags(): Promise<void> {
+    const target = storage
+    if (target === null) {
+      return
+    }
+    let stored: unknown[]
+    try {
+      stored = await target.readTags()
+    } catch {
+      if (storage === target) {
+        if (!tagReadFailed) {
+          console.warn("Couldn't read the saved tags.")
+        }
+        tagReadFailed = true
+        setTagsInUse(null)
+      }
+      return
+    }
+    if (storage !== target) {
+      return // This tab stopped saving meanwhile, so its tags stay unread.
+    }
+    tagReadFailed = false
+    const checked = checkStoredTags(stored)
+    for (const { check } of checked.leftOut) {
+      // The check's name only: the record itself is never logged (D-102).
+      console.warn(`A saved tag was left out: it failed the "${check}" check.`)
+    }
+    setTagsInUse(tagsInUse(checked.tags))
+  }
+
+  /**
+   * The tags in use now, or null while they can't be read: kept in the
+   * snapshot, and given to the timer store, which drops a chosen tag that is
+   * no longer in use in the tab running the timer, as a timer step (D-103).
+   */
+  function setTagsInUse(tags: readonly Tag[] | null): void {
+    if (!sameTags(snapshot.tags, tags)) {
+      update({ tags })
+    }
+    timer.setTagsInUse(tags)
+  }
+
+  /** Queues a tag change after the storage work already queued, and settles with what became of it. */
+  function changeTag(rule: TagRule): Promise<TagChangeResult> {
+    return new Promise<TagChangeResult>((resolve) => {
+      enqueue(async () => {
+        resolve(await runTagChange(rule))
+      })
+    })
+  }
+
+  /**
+   * Runs a tag change in one transaction (D-103): the rule runs against the
+   * tags stored at that moment, checked as on any read (without logging
+   * again), never against this tab's copy. A delete that drops the chosen tag
+   * in the tab running the timer saves the timer step with it. Once saved,
+   * the other tabs are told and this tab's tags follow; a refusal also brings
+   * this tab's tags up to what is stored, as the rule saw them.
+   */
+  async function runTagChange(rule: TagRule): Promise<TagChangeResult> {
+    const target = storage
+    if (target === null) {
+      return { type: 'failed' }
+    }
+    const decided: { value?: { readonly change: TagChange; readonly inUse: readonly Tag[]; readonly drop: TagDrop | null } } = {}
+    try {
+      await target.changeTags((stored) => {
+        const checked = checkStoredTags(stored)
+        const change = rule(checked.tags, now())
+        const saving = change.ok && change.changed
+        const inUse = tagsInUse(change.ok ? change.tags : checked.tags)
+        const drop = saving ? droppingChosenTag(inUse) : null
+        decided.value = { change, inUse, drop }
+        return { tag: saving ? change.tag : null, step: drop?.step ?? null }
+      })
+    } catch {
+      return { type: 'failed' } // Nothing was saved, so nothing changes here either.
+    }
+    const { value } = decided
+    if (value === undefined) {
+      return { type: 'failed' } // Not reached: the transaction always runs `decide` before it commits.
+    }
+    const { change, inUse, drop } = value
+    if (!change.ok) {
+      if (storage === target) {
+        setTagsInUse(inUse)
+      }
+      return { type: 'refused', message: change.error }
+    }
+    if (change.changed) {
+      tabCoordinator.tagsChanged()
+    }
+    if (storage === target) {
+      const before = timer.getSnapshot().state
+      setTagsInUse(inUse)
+      if (drop !== null) {
+        await savedWithTag(drop, before)
+      }
+    }
+    return { type: 'applied', tag: change.tag }
+  }
+
+  /**
+   * In the tab running the timer, the timer step that drops a deleted chosen
+   * tag, to save in the tag's own transaction (D-103), with every session and
+   * preset not saved yet, as saveStep would save it (D-86, D-93). Null when
+   * the chosen tag stays, or the timer doesn't run here. Changes nothing:
+   * the timer drops the tag only once the transaction has committed.
+   */
+  function droppingChosenTag(inUse: readonly Tag[]): TagDrop | null {
+    const { state, loaded } = timer.getSnapshot()
+    if (!loaded) {
+      return null
+    }
+    const dropped = dropMissingTag(state, inUse)
+    if (dropped === state) {
+      return null
+    }
+    const presets = state.presets.filter((preset) => !savedPresets.includes(preset))
+    return { base: state, step: { timer: toSavedTimer(dropped, now()), sessions: [...pending], presets } }
+  }
+
+  /**
+   * A tag delete saved a timer step with it, and the timer store has now
+   * dropped the tag too (setTagsInUse). If it dropped it from the very state the
+   * step was made from, that is what was saved, so the step isn't saved
+   * again; if the timer moved on meanwhile, the next save writes the latest
+   * state. Either way the sessions and presets saved with it are saved.
+   */
+  async function savedWithTag(drop: TagDrop, before: TimerState): Promise<void> {
+    const { sessions } = drop.step
+    lastSaveFailed = false
+    savedPresets = drop.base.presets
+    pending = pending.filter((record) => !sessions.includes(record))
+    if (before === drop.base && timer.getSnapshot().state !== before) {
+      savedSteps = steps
+    }
+    update({ unsaved: unsavedNow() })
+    if (sessions.length > 0) {
+      tabCoordinator.sessionSaved()
+      await refreshToday()
+      await requestPersistence()
+    }
   }
 
   /** Reads today's total from the saved sessions, for the date the timer shows now. */
@@ -738,6 +985,9 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
       }
     },
     askForTimer: () => tabCoordinator.askForTimer(),
+    addTag: (name) => changeTag((tags, at) => addTagRule(tags, name, newId(), at)),
+    renameTag: (tagId, name) => changeTag((tags, at) => renameTagRule(tags, tagId, name, at)),
+    deleteTag: (tagId) => changeTag((tags, at) => deleteTagRule(tags, tagId, at)),
     settled: async () => {
       let current: Promise<void>
       do {

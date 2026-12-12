@@ -44,6 +44,10 @@
  *   without coordination (D-88), and being out of date changes nothing.
  * - The tab in charge tells the others when it saves a session, so their
  *   Today's total follows (D-82).
+ * - Any tab that changes a tag tells the others, so they read their tags
+ *   from the database again (D-103). The notice carries no tag data, so
+ *   there is nothing in it to trust; older tabs (8b and before) don't know
+ *   it and ignore it, like any message they can't read.
  */
 
 /** The lock held by the tab that runs the timer. */
@@ -159,6 +163,8 @@ export interface TabHandlers {
   readonly handOver: () => Promise<HandedOver | null>
   /** The tab in charge saved a session. */
   readonly sessionSavedElsewhere: () => void
+  /** Another tab changed a tag: read the tags from the database again (D-103). Nothing comes with it. */
+  readonly tagsChangedElsewhere: () => void
   /** The role changed. */
   readonly onRole: (role: TabRole) => void
 }
@@ -171,6 +177,8 @@ export interface TabCoordinator {
   readonly askForTimer: () => void
   /** Tells the other tabs a session was saved, so they read Today's total again. */
   readonly sessionSaved: () => void
+  /** Tells the other tabs a tag changed, so they read their tags again (D-103). The notice carries no tag data. */
+  readonly tagsChanged: () => void
   /**
    * This tab is out of date (D-95): a newer version upgraded the database, or
    * the database is newer than this tab can open. For good, until a reload.
@@ -197,6 +205,8 @@ type Message =
   | { readonly type: 'reload'; readonly request: string }
   /** The tab in charge saved a session (D-82). */
   | { readonly type: 'session_saved' }
+  /** A tab changed a tag (D-103). Deliberately empty: each tab reads the tags from the database itself. */
+  | { readonly type: 'tags_changed' }
 
 /** A lock this tab holds. */
 interface Held {
@@ -252,7 +262,8 @@ function readMessage(data: unknown): Message | null {
   const field = (name: string): unknown => (Object.hasOwn(fields, name) ? fields[name] : undefined)
   const type = field('type')
   const request = field('request')
-  if (type === 'session_saved') {
+  // Nothing else in these is read: whatever else a message holds is ignored.
+  if (type === 'session_saved' || type === 'tags_changed') {
     return { type }
   }
   if (typeof request !== 'string') {
@@ -533,6 +544,9 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
       case 'session_saved':
         handlers.sessionSavedElsewhere()
         return
+      case 'tags_changed':
+        handlers.tagsChangedElsewhere()
+        return
     }
   }
 
@@ -623,6 +637,7 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
       )
     },
     sessionSaved: () => post({ type: 'session_saved' }),
+    tagsChanged: () => post({ type: 'tags_changed' }),
     outOfDate: (runningTimer) => {
       outOfDate = true
       if (locks === undefined || run === 0) {

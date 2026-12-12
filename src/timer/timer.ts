@@ -1,8 +1,9 @@
 /**
  * The timer screen's logic (spec 3, 6.1, 6.2): the current focus session or
- * break, the long-break cycle, what comes next, and the presets, which change
- * only between runs (D-90). Pure functions over plain data; no React,
- * browser timers, storage or alerts.
+ * break, the long-break cycle, what comes next, the presets, which change
+ * only between runs (D-90), and the chosen tag, which carries over from one
+ * focus session to the next (D-100). Pure functions over plain data; no
+ * React, browser timers, storage or alerts.
  *
  * Every operation takes a TimerContext: the current time, the device's time
  * zone and a session ID generator. Nothing here reads the clock, so tests
@@ -52,6 +53,7 @@ import {
   sameLengths,
 } from './presets.ts'
 import { endFocusSession, type FocusEnd } from './session.ts'
+import { type Tag, TAG_WORDS, tagInUse } from './tags.ts'
 import {
   type BreakMode,
   isUuid,
@@ -75,7 +77,6 @@ export interface TimerContext {
 export interface FocusTimer {
   readonly mode: 'focus'
   readonly countdown: OpenCountdown
-  readonly tagId: string | null
   /** The device's time zone when the session started; null until then (D-10). */
   readonly timeZone: string | null
 }
@@ -99,6 +100,14 @@ export interface TimerState {
    * is gone carries on are they that record's lengths (D-93).
    */
   readonly preset: PresetLengths
+  /**
+   * The chosen tag's ID, or null for no tag (D-100). It belongs to the timer,
+   * not to one run: every following focus session keeps it (after a break,
+   * Stop, a discarded session, an auto-end or a new day) until another tag or
+   * no tag is chosen, or the tag is deleted (dropMissingTag). A focus session
+   * is saved with the tag chosen when it ends. Breaks have no tag.
+   */
+  readonly tagId: string | null
   /** The current run. Never ended: when a run ends, the next one is put in its place. */
   readonly timer: Timer
   readonly cycle: Cycle
@@ -143,7 +152,11 @@ export interface TimerView {
   readonly remainingSeconds: number
   /** Share of the planned length done, from 0 to 1, for the progress bar (D-32). */
   readonly progress: number
-  /** The focus session's tag; always null during a break. */
+  /**
+   * The chosen tag's ID, in every mode (D-100): during focus, the session's
+   * tag; during a break, the tag the next focus session will get (the Up next
+   * line names it). Null for no tag.
+   */
   readonly tagId: string | null
   /**
    * Session dots filled, at most longBreakAfter (spec 3.4): today's count
@@ -174,8 +187,9 @@ function idle(plannedMinutes: number): IdleCountdown {
   return { status: 'idle', plannedMinutes }
 }
 
+/** A focus timer that hasn't started. The chosen tag isn't part of it: it stays with the state (D-100). */
 function freshFocus(preset: PresetLengths): FocusTimer {
-  return { mode: 'focus', countdown: idle(preset.focusMinutes), tagId: null, timeZone: null }
+  return { mode: 'focus', countdown: idle(preset.focusMinutes), timeZone: null }
 }
 
 function offeredBreak(preset: PresetLengths, mode: BreakMode): BreakTimer {
@@ -194,8 +208,8 @@ const applied = (state: TimerState): Step => ({ state, ended: null, error: null 
 /**
  * Starts the timer screen on a fresh focus timer, with the preset `presetId`
  * selected, or the first preset in use if that one is missing or deleted (or
- * no ID is given). Throws a RangeError if no preset is in use, or the
- * selected one's lengths are out of range.
+ * no ID is given), and no tag chosen. Throws a RangeError if no preset is in
+ * use, or the selected one's lengths are out of range.
  */
 export function createTimerState(presets: readonly Preset[], presetId?: string): TimerState {
   const selected = (presetId === undefined ? undefined : presetInUse(presets, presetId)) ?? presetsInUse(presets).at(0)
@@ -206,7 +220,7 @@ export function createTimerState(presets: readonly Preset[], presetId?: string):
   if (!checked.ok) {
     throw new RangeError(Object.values(checked.errors).join(' '))
   }
-  return { presets, presetId: selected.id, preset: checked.value, timer: freshFocus(checked.value), cycle: NEW_CYCLE }
+  return { presets, presetId: selected.id, preset: checked.value, tagId: null, timer: freshFocus(checked.value), cycle: NEW_CYCLE }
 }
 
 /** Is a run under way: a focus session or break that has started and not ended? */
@@ -272,7 +286,8 @@ function finishRun(state: TimerState, countdown: EndedCountdown, context: TimerC
   if (timer.timeZone === null) {
     throw new Error('A focus session that has started always has a time zone.')
   }
-  const ended = endFocusSession(countdown, { tagId: timer.tagId, timeZone: timer.timeZone, newSessionId: context.newId })
+  // Saved with the tag chosen now, as it ends (D-100).
+  const ended = endFocusSession(countdown, { tagId: state.tagId, timeZone: timer.timeZone, newSessionId: context.newId })
   if (ended.type === 'focus_discarded') {
     return { state: settleSelection({ ...state, timer: freshFocus(preset) }), ended, error: null }
   }
@@ -391,15 +406,40 @@ export function setPlannedMinutes(state: TimerState, minutes: unknown, context: 
   })
 }
 
-/** Sets or clears (null) the focus session's tag, before or during the session (D-09). */
-export function setTag(state: TimerState, tagId: string | null, context: TimerContext): Step {
+/**
+ * Chooses a tag, or no tag (null), during focus, before or during the
+ * session (D-09); it stays chosen for the focus sessions after it (D-100).
+ * Refused during a break, where the picker isn't shown, and for an ID that
+ * isn't one of `tags` in use. Choosing the tag already chosen changes nothing.
+ */
+export function setTag(state: TimerState, tagId: string | null, tags: readonly Tag[], context: TimerContext): Step {
   return act(state, context, (current) => {
-    const { timer } = current
-    if (timer.mode !== 'focus') {
+    if (current.timer.mode !== 'focus') {
       return TIMER_ERRORS.tagOnBreak
     }
-    return applied({ ...current, timer: { ...timer, tagId } })
+    if (tagId !== null && tagInUse(tags, tagId) === undefined) {
+      return TAG_WORDS.unknownTag
+    }
+    return tagId === current.tagId ? applied(current) : applied({ ...current, tagId })
   })
+}
+
+/**
+ * The drop rule (D-103): clears the chosen tag if it isn't one of `tags` in
+ * use (it was deleted, here or in another tab), in any mode and status, a
+ * running or paused session included, which is then saved with no tag.
+ * `tags` null means they couldn't be read: the chosen tag is kept as it is,
+ * never cleared on a guess. Returns the same state when nothing changes.
+ *
+ * Not an action the user takes on what they see, so it doesn't catch up with
+ * the clock first: a run that ran out is still ended by the next tick, at the
+ * moment it really ended (D-64).
+ */
+export function dropMissingTag(state: TimerState, tags: readonly Tag[] | null): TimerState {
+  if (tags === null || state.tagId === null || tagInUse(tags, state.tagId) !== undefined) {
+    return state
+  }
+  return { ...state, tagId: null }
 }
 
 // --- Changing presets (D-90, D-91) ----------------------------------------
@@ -547,7 +587,7 @@ export function viewTimer(state: TimerState, context: TimerContext): TimerView {
     elapsedSeconds,
     remainingSeconds: plannedSeconds - elapsedSeconds,
     progress: elapsedSeconds / plannedSeconds,
-    tagId: timer.mode === 'focus' ? timer.tagId : null,
+    tagId: state.tagId,
     dots: Math.min(dotsShown(cycle, timer.mode, today), preset.longBreakAfter),
     longBreakAfter: preset.longBreakAfter,
     focusSession: focusSessionNumber(cycle, timer.mode, today, preset.longBreakAfter),

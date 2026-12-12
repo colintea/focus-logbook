@@ -122,7 +122,7 @@ export function isLocalDate(value: string): boolean {
 /** A UUID in its usual text form: hex digits in groups of 8-4-4-4-12. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** Is `value` a UUID in its usual text form (a session's, a preset's)? */
+/** Is `value` a UUID in its usual text form (a session's, a preset's, a tag's)? */
 export function isUuid(value: string): boolean {
   return UUID.test(value)
 }
@@ -143,6 +143,8 @@ export type SessionCheck =
   | 'fields'
   /** The ID isn't in UUID format. */
   | 'id'
+  /** The tag ID isn't a UUID or null (D-104). */
+  | 'tag_id'
   /** A time doesn't parse: not an exact UTC time in whole seconds. */
   | 'timestamps'
   /** The local date isn't a real calendar date. */
@@ -224,7 +226,9 @@ function utcSecond(value: string): number {
 /**
  * Checks a session record from outside this tab's own memory, such as one
  * handed over by another tab (D-89), against the session rules (spec 9): an
- * ID in UUID format, times that parse in whole seconds, start before end,
+ * ID in UUID format, a tag ID that is a UUID or null (D-104; whether it names
+ * a tag in use doesn't matter, since a deleted or unknown tag reads as no tag,
+ * D-102), times that parse in whole seconds, start before end,
  * stretches inside the session, not overlapping and adding up to the focused
  * seconds, focused time at least 15 minutes and no more than the planned
  * length, a planned length within spec 3.3, a known outcome, a real local
@@ -256,6 +260,9 @@ export function checkSessionRecord(input: unknown): SessionCheckResult {
 
     if (!isUuid(id)) {
       failSession('id')
+    }
+    if (tagId !== null && !isUuid(tagId)) {
+      failSession('tag_id')
     }
     const start = utcSecond(startedAt)
     const end = utcSecond(endedAt)

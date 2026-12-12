@@ -31,10 +31,23 @@ export const DEEP_WORK: Preset = presetRecord('0b9d2f4e-6a1c-4c3e-9f57-2d8e1a7b3
 export const POMODORO_AND_DEEP_WORK: readonly Preset[] = [POMODORO_PRESET, DEEP_WORK]
 
 /**
- * A timer record in the format slice 7b saved (version 1, D-87): the same
- * timer, with no preset ID. Older tabs and databases hold these (D-93).
+ * A timer record in the format slices 8a and 8b saved (version 2, D-93): the
+ * same timer, with the chosen tag kept on the focus run instead of the state,
+ * and none during a break, where version 2 had nowhere to keep it (D-104).
+ * Older tabs and databases hold these.
+ */
+export function asVersion2(saved: SavedTimer): unknown {
+  const { tagId, timer, ...state } = saved.state
+  const run = timer.mode === 'focus' ? { mode: timer.mode, countdown: timer.countdown, tagId, timeZone: timer.timeZone } : timer
+  return { version: 2, savedAt: saved.savedAt, state: { presetId: state.presetId, preset: state.preset, timer: run, cycle: state.cycle } }
+}
+
+/**
+ * A timer record in the format slice 7b saved (version 1, D-87): as version
+ * 2, with no preset ID. Older tabs and databases hold these (D-93).
  */
 export function asVersion1(saved: SavedTimer): unknown {
-  const { presetId: _presetId, ...state } = saved.state
-  return { version: 1, savedAt: saved.savedAt, state }
+  const v2 = asVersion2(saved) as { readonly savedAt: string; readonly state: Record<string, unknown> }
+  const { presetId: _presetId, ...state } = v2.state
+  return { version: 1, savedAt: v2.savedAt, state }
 }

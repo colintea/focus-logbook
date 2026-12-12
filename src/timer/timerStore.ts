@@ -11,6 +11,10 @@
  * and edits do nothing and ticks don't advance it. `load` puts the timer in
  * place, `unload` takes it away again.
  *
+ * The session log also tells it which tags are in use (`setTagsInUse`), as it
+ * reads them: choosing a tag checks against them, and a chosen tag that is
+ * no longer in use is dropped (D-103).
+ *
  * No timer rules live here. Each button press or tick runs one timer.ts
  * operation with the device inputs from `contextAt`, and the words come from
  * display.ts. It is plain TypeScript with a subscribe/getSnapshot pair: React
@@ -21,15 +25,18 @@ import { announcement, type TimerAction } from './display.ts'
 import { type Preset, type PresetDraft, pomodoroPreset } from './presets.ts'
 import { type CheckedSavedTimer, restoreTimer, type RestoredTimer } from './savedTimer.ts'
 import type { SessionRecord } from './session.ts'
+import type { Tag } from './tags.ts'
 import {
   addPreset,
   advanceTimer,
   createTimerState,
   deletePreset,
+  dropMissingTag,
   editPreset,
   pauseTimer,
   resumeTimer,
   setPlannedMinutes,
+  setTag,
   skipBreak,
   startTimer,
   type Step,
@@ -87,6 +94,22 @@ export interface TimerStore {
   readonly editPreset: (presetId: string, draft: PresetDraft) => string | null
   readonly deletePreset: (presetId: string) => string | null
   /**
+   * Chooses a tag, or no tag (null), during focus, before or during the
+   * session (D-09, D-100): a timer step. Refused during a break, and for an
+   * ID that isn't a tag in use as of the last setTagsInUse (while the tags can't
+   * be read, only "No tag" is accepted). Returns why it was refused, in the
+   * words the screen shows, or null once applied.
+   */
+  readonly setTag: (tagId: string | null) => string | null
+  /**
+   * The tags in use, as the session log just read them, or null while they
+   * can't be read (D-103). Choosing a tag checks against them. In the tab
+   * running the timer, a chosen tag that isn't one of them is dropped at
+   * once, in any timer state: a timer step, so it is saved. Null keeps the
+   * chosen tag as it is.
+   */
+  readonly setTagsInUse: (tags: readonly Tag[] | null) => void
+  /**
    * Makes `text` the latest announcement, for a change the screen words
    * itself: a preset switch, "Deep work selected" (D-99). It is read out from
    * the same status region as the timer's own announcements. Does nothing
@@ -95,10 +118,12 @@ export interface TimerStore {
   readonly announce: (text: string) => void
   /**
    * Puts the timer in place and runs it from now on, with the presets read
-   * from storage (D-93): a checked saved timer, replayed at the current time
-   * (D-64, D-86), or a fresh focus timer for null. A focus session that ended
-   * while the app was closed joins `records`. Returns whether the replay
-   * changed the saved state, in which case the record is saved again.
+   * from storage (D-93) and the tags of the last setTagsInUse (D-103): a checked
+   * saved timer, replayed at the current time (D-64, D-86), or a fresh focus
+   * timer for null. A focus session that ended while the app was closed joins
+   * `records`. Returns whether the replay changed the saved state (a run
+   * ended, or a deleted tag was dropped, say), in which case the record is
+   * saved again.
    */
   readonly load: (saved: CheckedSavedTimer | null, presets: readonly Preset[]) => boolean
   /**
@@ -139,6 +164,8 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     loaded: false,
   }
   const listeners = new Set<() => void>()
+  /** The tags in use as of the last setTagsInUse, or null while they can't be read (or haven't been yet). */
+  let tags: readonly Tag[] | null = null
 
   function publish(next: TimerSnapshot): void {
     const unchanged =
@@ -200,6 +227,17 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     addPreset: (draft) => apply((state, context) => addPreset(state, draft, context)),
     editPreset: (presetId, draft) => apply((state, context) => editPreset(state, presetId, draft, context)),
     deletePreset: (presetId) => apply((state, context) => deletePreset(state, presetId, context)),
+    setTag: (tagId) => apply((state, context) => setTag(state, tagId, tags ?? [], context)),
+    setTagsInUse: (next) => {
+      tags = next
+      if (!snapshot.loaded) {
+        return // Nothing runs here: the tags are used when the timer is loaded.
+      }
+      const state = dropMissingTag(snapshot.state, next)
+      if (state !== snapshot.state) {
+        publish({ ...snapshot, state, view: viewTimer(state, contextAt()) })
+      }
+    },
     announce: (text) => {
       if (snapshot.loaded) {
         publish({ ...snapshot, announcement: text })
@@ -208,7 +246,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     load: (saved, presets) => {
       const context = contextAt()
       const restored: RestoredTimer =
-        saved === null ? { state: createTimerState(presets), ended: null, changed: false } : restoreTimer(saved, presets, context)
+        saved === null ? { state: createTimerState(presets), ended: null, changed: false } : restoreTimer(saved, presets, tags, context)
       const { state, ended } = restored
       publish({
         state,

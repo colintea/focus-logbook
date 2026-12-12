@@ -6,11 +6,14 @@ import {
   POMODORO_AND_DEEP_WORK,
   POMODORO_PRESET,
 } from '../testing/presets.ts'
+import { AZ_104, READING_DELETED, tagRecord, WRITING } from '../testing/tags.ts'
 import { POMODORO, POMODORO_ID } from './defaults.ts'
 import type { SessionRecord } from './session.ts'
+import { TAG_WORDS } from './tags.ts'
 import {
   advanceTimer,
   createTimerState,
+  dropMissingTag,
   pauseTimer,
   resumeTimer,
   setPlannedMinutes,
@@ -19,6 +22,7 @@ import {
   startTimer,
   type Step,
   stopFocus,
+  switchPreset,
   TIMER_ERRORS,
   type TimerContext,
   type TimerState,
@@ -41,6 +45,12 @@ const at = (minutes: number, seconds = 0): number => T0 + minutes * MINUTE + sec
 const iso = (instant: number): string => new Date(instant).toISOString()
 
 let sessionIds = 0
+
+/** A third tag, for changing tags mid-session. */
+const CODING = tagRecord(4, 'Coding')
+
+/** The tags in use in these tests. */
+const TAGS = [AZ_104, WRITING, CODING]
 
 /** The inputs for one operation: a fixed time and an explicit zone (Toronto unless named). */
 function ctx(now: number, timeZone = TORONTO): TimerContext {
@@ -362,8 +372,8 @@ describe('what comes next (D-61)', () => {
     expect(viewTimer(step.state, ctx(at(15)))).toMatchObject({ mode: 'short_break', status: 'idle', plannedMinutes: 5 })
   })
 
-  it('after Stop with under 15 minutes focused, goes straight back to a fresh focus timer', () => {
-    const tagged = ok(setTag(createTimerState(ONLY_POMODORO), 'tag-reading', ctx(at(0))))
+  it('after Stop with under 15 minutes focused, goes straight back to a fresh focus timer, which keeps the chosen tag (D-100)', () => {
+    const tagged = ok(setTag(createTimerState(ONLY_POMODORO), AZ_104.id, TAGS, ctx(at(0))))
 
     const step = focusThenStop(tagged, at(0), 14)
 
@@ -373,7 +383,7 @@ describe('what comes next (D-61)', () => {
       status: 'idle',
       plannedMinutes: 25,
       elapsedSeconds: 0,
-      tagId: null,
+      tagId: AZ_104.id,
     })
   })
 
@@ -493,46 +503,156 @@ describe('inline length change (D-35)', () => {
   })
 })
 
-describe('tags (D-09)', () => {
+describe('choosing a tag (D-09, D-100)', () => {
   it('can be set before the session and changed or cleared during it, running or paused', () => {
-    let state = ok(setTag(createTimerState(ONLY_POMODORO), 'tag-reading', ctx(at(0))))
+    let state = ok(setTag(createTimerState(ONLY_POMODORO), AZ_104.id, TAGS, ctx(at(0))))
     state = ok(startTimer(state, ctx(at(0))))
-    state = ok(setTag(state, 'tag-writing', ctx(at(5))))
-    expect(viewTimer(state, ctx(at(5))).tagId).toBe('tag-writing')
+    state = ok(setTag(state, WRITING.id, TAGS, ctx(at(5))))
+    expect(viewTimer(state, ctx(at(5))).tagId).toBe(WRITING.id)
     state = ok(pauseTimer(state, ctx(at(10))))
-    state = ok(setTag(state, null, ctx(at(11))))
+    state = ok(setTag(state, null, TAGS, ctx(at(11))))
     expect(viewTimer(state, ctx(at(11))).tagId).toBeNull()
-    state = ok(setTag(state, 'tag-coding', ctx(at(12))))
+    state = ok(setTag(state, CODING.id, TAGS, ctx(at(12))))
     state = ok(resumeTimer(state, ctx(at(12))))
 
-    expect(saved(advanceTimer(state, ctx(at(27)))).tagId).toBe('tag-coding')
+    // Saved with the tag chosen when it ends.
+    expect(saved(advanceTimer(state, ctx(at(27)))).tagId).toBe(CODING.id)
   })
 
-  it('saves a session untagged when the tag was cleared', () => {
-    let state = ok(setTag(createTimerState(ONLY_POMODORO), 'tag-reading', ctx(at(0))))
+  it('saves a session untagged when "No tag" was chosen during it', () => {
+    let state = ok(setTag(createTimerState(ONLY_POMODORO), AZ_104.id, TAGS, ctx(at(0))))
     state = ok(startTimer(state, ctx(at(0))))
-    state = ok(setTag(state, null, ctx(at(5))))
+    state = ok(setTag(state, null, TAGS, ctx(at(5))))
 
     expect(saved(advanceTimer(state, ctx(at(25)))).tagId).toBeNull()
   })
 
-  it('is refused for breaks, offered or running', () => {
+  it('is refused for breaks, offered or running, where the picker is not shown', () => {
     const offered = completeRun(createTimerState(ONLY_POMODORO), at(0)).state
     const running = ok(startTimer(offered, ctx(at(25))))
 
-    expect(setTag(offered, 'tag-reading', ctx(at(25)))).toEqual({ state: offered, ended: null, error: TIMER_ERRORS.tagOnBreak })
-    expect(setTag(running, 'tag-reading', ctx(at(26)))).toEqual({ state: running, ended: null, error: TIMER_ERRORS.tagOnBreak })
-    expect(viewTimer(running, ctx(at(26))).tagId).toBeNull()
+    expect(setTag(offered, AZ_104.id, TAGS, ctx(at(25)))).toEqual({ state: offered, ended: null, error: TIMER_ERRORS.tagOnBreak })
+    expect(setTag(running, AZ_104.id, TAGS, ctx(at(26)))).toEqual({ state: running, ended: null, error: TIMER_ERRORS.tagOnBreak })
+    expect(setTag(running, null, TAGS, ctx(at(26))).error).toBe(TIMER_ERRORS.tagOnBreak)
+    expect(TIMER_ERRORS.tagOnBreak).toBe('Breaks have no tag.')
+  })
+
+  it("refuses an ID that isn't a tag in use: deleted, unknown, or with no tags at all", () => {
+    const ready = createTimerState(ONLY_POMODORO)
+    const refused = { state: ready, ended: null, error: TAG_WORDS.unknownTag }
+
+    expect(setTag(ready, READING_DELETED.id, [...TAGS, READING_DELETED], ctx(at(0)))).toEqual(refused)
+    expect(setTag(ready, tagRecord(99, 'Elsewhere').id, TAGS, ctx(at(0)))).toEqual(refused)
+    expect(setTag(ready, AZ_104.id, [], ctx(at(0)))).toEqual(refused)
+    expect(TAG_WORDS.unknownTag).toBe("That tag doesn't exist.")
+    // "No tag" needs no tag list.
+    expect(ok(setTag(ready, null, [], ctx(at(0))))).toBe(ready)
+  })
+
+  it('choosing the tag already chosen changes nothing, so it is not a step', () => {
+    const tagged = ok(setTag(createTimerState(ONLY_POMODORO), AZ_104.id, TAGS, ctx(at(0))))
+    expect(ok(setTag(tagged, AZ_104.id, TAGS, ctx(at(1))))).toBe(tagged)
   })
 
   it('is refused after the session ended, even when the end is only noticed then', () => {
-    let state = ok(setTag(createTimerState(ONLY_POMODORO), 'tag-reading', ctx(at(0))))
+    let state = ok(setTag(createTimerState(ONLY_POMODORO), AZ_104.id, TAGS, ctx(at(0))))
     state = ok(startTimer(state, ctx(at(0))))
 
-    const step = setTag(state, 'tag-writing', ctx(at(26)))
+    const step = setTag(state, WRITING.id, TAGS, ctx(at(26)))
 
     expect(step.error).toBe(TIMER_ERRORS.alreadyEnded)
-    expect(saved(step).tagId).toBe('tag-reading')
+    expect(saved(step).tagId).toBe(AZ_104.id)
+  })
+})
+
+describe('the chosen tag carries over to the next focus session (D-100)', () => {
+  const taggedReady = () => ok(setTag(createTimerState(ONLY_POMODORO), AZ_104.id, TAGS, ctx(at(0))))
+
+  it('after a completed session: the break on offer, the break running, and the focus timer after it keep it; the view shows it in every mode', () => {
+    const ended = completeRun(taggedReady(), at(0))
+    expect(saved(ended).tagId).toBe(AZ_104.id)
+    expect(viewTimer(ended.state, ctx(at(25)))).toMatchObject({ mode: 'short_break', status: 'idle', tagId: AZ_104.id })
+
+    const breakRunning = ok(startTimer(ended.state, ctx(at(25))))
+    expect(viewTimer(breakRunning, ctx(at(26)))).toMatchObject({ mode: 'short_break', status: 'running', tagId: AZ_104.id })
+
+    const next = completeRun(ended.state, at(25)).state
+    expect(viewTimer(next, ctx(at(30)))).toMatchObject({ mode: 'focus', status: 'idle', tagId: AZ_104.id })
+    // And the session after it is saved with it, with nothing chosen again.
+    expect(saved(completeRun(next, at(30))).tagId).toBe(AZ_104.id)
+  })
+
+  it('after Skip break, after Stop at 15+ minutes, and after a long break', () => {
+    const skipped = ok(skipBreak(completeRun(taggedReady(), at(0)).state, ctx(at(25))))
+    expect(viewTimer(skipped, ctx(at(25)))).toMatchObject({ mode: 'focus', tagId: AZ_104.id })
+
+    const stopped = focusThenStop(taggedReady(), at(0), 20)
+    expect(saved(stopped).tagId).toBe(AZ_104.id)
+    expect(stopped.state.tagId).toBe(AZ_104.id)
+
+    const four = completeSessions(taggedReady(), at(0), 4)
+    expect(four.state.timer.mode).toBe('long_break')
+    const afterLong = completeRun(four.state, four.now).state
+    expect(viewTimer(afterLong, ctx(four.now + 15 * MINUTE))).toMatchObject({ mode: 'focus', dots: 0, tagId: AZ_104.id })
+  })
+
+  it('after an auto-ended session (D-65), and on a new day', () => {
+    let state = ok(startTimer(taggedReady(), ctx(at(0))))
+    state = ok(pauseTimer(state, ctx(at(20))))
+    const autoEnded = advanceTimer(state, ctx(at(80)))
+    expect(saved(autoEnded)).toMatchObject({ outcome: 'auto_ended', tagId: AZ_104.id })
+    expect(autoEnded.state.tagId).toBe(AZ_104.id)
+
+    const nextMorning = at(24 * 60)
+    expect(viewTimer(autoEnded.state, ctx(nextMorning))).toMatchObject({ mode: 'focus', dots: 0, tagId: AZ_104.id, today: '2026-12-09' })
+  })
+
+  it('a fresh timer has no tag; a preset switch keeps the chosen one', () => {
+    expect(createTimerState(POMODORO_AND_DEEP_WORK).tagId).toBeNull()
+    const switched = ok(switchPreset(ok(setTag(createTimerState(POMODORO_AND_DEEP_WORK), AZ_104.id, TAGS, ctx(at(0)))), DEEP_WORK.id, ctx(at(1))))
+    expect(switched).toMatchObject({ presetId: DEEP_WORK.id, tagId: AZ_104.id })
+  })
+})
+
+describe('the drop rule: a chosen tag no longer in use is cleared (D-103)', () => {
+  const deleted = { ...AZ_104, deleted: true }
+  const taggedReady = () => ok(setTag(createTimerState(ONLY_POMODORO), AZ_104.id, TAGS, ctx(at(0))))
+
+  /** The chosen tag in every mode and status: ready, running, paused, a break on offer, running and paused. */
+  function everyState(): readonly [string, TimerState][] {
+    const ready = taggedReady()
+    const running = ok(startTimer(ready, ctx(at(0))))
+    const paused = ok(pauseTimer(running, ctx(at(5))))
+    const offered = completeRun(ready, at(0)).state
+    const breakRunning = ok(startTimer(offered, ctx(at(25))))
+    const breakPaused = ok(pauseTimer(breakRunning, ctx(at(26))))
+    return [
+      ['focus ready', ready],
+      ['focus running', running],
+      ['focus paused', paused],
+      ['a break on offer', offered],
+      ['a break running', breakRunning],
+      ['a break paused', breakPaused],
+    ]
+  }
+
+  it.each(everyState())('clears it with %s, changing nothing else', (_name, state) => {
+    expect(dropMissingTag(state, [deleted, WRITING])).toEqual({ ...state, tagId: null })
+    expect(dropMissingTag(state, [WRITING])).toEqual({ ...state, tagId: null })
+    expect(dropMissingTag(state, [])).toEqual({ ...state, tagId: null })
+  })
+
+  it.each(everyState())("keeps it with %s when the tags couldn't be read, or it is still in use: the same state", (_name, state) => {
+    expect(dropMissingTag(state, null)).toBe(state)
+    expect(dropMissingTag(state, TAGS)).toBe(state)
+    expect(dropMissingTag({ ...state, tagId: null }, [])).toEqual({ ...state, tagId: null })
+  })
+
+  it('a running session whose tag was dropped is saved with no tag', () => {
+    const running = dropMissingTag(ok(startTimer(taggedReady(), ctx(at(0)))), [deleted])
+    const ended = advanceTimer(running, ctx(at(25)))
+    expect(saved(ended).tagId).toBeNull()
+    expect(viewTimer(ended.state, ctx(at(25)))).toMatchObject({ mode: 'short_break', tagId: null })
   })
 })
 
