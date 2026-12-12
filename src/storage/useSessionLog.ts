@@ -19,7 +19,18 @@ export function useSessionLog(): SessionLogSnapshot {
   return useSyncExternalStore(log.subscribe, log.getSnapshot, log.getSnapshot)
 }
 
-/** What the page can ask of the session log: Use here (D-81). */
-export function useSessionLogActions(): Pick<SessionLog, 'askForTimer'> {
-  return { askForTimer: useLog().askForTimer }
+/**
+ * The session log's snapshot and change listener, for a screen that must act
+ * on a change before it re-renders: the tag picker closes when the tags stop
+ * being readable, while focus is still inside it (D-107).
+ */
+export function useSessionLogSource(): Pick<SessionLog, 'getSnapshot' | 'subscribe'> {
+  const { getSnapshot, subscribe } = useLog()
+  return { getSnapshot, subscribe }
+}
+
+/** What the page can ask of the session log: Use here (D-81), and a new tag from the tag picker (D-101). */
+export function useSessionLogActions(): Pick<SessionLog, 'askForTimer' | 'addTag'> {
+  const { askForTimer, addTag } = useLog()
+  return { askForTimer, addTag }
 }

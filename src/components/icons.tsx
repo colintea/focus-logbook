@@ -216,3 +216,65 @@ export function PencilIcon({ className }: IconProps) {
     </svg>
   )
 }
+
+/** A small icon drawn on the same 24-unit grid, at `size` px. */
+function SmallIcon({ className, size, strokeWidth, children }: IconProps & { size: number; strokeWidth: number; children: ReactNode }) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  )
+}
+
+/**
+ * The tag on the tag pill (D-101), the sidebar's Tags icon redrawn small:
+ * 12 px in the chosen pill, 14 px beside "Add tag", as in the mockup, with
+ * heavier lines so it holds up at that size.
+ */
+export function TagIcon({ className, size }: IconProps & { size: 12 | 14 }) {
+  return (
+    <SmallIcon className={className} size={size} strokeWidth={size === 12 ? 2 : 1.8}>
+      <path d="M3 12V4h8l10 10-8 8L3 12z" />
+      <circle cx="7.5" cy="7.5" r="1.2" />
+    </SmallIcon>
+  )
+}
+
+/** 14 px, beside the tag picker's field. */
+export function SearchIcon({ className }: IconProps) {
+  return (
+    <SmallIcon className={className} size={14} strokeWidth={2}>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l4 4" />
+    </SmallIcon>
+  )
+}
+
+/** 14 px, before Create tag “…” in the tag picker. */
+export function PlusIcon({ className }: IconProps) {
+  return (
+    <SmallIcon className={className} size={14} strokeWidth={2}>
+      <path d="M12 5v14M5 12h14" />
+    </SmallIcon>
+  )
+}
+
+/** 14 px, the check on the tag picker's current choice. */
+export function CheckIcon({ className }: IconProps) {
+  return (
+    <SmallIcon className={className} size={14} strokeWidth={2.2}>
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </SmallIcon>
+  )
+}

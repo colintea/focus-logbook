@@ -177,9 +177,9 @@
 }
 
 /*
- * The tag picker's place during focus (slice 9; empty for now) and the
- * "Next" line during a break. The same height either way, so nothing moves
- * when the mode changes.
+ * The tag pill during focus (TagPicker.css) and the "Up next" line during a
+ * break, in the same place (D-100, D-101). The same height either way, so
+ * nothing moves when the mode changes.
  */
 .timer-below {
   display: flex;

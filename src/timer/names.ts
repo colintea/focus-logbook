@@ -1,7 +1,7 @@
 /**
- * Names people give things: presets now, tags in slice 9 (spec 3.6, 6.1;
- * D-42, D-91). One set of rules for both, so there is one rule to explain
- * and one function to test.
+ * Names people give things: presets and tags (spec 3.6, 6.1; D-42, D-91,
+ * D-102). One set of rules for both, so there is one rule to explain and one
+ * function to test.
  */
 
 /** The longest name, in characters, once the spaces at its ends are removed. */
@@ -37,4 +37,13 @@ function nameKey(name: string): string {
  */
 export function sameName(a: string, b: string): boolean {
   return nameKey(a) === nameKey(b)
+}
+
+/**
+ * Whether `name` contains `text`, compared the same way as sameName (D-101):
+ * ignoring upper and lower case and the spaces at the ends of `text`, so
+ * "study" finds "AZ-104 Study". The tag picker filters with it.
+ */
+export function nameIncludes(name: string, text: string): boolean {
+  return nameKey(name).includes(nameKey(text))
 }

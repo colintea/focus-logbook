@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEEP_WORK, POMODORO_PRESET, presetRecord } from '../testing/presets.ts'
+import { AZ_104, WRITING } from '../testing/tags.ts'
 import { dotsShown } from './cycle.ts'
 import { POMODORO } from './defaults.ts'
 import {
@@ -22,6 +23,7 @@ import {
   pauseTimer,
   resumeTimer,
   setPlannedMinutes,
+  setTag,
   skipBreak,
   startTimer,
   type Step,
@@ -33,6 +35,7 @@ import {
   type TimerView,
   viewTimer,
 } from './timer.ts'
+import { chosenTagName } from './tagPicker.ts'
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
@@ -318,8 +321,8 @@ describe('session dots (spec 3.4; D-67)', () => {
 })
 
 describe('nextLine', () => {
-  /** The "Up next" line for a state at a moment. */
-  const next = (state: TimerState, now: number) => nextLine(view(state, now), state.preset)
+  /** The "Up next" line for a state at a moment, with no tag chosen. */
+  const next = (state: TimerState, now: number) => nextLine(view(state, now), state.preset, null)
 
   it('shows the next focus session and its length during a break, offered, running or paused', () => {
     const shortBreak = shortBreakOffered()
@@ -368,9 +371,42 @@ describe('nextLine', () => {
     }
   })
 
-  it('is empty during focus, where the tag picker goes', () => {
+  it('is empty during focus, where the tag pill goes', () => {
     expect(next(fresh(), at(0))).toBeNull()
     expect(next(ok(startTimer(fresh(), ctx(at(0)))), at(1))).toBeNull()
+    expect(nextLine(view(fresh(), at(0)), POMODORO, 'AZ-104 study')).toBeNull()
+  })
+
+  // Spec 14 (D-100, D-106): the Up next line names the tag the next session will get.
+  describe('the tag the next session will get (D-100, D-106)', () => {
+    const TAGS = [AZ_104, WRITING]
+    /** A short break offered after a session with `tagId` chosen, and its Up next line as the screen builds it. */
+    function lineAfterSessionWith(tagId: string | null, tags: typeof TAGS | null, lastRead: typeof TAGS | null): string | null {
+      const tagged = ok(setTag(fresh(), tagId, TAGS, ctx(at(0))))
+      const onBreak = completeRun(tagged, at(0)).state
+      const breakView = view(onBreak, at(25))
+      expect(breakView.mode).toBe('short_break')
+      // The view carries the chosen tag during the break (D-100); the screen names it.
+      return nextLine(breakView, onBreak.preset, chosenTagName(breakView.tagId, tags, lastRead))
+    }
+
+    it('ends with the tag’s name: "Up next: Focus · Session 2 · 25:00 · AZ-104 study"', () => {
+      expect(lineAfterSessionWith(AZ_104.id, TAGS, TAGS)).toBe('Up next: Focus · Session 2 · 25:00 · AZ-104 study')
+      expect(lineAfterSessionWith(WRITING.id, TAGS, TAGS)).toBe('Up next: Focus · Session 2 · 25:00 · Writing')
+    })
+
+    it('with no tag, ends at the length, as before', () => {
+      expect(lineAfterSessionWith(null, TAGS, TAGS)).toBe('Up next: Focus · Session 2 · 25:00')
+    })
+
+    it('while the tags can’t be read, keeps the name from the last list read (D-106)', () => {
+      expect(lineAfterSessionWith(AZ_104.id, null, TAGS)).toBe('Up next: Focus · Session 2 · 25:00 · AZ-104 study')
+    })
+
+    it('ends "· Tag" for a chosen tag whose name was never read (D-106)', () => {
+      expect(lineAfterSessionWith(AZ_104.id, null, null)).toBe('Up next: Focus · Session 2 · 25:00 · Tag')
+      expect(lineAfterSessionWith(AZ_104.id, null, [WRITING])).toBe('Up next: Focus · Session 2 · 25:00 · Tag')
+    })
   })
 })
 

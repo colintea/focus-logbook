@@ -198,11 +198,12 @@ export interface FocusedControl {
 }
 
 /**
- * Is keyboard focus on the timer's own controls (D-77, D-99)? The time, the
- * timer buttons, the discard prompt and the preset row (a chip, the pencil or
- * + Preset) carry data-timer-control, so whatever is inside them counts; the
- * time edit popover is found by its id. Anything else, such as a sidebar
- * link or the page itself, doesn't.
+ * Is keyboard focus on the timer's own controls (D-77, D-99, D-101)? The
+ * time, the timer buttons, the discard prompt, the preset row (a chip, the
+ * pencil or + Preset), the tag pill and the tag picker carry
+ * data-timer-control, so whatever is inside them counts; the time edit
+ * popover is found by its id. Anything else, such as a sidebar link or the
+ * page itself, doesn't.
  */
 export function isFocusOnTimer(focused: FocusedControl | null): boolean {
   return focused?.closest(`[data-timer-control], #${EDIT_POPOVER_ID}`) != null
@@ -212,8 +213,8 @@ export function isFocusOnTimer(focused: FocusedControl | null): boolean {
  * Whether focus actually moves to `target` (D-77). The popover and the prompt
  * take focus when they open. Every other move happens only when focus is on
  * the timer's own controls (isFocusOnTimer: the time, the edit popover, the
- * timer buttons, the prompt or the preset row, D-99); focus elsewhere on the
- * page, such as a sidebar link, is left alone.
+ * timer buttons, the prompt, the preset row or the tag pill and picker, D-99,
+ * D-101); focus elsewhere on the page, such as a sidebar link, is left alone.
  */
 export function focusToMove(target: FocusTarget | null, focusOnTimer: boolean): FocusTarget | null {
   if (target === 'edit_field' || target === 'keep_going') {

@@ -10,7 +10,9 @@ import { SessionLogContext } from './storage/useSessionLog.ts'
 import { ANSWER_TIMEOUT_MS, TAB_WORDS, type TabDevice, TIMER_LOCK } from './tabs/tabCoordinator.ts'
 import { FakeLocks, FakeTimeouts } from './testing/fakeTabs.ts'
 import { DEEP_WORK, ONLY_POMODORO, POMODORO_AND_DEEP_WORK } from './testing/presets.ts'
+import { AZ_104, WRITING } from './testing/tags.ts'
 import { presetStep, runPresetCommand } from './timer/presetScreen.ts'
+import { runTagChoice } from './timer/tagPicker.ts'
 import { createTimerStore, type TimerStore } from './timer/timerStore.ts'
 import { TimerStoreContext } from './timer/useTimer.ts'
 
@@ -47,7 +49,7 @@ function storeWithClock({ loaded = true } = {}) {
 /**
  * A started session log on a stand-in database that holds `todaySeconds` of
  * sessions for any day asked, whose saves fail if `failSaves`, and whose
- * saved timer is `savedTimer`; with `failOpen`, the database can't be opened
+ * saved timer is `savedTimer`, and whose tags are `tags`; with `failOpen`, the database can't be opened
  * at all; with `closeWith`, the connection then closes under the app for that
  * reason. With `tabs`, it runs on those tab fakes; otherwise uncoordinated.
  */
@@ -59,6 +61,7 @@ async function startedLog(
     failOpen = false,
     closeWith = undefined as ClosedReason | undefined,
     savedTimer = undefined as unknown,
+    tags = [] as unknown[],
     tabs = undefined as TabDevice | undefined,
   } = {},
 ): Promise<SessionLog> {
@@ -70,7 +73,7 @@ async function startedLog(
     },
     readTimer: async () => savedTimer,
     readPresets: async () => [...ONLY_POMODORO],
-    readTags: async () => [],
+    readTags: async () => [...tags],
     changeTags: async () => undefined,
     deleteTimer: async () => undefined,
     sessionsOn: async (localDate) => [
@@ -181,8 +184,38 @@ describe('App', () => {
     expect(html).toMatch(/data-current="false" aria-hidden="true"><svg[^]*?<\/svg>Start break</)
     expect(html).toMatch(/data-current="true"><svg[^]*?<\/svg>Stop</)
     expect(html).toMatch(/data-current="false" aria-hidden="true"><svg[^]*?<\/svg>Skip break</)
-    // During focus the line under the time is empty: the tag picker goes there (slice 9).
+    // During focus the tag pill is under the time, not Up next (D-101).
     expect(html).not.toContain('Up next')
+    expect(html).toContain('<div class="timer-below"><button type="button" class="tag-pill"')
+  })
+
+  it('puts the quiet "Add tag" pill under the time with no tag chosen: named "Add a tag", a timer control that opens a closed dialog (D-101)', () => {
+    const html = renderTimerPage(storeWithClock().store)
+    expect(html).toMatch(
+      /<button type="button" class="tag-pill" data-chosen="false" aria-label="Add a tag" aria-haspopup="dialog" aria-expanded="false" data-timer-control=""><svg[^>]*width="14"[^]*?<\/svg>Add tag<\/button>/,
+    )
+    // The picker is in the page only while it is open.
+    expect(html).not.toContain('class="tag-picker"')
+    expect(html).not.toContain('role="dialog"')
+  })
+
+  it('shows the chosen tag in the pill: named "Tag: AZ-104 study. Change tag", with the 12 px icon (D-101)', async () => {
+    const timer = storeWithClock()
+    const log = await startedLog(timer, { tags: [AZ_104, WRITING] })
+    expect(timer.store.setTag(AZ_104.id)).toBeNull()
+    const html = renderTimerPage(timer.store, log)
+    expect(html).toMatch(
+      /<button type="button" class="tag-pill" data-chosen="true" aria-label="Tag: AZ-104 study. Change tag" aria-haspopup="dialog" aria-expanded="false" data-timer-control=""><svg[^>]*width="12"[^]*?<\/svg>AZ-104 study<\/button>/,
+    )
+  })
+
+  it('reads a tag choice out politely from the timer’s status region: "AZ-104 study chosen" (D-107)', async () => {
+    const timer = storeWithClock()
+    const log = await startedLog(timer, { tags: [AZ_104, WRITING] })
+    expect(runTagChoice(timer.store, { type: 'choose', tagId: AZ_104.id, announcement: 'AZ-104 study chosen' })).toBeNull()
+    const html = renderTimerPage(timer.store, log)
+    expect(html).toContain('<p class="visually-hidden" role="status">AZ-104 study chosen</p>')
+    expect(html.match(/AZ-104 study chosen/g)).toHaveLength(1)
   })
 
   it('puts the preset chips above the timer, in a group labelled "Presets", with the selected one pressed (spec 6.1, D-97)', () => {
@@ -224,15 +257,16 @@ describe('App', () => {
     expect(html).not.toContain('role="dialog"')
   })
 
-  it('lists the shortcuts built so far in the footer: Space, E and S (D-75)', () => {
+  it('lists the shortcuts built so far in the footer: Space, E, S and T (D-75, D-101)', () => {
     const html = renderTimerPage(storeWithClock().store)
     const shortcuts = html.match(/<ul class="timer-shortcuts" aria-label="Keyboard shortcuts">.*?<\/ul>/)?.[0]
 
     expect(shortcuts).toBeDefined()
-    expect(shortcuts?.match(/<kbd>[^<]*<\/kbd>/g)).toEqual(['<kbd>Space</kbd>', '<kbd>E</kbd>', '<kbd>S</kbd>'])
+    expect(shortcuts?.match(/<kbd>[^<]*<\/kbd>/g)).toEqual(['<kbd>Space</kbd>', '<kbd>E</kbd>', '<kbd>S</kbd>', '<kbd>T</kbd>'])
     expect(shortcuts).toContain('Start / pause')
     expect(shortcuts).toContain('Edit time')
     expect(shortcuts).toContain('Stop')
+    expect(shortcuts).toMatch(/<kbd>T<\/kbd> (<!-- -->)?Tag<\/li>/)
     // No shortcuts footer on other pages.
     expect(renderAt('/stats')).not.toContain('Keyboard shortcuts')
   })
@@ -264,6 +298,21 @@ describe('App', () => {
     expect(html).toMatch(/>Up next: Focus · Session 2 · 25:00</)
     expect(html).toMatch(/data-current="true"><svg[^]*?<\/svg>Start break</)
     expect(html).toMatch(/data-current="false" aria-hidden="true"><svg[^]*?<\/svg>Stop</)
+    // Breaks have no tag: Up next takes the pill's place (D-101).
+    expect(html).not.toContain('tag-pill')
+  })
+
+  it('ends Up next with the tag the next session will get: "Up next: Focus · Session 2 · 25:00 · AZ-104 study" (D-100)', async () => {
+    const timer = storeWithClock()
+    const log = await startedLog(timer, { tags: [AZ_104, WRITING] })
+    expect(timer.store.setTag(AZ_104.id)).toBeNull()
+    timer.store.act('start')
+    timer.clock.now += 25 * 60 * 1000
+    timer.store.tick()
+
+    const html = renderTimerPage(timer.store, log)
+    expect(html).toMatch(/>Up next: Focus · Session 2 · 25:00 · AZ-104 study</)
+    expect(html).not.toContain('tag-pill')
   })
 
   it('shows no Today total until the saved sessions are read, and the sidebar says "On this device" with the laptop', () => {
