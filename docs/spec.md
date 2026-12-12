@@ -1,8 +1,8 @@
 # Logbook — Specification
 
 **App name:** Logbook ("A logbook for your focus.") · **Repo:** `focus-logbook` (public, GitHub) [D-38]
-**Version:** 1.20
-**Last updated:** 2026-12-10
+**Version:** 1.21
+**Last updated:** 2026-12-11
 **Status:** Phase 0 complete (spec and design approved 2026-12-08). Phase 1 in progress; phase status is tracked in section 13.
 **Design canvas:** https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw ("Focus Timer Design Directions"; row A = light, the row above it = dark; rows B and C are rejected directions kept for reference)
 
@@ -130,11 +130,11 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
 ### 6.1 Presets [D-30, D-90 to D-93]
 - Each preset has: name, focus length, short break, long break, and "long break after N focus sessions".
 - Default preset **Pomodoro: 25 min focus / 5 min short break / 15 min long break after 4 sessions.** It has a fixed ID, `33388577-12b5-4dfb-988c-96b3f9950429`, the same on every device, and is added once, when the presets store is created; after that it is an ordinary preset that can be edited or deleted. [D-91]
-- Users can add presets (e.g. "Deep work 50 / 10"). **Limits:** up to **8** presets; names 1–24 characters (spaces at the ends are removed), unique ignoring upper and lower case; lengths as in 3.3. Any preset can be edited or deleted, except the last one. Deleted presets are kept with a deleted flag, hidden and not counted, so deletions can sync in phase 3. Presets are listed in the order they were added. Presets read from storage are checked before use, like the saved timer. [D-91]
+- Users can add presets (e.g. "Deep work 50 / 10"). **Limits:** up to **8** presets; names 1–24 characters (spaces at the ends are removed), unique ignoring upper and lower case; lengths as in 3.3. Any preset can be edited or deleted, except the last one. Deleted presets are kept with a deleted flag, hidden and not counted, so deletions can sync in phase 3. Presets are listed in the order they were added [D-94]. Presets read from storage are checked before use, like the saved timer; one that fails stays stored but hidden, with a console warning. If no preset in use passes, Pomodoro is put back under its fixed ID and saved, replacing a broken Pomodoro record. [D-91]
 - **Chips:** a row of chips above the timer, each labelled "Name · focus / short break" (e.g. "Pomodoro · 25 / 5"). The selected chip is dark, with a pencil button that opens the preset editor; a dashed **+ Preset** chip comes last. [D-29, D-92]
 - **When presets can change:** only when nothing is running or paused (a focus session ready to start, or a break on offer). While a session or break is running or paused, the chips, the pencil and + Preset are greyed out but stay focusable, with a tooltip saying why ("Stop or finish the session to change presets." / "Skip or finish the break to change presets."). The timer logic enforces this too. [D-90]
-- **Switching** applies the new preset at once: the ready run takes its length (a one-off edit is dropped), the dots keep their count (shown up to the new "long break after"), and a break on offer is worked out again (the long break if the count has reached the new number). Saving changes to the selected preset updates the ready timer the same way. Deleting the selected preset selects the first remaining one. [D-90]
-- **Preset editor:** a dialog opened from the pencil on the selected chip ("Edit preset") or from + Preset ("New preset", with an empty name and Pomodoro's lengths filled in). It holds the name, the four lengths with their allowed ranges, and **Cancel** / **Save preset**; it reuses the edit popover's shell (D-78). An invalid value keeps it open with a message that says how to fix it: the slice 6 wording for lengths ("At least 15 min", "At most 180 min", "Whole minutes only", "Enter a number"), and "Enter a name", "At most 24 characters" or "You already have a preset with this name". Saving a new preset selects it. With 8 presets, + Preset is greyed out with the tooltip "You can have up to 8 presets." No separate settings page is needed for timer lengths. [D-92]
+- **Switching** applies the new preset at once: the ready run takes its length (a one-off edit is dropped), the dots keep their count (shown up to the new "long break after"), and a break on offer is worked out again (the long break if the count has reached the new number). Saving changes to the selected preset updates the ready timer the same way, even if only the name changed (a one-off edit is dropped). Deleting the selected preset selects the first remaining one. [D-90]
+- **Preset editor:** a dialog opened from the pencil on the selected chip ("Edit preset") or from + Preset ("New preset", with an empty name and Pomodoro's lengths filled in). It holds the name, the four lengths with their allowed ranges, and **Cancel** / **Save preset**; it reuses the edit popover's shell (D-78). An invalid value keeps it open with a message that says how to fix it: the slice 6 wording for lengths ("At least 15 min", "At most 180 min", "Whole minutes only", "Enter a number"; for "long break after": "At least 2 sessions", "At most 8 sessions", "Whole numbers only"), and "Enter a name", "At most 24 characters" or "You already have a preset with this name". Saving a new preset selects it. With 8 presets, + Preset is greyed out with the tooltip "You can have up to 8 presets." No separate settings page is needed for timer lengths. [D-92]
 - **Delete:** a "Delete preset" text button at the bottom left of the editor asks first, inline: "Delete Deep work?" with **Keep** (focused, so a stray Enter or Space is safe; Esc also keeps) and **Delete**. It isn't shown for a new preset or for the only preset. [D-92]
 - **Selected preset:** remembered per device, in the in-progress timer record; it doesn't sync. [D-93]
 
@@ -284,7 +284,7 @@ Exact schema is designed in phase 3. Phase 1 stores the same shapes in IndexedDB
 - **User:** internal ID, Entra object ID (unique), created at (UTC).
 - **Session:** ID (device-generated UUID), user ID, tag ID (optional), started at (UTC), ended at (UTC), local date, IANA time zone, UTC offset at start, planned length, focused seconds, running stretches (list of start/end UTC pairs; sum = focused seconds) [D-63], outcome (`completed` / `stopped_early` / `auto_ended`), received at (server UTC). Phase 3 stores the stretches as a child table or JSON column.
 - **Tag:** ID (UUID), user ID, name, deleted flag (tombstone), updated at (server UTC).
-- **Preset:** ID (UUID), user ID, name, focus length, short break, long break, long break after N sessions, deleted flag, updated at (server UTC).
+- **Preset:** ID (UUID), user ID, name, focus length, short break, long break, long break after N sessions, deleted flag, created at (UTC, used only for their order) [D-94], updated at (server UTC).
 - **Settings:** user ID, values (e.g. mute, keyboard shortcuts on/off [D-76]), updated at (server UTC) per item.
 - **In-progress timer (this device only, never synced):** one record with a format version, the timer state and when it was saved [D-86, D-87]. Format version 2 also names the selected preset [D-93].
 
@@ -324,7 +324,7 @@ GitHub: public repo, GitHub Actions on standard hosted runners, rulesets, secret
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Interview, spec, design mockups | **Done** (2026-12-08) |
-| 1 | Core timer and settings, running locally (both themes) | **In progress** (slices 1–7b done 2026-12-08 to 2026-12-10: repo, CI, protected `main`, app shell, timer logic, timer screen, time edit popover and keyboard shortcuts, blue palette, saving sessions and Today's total, resume after reload and one tab in charge; next 8a: presets logic and storage, then 8b: preset chips and editor). Includes the pop-out mini timer (D-71). |
+| 1 | Core timer and settings, running locally (both themes) | **In progress** (slices 1–7b done 2026-12-08 to 2026-12-10: repo, CI, protected `main`, app shell, timer logic, timer screen, time edit popover and keyboard shortcuts, blue palette, saving sessions and Today's total, resume after reload and one tab in charge; 8a in review: presets logic and storage; next 8b: preset chips and editor). Includes the pop-out mini timer (D-71). |
 | 2 | Streaks and heat map (Stats page) | |
 | 3 | Accounts and database (sync) | |
 | 4 | Azure deployment: Terraform, GitHub Actions, Key Vault, RBAC, monitoring | Budget alert first |
