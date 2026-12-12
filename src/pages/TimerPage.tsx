@@ -34,9 +34,11 @@ import { EDIT_WORDS, lengthFieldName, lengthName, lengthRangeText } from '../tim
 import {
   currentScreen,
   DISCARD_PROMPT,
+  EDIT_POPOVER_ID,
   type FocusTarget,
   focusOnTimerChange,
   focusToMove,
+  isFocusOnTimer,
   SCREEN_AT_REST,
   runScreenCommand,
   type ScreenEvent,
@@ -55,9 +57,6 @@ const ACTION_ICONS: { readonly [A in TimerAction]: ComponentType } = {
   stop: StopIcon,
   skip: SkipIcon,
 }
-
-/** The time edit popover's id, for the time button's aria-controls. */
-const EDIT_POPOVER_ID = 'timer-edit'
 
 /**
  * A button's content at a fixed width: every face the button can show sits in
@@ -85,15 +84,6 @@ function ButtonFaces({ faces, current }: { faces: readonly TimerButtonFace[]; cu
       })}
     </span>
   )
-}
-
-/**
- * Is keyboard focus on the timer's own controls: the time, the edit popover,
- * the timer buttons or the discard prompt (D-77)? They carry
- * data-timer-control; the popover is found by its id.
- */
-function isFocusOnTimer(): boolean {
-  return document.activeElement?.closest(`[data-timer-control], #${EDIT_POPOVER_ID}`) != null
 }
 
 /**
@@ -156,10 +146,11 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
 
   /**
    * Queues a focus move for after the next render, if it applies: decided
-   * now, while focus is still where the user left it (D-77).
+   * now, while focus is still where the user left it (D-77). Focus on the
+   * preset row counts as on the timer (D-99).
    */
   function queueFocus(target: FocusTarget | null): void {
-    const move = focusToMove(target, isFocusOnTimer())
+    const move = focusToMove(target, isFocusOnTimer(document.activeElement))
     if (move !== null) {
       pendingFocus.current = move
     }
@@ -615,7 +606,7 @@ export function TimerPage() {
       </footer>
 
       {/* Always in the page, so each message is read out when it appears. */}
-      {/* Changes of state only: session ended, break started, paused (spec 6.3). */}
+      {/* Changes of state only: session ended, break started, paused (spec 6.3), a preset switched (D-99). */}
       <p className="visually-hidden" role="status">
         {ready ? announcement : ''}
       </p>

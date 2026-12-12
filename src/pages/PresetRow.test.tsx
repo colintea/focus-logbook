@@ -46,7 +46,7 @@ function tagWithId(html: string, id: string): string {
 describe('the chip row (D-96, D-97)', () => {
   it('is a group labelled "Presets": toggle buttons named in words, the selected one pressed with its pencil, + Preset last', () => {
     const html = render(READY)
-    expect(html).toMatch(/^<div class="preset-row" role="group" aria-label="Presets">/)
+    expect(html).toMatch(/^<div class="preset-row" role="group" aria-label="Presets" data-timer-control="">/)
     expect(html).toContain(
       '<button type="button" class="preset-chip-button has-tooltip" aria-label="Pomodoro, 25 minute focus, 5 minute break" aria-pressed="true">Pomodoro · 25 / 5</button>',
     )
@@ -56,7 +56,7 @@ describe('the chip row (D-96, D-97)', () => {
     expect(html).toContain('aria-label="Edit the Pomodoro preset"')
     expect(html.match(/class="preset-pencil/g)).toHaveLength(1)
     expect(html.indexOf('preset-pencil')).toBeLessThan(html.indexOf('Deep work · 50 / 10'))
-    expect(html.indexOf('+ Preset')).toBeGreaterThan(html.indexOf('Deep work · 50 / 10'))
+    expect(html.indexOf('class="preset-add')).toBeGreaterThan(html.indexOf('Deep work · 50 / 10'))
     // Active: nothing greyed, and the pencil's tooltip is "Edit preset".
     expect(html).not.toContain('aria-disabled')
     expect(html).toContain('<span id="preset-pencil-tooltip" class="tooltip" aria-hidden="true">Edit preset</span>')
@@ -74,6 +74,41 @@ describe('the chip row (D-96, D-97)', () => {
       expect(html).toContain(`aria-disabled="true" aria-describedby="${id}"`)
     }
     expect(html.match(/data-greyed="true"/g)).toHaveLength(3)
+  })
+
+  it('+ Preset is named "New preset": the visible text stays "+ Preset", with the "+" hidden from screen readers (D-97)', () => {
+    const html = render(READY)
+    const button = /<button [^>]*class="preset-add[^"]*"[^>]*>(.*?)<\/button>/.exec(html)
+    expect(button).not.toBeNull()
+    const [tag, content] = [button?.[0] ?? '', button?.[1] ?? '']
+    expect(tag).toContain(' aria-label="New preset"')
+    expect(content).toMatch(/^<span aria-hidden="true">\+<\/span> (<!-- -->)?Preset$/)
+    // Greyed, it keeps the name, and its tooltip is still linked.
+    const greyed = /<button [^>]*class="preset-add[^"]*"[^>]*>/.exec(render(RUNNING))?.[0] ?? ''
+    expect(greyed).toContain(' aria-label="New preset" aria-disabled="true" aria-describedby="preset-add-tooltip"')
+  })
+
+  it.each([
+    ['ready', READY],
+    ['a running focus session', RUNNING],
+  ] as const)('%s: the whole row carries data-timer-control, so focus on a chip, the pencil or + Preset counts as on the timer (D-99)', (_name, state) => {
+    const html = render(state)
+    // With the editor closed the row is all there is: one element, marked, holding every chip, the pencil and + Preset.
+    expect(html).toMatch(/^<div class="preset-row" [^>]*data-timer-control="">/)
+    // The first element closes only at the very end: everything else is inside it.
+    let depth = 0
+    let closedAt = -1
+    for (const tag of html.matchAll(/<(\/?)div\b[^>]*>/g)) {
+      depth += tag[1] === '/' ? -1 : 1
+      if (depth === 0) {
+        closedAt = tag.index + tag[0].length
+        break
+      }
+    }
+    expect(closedAt).toBe(html.length)
+    expect(html.match(/class="preset-chip-button/g)).toHaveLength(2)
+    expect(html.match(/class="preset-pencil/g)).toHaveLength(1)
+    expect(html.match(/class="preset-add/g)).toHaveLength(1)
   })
 
   it('with 8 presets, + Preset is greyed with "You can have up to 8 presets."', () => {

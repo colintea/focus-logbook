@@ -37,8 +37,11 @@ import { LIMITS, type PresetField } from './validation.ts'
 export const PRESET_SCREEN_WORDS = {
   /** The chip row's group label. */
   group: 'Presets',
-  /** The dashed chip at the end of the row, which opens a new preset. */
-  addPreset: '+ Preset',
+  /** The dashed chip at the end of the row, which opens a new preset: "+ Preset", the "+" hidden from screen readers. */
+  addPresetSign: '+',
+  addPreset: 'Preset',
+  /** + Preset's accessible name, the title of the editor it opens (D-97). It contains the visible word, so speech control can say "click Preset". */
+  addPresetName: 'New preset',
   /** The pencil's tooltip. Its accessible name says which preset it edits: editPresetName. */
   editTooltip: 'Edit preset',
   editTitle: 'Edit preset',
@@ -96,6 +99,14 @@ export function chipName(preset: Preset): string {
 /** The pencil's accessible name (D-97): "Edit the Pomodoro preset". */
 export function editPresetName(preset: Pick<Preset, 'name'>): string {
   return `Edit the ${preset.name} preset`
+}
+
+/**
+ * What screen readers hear after a switch (D-99): "Deep work selected". Focus
+ * leaves the chip after a switch, so the new selection is said out loud.
+ */
+export function selectedAnnouncement(preset: Pick<Preset, 'name'>): string {
+  return `${preset.name} selected`
 }
 
 /** The delete confirmation's question (D-92): "Delete Deep work?". */
@@ -193,7 +204,8 @@ export type PresetEvent =
 
 /** A preset change for the timer store to run (D-90). */
 export type PresetCommand =
-  | { readonly type: 'switch'; readonly presetId: string }
+  /** With what screen readers hear once it is applied (D-99). */
+  | { readonly type: 'switch'; readonly presetId: string; readonly announcement: string }
   | { readonly type: 'add'; readonly draft: PresetDraft }
   | { readonly type: 'edit'; readonly presetId: string; readonly draft: PresetDraft }
   | { readonly type: 'delete'; readonly presetId: string }
@@ -202,8 +214,9 @@ export type PresetCommand =
  * Where keyboard focus goes (D-99): a field (its text selected) when the
  * editor opens or Save finds a value to fix, Keep when the confirmation
  * opens, Delete preset after Keep, the pencil or + Preset (whichever opened
- * the editor) after Cancel or Esc, and Start/Pause after Save or a confirmed
- * Delete.
+ * the editor) after Cancel or Esc, and Start/Pause after a chip switch, Save
+ * or a confirmed Delete. The chip row counts as the timer's controls, so a
+ * timer step also moves focus from it to Start/Pause (timerScreen.ts).
  */
 export type PresetFocus = PresetDraftField | 'keep' | 'delete_preset' | 'pencil' | 'add_preset' | 'primary'
 
@@ -313,9 +326,14 @@ export function presetStep(previous: PresetEditor | null, event: PresetEvent, st
       if (editor !== null || row.greyed !== null) {
         return step(editor)
       }
-      const chip = row.chips.find((item) => item.id === event.presetId)
-      // Switching applies at once; focus stays on the chip (D-90). The selected chip changes nothing.
-      return chip === undefined || chip.selected ? step(editor) : step(editor, { type: 'switch', presetId: chip.id })
+      // The chip already selected changes nothing, and focus stays where it is.
+      const chosen = presetInUse(state.presets, event.presetId)
+      if (chosen === undefined || chosen.id === state.presetId) {
+        return step(editor)
+      }
+      // Switching applies at once (D-90) and is a step: focus to Start/Pause, so
+      // the next Space starts the new length, never another switch (D-99).
+      return step(editor, { type: 'switch', presetId: chosen.id, announcement: selectedAnnouncement(chosen) }, 'primary')
     }
     case 'open_edit': {
       const selected = presetInUse(state.presets, state.presetId)
@@ -370,17 +388,24 @@ export function presetStep(previous: PresetEditor | null, event: PresetEvent, st
 
 /**
  * Runs a step's preset change, if any, on the store. Returns why the timer
- * logic refused it (D-90), or null when it was applied or there was none.
+ * logic refused it (D-90), or null when it was applied or there was none. An
+ * applied switch is announced (D-99); a refused one is announced by the
+ * store with the reason, like any refused step.
  */
 export function runPresetCommand(
-  store: Pick<TimerStore, 'switchPreset' | 'addPreset' | 'editPreset' | 'deletePreset'>,
+  store: Pick<TimerStore, 'switchPreset' | 'addPreset' | 'editPreset' | 'deletePreset' | 'announce'>,
   command: PresetCommand | null,
 ): string | null {
   switch (command?.type) {
     case undefined:
       return null
-    case 'switch':
-      return store.switchPreset(command.presetId)
+    case 'switch': {
+      const refusal = store.switchPreset(command.presetId)
+      if (refusal === null) {
+        store.announce(command.announcement)
+      }
+      return refusal
+    }
     case 'add':
       return store.addPreset(command.draft)
     case 'edit':

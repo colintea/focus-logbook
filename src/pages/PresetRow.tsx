@@ -46,7 +46,11 @@ const hintId = (field: PresetDraftField): string => `preset-hint-${field}`
  * A greyed-out control stays focusable (aria-disabled, not disabled), with a
  * tooltip that says why; a press on it is reported like any other, and the
  * logic ignores it. Each chip keeps its own element when the selection
- * changes, so focus stays on a chip that was just pressed.
+ * changes, so a chip never swaps its focus to another preset.
+ *
+ * The row carries data-timer-control: focus on a chip, the pencil or
+ * + Preset counts as on the timer's controls, so after a timer step it
+ * moves to Start/Pause (D-77, D-99).
  */
 export function PresetRow({ ref, row, editor, editorView, onEvent }: PresetRowProps) {
   const fields = useRef<Partial<Record<PresetDraftField, HTMLInputElement | null>>>({})
@@ -79,9 +83,9 @@ export function PresetRow({ ref, row, editor, editorView, onEvent }: PresetRowPr
 
   return (
     <>
-      <div className="preset-row" role="group" aria-label={PRESET_SCREEN_WORDS.group}>
+      <div className="preset-row" role="group" aria-label={PRESET_SCREEN_WORDS.group} data-timer-control="">
         {row.chips.map((chip) => (
-          // Keyed by preset, and the chip button always first, so a chip keeps its element (and focus) when it becomes selected.
+          // Keyed by preset, and the chip button always first, so a chip keeps its element when the selection changes.
           <div key={chip.id} className="preset-chip" data-selected={chip.selected} data-greyed={greyed !== null}>
             <button
               type="button"
@@ -125,6 +129,7 @@ export function PresetRow({ ref, row, editor, editorView, onEvent }: PresetRowPr
           type="button"
           className="preset-add has-tooltip"
           data-greyed={addGreyed !== null}
+          aria-label={PRESET_SCREEN_WORDS.addPresetName}
           aria-disabled={addGreyed !== null ? true : undefined}
           aria-describedby={addGreyed !== null ? 'preset-add-tooltip' : undefined}
           aria-haspopup="dialog"
@@ -132,7 +137,8 @@ export function PresetRow({ ref, row, editor, editorView, onEvent }: PresetRowPr
           aria-controls={editingNew ? PRESET_EDITOR_ID : undefined}
           onClick={() => onEvent({ type: 'open_new' })}
         >
-          {PRESET_SCREEN_WORDS.addPreset}
+          {/* Named "New preset" (D-97): the "+" isn't read out. */}
+          <span aria-hidden="true">{PRESET_SCREEN_WORDS.addPresetSign}</span> {PRESET_SCREEN_WORDS.addPreset}
           {addGreyed !== null && (
             <span id="preset-add-tooltip" className="tooltip" aria-hidden="true">
               {addGreyed}

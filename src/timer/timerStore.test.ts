@@ -224,3 +224,27 @@ describe('preset changes through the store (D-90, D-91)', () => {
     expect(store.getSnapshot().state).toBe(running.state)
   })
 })
+
+describe('announce (D-99)', () => {
+  it('makes the text the latest announcement, telling listeners, without a timer step', () => {
+    const { store } = storeWithClock()
+    let heard = 0
+    store.subscribe(() => {
+      heard += 1
+    })
+    const before = store.getSnapshot()
+    store.announce('Deep work selected')
+    expect(heard).toBe(1)
+    expect(store.getSnapshot()).toMatchObject({ announcement: 'Deep work selected', loaded: true })
+    // The timer itself is untouched, so the session log sees no step to save.
+    expect(store.getSnapshot().state).toBe(before.state)
+    expect(store.getSnapshot().records).toBe(before.records)
+  })
+
+  it('does nothing while no timer is loaded here', () => {
+    const { store } = unloadedStore()
+    const before = store.getSnapshot()
+    store.announce('Deep work selected')
+    expect(store.getSnapshot()).toBe(before)
+  })
+})

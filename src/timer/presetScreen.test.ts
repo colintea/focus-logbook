@@ -18,6 +18,7 @@ import {
   presetRow,
   presetStep,
   runPresetCommand,
+  selectedAnnouncement,
 } from './presetScreen.ts'
 import {
   createTimerState,
@@ -126,7 +127,8 @@ describe('the words on the chips and in the editor (spec 6.1, D-97, D-98)', () =
     expect(deleteQuestion(DEEP_WORK)).toBe('Delete Deep work?')
     expect(PRESET_SCREEN_WORDS).toMatchObject({
       group: 'Presets',
-      addPreset: '+ Preset',
+      addPresetSign: '+',
+      addPreset: 'Preset',
       editTooltip: 'Edit preset',
       editTitle: 'Edit preset',
       newTitle: 'New preset',
@@ -136,6 +138,17 @@ describe('the words on the chips and in the editor (spec 6.1, D-97, D-98)', () =
       keep: 'Keep',
       delete: 'Delete',
     })
+  })
+
+  it('names + Preset "New preset", the title of the editor it opens, which still contains the visible word (D-97)', () => {
+    expect(PRESET_SCREEN_WORDS.addPresetName).toBe('New preset')
+    expect(PRESET_SCREEN_WORDS.addPresetName).toBe(PRESET_SCREEN_WORDS.newTitle)
+    expect(PRESET_SCREEN_WORDS.addPresetName.toLowerCase()).toContain(PRESET_SCREEN_WORDS.addPreset.toLowerCase())
+  })
+
+  it('announces a switch as "<name> selected" (D-99)', () => {
+    expect(selectedAnnouncement(DEEP_WORK)).toBe('Deep work selected')
+    expect(selectedAnnouncement(POMODORO_PRESET)).toBe('Pomodoro selected')
   })
 
   it('shows each length’s allowed range under it, in its own unit', () => {
@@ -189,16 +202,24 @@ describe('the chip row (D-90, D-96, D-97)', () => {
 })
 
 describe('pressing a chip (D-90)', () => {
-  it('switches to an active chip at once; focus stays on the chip', () => {
+  it('switches to an active chip at once, announced; it is a step, so focus goes to Start/Pause (D-99)', () => {
     expect(last(READY, { type: 'chip', presetId: DEEP_WORK.id })).toEqual({
       editor: null,
-      command: { type: 'switch', presetId: DEEP_WORK.id },
-      focus: null,
+      command: { type: 'switch', presetId: DEEP_WORK.id, announcement: 'Deep work selected' },
+      focus: 'primary',
+    })
+    // With a break on offer too, and back again.
+    const deepWork = createTimerState(POMODORO_AND_DEEP_WORK, DEEP_WORK.id)
+    expect(last(breakOnOffer(deepWork), { type: 'chip', presetId: POMODORO_ID })).toEqual({
+      editor: null,
+      command: { type: 'switch', presetId: POMODORO_ID, announcement: 'Pomodoro selected' },
+      focus: 'primary',
     })
   })
 
-  it('the chip already selected changes nothing, and neither does a preset that is not in use', () => {
+  it('the chip already selected changes nothing and leaves focus where it is; neither does a preset that is not in use', () => {
     expect(last(READY, { type: 'chip', presetId: POMODORO_ID })).toEqual({ editor: null, command: null, focus: null })
+    expect(last(breakOnOffer(), { type: 'chip', presetId: POMODORO_ID })).toEqual({ editor: null, command: null, focus: null })
     expect(last(READY, { type: 'chip', presetId: NEW_ID })).toEqual({ editor: null, command: null, focus: null })
   })
 
@@ -215,10 +236,32 @@ describe('pressing a chip (D-90)', () => {
     store.act('start')
     clock.now = at(1)
     const before = store.getSnapshot()
-    expect(runPresetCommand(store, { type: 'switch', presetId: DEEP_WORK.id })).toBe(PRESET_WORDS.focusUnderWay)
+    expect(runPresetCommand(store, { type: 'switch', presetId: DEEP_WORK.id, announcement: 'Deep work selected' })).toBe(
+      PRESET_WORDS.focusUnderWay,
+    )
+    // Not announced as selected: the store reads out why it was refused instead.
+    expect(store.getSnapshot().announcement).toBe(PRESET_WORDS.focusUnderWay)
     expect(runPresetCommand(store, { type: 'delete', presetId: POMODORO_ID })).toBe(PRESET_WORDS.focusUnderWay)
     expect(store.getSnapshot().state).toBe(before.state)
     expect(store.getSnapshot().view).toMatchObject({ status: 'running', plannedMinutes: 25 })
+  })
+
+  it('an applied switch is read out from the timer’s status region: "Deep work selected", replacing the last announcement (D-99)', () => {
+    const clock = { now: at(0) }
+    const store = createTimerStore(() => ctx(clock.now))
+    store.load(null, POMODORO_AND_DEEP_WORK)
+    store.act('start')
+    clock.now = at(20)
+    store.act('stop')
+    expect(store.getSnapshot().announcement).toBe('Focus session stopped. Short break ready to start.')
+
+    const step = presetStep(null, { type: 'chip', presetId: DEEP_WORK.id }, store.getSnapshot().state)
+    expect(runPresetCommand(store, step.command)).toBeNull()
+    expect(store.getSnapshot()).toMatchObject({ announcement: 'Deep work selected', state: { presetId: DEEP_WORK.id } })
+
+    // The next change of state replaces it, as before.
+    store.act('start')
+    expect(store.getSnapshot().announcement).toBe('Short break started.')
   })
 
   it('with a break on offer, switching works the break out again: the long break once the count reaches the new "long break after" (D-90)', () => {

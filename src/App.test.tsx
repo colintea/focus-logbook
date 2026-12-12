@@ -9,7 +9,8 @@ import { createSessionLog, type SessionLog, STORAGE_WORDS } from './storage/sess
 import { SessionLogContext } from './storage/useSessionLog.ts'
 import { ANSWER_TIMEOUT_MS, TAB_WORDS, type TabDevice, TIMER_LOCK } from './tabs/tabCoordinator.ts'
 import { FakeLocks, FakeTimeouts } from './testing/fakeTabs.ts'
-import { ONLY_POMODORO } from './testing/presets.ts'
+import { DEEP_WORK, ONLY_POMODORO, POMODORO_AND_DEEP_WORK } from './testing/presets.ts'
+import { presetStep, runPresetCommand } from './timer/presetScreen.ts'
 import { createTimerStore, type TimerStore } from './timer/timerStore.ts'
 import { TimerStoreContext } from './timer/useTimer.ts'
 
@@ -184,13 +185,24 @@ describe('App', () => {
 
   it('puts the preset chips above the timer, in a group labelled "Presets", with the selected one pressed (spec 6.1, D-97)', () => {
     const html = renderTimerPage(storeWithClock().store)
-    const row = html.indexOf('<div class="preset-row" role="group" aria-label="Presets">')
+    const row = html.indexOf('<div class="preset-row" role="group" aria-label="Presets" data-timer-control="">')
     expect(row).toBeGreaterThan(0)
     expect(row).toBeLessThan(html.indexOf('<div class="timer-main">'))
     expect(html).toContain('aria-label="Pomodoro, 25 minute focus, 5 minute break" aria-pressed="true">Pomodoro · 25 / 5</button>')
-    expect(html).toContain('+ Preset')
+    expect(html).toContain('aria-label="New preset"')
     // The editor is in the page only while it is open.
     expect(html).not.toContain('preset-editor')
+  })
+
+  it('reads a preset switch out politely, from the timer’s status region: "Deep work selected", never as an alert (D-99)', () => {
+    const { store } = storeWithClock({ loaded: false })
+    store.load(null, POMODORO_AND_DEEP_WORK)
+    const step = presetStep(null, { type: 'chip', presetId: DEEP_WORK.id }, store.getSnapshot().state)
+    expect(runPresetCommand(store, step.command)).toBeNull()
+    const html = renderTimerPage(store)
+    expect(html).toContain('<p class="visually-hidden" role="status">Deep work selected</p>')
+    expect(html.match(/Deep work selected/g)).toHaveLength(1)
+    expect(html).toContain('aria-label="Deep work, 50 minute focus, 10 minute break" aria-pressed="true"')
   })
 
   it('shows no preset chips before the saved timer is read (D-88)', () => {
