@@ -13,8 +13,11 @@ export function trimName(text: string): string {
 }
 
 /**
- * A name's length in characters as a person counts them: an emoji or an
- * accented letter is one character, however it is encoded.
+ * A name's length in characters (D-91): Unicode code points after NFC
+ * normalization. An accented letter is one character, however it was typed,
+ * but some emoji are several code points and count as more than one: a flag
+ * counts 2, an emoji with a skin tone 2, and a family emoji joined from
+ * several people more still.
  */
 export function nameLength(name: string): number {
   return [...name.normalize('NFC')].length

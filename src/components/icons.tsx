@@ -191,3 +191,28 @@ export function SkipIcon({ className }: IconProps) {
     </SolidIcon>
   )
 }
+
+/**
+ * 14 px, for the pencil on the selected preset chip (D-97): a line pencil,
+ * as in the mockup, a little heavier than the 18 px icons so it holds up at
+ * the smaller size.
+ */
+export function PencilIcon({ className }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 20h4L19 9l-4-4L4 16v4z" />
+      <path d="M13.5 6.5l4 4" />
+    </svg>
+  )
+}

@@ -42,6 +42,12 @@
  *   another tab, or the browser), this tab stops saving: the status says
  *   "Not saving" and asks for a reload, and a session that ends afterwards
  *   is reported as not saved. The timer carries on; nothing reloads by itself.
+ * - A tab whose connection closed for a newer version, or whose database
+ *   turns out to be newer than it can open, is out of date (D-95): the
+ *   status is the same as stepping aside, and the tab never takes the timer.
+ *   One running the timer keeps it until Use here; any other, including one
+ *   whose timer hasn't been loaded yet, stops waiting for it, and the Timer
+ *   page asks for a reload.
  * - Today's total is read from the saved sessions when the database opens,
  *   after each save, when this tab takes the timer over, when the tab in
  *   charge saves a session (a channel message), and when the timer's view
@@ -182,17 +188,21 @@ export function unsavedMessage(unsaved: Unsaved | null): string | null {
 }
 
 /**
- * What the Timer page shows (D-81, D-88):
+ * What the Timer page shows (D-81, D-88, D-95):
  * - `upgrading`: the database upgrade waits for an older tab: "Close other Logbook tabs to finish updating."
+ * - `out_of_date`: a newer version runs in another tab, so this tab never takes the timer: the reload message with Reload tab.
  * - `elsewhere`: another tab runs the timer: the notice with Use here.
  * - `loading`: no timer yet, until the saved one has been read; no input.
  * - `ready`: the timer.
  */
-export type TimerPagePhase = 'upgrading' | 'elsewhere' | 'loading' | 'ready'
+export type TimerPagePhase = 'upgrading' | 'out_of_date' | 'elsewhere' | 'loading' | 'ready'
 
 export function timerPagePhase(log: Pick<SessionLogSnapshot, 'status' | 'tab'>, timerLoaded: boolean): TimerPagePhase {
   if (log.status === 'upgrade_blocked') {
     return 'upgrading'
+  }
+  if (log.tab === 'out_of_date') {
+    return 'out_of_date'
   }
   if (timerIsElsewhere(log.tab)) {
     return 'elsewhere'
@@ -239,7 +249,13 @@ export function deviceStatus(status: StorageStatus): {
   }
 }
 
-const NO_TABS: TabDevice = { locks: undefined, openChannel: () => undefined }
+/** No other tabs: no locks, so this tab runs the timer uncoordinated and never sends its database version. */
+const NO_TABS: TabDevice = { locks: undefined, openChannel: () => undefined, databaseVersion: 0 }
+
+/** The open failed because the stored database is newer than this code can open: a newer version runs elsewhere (D-95). */
+function isNewerDatabase(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'name' in error && error.name === 'VersionError'
+}
 
 /** A record's ID, if it has one as text: to put a handed-over preset in place of the stored one. */
 function idOf(record: unknown): string | undefined {
@@ -336,6 +352,21 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
       // Sessions still waiting for a retry will never be saved here now.
       unsaved: pending.length > 0 ? 'stopped' : null,
     })
+    if (reason === 'newer_version') {
+      becomeOutOfDate()
+    }
+  }
+
+  /**
+   * A newer version runs in another tab (D-95). A timer running here carries
+   * on until Use here; otherwise this tab steps back, and a load of the
+   * timer still queued does nothing, so it never starts a timer it can't
+   * read or save.
+   */
+  function becomeOutOfDate(): void {
+    if (tabCoordinator.outOfDate(timer.getSnapshot().loaded)) {
+      charge += 1
+    }
   }
 
   async function openStorage(thisRun: number): Promise<void> {
@@ -352,12 +383,19 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
           }
         },
       })
-    } catch {
-      if (thisRun === run) {
-        // Nothing tries to save from now on, and today's total can't be read (D-82, D-85).
-        pending = []
-        update({ status: 'unavailable', todaySeconds: null, unsaved: null })
+    } catch (error) {
+      if (thisRun !== run) {
+        return
       }
+      if (isNewerDatabase(error)) {
+        // Like stepping aside: same status and tooltip, Today hidden, and the tab is out of date (D-95).
+        update({ status: 'stepped_aside', todaySeconds: null, unsaved: unsavedNow() })
+        becomeOutOfDate()
+        return
+      }
+      // Nothing tries to save from now on, and today's total can't be read (D-82, D-85).
+      pending = []
+      update({ status: 'unavailable', todaySeconds: null, unsaved: null })
       return
     }
     if (thisRun !== run || hasStoppedSaving(snapshot.status)) {

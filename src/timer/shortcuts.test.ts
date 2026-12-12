@@ -3,12 +3,14 @@ import { type KeyPress, type KeyTarget, keyTargetOf, shortcutFor, shortcutHints 
 import type { ScreenEvent } from './timerScreen.ts'
 import type { TimerView } from './timer.ts'
 
-// Spec 14 (D-75, D-78): each key does the right thing in each timer state and
-// nothing where it doesn't apply; ignored in text fields, with Ctrl/Cmd/Alt
-// held, on auto-repeat and while the edit popover or the discard prompt is
-// open (S with focus on the popover's OK button does nothing); Space never
-// acts twice; the footer list is the same in every state. (Outside the Timer
-// page there is no listener at all: the page adds it.)
+// Spec 14 (D-75, D-78, D-99): each key does the right thing in each timer
+// state and nothing where it doesn't apply; ignored in text fields, with
+// Ctrl/Cmd/Alt held, on auto-repeat and while the edit popover, the preset
+// editor (or its delete confirmation) or the discard prompt is open (S with
+// focus on the popover's OK button does nothing); Space never acts twice;
+// Space on a greyed-out chip starts or pauses; the footer list is the same in
+// every state. (Outside the Timer page there is no listener at all: the page
+// adds it.)
 
 type TimerFacts = Pick<TimerView, 'mode' | 'status'>
 
@@ -36,11 +38,16 @@ interface Where {
   readonly target?: KeyTarget
   readonly editOpen?: boolean
   readonly promptOpen?: boolean
+  readonly presetEditorOpen?: boolean
 }
 
-/** A key press on the Timer page, with the popover and the prompt closed and focus on the page itself unless given. */
-function shortcut(state: string, key: KeyPress, { target = 'other', editOpen = false, promptOpen = false }: Where = {}) {
-  return shortcutFor(key, { target, editOpen, promptOpen, view: STATES[state] })
+/** A key press on the Timer page, with the popovers and the prompt closed and focus on the page itself unless given. */
+function shortcut(
+  state: string,
+  key: KeyPress,
+  { target = 'other', editOpen = false, promptOpen = false, presetEditorOpen = false }: Where = {},
+) {
+  return shortcutFor(key, { target, editOpen, promptOpen, presetEditorOpen, view: STATES[state] })
 }
 
 const act = (action: 'start' | 'pause' | 'resume' | 'stop' | 'skip'): ScreenEvent => ({ type: 'act', action })
@@ -124,6 +131,34 @@ describe('guards, in every timer state', () => {
     },
   )
 
+  // The preset editor opens only when presets can change: a focus session ready or a break on offer (D-90).
+  it.each(['ready', 'break offered', 'long break offered'])(
+    '%s: every shortcut is ignored while the preset editor or its delete confirmation is open; its own keys are left to it (D-99)',
+    (state) => {
+      for (const target of ['field', 'space_control', 'other'] as const) {
+        for (const key of ['e', 'E', 's', 'S', 't', 'T', 'Escape', 'Enter', 'Tab']) {
+          expect(shortcut(state, press(key), { target, presetEditorOpen: true })).toEqual(IGNORED)
+        }
+      }
+      // Space types in a field and presses Save, Cancel, Keep or Delete; elsewhere in the editor it doesn't scroll the page.
+      expect(shortcut(state, press(' '), { target: 'field', presetEditorOpen: true })).toEqual(IGNORED)
+      expect(shortcut(state, press(' '), { target: 'space_control', presetEditorOpen: true })).toEqual(IGNORED)
+      expect(shortcut(state, press(' '), { target: 'other', presetEditorOpen: true })).toEqual(IGNORED_NO_SCROLL)
+    },
+  )
+
+  it('Space on a greyed-out chip, pencil or + Preset starts or pauses once: the shortcut acts and the control’s own press is prevented (D-99)', () => {
+    const greyed = keyTargetOf({ tagName: 'BUTTON', type: 'button', ariaDisabled: 'true' })
+    expect(greyed).toBe('other')
+    expect(shortcut('running', press(' '), { target: greyed })).toEqual({ event: act('pause'), preventDefault: true })
+    expect(shortcut('paused', press(' '), { target: greyed })).toEqual({ event: act('resume'), preventDefault: true })
+    expect(shortcut('break running', press(' '), { target: greyed })).toEqual({ event: act('pause'), preventDefault: true })
+    expect(shortcut('break paused', press(' '), { target: greyed })).toEqual({ event: act('resume'), preventDefault: true })
+    // S still stops, and a held Space still doesn't repeat.
+    expect(shortcut('running', press('s'), { target: greyed })).toEqual({ event: act('stop'), preventDefault: true })
+    expect(shortcut('running', press(' ', { repeat: true }), { target: greyed })).toEqual(IGNORED_NO_SCROLL)
+  })
+
   it('S with focus on the popover’s OK button does nothing, though S skips a break on offer', () => {
     expect(shortcut('break offered', press('s'), { target: 'space_control' })).toEqual({
       event: act('skip'),
@@ -178,8 +213,21 @@ describe('keyTargetOf', () => {
     { name: 'a summary', element: { tagName: 'SUMMARY' } },
     { name: 'a button role', element: { tagName: 'DIV', role: 'button' } },
     { name: 'a switch role', element: { tagName: 'SPAN', role: 'switch' } },
+    { name: 'a button with aria-disabled="false"', element: { tagName: 'BUTTON', type: 'button', ariaDisabled: 'false' } },
   ])('Space presses $name by itself', ({ element }) => {
     expect(keyTargetOf(element)).toBe('space_control')
+  })
+
+  it.each([
+    { name: 'a greyed-out button', element: { tagName: 'BUTTON', type: 'button', ariaDisabled: 'true' } },
+    { name: 'a greyed-out button role', element: { tagName: 'DIV', role: 'button', ariaDisabled: 'true' } },
+    { name: 'a greyed-out checkbox', element: { tagName: 'INPUT', type: 'checkbox', ariaDisabled: 'true' } },
+  ])('$name doesn’t count as a control Space presses by itself: its press would do nothing (D-99)', ({ element }) => {
+    expect(keyTargetOf(element)).toBe('other')
+  })
+
+  it('a greyed-out text field still takes typing', () => {
+    expect(keyTargetOf({ tagName: 'INPUT', type: 'text', ariaDisabled: 'true' })).toBe('field')
   })
 
   it.each([

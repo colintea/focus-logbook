@@ -87,6 +87,13 @@ export interface TimerStore {
   readonly editPreset: (presetId: string, draft: PresetDraft) => string | null
   readonly deletePreset: (presetId: string) => string | null
   /**
+   * Makes `text` the latest announcement, for a change the screen words
+   * itself: a preset switch, "Deep work selected" (D-99). It is read out from
+   * the same status region as the timer's own announcements. Does nothing
+   * until the timer is loaded.
+   */
+  readonly announce: (text: string) => void
+  /**
    * Puts the timer in place and runs it from now on, with the presets read
    * from storage (D-93): a checked saved timer, replayed at the current time
    * (D-64, D-86), or a fresh focus timer for null. A focus session that ended
@@ -193,6 +200,11 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     addPreset: (draft) => apply((state, context) => addPreset(state, draft, context)),
     editPreset: (presetId, draft) => apply((state, context) => editPreset(state, presetId, draft, context)),
     deletePreset: (presetId) => apply((state, context) => deletePreset(state, presetId, context)),
+    announce: (text) => {
+      if (snapshot.loaded) {
+        publish({ ...snapshot, announcement: text })
+      }
+    },
     load: (saved, presets) => {
       const context = contextAt()
       const restored: RestoredTimer =

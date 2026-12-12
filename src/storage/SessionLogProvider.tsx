@@ -1,12 +1,13 @@
 import { type ReactNode, useContext, useEffect, useState } from 'react'
 import { TAB_CHANNEL, type TabDevice } from '../tabs/tabCoordinator.ts'
 import { TimerStoreContext } from '../timer/useTimer.ts'
-import { openLogbook } from './db.ts'
+import { DB_VERSION, openLogbook } from './db.ts'
 import { createSessionLog } from './sessionLog.ts'
 import { SessionLogContext } from './useSessionLog.ts'
 
 /**
- * The browser's parts for the one-tab rule (D-81). Web Locks exist only in
+ * The browser's parts for the one-tab rule (D-81), and the database version
+ * this code opens, which Use here carries (D-95). Web Locks exist only in
  * secure contexts (HTTPS, or localhost): elsewhere navigator.locks is
  * missing, and the tab runs the timer without coordination (D-88).
  */
@@ -15,6 +16,7 @@ function browserTabs(): TabDevice {
   return {
     locks: hasNavigator && 'locks' in navigator ? navigator.locks : undefined,
     openChannel: () => (typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(TAB_CHANNEL)),
+    databaseVersion: DB_VERSION,
   }
 }
 

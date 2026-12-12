@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { ONLY_POMODORO } from '../testing/presets.ts'
-import { POMODORO } from './defaults.ts'
+import { DEEP_WORK, ONLY_POMODORO, POMODORO_AND_DEEP_WORK } from '../testing/presets.ts'
+import { POMODORO, POMODORO_ID } from './defaults.ts'
 import { nextLine, timerControls } from './display.ts'
+import { presetRow, presetStep } from './presetScreen.ts'
+import type { Preset } from './presets.ts'
 import {
   createTimerState,
   pauseTimer,
@@ -14,9 +16,12 @@ import {
 import { createTimerStore } from './timerStore.ts'
 import {
   currentScreen,
+  EDIT_POPOVER_ID,
+  type FocusedControl,
   type FocusTarget,
   focusOnTimerChange,
   focusToMove,
+  isFocusOnTimer,
   runScreenCommand,
   SCREEN_AT_REST,
   type ScreenEvent,
@@ -36,7 +41,7 @@ const T0 = Date.parse('2026-12-08T14:00:00Z')
  * test moves, and each user event through screenStep, with its command run on
  * the store (the page's dispatch).
  */
-function timerScreen() {
+function timerScreen(presets: readonly Preset[] = ONLY_POMODORO) {
   const clock = { now: T0 }
   let ids = 0
   const store = createTimerStore(() => ({
@@ -44,7 +49,7 @@ function timerScreen() {
     timeZone: 'America/Toronto',
     newId: () => `session-${++ids}`,
   }))
-  store.load(null, ONLY_POMODORO) // No saved timer: a fresh one, as the session log loads it (D-88).
+  store.load(null, presets) // No saved timer: a fresh one, as the session log loads it (D-88).
   let stored = SCREEN_AT_REST
   const view = () => store.getSnapshot().view
   const page = {
@@ -584,5 +589,120 @@ describe('focusToMove: only from the timer’s own controls (D-77)', () => {
 
   it('no target, no move', () => {
     expect(focusToMove(null, true)).toBeNull()
+  })
+})
+
+/**
+ * A stand-in for a focused element, given from the element up through its
+ * ancestors: closest() checks [attribute] and #id selectors against each, as
+ * the browser's does. Other selectors aren't needed, so they throw.
+ */
+function focusedElement(...path: { readonly id?: string; readonly attributes?: readonly string[] }[]): FocusedControl {
+  const matches = (node: (typeof path)[number], selector: string): boolean => {
+    if (selector.startsWith('#')) {
+      return node.id === selector.slice(1)
+    }
+    if (selector.startsWith('[') && selector.endsWith(']')) {
+      return node.attributes?.includes(selector.slice(1, -1)) === true
+    }
+    throw new Error(`Selector not supported by this stand-in: ${selector}`)
+  }
+  return {
+    closest: (selectors) => {
+      const list = selectors.split(',').map((selector) => selector.trim())
+      return path.find((node) => list.some((selector) => matches(node, selector))) ?? null
+    },
+  }
+}
+
+// Spec 14 (D-99, extends D-77): after S or a timer reaching zero with focus
+// on a chip, the next Space starts or pauses and never switches presets.
+// The places below are as the page marks them: the preset row carries
+// data-timer-control (PresetRow.tsx, checked in PresetRow.test.tsx), and so
+// do the time and the timer buttons (TimerPage.tsx).
+describe('the preset row counts as the timer’s controls (D-99, extends D-77)', () => {
+  const MARKED = { attributes: ['data-timer-control'] }
+  /** A chip's button, in its chip, in the preset row. */
+  const CHIP = focusedElement({}, {}, MARKED, {})
+  /** The pencil, beside the selected chip's button. */
+  const PENCIL = focusedElement({}, {}, MARKED, {})
+  const ADD_PRESET = focusedElement({}, MARKED, {})
+  const TIME = focusedElement(MARKED, {})
+  const PRIMARY = focusedElement({}, MARKED, {})
+  const EDIT_FIELD = focusedElement({ id: 'timer-edit-field' }, {}, { id: EDIT_POPOVER_ID }, {})
+  const SIDEBAR_LINK = focusedElement({}, {}, {})
+  const PAGE = focusedElement({})
+
+  /** Where the page moves focus after a step that says `target`, with focus on `focused` (TimerPage's queueFocus). */
+  const moveFrom = (focused: FocusedControl | null, target: FocusTarget | null) => focusToMove(target, isFocusOnTimer(focused))
+
+  it('a chip, the pencil and + Preset count, like the time, the edit popover and the timer buttons; a sidebar link and the page don’t', () => {
+    for (const focused of [CHIP, PENCIL, ADD_PRESET, TIME, PRIMARY, EDIT_FIELD]) {
+      expect(isFocusOnTimer(focused)).toBe(true)
+    }
+    for (const focused of [SIDEBAR_LINK, PAGE, null]) {
+      expect(isFocusOnTimer(focused)).toBe(false)
+    }
+  })
+
+  it('focus on a chip, then S at 15+ minutes: focus goes to Start/Pause, and Space starts the break with the preset unchanged', () => {
+    const page = timerScreen(POMODORO_AND_DEEP_WORK)
+    page.send({ type: 'act', action: 'start' })
+    page.wait(16 * MINUTE)
+    // A click on the greyed Deep work chip does nothing and leaves focus on it.
+    expect(presetStep(null, { type: 'chip', presetId: DEEP_WORK.id }, page.store.getSnapshot().state)).toEqual({
+      editor: null,
+      command: null,
+      focus: null,
+    })
+
+    const stop = page.send({ type: 'act', action: 'stop' })
+    // Once the break is on offer the chips work again: left there, Space would switch to Deep work.
+    const offered = page.store.getSnapshot().state
+    expect(presetRow(offered).greyed).toBeNull()
+    expect(presetStep(null, { type: 'chip', presetId: DEEP_WORK.id }, offered).command).toMatchObject({ type: 'switch' })
+
+    expect(moveFrom(CHIP, stop.focus)).toBe('primary')
+    page.spaceOn('primary')
+    expect(page.view()).toMatchObject({ mode: 'short_break', status: 'running' })
+    expect(page.store.getSnapshot().state.presetId).toBe(POMODORO_ID)
+  })
+
+  it('focus on a chip or the pencil when a focus timer or a break reaches zero: focus goes to Start/Pause', () => {
+    const page = timerScreen(POMODORO_AND_DEEP_WORK)
+    page.send({ type: 'act', action: 'start' })
+    expect(moveFrom(CHIP, page.wait(25 * MINUTE))).toBe('primary')
+    page.spaceOn('primary')
+    expect(page.view()).toMatchObject({ mode: 'short_break', status: 'running' })
+
+    expect(moveFrom(PENCIL, page.wait(5 * MINUTE))).toBe('primary')
+    page.spaceOn('primary')
+    expect(page.view()).toMatchObject({ mode: 'focus', status: 'running' })
+    expect(page.store.getSnapshot().state.presetId).toBe(POMODORO_ID)
+  })
+
+  it('focus on + Preset or a chip, then Skip break: focus goes to Start/Pause, and Space starts the focus timer', () => {
+    const page = timerScreen(POMODORO_AND_DEEP_WORK)
+    page.send({ type: 'act', action: 'start' })
+    page.wait(25 * MINUTE)
+    page.send({ type: 'act', action: 'start' })
+    const skip = page.send({ type: 'act', action: 'skip' })
+    expect(moveFrom(ADD_PRESET, skip.focus)).toBe('primary')
+    expect(moveFrom(CHIP, skip.focus)).toBe('primary')
+    page.spaceOn('primary')
+    expect(page.view()).toMatchObject({ mode: 'focus', status: 'running' })
+  })
+
+  it('focus elsewhere on the page is left alone: a sidebar link, or nothing focused', () => {
+    const page = timerScreen(POMODORO_AND_DEEP_WORK)
+    page.send({ type: 'act', action: 'start' })
+    page.wait(16 * MINUTE)
+    const stop = page.send({ type: 'act', action: 'stop' })
+    expect(stop.focus).toBe('primary')
+    for (const focused of [SIDEBAR_LINK, PAGE, null]) {
+      expect(moveFrom(focused, stop.focus)).toBeNull()
+    }
+    page.send({ type: 'act', action: 'start' })
+    expect(moveFrom(SIDEBAR_LINK, page.wait(5 * MINUTE))).toBeNull()
   })
 })

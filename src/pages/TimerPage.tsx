@@ -19,14 +19,26 @@ import {
   type TimerButtonFace,
   timerControls,
 } from '../timer/display.ts'
+import {
+  currentPresetEditor,
+  type PresetEditor,
+  type PresetEvent,
+  type PresetFocus,
+  presetEditorView,
+  presetRow,
+  presetStep,
+  runPresetCommand,
+} from '../timer/presetScreen.ts'
 import { keyTargetOf, shortcutFor, shortcutHints } from '../timer/shortcuts.ts'
 import { EDIT_WORDS, lengthFieldName, lengthName, lengthRangeText } from '../timer/timeEdit.ts'
 import {
   currentScreen,
   DISCARD_PROMPT,
+  EDIT_POPOVER_ID,
   type FocusTarget,
   focusOnTimerChange,
   focusToMove,
+  isFocusOnTimer,
   SCREEN_AT_REST,
   runScreenCommand,
   type ScreenEvent,
@@ -34,6 +46,7 @@ import {
   screenStep,
 } from '../timer/timerScreen.ts'
 import { useTimer } from '../timer/useTimer.ts'
+import { PresetRow, type PresetRowHandle } from './PresetRow.tsx'
 import './TimerPage.css'
 
 /** The icon beside each button label. */
@@ -44,9 +57,6 @@ const ACTION_ICONS: { readonly [A in TimerAction]: ComponentType } = {
   stop: StopIcon,
   skip: SkipIcon,
 }
-
-/** The time edit popover's id, for the time button's aria-controls. */
-const EDIT_POPOVER_ID = 'timer-edit'
 
 /**
  * A button's content at a fixed width: every face the button can show sits in
@@ -77,28 +87,21 @@ function ButtonFaces({ faces, current }: { faces: readonly TimerButtonFace[]; cu
 }
 
 /**
- * Is keyboard focus on the timer's own controls: the time, the edit popover,
- * the timer buttons or the discard prompt (D-77)? They carry
- * data-timer-control; the popover is found by its id.
- */
-function isFocusOnTimer(): boolean {
-  return document.activeElement?.closest(`[data-timer-control], #${EDIT_POPOVER_ID}`) != null
-}
-
-/**
- * The timer itself (spec 6.2, 6.3). Display only (D-69): every rule and every
- * word shown comes from src/timer. The time edit popover, the discard prompt
- * and where focus goes follow timerScreen.ts, and the shortcuts shortcuts.ts;
- * this component renders their state, runs the timer commands they return and
+ * The timer itself (spec 6.1 to 6.3). Display only (D-69): every rule and
+ * every word shown comes from src/timer. The time edit popover, the discard
+ * prompt and where focus goes follow timerScreen.ts, the preset chips and
+ * the preset editor presetScreen.ts, and the shortcuts shortcuts.ts; this
+ * component renders their state, runs the timer commands they return and
  * moves keyboard focus.
  *
  * It is in the page only while this tab runs a loaded timer (D-81, D-88).
- * Whenever it leaves, its state goes with it: an open edit popover or discard
- * prompt closes without applying anything, and the shortcuts stop listening.
+ * Whenever it leaves, its state goes with it: an open edit popover, preset
+ * editor or discard prompt closes without applying anything (D-98), and the
+ * shortcuts stop listening.
  *
- * Not here yet: Streak (phase 2), preset chips (slice 8), the tag picker and T
- * (slice 9; its place below the time is kept empty), chime, notification and
- * the shortcuts setting (slice 10).
+ * Not here yet: Streak (phase 2), the tag picker and T (slice 9; its place
+ * below the time is kept empty), chime, notification and the shortcuts
+ * setting (slice 10).
  */
 function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<boolean> }) {
   const { snapshot, store } = useTimer()
@@ -114,6 +117,12 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
   const stopButton = useRef<HTMLButtonElement>(null)
   const keepGoingButton = useRef<HTMLButtonElement>(null)
   const pendingFocus = useRef<FocusTarget | null>(null)
+  const [storedPresetEditor, setStoredPresetEditor] = useState<PresetEditor | null>(null)
+  // The latest preset editor, for a key or a timer change that comes before React re-renders.
+  const latestPresetEditor = useRef<PresetEditor | null>(null)
+  const presetEditor = currentPresetEditor(storedPresetEditor, state)
+  const presetRowHandle = useRef<PresetRowHandle>(null)
+  const pendingPresetFocus = useRef<PresetFocus | null>(null)
   const lastView = useRef(view)
   // A user event's own command is running: the event already said where focus goes.
   const runningCommand = useRef(false)
@@ -137,10 +146,11 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
 
   /**
    * Queues a focus move for after the next render, if it applies: decided
-   * now, while focus is still where the user left it (D-77).
+   * now, while focus is still where the user left it (D-77). Focus on the
+   * preset row counts as on the timer (D-99).
    */
   function queueFocus(target: FocusTarget | null): void {
-    const move = focusToMove(target, isFocusOnTimer())
+    const move = focusToMove(target, isFocusOnTimer(document.activeElement))
     if (move !== null) {
       pendingFocus.current = move
     }
@@ -162,13 +172,36 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
     }
   }
 
+  /**
+   * Runs a press on the chips or in the preset editor: the editor's next
+   * state, the preset change, and where focus goes after the render (D-99).
+   * The timer logic has the last word on a change (D-90): if it refuses,
+   * nothing changes.
+   */
+  function dispatchPreset(event: PresetEvent): void {
+    store.tick()
+    const result = presetStep(latestPresetEditor.current, event, store.getSnapshot().state)
+    latestPresetEditor.current = result.editor
+    setStoredPresetEditor(result.editor)
+    if (result.focus !== null) {
+      pendingPresetFocus.current = result.focus
+    }
+    runningCommand.current = true
+    try {
+      runPresetCommand(store, result.command)
+    } finally {
+      runningCommand.current = false
+    }
+  }
+
   // Whenever the timer changes: a change by itself (a run that ended, the
   // prompt closing at 15:00) moves focus as timerScreen.ts says, and the
   // stored state keeps in step (once the run starts the edit is gone, and
   // once 15:00 closes the prompt it stays closed, so a later session doesn't
-  // find it open).
+  // find it open; the preset editor closes if presets can no longer change).
   const onTimerChange = useEffectEvent(() => {
-    const after = store.getSnapshot().view
+    const snapshotNow = store.getSnapshot()
+    const after = snapshotNow.view
     if (!runningCommand.current) {
       queueFocus(focusOnTimerChange(latestScreen.current, lastView.current, after))
     }
@@ -177,6 +210,11 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
     if (inStep !== latestScreen.current) {
       latestScreen.current = inStep
       setStoredScreen(inStep)
+    }
+    const editorInStep = currentPresetEditor(latestPresetEditor.current, snapshotNow.state)
+    if (editorInStep !== latestPresetEditor.current) {
+      latestPresetEditor.current = editorInStep
+      setStoredPresetEditor(editorInStep)
     }
   })
   useEffect(() => store.subscribe(() => onTimerChange()), [store])
@@ -202,16 +240,25 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
     if (target !== null) {
       moveFocus(target)
     }
+    const presetTarget = pendingPresetFocus.current
+    pendingPresetFocus.current = null
+    if (presetTarget === 'primary') {
+      primaryButton.current?.focus()
+    } else if (presetTarget !== null) {
+      presetRowHandle.current?.focus(presetTarget)
+    }
   })
 
   // Shortcuts work while the timer is shown on this page, and only then (D-75, D-81).
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    const now = store.getSnapshot().view
+    const { state: stateNow, view: now } = store.getSnapshot()
     const open = currentScreen(latestScreen.current, now)
     const result = shortcutFor(event, {
+      // A greyed-out chip's aria-disabled is read from the element (D-99).
       target: keyTargetOf(event.target instanceof HTMLElement ? event.target : null),
       editOpen: open.edit !== null,
       promptOpen: open.askingStop,
+      presetEditorOpen: currentPresetEditor(latestPresetEditor.current, stateNow) !== null,
       view: now,
     })
     if (result.preventDefault) {
@@ -262,123 +309,132 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
   }
 
   return (
-    <div className="timer-main">
-      <div className="timer-status">
-        {paused !== null && <p className="timer-paused">{paused}</p>}
-        <p className="timer-mode">{modeLabel(view)}</p>
-        {/* The label says the same in words, so screen readers skip the dots. */}
-        <div className="timer-dots" aria-hidden="true">
-          {dotStates(view).map((dot, index) => (
-            // The dots never reorder, so their position is their identity.
-            <span key={index} className="timer-dot" data-state={dot} />
-          ))}
+    <>
+      <PresetRow
+        ref={presetRowHandle}
+        row={presetRow(state)}
+        editor={presetEditor}
+        editorView={presetEditor === null ? null : presetEditorView(presetEditor, state)}
+        onEvent={dispatchPreset}
+      />
+      <div className="timer-main">
+        <div className="timer-status">
+          {paused !== null && <p className="timer-paused">{paused}</p>}
+          <p className="timer-mode">{modeLabel(view)}</p>
+          {/* The label says the same in words, so screen readers skip the dots. */}
+          <div className="timer-dots" aria-hidden="true">
+            {dotStates(view).map((dot, index) => (
+              // The dots never reorder, so their position is their identity.
+              <span key={index} className="timer-dot" data-state={dot} />
+            ))}
+          </div>
         </div>
-      </div>
 
-      <div
-        className="timer-progress"
-        role="progressbar"
-        aria-label={progressLabel(view.mode)}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(view.progress * 100)}
-      >
-        <div className="timer-progress-fill" style={{ width: `${view.progress * 100}%` }} />
-      </div>
-
-      {timeElement}
-
-      {edit !== null && (
-        <PopoverDialog
-          id={EDIT_POPOVER_ID}
-          label={lengthName(view.mode)}
-          className="timer-edit-popover"
-          okLabel={EDIT_WORDS.ok}
-          cancelLabel={EDIT_WORDS.cancel}
-          onOk={() => dispatch({ type: 'edit_ok' })}
-          onCancel={() => dispatch({ type: 'edit_cancel' })}
-          onDismiss={() => dispatch({ type: 'edit_dismiss' })}
-        >
-          {/* The whole row is the label, so a press beside the field or on "min" goes to the field (PopoverDialog.css). */}
-          <label htmlFor="timer-edit-field" className="popover-field-row">
-            <span className="visually-hidden">{lengthFieldName(view.mode)}</span>
-            <input
-              ref={editField}
-              id="timer-edit-field"
-              className="popover-field tabular-nums"
-              type="text"
-              inputMode="numeric"
-              enterKeyHint="done"
-              autoComplete="off"
-              spellCheck={false}
-              value={edit.text}
-              aria-invalid={edit.error !== null}
-              aria-describedby="timer-edit-range"
-              onChange={(event) => dispatch({ type: 'edit_text', text: event.target.value })}
-            />
-            <span className="popover-unit" aria-hidden="true">
-              {EDIT_WORDS.unit}
-            </span>
-          </label>
-          <p id="timer-edit-range" className="popover-hint" data-error={edit.error !== null}>
-            {edit.error ?? lengthRangeText(view.mode)}
-          </p>
-          {/* What's wrong after OK or Enter, read out at once. Empty otherwise, so typing again isn't announced. */}
-          <p className="visually-hidden" role="alert">
-            {edit.error}
-          </p>
-        </PopoverDialog>
-      )}
-
-      <div className="timer-below">{next !== null && <p>{next}</p>}</div>
-
-      {/* Keyed, so React replaces the row: reusing it would turn the focused Keep going into Stop, focus and all. */}
-      {screen.askingStop ? (
-        // Inline, not a browser dialog (D-74). Keep going has focus, so a stray Enter or Space is safe.
         <div
-          key="prompt"
-          className="timer-buttons timer-prompt"
-          role="group"
-          aria-labelledby="timer-prompt-question"
-          data-timer-control=""
+          className="timer-progress"
+          role="progressbar"
+          aria-label={progressLabel(view.mode)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(view.progress * 100)}
         >
-          <p id="timer-prompt-question" className="timer-prompt-question">
-            {DISCARD_PROMPT.question}
-          </p>
-          <button
-            ref={keepGoingButton}
-            type="button"
-            className="timer-button timer-primary"
-            onClick={() => dispatch({ type: 'keep_going' })}
-          >
-            {DISCARD_PROMPT.keepGoing}
-          </button>
-          <button type="button" className="timer-button timer-secondary" onClick={() => dispatch({ type: 'discard' })}>
-            {DISCARD_PROMPT.discard}
-          </button>
+          <div className="timer-progress-fill" style={{ width: `${view.progress * 100}%` }} />
         </div>
-      ) : (
-        <div key="buttons" className="timer-buttons" data-timer-control="">
-          <button
-            ref={primaryButton}
-            type="button"
-            className="timer-button timer-primary"
-            onClick={() => dispatch({ type: 'act', action: primary.action })}
+
+        {timeElement}
+
+        {edit !== null && (
+          <PopoverDialog
+            id={EDIT_POPOVER_ID}
+            label={lengthName(view.mode)}
+            className="timer-edit-popover"
+            okLabel={EDIT_WORDS.ok}
+            cancelLabel={EDIT_WORDS.cancel}
+            onOk={() => dispatch({ type: 'edit_ok' })}
+            onCancel={() => dispatch({ type: 'edit_cancel' })}
+            onDismiss={() => dispatch({ type: 'edit_dismiss' })}
           >
-            <ButtonFaces faces={BUTTON_FACES.primary} current={primary} />
-          </button>
-          <button
-            ref={stopButton}
-            type="button"
-            className="timer-button timer-secondary"
-            disabled={!secondary.enabled}
-            onClick={() => dispatch({ type: 'act', action: secondary.action })}
+            {/* The whole row is the label, so a press beside the field or on "min" goes to the field (PopoverDialog.css). */}
+            <label htmlFor="timer-edit-field" className="popover-field-row">
+              <span className="visually-hidden">{lengthFieldName(view.mode)}</span>
+              <input
+                ref={editField}
+                id="timer-edit-field"
+                className="popover-field tabular-nums"
+                type="text"
+                inputMode="numeric"
+                enterKeyHint="done"
+                autoComplete="off"
+                spellCheck={false}
+                value={edit.text}
+                aria-invalid={edit.error !== null}
+                aria-describedby="timer-edit-range"
+                onChange={(event) => dispatch({ type: 'edit_text', text: event.target.value })}
+              />
+              <span className="popover-unit" aria-hidden="true">
+                {EDIT_WORDS.unit}
+              </span>
+            </label>
+            <p id="timer-edit-range" className="popover-hint" data-error={edit.error !== null}>
+              {edit.error ?? lengthRangeText(view.mode)}
+            </p>
+            {/* What's wrong after OK or Enter, read out at once. Empty otherwise, so typing again isn't announced. */}
+            <p className="visually-hidden" role="alert">
+              {edit.error}
+            </p>
+          </PopoverDialog>
+        )}
+
+        <div className="timer-below">{next !== null && <p>{next}</p>}</div>
+
+        {/* Keyed, so React replaces the row: reusing it would turn the focused Keep going into Stop, focus and all. */}
+        {screen.askingStop ? (
+          // Inline, not a browser dialog (D-74). Keep going has focus, so a stray Enter or Space is safe.
+          <div
+            key="prompt"
+            className="timer-buttons timer-prompt"
+            role="group"
+            aria-labelledby="timer-prompt-question"
+            data-timer-control=""
           >
-            <ButtonFaces faces={BUTTON_FACES.secondary} current={secondary} />
-          </button>
-        </div>
-      )}
-    </div>
+            <p id="timer-prompt-question" className="timer-prompt-question">
+              {DISCARD_PROMPT.question}
+            </p>
+            <button
+              ref={keepGoingButton}
+              type="button"
+              className="timer-button timer-primary"
+              onClick={() => dispatch({ type: 'keep_going' })}
+            >
+              {DISCARD_PROMPT.keepGoing}
+            </button>
+            <button type="button" className="timer-button timer-secondary" onClick={() => dispatch({ type: 'discard' })}>
+              {DISCARD_PROMPT.discard}
+            </button>
+          </div>
+        ) : (
+          <div key="buttons" className="timer-buttons" data-timer-control="">
+            <button
+              ref={primaryButton}
+              type="button"
+              className="timer-button timer-primary"
+              onClick={() => dispatch({ type: 'act', action: primary.action })}
+            >
+              <ButtonFaces faces={BUTTON_FACES.primary} current={primary} />
+            </button>
+            <button
+              ref={stopButton}
+              type="button"
+              className="timer-button timer-secondary"
+              disabled={!secondary.enabled}
+              onClick={() => dispatch({ type: 'act', action: secondary.action })}
+            >
+              <ButtonFaces faces={BUTTON_FACES.secondary} current={secondary} />
+            </button>
+          </div>
+        )}
+      </div>
+    </>
   )
 }
 
@@ -405,6 +461,8 @@ function phaseNotice(phase: TimerPagePhase, details: { restoreFailed: boolean; n
       return details.restoreFailed ? STORAGE_WORDS.restoreFailed : null
     case 'upgrading':
       return STORAGE_WORDS.upgradeBlocked
+    case 'out_of_date':
+      return TAB_WORDS.outOfDate
     case 'elsewhere':
       return details.noAnswer ? TAB_WORDS.noAnswer : null
     case 'loading':
@@ -472,6 +530,22 @@ export function TimerPage() {
         </div>
       )
       break
+    case 'out_of_date':
+      // A newer version runs in another tab: this one never takes the timer, and reloads only when asked (D-95).
+      main = (
+        <div className="timer-main">
+          <div className="timer-notice">
+            {/* Read out from the status region below when it appears. */}
+            <p className="timer-notice-title" aria-hidden="true">
+              {TAB_WORDS.outOfDate}
+            </p>
+            <button type="button" className="timer-button timer-primary" onClick={() => window.location.reload()}>
+              {TAB_WORDS.reloadTab}
+            </button>
+          </div>
+        </div>
+      )
+      break
     case 'upgrading':
       main = (
         <div className="timer-main">
@@ -532,7 +606,7 @@ export function TimerPage() {
       </footer>
 
       {/* Always in the page, so each message is read out when it appears. */}
-      {/* Changes of state only: session ended, break started, paused (spec 6.3). */}
+      {/* Changes of state only: session ended, break started, paused (spec 6.3), a preset switched (D-99). */}
       <p className="visually-hidden" role="status">
         {ready ? announcement : ''}
       </p>

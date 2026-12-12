@@ -48,26 +48,58 @@ export interface PopoverDialogProps {
   readonly cancelLabel: string
   /** OK, or Enter in a field. */
   readonly onOk: () => void
-  /** Cancel, or Esc. */
+  /** Cancel, or Esc unless onEscape is given. */
   readonly onCancel: () => void
   /** A press outside the popover. The click it makes is swallowed, so it does nothing else. */
   readonly onDismiss: () => void
   /** The fields, above OK and Cancel. */
   readonly children: ReactNode
+  /**
+   * compact (the default): the time edit's small popover (D-80), named by
+   * `label`, with OK before Cancel. wide: the preset editor's dialog (D-98),
+   * with `label` as its visible title, 44 px controls, Cancel before OK, and
+   * room for `actionsStart` and `question`.
+   */
+  readonly variant?: 'compact' | 'wide'
+  /** Wide only: a control at the bottom left, on the buttons' row, such as Delete preset (D-92). */
+  readonly actionsStart?: ReactNode
+  /**
+   * Wide only: a question asked inline, such as "Delete Deep work?", and the
+   * buttons that answer it (D-92). While it shows it replaces the buttons'
+   * row, and the rest of the popover can't be used: Tab moves between its
+   * answers only (D-99). Null while no question is asked.
+   */
+  readonly question?: { readonly text: string; readonly answers: ReactNode } | null
+  /** Esc, when it doesn't simply mean Cancel: Keep while the question shows (D-99). Defaults to onCancel. */
+  readonly onEscape?: () => void
 }
 
 /**
- * A small popover dialog with OK and Cancel (D-78), for the time edit and,
- * in slice 8, the preset editor. Built on the browser's own popover: it is
- * shown in the top layer, over the page, so nothing under it moves. Logbook
- * tokens only, no UI library.
+ * A popover dialog with OK and Cancel (D-78): compact for the time edit
+ * (D-80), wide for the preset editor (D-98). Built on the browser's own
+ * popover: it is shown in the top layer, over the page, so nothing under it
+ * moves. Logbook tokens only, no UI library.
  *
  * It behaves as a small dialog: Tab moves between its controls and stays
  * inside it, Enter in a field means OK, Esc means Cancel, and a press
  * outside closes it without doing anything else. The page renders it only
  * while it is open, and puts focus in it.
  */
-export function PopoverDialog({ id, label, className, okLabel, cancelLabel, onOk, onCancel, onDismiss, children }: PopoverDialogProps) {
+export function PopoverDialog({
+  id,
+  label,
+  className,
+  okLabel,
+  cancelLabel,
+  onOk,
+  onCancel,
+  onDismiss,
+  children,
+  variant = 'compact',
+  actionsStart,
+  question,
+  onEscape,
+}: PopoverDialogProps) {
   const root = useRef<HTMLDivElement>(null)
   const dismiss = useEffectEvent(() => onDismiss())
 
@@ -92,9 +124,11 @@ export function PopoverDialog({ id, label, className, okLabel, cancelLabel, onOk
     return () => window.removeEventListener('pointerdown', onPointerDown, true)
   }, [])
 
-  /** Tab and Shift+Tab go round the popover's controls and never leave it. */
+  /** Tab and Shift+Tab go round the popover's controls that can be used, and never leave it. */
   function keepTabInside(event: KeyboardEvent<HTMLDivElement>): void {
-    const controls = [...event.currentTarget.querySelectorAll<HTMLElement>(TABBABLE)]
+    const controls = [...event.currentTarget.querySelectorAll<HTMLElement>(TABBABLE)].filter(
+      (control) => control.closest('[inert]') === null,
+    )
     const first = controls.at(0)
     const last = controls.at(-1)
     if (first === undefined || last === undefined) {
@@ -121,7 +155,8 @@ export function PopoverDialog({ id, label, className, okLabel, cancelLabel, onOk
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
-      onCancel()
+      const escape = onEscape ?? onCancel
+      escape()
     } else if (event.key === 'Enter' && event.target instanceof HTMLInputElement && !event.nativeEvent.isComposing) {
       // preventDefault: focus moves while Enter is still down, and the
       // browser would let Enter press the newly focused button too.
@@ -133,28 +168,78 @@ export function PopoverDialog({ id, label, className, okLabel, cancelLabel, onOk
     }
   }
 
+  const ok = (
+    <button key="ok" type="button" className="popover-button popover-ok" onClick={onOk}>
+      {okLabel}
+    </button>
+  )
+  const cancel = (
+    <button key="cancel" type="button" className="popover-button popover-cancel" onClick={onCancel}>
+      {cancelLabel}
+    </button>
+  )
+
+  if (variant === 'compact') {
+    return (
+      <div
+        ref={root}
+        id={id}
+        className={`popover-dialog ${className}`}
+        popover="manual"
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        // A click on the popover's own text keeps focus inside it.
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+      >
+        {children}
+        <div className="popover-actions">
+          {ok}
+          {cancel}
+        </div>
+      </div>
+    )
+  }
+
+  const titleId = `${id}-title`
+  const questionId = `${id}-question`
   return (
     <div
       ref={root}
       id={id}
       className={`popover-dialog ${className}`}
+      data-variant="wide"
       popover="manual"
       role="dialog"
       aria-modal="true"
-      aria-label={label}
+      aria-labelledby={titleId}
       // A click on the popover's own text keeps focus inside it.
       tabIndex={-1}
       onKeyDown={onKeyDown}
     >
-      {children}
-      <div className="popover-actions">
-        <button type="button" className="popover-button popover-ok" onClick={onOk}>
-          {okLabel}
-        </button>
-        <button type="button" className="popover-button popover-cancel" onClick={onCancel}>
-          {cancelLabel}
-        </button>
+      <h2 id={titleId} className="popover-title">
+        {label}
+      </h2>
+      {/* While the question shows, the fields can't be used, focused or pressed. */}
+      <div className="popover-body" inert={question != null}>
+        {children}
       </div>
+      {/* Keyed, so React replaces the row: reusing it would turn a focused answer into another button, focus and all. */}
+      {question != null ? (
+        <div key="question" className="popover-actions popover-question" role="group" aria-labelledby={questionId}>
+          <p id={questionId} className="popover-question-text">
+            {question.text}
+          </p>
+          {question.answers}
+        </div>
+      ) : (
+        <div key="actions" className="popover-actions">
+          {actionsStart !== undefined && actionsStart !== null && <div className="popover-actions-start">{actionsStart}</div>}
+          {cancel}
+          {ok}
+        </div>
+      )}
     </div>
   )
 }

@@ -28,9 +28,20 @@
  *   tab that pressed it first holds a second lock, the handover lock, until
  *   it has the timer; any other tab that gets the timer lock meanwhile lets
  *   it go again and queues behind it.
+ * - A tab is out of date once a newer version of Logbook in another tab has
+ *   upgraded the database (it stepped aside, D-85), or when its database
+ *   turns out to be newer than it can open (D-95). From then on it never
+ *   takes the timer: it stops waiting for the lock, lets go of the handover
+ *   lock and shows a reload message instead of Use here. A tab running the
+ *   timer when it finds out keeps it until Use here is pressed in another
+ *   tab (D-85, D-89), then steps back the same way instead of waiting.
+ * - Use here carries the asking tab's database version. The tab in charge
+ *   turns away a request from an older version with a reload reply and
+ *   hands nothing over, so code that can't read the timer never gets it; the
+ *   asking tab then steps back as out of date (D-95).
  * - Where the browser has no Web Locks (an insecure context, such as the dev
  *   server opened from a phone over plain HTTP), the tab runs the timer
- *   without coordination (D-88).
+ *   without coordination (D-88), and being out of date changes nothing.
  * - The tab in charge tells the others when it saves a session, so their
  *   Today's total follows (D-82).
  */
@@ -51,21 +62,38 @@ export const ANSWER_TIMEOUT_MS = 3000
 export const MESSAGE_WAIT_MS = 3000
 
 /**
+ * The database version a Use here request counts as when it carries none:
+ * it comes from a slice 8a tab, whose database is version 3 (D-95).
+ */
+export const UNVERSIONED_REQUEST_VERSION = 3
+
+/**
  * - `starting`: asking for the lock.
  * - `in_charge`: this tab runs the timer.
  * - `handing_over`: another tab pressed Use here; stopping and saving the timer before letting go.
  * - `waiting`: another tab runs the timer.
  * - `asking`: Use here was pressed here; waiting for the tab in charge to hand over, and then for its hand-over message.
  * - `no_answer`: the tab in charge didn't hand over within about 3 seconds.
+ * - `out_of_date`: a newer version of Logbook runs in another tab, so this one never takes the timer; reload it (D-95).
  * - `uncoordinated`: no Web Locks, so this tab runs the timer without the one-tab rule.
  */
-export type TabRole = 'starting' | 'in_charge' | 'handing_over' | 'waiting' | 'asking' | 'no_answer' | 'uncoordinated'
+export type TabRole =
+  | 'starting'
+  | 'in_charge'
+  | 'handing_over'
+  | 'waiting'
+  | 'asking'
+  | 'no_answer'
+  | 'out_of_date'
+  | 'uncoordinated'
 
-/** The words of the notice in a tab that doesn't run the timer (D-81). */
+/** The words of the notice in a tab that doesn't run the timer (D-81, D-95). */
 export const TAB_WORDS = {
   elsewhere: 'Logbook is open in another tab',
   useHere: 'Use here',
   noAnswer: "That tab isn't responding. Close it to use the timer here.",
+  outOfDate: 'Logbook was updated in another tab. Reload this tab to use the timer here.',
+  reloadTab: 'Reload tab',
 } as const
 
 /** Does this tab show the timer, or a notice that another tab has it? */
@@ -93,6 +121,12 @@ export interface TabDevice {
   readonly openChannel: () => TabChannel | undefined
   /** Runs `run` after `ms`, and returns what cancels it. setTimeout in the app. */
   readonly after?: (ms: number, run: () => void) => () => void
+  /**
+   * The database version this tab's code opens (DB_VERSION in the app): sent
+   * with Use here, and compared with the one a request carries (D-95). Passed
+   * in, so this module never imports the database code.
+   */
+  readonly databaseVersion: number
 }
 
 /**
@@ -137,14 +171,30 @@ export interface TabCoordinator {
   readonly askForTimer: () => void
   /** Tells the other tabs a session was saved, so they read Today's total again. */
   readonly sessionSaved: () => void
+  /**
+   * This tab is out of date (D-95): a newer version upgraded the database, or
+   * the database is newer than this tab can open. For good, until a reload.
+   * `runningTimer`: a timer is loaded and runs here. A tab in charge keeps a
+   * running timer until Use here; any other tab, including one in charge
+   * whose timer hasn't been loaded yet, lets go of its locks at once and
+   * never takes the timer. Returns true if this tab stepped back that way, so
+   * a load of the timer still queued must not run; false if it keeps a
+   * running timer, or runs uncoordinated, where nothing changes.
+   */
+  readonly outOfDate: (runningTimer: boolean) => boolean
 }
 
 /** What the tabs say to each other. Anything else on the channel is ignored. */
 type Message =
-  /** Use here, with the ID of this press: the tab in charge repeats it in its hand-over message. */
-  | { readonly type: 'use_here'; readonly request: string }
+  /**
+   * Use here, with the ID of this press, which the tab in charge repeats in
+   * its answer, and the asking tab's database version (D-95).
+   */
+  | { readonly type: 'use_here'; readonly request: string; readonly version: number }
   /** The tab in charge has handed over for that request: with what it couldn't save, or null if it saved it all (D-89). */
   | { readonly type: 'handover'; readonly request: string; readonly state: HandedOver | null }
+  /** The tab in charge turned that request away: the asking tab's version is older, so it must reload (D-95). */
+  | { readonly type: 'reload'; readonly request: string }
   /** The tab in charge saved a session (D-82). */
   | { readonly type: 'session_saved' }
 
@@ -188,10 +238,18 @@ function fieldsOf(data: unknown): Fields | null {
   return typeof data === 'object' && data !== null && !Array.isArray(data) ? (data as Fields) : null
 }
 
+/** A database version as a request may carry it: a whole number from 1. */
+function isDatabaseVersion(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1
+}
+
 /** A message from another Logbook tab, or null for one that is unknown or malformed. Only its own fields are read. */
 function readMessage(data: unknown): Message | null {
   const fields = fieldsOf(data)
-  const field = (name: string): unknown => (fields !== null && Object.hasOwn(fields, name) ? fields[name] : undefined)
+  if (fields === null) {
+    return null
+  }
+  const field = (name: string): unknown => (Object.hasOwn(fields, name) ? fields[name] : undefined)
   const type = field('type')
   const request = field('request')
   if (type === 'session_saved') {
@@ -201,6 +259,11 @@ function readMessage(data: unknown): Message | null {
     return null
   }
   if (type === 'use_here') {
+    // An 8a tab sends no version; any other version must be a whole number from 1 (D-95).
+    const version = Object.hasOwn(fields, 'version') ? fields.version : UNVERSIONED_REQUEST_VERSION
+    return isDatabaseVersion(version) ? { type, request, version } : null
+  }
+  if (type === 'reload') {
     return { type, request }
   }
   if (type !== 'handover') {
@@ -252,6 +315,8 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
   let channel: TabChannel | undefined
   /** Settles once an earlier start's locks are let go, so the next start doesn't find its own lock still held. */
   let letGo: Promise<void> = Promise.resolve()
+  /** A newer version runs in another tab (D-95). Never cleared: only a reload brings this tab up to date. */
+  let outOfDate = false
 
   function setRole(next: TabRole): void {
     if (next !== role) {
@@ -274,7 +339,34 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
     awaiting = null
   }
 
+  /**
+   * This tab is out of date and doesn't run the timer (D-95): it stops every
+   * wait, lets go of every lock it holds or has asked for, drops any
+   * hand-over under way, and never asks again.
+   */
+  function stepBack(): void {
+    stopAnswerWait()
+    stopMessageWait()
+    waitingRequest?.abort()
+    waitingRequest = null
+    handoverRequest?.abort()
+    handoverRequest = null
+    timerLock?.release()
+    timerLock = null
+    handoverLock?.release()
+    handoverLock = null
+    request = null
+    arrived = null
+    setRole('out_of_date')
+  }
+
   function takeCharge(held: Held, handedOver: HandedOver | null): void {
+    if (outOfDate) {
+      // Granted as this tab found out: it never takes the timer (D-95).
+      held.release()
+      stepBack()
+      return
+    }
     timerLock = held
     stopAnswerWait()
     stopMessageWait()
@@ -313,6 +405,10 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
 
   /** Queues for the timer lock, so this tab takes over when the tab in charge hands over, closes or crashes. */
   function queue(locks: TabLocks, thisRun: number): void {
+    if (outOfDate) {
+      stepBack() // An out-of-date tab never waits for the timer (D-95).
+      return
+    }
     const controller = new AbortController()
     waitingRequest = controller
     requestLock(locks, TIMER_LOCK, { signal: controller.signal }).then(
@@ -331,6 +427,12 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
       return
     }
     waitingRequest = null
+    if (outOfDate) {
+      // The lock came as the request was aborted: let it go to a tab that can use it (D-95).
+      held.release()
+      stepBack()
+      return
+    }
     if (handoverLock !== null) {
       // This tab pressed Use here: the tab that had the timer sends a hand-over message.
       takeChargeWithMessage(held)
@@ -354,11 +456,11 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
 
   async function begin(locks: TabLocks, thisRun: number): Promise<void> {
     await letGo
-    if (thisRun !== run) {
+    if (thisRun !== run || outOfDate) {
       return
     }
     const held = await requestLock(locks, TIMER_LOCK, { ifAvailable: true }).catch(() => null)
-    if (thisRun !== run) {
+    if (thisRun !== run || outOfDate) {
       held?.release()
       return
     }
@@ -383,6 +485,10 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
         post({ type: 'handover', request: forRequest, state })
         timerLock?.release()
         timerLock = null
+        if (outOfDate) {
+          stepBack() // It kept the timer only to hand it over (D-95): it doesn't wait for it again.
+          return
+        }
         setRole('waiting')
         queue(locks, thisRun)
       })
@@ -398,8 +504,21 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
     }
     switch (message.type) {
       case 'use_here':
-        if (role === 'in_charge' && locks !== undefined) {
-          handOver(locks, thisRun, message.request)
+        if (role !== 'in_charge' || locks === undefined) {
+          return
+        }
+        if (message.version < device.databaseVersion) {
+          // Older code can't read what this tab would hand over: it is told to reload, and this tab keeps the timer (D-95).
+          post({ type: 'reload', request: message.request })
+          return
+        }
+        handOver(locks, thisRun, message.request)
+        return
+      case 'reload':
+        // Only the tab whose Use here was turned away, while it is still asking.
+        if (message.request === request && (role === 'asking' || role === 'no_answer')) {
+          outOfDate = true
+          stepBack()
         }
         return
       case 'handover':
@@ -456,6 +575,8 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
       if (locks === undefined) {
         setRole('uncoordinated')
         handlers.takeCharge(null)
+      } else if (outOfDate) {
+        setRole('out_of_date') // Started again (React's development mode) after finding out: still never takes the timer.
       } else {
         setRole('starting')
         void begin(locks, thisRun)
@@ -476,7 +597,7 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
         }
       })
       if (handoverLock !== null && request !== null) {
-        post({ type: 'use_here', request }) // Asked before and still holding the handover lock: ask again.
+        post({ type: 'use_here', request, version: device.databaseVersion }) // Asked before and still holding the handover lock: ask again.
         return
       }
       if (handoverRequest !== null) {
@@ -496,11 +617,22 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
           handoverRequest = null
           handoverLock = gate
           request = crypto.randomUUID()
-          post({ type: 'use_here', request })
+          post({ type: 'use_here', request, version: device.databaseVersion })
         },
-        () => undefined, // Aborted: this tab took charge or was stopped.
+        () => undefined, // Aborted: this tab took charge, was stopped, or is out of date.
       )
     },
     sessionSaved: () => post({ type: 'session_saved' }),
+    outOfDate: (runningTimer) => {
+      outOfDate = true
+      if (locks === undefined || run === 0) {
+        return false // Uncoordinated, it runs the timer as before (D-88); stopped, it steps back when started again.
+      }
+      if (role === 'handing_over' || (role === 'in_charge' && runningTimer)) {
+        return false // Keeps the running timer until Use here (D-85, D-89), then steps back.
+      }
+      stepBack()
+      return true
+    },
   }
 }

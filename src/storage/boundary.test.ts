@@ -36,6 +36,14 @@ describe('storage boundary (D-84)', () => {
     expect(appImporters).toEqual(['storage/db.ts'])
   })
 
+  it('nothing in src/tabs/ imports src/storage/ or idb: the database version is passed in (D-95)', () => {
+    const files = sourceFiles().filter((path) => path.startsWith('tabs/'))
+    const offenders = files.filter((path) => importsOf(path).some((specifier) => specifier === 'idb' || specifier.includes('/storage/')))
+
+    expect(files).toContain('tabs/tabCoordinator.ts')
+    expect(offenders).toEqual([])
+  })
+
   it('nothing in src/timer/ imports src/storage/ or idb', () => {
     const offenders = sourceFiles()
       .filter((path) => path.startsWith('timer/'))

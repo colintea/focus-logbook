@@ -10,7 +10,11 @@ import {
   type TabRole,
   TIMER_LOCK,
   timerIsElsewhere,
+  UNVERSIONED_REQUEST_VERSION,
 } from './tabCoordinator.ts'
+
+/** The database version these tabs' code opens: slice 8b's (D-95). Not read from db.ts, which this module never imports. */
+const VERSION = 3
 
 let locks: FakeLocks
 let channels: FakeChannels
@@ -55,8 +59,8 @@ async function settle(): Promise<void> {
   }
 }
 
-/** A tab with the coordinator started, and spies for what it asks of the app. */
-function openTab(name: string, { withLocks = true } = {}) {
+/** A tab with the coordinator started, and spies for what it asks of the app. `version`: the database version its code opens. */
+function openTab(name: string, { withLocks = true, version = VERSION } = {}) {
   const roles: TabRole[] = []
   const handlers = {
     takeCharge: vi.fn<TabHandlers['takeCharge']>(),
@@ -65,7 +69,7 @@ function openTab(name: string, { withLocks = true } = {}) {
     onRole: (role: TabRole) => roles.push(role),
   }
   const coordinator = createTabCoordinator(
-    { locks: withLocks ? locks.forTab(name) : undefined, openChannel: channels.forTab(name), after: timeouts.after },
+    { locks: withLocks ? locks.forTab(name) : undefined, openChannel: channels.forTab(name), after: timeouts.after, databaseVersion: version },
     handlers,
   )
   const stop = coordinator.start()
@@ -420,7 +424,286 @@ describe('one tab runs the timer (D-81)', () => {
   })
 })
 
+/** The Use here requests a tab posted. */
+const useHeresFrom = (tab: string) => postedOfType('use_here').filter((posted) => posted.tab === tab)
+
+describe('out-of-date tabs (D-95)', () => {
+  it('a waiting tab that becomes out of date stops waiting: when the tab in charge closes, it never takes the timer', async () => {
+    const a = openTab('A')
+    await settle()
+    const b = openTab('B')
+    await settle()
+    expect(locks.queued(TIMER_LOCK)).toEqual(['B'])
+
+    expect(b.coordinator.outOfDate(false)).toBe(true)
+    expect(b.coordinator.role()).toBe('out_of_date')
+    expect(timerIsElsewhere('out_of_date')).toBe(false)
+    expect(locks.queued(TIMER_LOCK)).toEqual([])
+
+    // The newer tab reloads or closes: nobody is left waiting, and B stays out of date.
+    a.crash()
+    await settle()
+    expect(b.handlers.takeCharge).not.toHaveBeenCalled()
+    expect(b.coordinator.role()).toBe('out_of_date')
+    expect(locks.holder(TIMER_LOCK)).toBeUndefined()
+
+    // Use here does nothing there any more.
+    b.coordinator.askForTimer()
+    await settle()
+    expect(useHeresFrom('B')).toEqual([])
+  })
+
+  it('with a tab still up to date behind it, the timer goes to that tab when the tab in charge closes', async () => {
+    const a = openTab('A')
+    await settle()
+    const b = openTab('B')
+    await settle()
+    const c = openTab('C')
+    await settle()
+
+    b.coordinator.outOfDate(false)
+    a.crash()
+    await settle()
+    expect(c.coordinator.role()).toBe('in_charge')
+    expect(b.coordinator.role()).toBe('out_of_date')
+    expect(b.handlers.takeCharge).not.toHaveBeenCalled()
+  })
+
+  it('a starting tab that finds out before its lock arrives never takes the timer', async () => {
+    const a = openTab('A')
+    expect(a.coordinator.role()).toBe('starting')
+    expect(a.coordinator.outOfDate(false)).toBe(true)
+    await settle()
+    expect(a.coordinator.role()).toBe('out_of_date')
+    expect(a.handlers.takeCharge).not.toHaveBeenCalled()
+    expect(locks.holder(TIMER_LOCK)).toBeUndefined()
+  })
+
+  it('a tab in charge whose timer has not been loaded yet lets go, so a waiting tab takes over', async () => {
+    const a = openTab('A')
+    await settle()
+    const b = openTab('B')
+    await settle()
+
+    expect(a.coordinator.outOfDate(false)).toBe(true)
+    await settle()
+    expect(a.coordinator.role()).toBe('out_of_date')
+    expect(b.coordinator.role()).toBe('in_charge')
+    expect(locks.holder(TIMER_LOCK)).toBe('B')
+  })
+
+  it('a tab running the timer keeps it; at Use here it hands over, then steps back instead of waiting again', async () => {
+    const a = openTab('A')
+    await settle()
+    const b = openTab('B', { version: VERSION + 1 })
+    await settle()
+    a.handlers.handOver.mockResolvedValueOnce(HANDED_OVER)
+
+    expect(a.coordinator.outOfDate(true)).toBe(false)
+    expect(a.coordinator.role()).toBe('in_charge')
+    expect(locks.holder(TIMER_LOCK)).toBe('A')
+    expect(a.handlers.handOver).not.toHaveBeenCalled()
+
+    b.coordinator.askForTimer()
+    await settle()
+    expect(b.coordinator.role()).toBe('in_charge')
+    expect(b.handlers.takeCharge).toHaveBeenCalledExactlyOnceWith(HANDED_OVER)
+    expect(a.roles).toEqual(['in_charge', 'handing_over', 'out_of_date'])
+    expect(locks.queued(TIMER_LOCK)).toEqual([])
+  })
+
+  it('finding out during a hand-over: the hand-over finishes, then the tab steps back', async () => {
+    const a = openTab('A')
+    await settle()
+    const b = openTab('B')
+    await settle()
+    let finishSaving: () => void = () => undefined
+    a.handlers.handOver.mockImplementationOnce(
+      () =>
+        new Promise<HandedOver | null>((resolve) => {
+          finishSaving = () => resolve(null)
+        }),
+    )
+    b.coordinator.askForTimer()
+    await settle()
+    expect(a.coordinator.role()).toBe('handing_over')
+
+    expect(a.coordinator.outOfDate(false)).toBe(false)
+    finishSaving()
+    await settle()
+    expect(b.coordinator.role()).toBe('in_charge')
+    expect(a.coordinator.role()).toBe('out_of_date')
+    expect(locks.queued(TIMER_LOCK)).toEqual([])
+  })
+
+  it('an asking tab that becomes out of date lets go of the handover lock, so Use here still works from another tab', async () => {
+    openTab('A')
+    await settle()
+    const b = openTab('B')
+    await settle()
+    const c = openTab('C')
+    await settle()
+    channels.freeze('A') // A never hears B's Use here, so B keeps asking with the handover lock.
+    b.coordinator.askForTimer()
+    await settle()
+    expect(locks.holder(HANDOVER_LOCK)).toBe('B')
+
+    b.coordinator.outOfDate(false)
+    await settle()
+    expect(b.coordinator.role()).toBe('out_of_date')
+    expect(locks.holder(HANDOVER_LOCK)).toBeUndefined()
+    expect(locks.queued(TIMER_LOCK)).toEqual(['C'])
+    timeouts.advance(ANSWER_TIMEOUT_MS)
+    expect(b.coordinator.role()).toBe('out_of_date')
+
+    // Another tab's Use here gets the handover lock, and asks.
+    c.coordinator.askForTimer()
+    await settle()
+    expect(locks.holder(HANDOVER_LOCK)).toBe('C')
+    expect(useHeresFrom('C')).toHaveLength(1)
+  })
+
+  it('Use here carries the database version', async () => {
+    openTab('A')
+    await settle()
+    const b = openTab('B')
+    await settle()
+    b.coordinator.askForTimer()
+    await settle()
+    expect(useHeresFrom('B')).toEqual([{ tab: 'B', message: { type: 'use_here', request: firstRequest(), version: VERSION } }])
+  })
+
+  it('a request with no version (an 8a tab) counts as version 3: it is handed the timer', async () => {
+    const a = openTab('A')
+    await settle()
+    const stranger = channels.forTab('8a')()
+    stranger.postMessage({ type: 'use_here', request: 'from-8a' })
+    await settle()
+    expect(a.handlers.handOver).toHaveBeenCalledTimes(1)
+    expect(postedOfType('handover')).toEqual([{ tab: 'A', message: { type: 'handover', request: 'from-8a', state: null } }])
+    expect(postedOfType('reload')).toEqual([])
+    expect(UNVERSIONED_REQUEST_VERSION).toBe(3)
+  })
+
+  it.each([
+    ['2.5', 2.5],
+    ['0', 0],
+    ['-1', -1],
+    ['a string', '3'],
+    ['null', null],
+    ['NaN', Number.NaN],
+    ['Infinity', Number.POSITIVE_INFINITY],
+    ['undefined, present', undefined],
+  ])('a request whose version is %s is malformed and ignored', async (_name, version) => {
+    const a = openTab('A')
+    await settle()
+    const stranger = channels.forTab('elsewhere')()
+    stranger.postMessage({ type: 'use_here', request: 'odd', version })
+    await settle()
+    expect(a.handlers.handOver).not.toHaveBeenCalled()
+    expect(a.coordinator.role()).toBe('in_charge')
+    expect(postedOfType('reload')).toEqual([])
+  })
+
+  it('a request from an older version is turned away with a reload reply: the tab in charge keeps the timer and hands nothing over', async () => {
+    const a = openTab('A')
+    await settle()
+    const older = channels.forTab('older')()
+    older.postMessage({ type: 'use_here', request: 'from-version-2', version: VERSION - 1 })
+    await settle()
+    expect(postedOfType('reload')).toEqual([{ tab: 'A', message: { type: 'reload', request: 'from-version-2' } }])
+    expect(a.handlers.handOver).not.toHaveBeenCalled()
+    expect(a.coordinator.role()).toBe('in_charge')
+    expect(locks.holder(TIMER_LOCK)).toBe('A')
+    expect(postedOfType('handover')).toEqual([])
+  })
+
+  it.each([
+    ['the same version', VERSION],
+    ['a newer version', VERSION + 1],
+  ])('a request from %s is handed the timer as before', async (_name, version) => {
+    const a = openTab('A')
+    await settle()
+    const b = openTab('B', { version })
+    await settle()
+    b.coordinator.askForTimer()
+    await settle()
+    expect(b.coordinator.role()).toBe('in_charge')
+    expect(a.coordinator.role()).toBe('waiting')
+    expect(postedOfType('reload')).toEqual([])
+  })
+
+  it('the asking tab, turned away: stops the no-answer wait, lets go of the handover lock, stops waiting and steps back; later Use here works', async () => {
+    const a = openTab('A', { version: VERSION + 1 })
+    await settle()
+    const b = openTab('B')
+    await settle()
+    const c = openTab('C', { version: VERSION + 1 })
+    await settle()
+
+    b.coordinator.askForTimer()
+    await settle()
+    expect(postedOfType('reload')).toEqual([{ tab: 'A', message: { type: 'reload', request: firstRequest() } }])
+    expect(b.coordinator.role()).toBe('out_of_date')
+    expect(b.roles).toEqual(['waiting', 'asking', 'out_of_date'])
+    expect(locks.holder(HANDOVER_LOCK)).toBeUndefined()
+    expect(locks.queued(TIMER_LOCK)).toEqual(['C'])
+    timeouts.advance(ANSWER_TIMEOUT_MS)
+    expect(b.coordinator.role()).toBe('out_of_date')
+    expect(a.coordinator.role()).toBe('in_charge')
+    expect(a.handlers.handOver).not.toHaveBeenCalled()
+
+    // The handover lock isn't left held: Use here from C goes through.
+    c.coordinator.askForTimer()
+    await settle()
+    expect(c.coordinator.role()).toBe('in_charge')
+    expect(a.coordinator.role()).toBe('waiting')
+    expect(b.handlers.takeCharge).not.toHaveBeenCalled()
+  })
+
+  it('ignores a reload reply for another Use here', async () => {
+    openTab('A')
+    await settle()
+    const b = openTab('B')
+    await settle()
+    channels.freeze('A')
+    b.coordinator.askForTimer()
+    await settle()
+
+    const stranger = channels.forTab('elsewhere')()
+    stranger.postMessage({ type: 'reload', request: 'someone-else' })
+    stranger.postMessage({ type: 'reload' })
+    await settle()
+    expect(b.coordinator.role()).toBe('asking')
+    expect(locks.holder(HANDOVER_LOCK)).toBe('B')
+  })
+
+  it('started again after finding out (React development mode): still out of date, and asks for no lock', async () => {
+    const a = openTab('A')
+    await settle()
+    const b = openTab('B')
+    await settle()
+    b.coordinator.outOfDate(false)
+    b.stop()
+    const requestsBefore = locks.requests.length
+    b.coordinator.start()
+    await settle()
+    expect(b.coordinator.role()).toBe('out_of_date')
+    expect(locks.requests.length).toBe(requestsBefore)
+    a.crash()
+    await settle()
+    expect(b.handlers.takeCharge).not.toHaveBeenCalled()
+  })
+})
+
 describe('without Web Locks (D-88)', () => {
+  it('being out of date changes nothing: the tab runs its timer as before', () => {
+    const a = openTab('A', { withLocks: false })
+    expect(a.coordinator.outOfDate(true)).toBe(false)
+    expect(a.coordinator.outOfDate(false)).toBe(false)
+    expect(a.coordinator.role()).toBe('uncoordinated')
+  })
+
   it('each tab runs its own timer, uncoordinated, and Use here does nothing', async () => {
     const a = openTab('A', { withLocks: false })
     const b = openTab('B', { withLocks: false })
