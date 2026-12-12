@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { POMODORO } from './defaults.ts'
+import { asVersion1, DEEP_WORK, DEEP_WORK_LENGTHS, ONLY_POMODORO, POMODORO_AND_DEEP_WORK, POMODORO_PRESET } from '../testing/presets.ts'
+import { POMODORO, POMODORO_ID } from './defaults.ts'
+import type { Preset } from './presets.ts'
 import {
   CLOCK_ALLOWANCE_MS,
   checkSavedTimer,
   restoreTimer,
   SAVED_TIMER_VERSION,
+  type SavedState,
   type SavedTimer,
   type SavedTimerCheck,
   toSavedTimer,
 } from './savedTimer.ts'
 import {
+  advanceTimer,
   createTimerState,
   pauseTimer,
   resumeTimer,
@@ -38,13 +42,18 @@ const iso = (instant: number): string => new Date(instant).toISOString()
 let sessionIds = 0
 
 function ctx(now: number, timeZone = TORONTO): TimerContext {
-  return { now, timeZone, newSessionId: () => `session-${++sessionIds}` }
+  return { now, timeZone, newId: () => `session-${++sessionIds}` }
 }
 
 /** The state after an action that must be applied. */
 function ok(step: Step): TimerState {
   expect(step.error).toBeNull()
   return step.state
+}
+
+/** What a saved record holds of a timer state: all of it but the presets list, which has a store of its own (D-93). */
+function savedPart({ presets: _presets, ...state }: TimerState): SavedState {
+  return state
 }
 
 /** The record checked at `now` must pass; returns what it holds. */
@@ -60,7 +69,7 @@ const AT_9 = toronto('2026-12-10', '09:00')
 
 /** Focus started at 09:00, paused 09:10, resumed 09:15, paused 09:20: two stretches, 15 minutes focused. */
 function pausedFocus(): TimerState {
-  let state = ok(startTimer(createTimerState(POMODORO), ctx(AT_9)))
+  let state = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(AT_9)))
   state = ok(pauseTimer(state, ctx(AT_9 + 10 * MINUTE)))
   state = ok(resumeTimer(state, ctx(AT_9 + 15 * MINUTE)))
   return ok(pauseTimer(state, ctx(AT_9 + 20 * MINUTE)))
@@ -68,7 +77,7 @@ function pausedFocus(): TimerState {
 
 /** Two counted sessions today (09:00 and 09:30, each 25 minutes), and the second break skipped: focus idle, 2 dots. */
 function twoDotsReady(): TimerState {
-  let state = ok(startTimer(createTimerState(POMODORO), ctx(AT_9)))
+  let state = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(AT_9)))
   state = ok(skipBreak(stopFocus(state, ctx(AT_9 + 25 * MINUTE)).state, ctx(AT_9 + 26 * MINUTE)))
   state = ok(startTimer(state, ctx(AT_9 + 30 * MINUTE)))
   const ended = stopFocus(state, ctx(AT_9 + 55 * MINUTE))
@@ -80,9 +89,10 @@ describe('toSavedTimer: the record saved at each step (D-86, D-87)', () => {
     const saved = toSavedTimer(pausedFocus(), AT_9 + 20 * MINUTE)
 
     expect(saved).toEqual({
-      version: 1,
+      version: 2,
       savedAt: '2026-12-10T14:20:00.000Z',
       state: {
+        presetId: POMODORO_ID,
         preset: { focusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakAfter: 4 },
         timer: {
           mode: 'focus',
@@ -102,7 +112,7 @@ describe('toSavedTimer: the record saved at each step (D-86, D-87)', () => {
         cycle: { localDate: null, count: 0 },
       },
     } satisfies SavedTimer)
-    expect(SAVED_TIMER_VERSION).toBe(1)
+    expect(SAVED_TIMER_VERSION).toBe(2)
   })
 
   it('rounds the save time down to the second, like every stored time, so the record passes its own checks', () => {
@@ -110,25 +120,25 @@ describe('toSavedTimer: the record saved at each step (D-86, D-87)', () => {
     const saved = toSavedTimer(state, AT_9 + 20 * MINUTE + 999)
 
     expect(saved.savedAt).toBe('2026-12-10T14:20:00.000Z')
-    expect(passes(structuredClone(saved), AT_9 + 20 * MINUTE + 999)).toEqual({ savedAt: AT_9 + 20 * MINUTE, state })
+    expect(passes(structuredClone(saved), AT_9 + 20 * MINUTE + 999)).toEqual({ savedAt: AT_9 + 20 * MINUTE, state: savedPart(state) })
   })
 
   /** Timer states worth saving, each at the time it was reached. */
   const STATES: readonly [string, () => { state: TimerState; at: number }][] = [
-    ['a fresh focus timer', () => ({ state: createTimerState(POMODORO), at: AT_9 })],
-    ['a running focus session', () => ({ state: ok(startTimer(createTimerState(POMODORO), ctx(AT_9))), at: AT_9 })],
+    ['a fresh focus timer', () => ({ state: createTimerState(ONLY_POMODORO), at: AT_9 })],
+    ['a running focus session', () => ({ state: ok(startTimer(createTimerState(ONLY_POMODORO), ctx(AT_9))), at: AT_9 })],
     ['a paused focus session with two stretches', () => ({ state: pausedFocus(), at: AT_9 + 20 * MINUTE })],
     ['a break on offer', () => {
-      const running = ok(startTimer(createTimerState(POMODORO), ctx(AT_9)))
+      const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(AT_9)))
       return { state: stopFocus(running, ctx(AT_9 + 20 * MINUTE)).state, at: AT_9 + 20 * MINUTE }
     }],
     ['a running break', () => {
-      const running = ok(startTimer(createTimerState(POMODORO), ctx(AT_9)))
+      const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(AT_9)))
       const offered = stopFocus(running, ctx(AT_9 + 20 * MINUTE)).state
       return { state: ok(startTimer(offered, ctx(AT_9 + 21 * MINUTE))), at: AT_9 + 21 * MINUTE }
     }],
     ['a paused break', () => {
-      const running = ok(startTimer(createTimerState(POMODORO), ctx(AT_9)))
+      const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(AT_9)))
       const offered = stopFocus(running, ctx(AT_9 + 20 * MINUTE)).state
       const breakRunning = ok(startTimer(offered, ctx(AT_9 + 21 * MINUTE)))
       return { state: ok(pauseTimer(breakRunning, ctx(AT_9 + 23 * MINUTE))), at: AT_9 + 23 * MINUTE }
@@ -140,7 +150,24 @@ describe('toSavedTimer: the record saved at each step (D-86, D-87)', () => {
     const { state, at } = make()
     const stored = structuredClone(toSavedTimer(state, at))
 
-    expect(passes(stored, at)).toEqual({ savedAt: at, state })
+    expect(passes(stored, at)).toEqual({ savedAt: at, state: savedPart(state) })
+  })
+
+  it.each(STATES)('reads %s from a version 1 record (slice 7b) as Pomodoro, with everything else the same (D-93)', (_name, make) => {
+    const { state, at } = make()
+    const stored = structuredClone(asVersion1(toSavedTimer(state, at)))
+
+    expect(stored).toMatchObject({ version: 1 })
+    expect(stored).not.toHaveProperty('state.presetId')
+    expect(passes(stored, at)).toEqual({ savedAt: at, state: { ...savedPart(state), presetId: POMODORO_ID } })
+  })
+
+  it('names the selected preset: another preset is saved by its ID, with its lengths', () => {
+    const state = ok(startTimer(createTimerState(POMODORO_AND_DEEP_WORK, DEEP_WORK.id), ctx(AT_9)))
+    const saved = toSavedTimer(state, AT_9)
+
+    expect(saved.state).toMatchObject({ presetId: DEEP_WORK.id, preset: DEEP_WORK_LENGTHS })
+    expect(passes(structuredClone(saved), AT_9).state).toEqual(savedPart(state))
   })
 })
 
@@ -149,6 +176,7 @@ interface LooseRecord {
   [field: string]: unknown
   state: {
     [field: string]: unknown
+    presetId: unknown
     preset: Record<string, unknown>
     timer: {
       [field: string]: unknown
@@ -165,13 +193,23 @@ function brokenRecord(change: (record: LooseRecord) => void): unknown {
   return record
 }
 
+/** The same, as a version 1 record (slice 7b, no preset ID), with one thing changed. */
+function brokenVersion1(change: (record: LooseRecord) => void): unknown {
+  return brokenRecord((r) => {
+    r.version = 1
+    delete (r.state as Partial<LooseRecord['state']>).presetId
+    change(r)
+  })
+}
+
 const READ_AT = AT_9 + 30 * MINUTE
 
 /** One bad record per check (D-87), each changing one thing in a record that otherwise passes. */
 const BAD_RECORDS: readonly [SavedTimerCheck, string, (record: LooseRecord) => void][] = [
-  ['version', 'a newer format version', (r) => { r.version = 2 }],
+  ['version', 'a newer format version', (r) => { r.version = 3 }],
+  ['version', 'version 0', (r) => { r.version = 0 }],
   ['version', 'no version', (r) => { delete r.version }],
-  ['version', 'the version as text', (r) => { r.version = '1' }],
+  ['version', 'the version as text', (r) => { r.version = '2' }],
   ['fields', 'no timer state', (r) => { delete (r as Partial<LooseRecord>).state }],
   ['fields', 'no pause time on a paused session', (r) => { delete r.state.timer.countdown.pausedAt }],
   ['fields', 'an unknown mode', (r) => { r.state.timer.mode = 'nap' }],
@@ -183,6 +221,11 @@ const BAD_RECORDS: readonly [SavedTimerCheck, string, (record: LooseRecord) => v
   ['fields', 'a start time that is a number', (r) => { r.state.timer.countdown.startedAt = AT_9 }],
   ['fields', 'a preset length missing', (r) => { delete r.state.preset.longBreakAfter }],
   ['fields', 'a dots count as text', (r) => { r.state.cycle.count = '2' }],
+  ['fields', 'no preset ID in a version 2 record', (r) => { delete (r.state as Partial<LooseRecord['state']>).presetId }],
+  ['fields', 'a preset ID that is a number', (r) => { r.state.presetId = 3 }],
+  ['preset_id', 'a preset ID that is not a UUID', (r) => { r.state.presetId = 'pomodoro' }],
+  ['preset_id', 'an empty preset ID', (r) => { r.state.presetId = '' }],
+  ['preset_id', 'a preset ID in braces', (r) => { r.state.presetId = `{${POMODORO_ID}}` }],
   ['timestamps', 'a time without milliseconds', (r) => { r.state.timer.countdown.startedAt = '2026-12-10T14:00:00Z' }],
   ['timestamps', 'a time that is not a whole second', (r) => { r.state.timer.countdown.pausedAt = '2026-12-10T14:20:00.500Z' }],
   ['timestamps', 'February 30', (r) => { r.savedAt = '2026-02-30T14:20:00.000Z' }],
@@ -239,7 +282,21 @@ const BAD_RECORDS: readonly [SavedTimerCheck, string, (record: LooseRecord) => v
 
 describe('checkSavedTimer: a stored record is untrusted input (D-87, spec 9)', () => {
   it('passes the unbroken record the bad ones are made from', () => {
-    expect(passes(brokenRecord(() => undefined), READ_AT).state).toEqual(pausedFocus())
+    expect(passes(brokenRecord(() => undefined), READ_AT).state).toEqual(savedPart(pausedFocus()))
+  })
+
+  it.each(BAD_RECORDS.filter(([check, name]) => check !== 'version' && !name.includes('preset ID')))(
+    'fails "%s" for a version 1 record too: %s',
+    (check, _name, change) => {
+      expect(checkSavedTimer(brokenVersion1(change), READ_AT)).toEqual({ ok: false, check })
+    },
+  )
+
+  it('reads a version 1 record as Pomodoro whatever else it holds: a preset ID in it is ignored', () => {
+    expect(brokenVersion1(() => undefined)).toEqual(asVersion1(toSavedTimer(pausedFocus(), AT_9 + 20 * MINUTE)))
+    expect(passes(brokenVersion1(() => undefined), READ_AT).state).toEqual(savedPart(pausedFocus()))
+    expect(passes(brokenVersion1((r) => { r.state.presetId = DEEP_WORK.id }), READ_AT).state.presetId).toBe(POMODORO_ID)
+    expect(passes(brokenVersion1((r) => { r.state.presetId = 'not a UUID' }), READ_AT).state.presetId).toBe(POMODORO_ID)
   })
 
   it.each(BAD_RECORDS)('fails "%s": %s', (check, _name, change) => {
@@ -248,7 +305,7 @@ describe('checkSavedTimer: a stored record is untrusted input (D-87, spec 9)', (
 
   it('has a bad record for every check', () => {
     const checks: readonly SavedTimerCheck[] = [
-      'version', 'fields', 'timestamps', 'lengths', 'time_zone', 'future', 'stretch_overlap', 'stretch_outside', 'focused_time',
+      'version', 'fields', 'timestamps', 'lengths', 'time_zone', 'preset_id', 'future', 'stretch_overlap', 'stretch_outside', 'focused_time',
     ]
     expect(new Set(BAD_RECORDS.map(([check]) => check))).toEqual(new Set(checks))
   })
@@ -287,18 +344,18 @@ describe('checkSavedTimer: a stored record is untrusted input (D-87, spec 9)', (
       r.extra = 'not part of the format'
       r.state.timer.countdown.note = 'nor this'
     })
-    expect(passes(record, READ_AT).state).toEqual(pausedFocus())
+    expect(passes(record, READ_AT).state).toEqual(savedPart(pausedFocus()))
   })
 })
 
 describe('restoreTimer: replayed at the current time (D-64, D-86)', () => {
-  /** Saves `state` at `savedAt`, then restores it at `now`, as a reload would. */
+  /** Saves `state` at `savedAt`, then restores it at `now` with the presets in its own list, as a reload would. */
   function reload(state: TimerState, savedAt: number, now: number) {
-    return restoreTimer(passes(structuredClone(toSavedTimer(state, savedAt)), now), ctx(now))
+    return restoreTimer(passes(structuredClone(toSavedTimer(state, savedAt)), now), state.presets, ctx(now))
   }
 
   it('carries on a running focus session exactly, with nothing ended or changed', () => {
-    const running = ok(startTimer(createTimerState(POMODORO), ctx(AT_9)))
+    const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(AT_9)))
     const restored = reload(running, AT_9, AT_9 + 10 * MINUTE)
 
     expect(restored).toEqual({ state: running, ended: null, changed: false })
@@ -309,7 +366,7 @@ describe('restoreTimer: replayed at the current time (D-64, D-86)', () => {
     const paused = pausedFocus()
     expect(reload(paused, AT_9 + 20 * MINUTE, AT_9 + 50 * MINUTE)).toEqual({ state: paused, ended: null, changed: false })
 
-    const offered = stopFocus(ok(startTimer(createTimerState(POMODORO), ctx(AT_9))), ctx(AT_9 + 20 * MINUTE)).state
+    const offered = stopFocus(ok(startTimer(createTimerState(ONLY_POMODORO), ctx(AT_9))), ctx(AT_9 + 20 * MINUTE)).state
     expect(reload(offered, AT_9 + 20 * MINUTE, AT_9 + 40 * MINUTE)).toEqual({ state: offered, ended: null, changed: false })
 
     const breakRunning = ok(startTimer(offered, ctx(AT_9 + 21 * MINUTE)))
@@ -322,7 +379,7 @@ describe('restoreTimer: replayed at the current time (D-64, D-86)', () => {
   })
 
   it('records a focus session that reached zero while the app was closed at that moment, and offers the break the same day', () => {
-    const running = ok(startTimer(createTimerState(POMODORO), ctx(AT_9)))
+    const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(AT_9)))
     const restored = reload(running, AT_9, toronto('2026-12-10', '17:00'))
 
     expect(restored.changed).toBe(true)
@@ -338,7 +395,7 @@ describe('restoreTimer: replayed at the current time (D-64, D-86)', () => {
   })
 
   it('days later: the session keeps its start day, and a fresh focus timer with empty dots follows (D-62, D-86)', () => {
-    const running = ok(startTimer(createTimerState(POMODORO), ctx(AT_9)))
+    const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(AT_9)))
     const later = AT_9 + 3 * DAY
     const restored = reload(running, AT_9, later)
 
@@ -346,7 +403,7 @@ describe('restoreTimer: replayed at the current time (D-64, D-86)', () => {
       type: 'focus_saved',
       record: { localDate: '2026-12-10', endedAt: iso(AT_9 + 25 * MINUTE), outcome: 'completed' },
     })
-    expect(restored.state.timer).toEqual(createTimerState(POMODORO).timer)
+    expect(restored.state.timer).toEqual(createTimerState(ONLY_POMODORO).timer)
     expect(viewTimer(restored.state, ctx(later))).toMatchObject({ mode: 'focus', status: 'idle', dots: 0, today: '2026-12-13' })
   })
 
@@ -361,7 +418,7 @@ describe('restoreTimer: replayed at the current time (D-64, D-86)', () => {
   })
 
   it('ends a break that ran out while closed with a fresh focus timer; a long break empties the dots (D-62)', () => {
-    let state = createTimerState(POMODORO)
+    let state = createTimerState(ONLY_POMODORO)
     let at = AT_9
     for (let session = 0; session < 4; session++) {
       state = ok(startTimer(state, ctx(at)))
@@ -380,7 +437,7 @@ describe('restoreTimer: replayed at the current time (D-64, D-86)', () => {
   })
 
   it('drops a break on offer that was not started once the local date has changed: fresh focus timer, empty dots (D-86)', () => {
-    const offered = stopFocus(ok(startTimer(createTimerState(POMODORO), ctx(toronto('2026-12-10', '23:20')))), ctx(toronto('2026-12-10', '23:45'))).state
+    const offered = stopFocus(ok(startTimer(createTimerState(ONLY_POMODORO), ctx(toronto('2026-12-10', '23:20')))), ctx(toronto('2026-12-10', '23:45'))).state
     expect(offered.timer.mode).toBe('short_break')
 
     const sameNight = reload(offered, toronto('2026-12-10', '23:45'), toronto('2026-12-10', '23:59'))
@@ -389,12 +446,12 @@ describe('restoreTimer: replayed at the current time (D-64, D-86)', () => {
     const nextMorning = reload(offered, toronto('2026-12-10', '23:45'), toronto('2026-12-11', '00:10'))
     expect(nextMorning.changed).toBe(true)
     expect(nextMorning.ended).toBeNull()
-    expect(nextMorning.state.timer).toEqual(createTimerState(POMODORO).timer)
+    expect(nextMorning.state.timer).toEqual(createTimerState(ONLY_POMODORO).timer)
     expect(viewTimer(nextMorning.state, ctx(toronto('2026-12-11', '00:10'))).dots).toBe(0)
   })
 
   it('offers the break of a session that ended after midnight while closed, on that new day, with the dots that earned it (D-67)', () => {
-    const running = ok(startTimer(createTimerState(POMODORO), ctx(toronto('2026-12-10', '23:50'))))
+    const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(toronto('2026-12-10', '23:50'))))
     const restored = reload(running, toronto('2026-12-10', '23:50'), toronto('2026-12-11', '00:30'))
 
     expect(restored.ended).toMatchObject({ record: { localDate: '2026-12-10', endedAt: iso(toronto('2026-12-11', '00:15')) } })
@@ -402,10 +459,10 @@ describe('restoreTimer: replayed at the current time (D-64, D-86)', () => {
   })
 
   it('does not restore a one-off length set before Start; one set before a run that has started stays (D-86)', () => {
-    const editedFocus = ok(setPlannedMinutes(createTimerState(POMODORO), 50, ctx(AT_9)))
-    expect(reload(editedFocus, AT_9, AT_9 + MINUTE).state).toEqual(createTimerState(POMODORO))
+    const editedFocus = ok(setPlannedMinutes(createTimerState(ONLY_POMODORO), 50, ctx(AT_9)))
+    expect(reload(editedFocus, AT_9, AT_9 + MINUTE).state).toEqual(createTimerState(ONLY_POMODORO))
 
-    const offered = stopFocus(ok(startTimer(createTimerState(POMODORO), ctx(AT_9))), ctx(AT_9 + 20 * MINUTE)).state
+    const offered = stopFocus(ok(startTimer(createTimerState(ONLY_POMODORO), ctx(AT_9))), ctx(AT_9 + 20 * MINUTE)).state
     const editedBreak = ok(setPlannedMinutes(offered, 10, ctx(AT_9 + 21 * MINUTE)))
     expect(reload(editedBreak, AT_9 + 21 * MINUTE, AT_9 + 22 * MINUTE).state).toEqual(offered)
 
@@ -413,5 +470,89 @@ describe('restoreTimer: replayed at the current time (D-64, D-86)', () => {
     const restored = reload(started, AT_9, AT_9 + 30 * MINUTE)
     expect(restored).toEqual({ state: started, ended: null, changed: false })
     expect(viewTimer(restored.state, ctx(AT_9 + 30 * MINUTE))).toMatchObject({ plannedMinutes: 50, remainingSeconds: 20 * 60 })
+  })
+})
+
+describe('restoreTimer with the presets from the store (D-93)', () => {
+  /** Deep work as another tab left it: edited to 60 / 15, long break of 30 after 3. */
+  const DEEP_WORK_EDITED: Preset = {
+    ...DEEP_WORK,
+    focusMinutes: 60,
+    shortBreakMinutes: 15,
+    longBreakMinutes: 30,
+    longBreakAfter: 3,
+    updatedAt: '2026-12-10T13:00:00.000Z',
+  }
+  const DEEP_WORK_DELETED: Preset = { ...DEEP_WORK, deleted: true, updatedAt: '2026-12-10T13:00:00.000Z' }
+
+  /** Saves `state` at `savedAt` (as `format`), then restores it at `now` with `presets` from the store. */
+  function reloadWith(state: TimerState, savedAt: number, now: number, presets: readonly Preset[], format: 1 | 2 = 2) {
+    const saved = toSavedTimer(state, savedAt)
+    return restoreTimer(passes(structuredClone(format === 1 ? asVersion1(saved) : saved), now), presets, ctx(now))
+  }
+
+  it('restores a running version 1 record as Pomodoro, the time carried on; saved again, it is version 2', () => {
+    const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(AT_9)))
+    const restored = reloadWith(running, AT_9, AT_9 + 10 * MINUTE, ONLY_POMODORO, 1)
+
+    expect(restored).toEqual({ state: running, ended: null, changed: false })
+    expect(viewTimer(restored.state, ctx(AT_9 + 10 * MINUTE))).toMatchObject({ status: 'running', remainingSeconds: 15 * 60 })
+    expect(toSavedTimer(restored.state, AT_9 + 10 * MINUTE)).toMatchObject({ version: 2, state: { presetId: POMODORO_ID } })
+  })
+
+  it("uses the record's lengths only for the run under way; the runs after it use the preset from the store", () => {
+    const running = ok(startTimer(createTimerState(POMODORO_AND_DEEP_WORK, DEEP_WORK.id), ctx(AT_9)))
+    const store = [POMODORO_PRESET, DEEP_WORK_EDITED]
+    const restored = reloadWith(running, AT_9, AT_9 + 10 * MINUTE, store)
+
+    expect(restored.changed).toBe(true)
+    expect(restored.state).toMatchObject({ presets: store, presetId: DEEP_WORK.id, preset: { focusMinutes: 60, shortBreakMinutes: 15 } })
+    expect(viewTimer(restored.state, ctx(AT_9 + 10 * MINUTE))).toMatchObject({ status: 'running', plannedMinutes: 50, remainingSeconds: 40 * 60 })
+
+    const ended = ok(advanceTimer(restored.state, ctx(AT_9 + 50 * MINUTE)))
+    expect(viewTimer(ended, ctx(AT_9 + 50 * MINUTE))).toMatchObject({ mode: 'short_break', status: 'idle', plannedMinutes: 15, dots: 1 })
+  })
+
+  it("gives a focus timer not started yet the selected preset's lengths from the store", () => {
+    const ready = createTimerState(POMODORO_AND_DEEP_WORK, DEEP_WORK.id)
+    const restored = reloadWith(ready, AT_9, AT_9 + MINUTE, [POMODORO_PRESET, DEEP_WORK_EDITED])
+
+    expect(restored.changed).toBe(true)
+    expect(viewTimer(restored.state, ctx(AT_9 + MINUTE))).toMatchObject({ mode: 'focus', status: 'idle', plannedMinutes: 60 })
+  })
+
+  it('a record naming a deleted preset: the running session carries on; once it ends, the first remaining preset is selected', () => {
+    const running = ok(startTimer(createTimerState(POMODORO_AND_DEEP_WORK, DEEP_WORK.id), ctx(AT_9)))
+    const store = [POMODORO_PRESET, DEEP_WORK_DELETED]
+    const restored = reloadWith(running, AT_9, AT_9 + 10 * MINUTE, store)
+
+    expect(restored.changed).toBe(false)
+    expect(restored.state).toMatchObject({ presetId: DEEP_WORK.id, preset: DEEP_WORK_LENGTHS })
+    expect(viewTimer(restored.state, ctx(AT_9 + 10 * MINUTE))).toMatchObject({ status: 'running', plannedMinutes: 50 })
+
+    const ended = advanceTimer(restored.state, ctx(AT_9 + 50 * MINUTE))
+    expect(ended.ended).toMatchObject({ type: 'focus_saved', record: { plannedMinutes: 50, focusedSeconds: 50 * 60, outcome: 'completed' } })
+    expect(ended.state).toMatchObject({ presetId: POMODORO_ID, preset: POMODORO })
+    expect(viewTimer(ended.state, ctx(AT_9 + 50 * MINUTE))).toMatchObject({ mode: 'short_break', status: 'idle', plannedMinutes: 5, dots: 1 })
+  })
+
+  it('a version 1 record whose Pomodoro was deleted: the session carries on, then the first remaining preset is selected', () => {
+    const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(AT_9)))
+    const store = [{ ...POMODORO_PRESET, deleted: true }, DEEP_WORK]
+    const restored = reloadWith(running, AT_9, AT_9 + 10 * MINUTE, store, 1)
+
+    expect(restored.state).toMatchObject({ presetId: POMODORO_ID, preset: POMODORO })
+    const ended = ok(advanceTimer(restored.state, ctx(AT_9 + 25 * MINUTE)))
+    expect(ended).toMatchObject({ presetId: DEEP_WORK.id, preset: DEEP_WORK_LENGTHS })
+    expect(viewTimer(ended, ctx(AT_9 + 25 * MINUTE))).toMatchObject({ mode: 'short_break', plannedMinutes: 10 })
+  })
+
+  it('a record naming a preset missing from the store, with nothing running: the first preset in use is selected at once', () => {
+    const offered = stopFocus(ok(startTimer(createTimerState(POMODORO_AND_DEEP_WORK, DEEP_WORK.id), ctx(AT_9))), ctx(AT_9 + 20 * MINUTE)).state
+    const restored = reloadWith(offered, AT_9 + 20 * MINUTE, AT_9 + 21 * MINUTE, ONLY_POMODORO)
+
+    expect(restored.changed).toBe(true)
+    expect(restored.state).toMatchObject({ presets: ONLY_POMODORO, presetId: POMODORO_ID, preset: POMODORO })
+    expect(viewTimer(restored.state, ctx(AT_9 + 21 * MINUTE))).toMatchObject({ mode: 'short_break', status: 'idle', plannedMinutes: 5, dots: 1 })
   })
 })

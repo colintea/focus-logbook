@@ -1,5 +1,4 @@
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react'
-import { POMODORO } from './defaults.ts'
 import { deviceContext } from './device.ts'
 import { createTimerStore, type TimerStore } from './timerStore.ts'
 import { TimerStoreContext } from './useTimer.ts'
@@ -30,7 +29,7 @@ function readStatus(store: TimerStore): string {
  * session IDs from crypto.randomUUID (device.ts).
  */
 export function TimerProvider({ children }: { children: ReactNode }) {
-  const [store] = useState(() => createTimerStore(POMODORO, () => deviceContext(Date.now())))
+  const [store] = useState(() => createTimerStore(() => deviceContext(Date.now())))
   const status = useSyncExternalStore(
     store.subscribe,
     () => readStatus(store),

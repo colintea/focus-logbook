@@ -9,8 +9,8 @@ describe('deviceContext', () => {
     expect(context.now).toBe(1_765_202_400_000)
     expect(isTimeZone(context.timeZone)).toBe(true)
 
-    const first = context.newSessionId()
+    const first = context.newId()
     expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
-    expect(context.newSessionId()).not.toBe(first)
+    expect(context.newId()).not.toBe(first)
   })
 })

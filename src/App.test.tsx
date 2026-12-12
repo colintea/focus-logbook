@@ -9,7 +9,7 @@ import { createSessionLog, type SessionLog, STORAGE_WORDS } from './storage/sess
 import { SessionLogContext } from './storage/useSessionLog.ts'
 import { ANSWER_TIMEOUT_MS, TAB_WORDS, type TabDevice, TIMER_LOCK } from './tabs/tabCoordinator.ts'
 import { FakeLocks, FakeTimeouts } from './testing/fakeTabs.ts'
-import { POMODORO } from './timer/defaults.ts'
+import { ONLY_POMODORO } from './testing/presets.ts'
 import { createTimerStore, type TimerStore } from './timer/timerStore.ts'
 import { TimerStoreContext } from './timer/useTimer.ts'
 
@@ -32,13 +32,13 @@ function renderAt(location: string): string {
  */
 function storeWithClock({ loaded = true } = {}) {
   const clock = { now: Date.parse('2026-12-08T14:00:00Z') }
-  const store = createTimerStore(POMODORO, () => ({
+  const store = createTimerStore(() => ({
     now: clock.now,
     timeZone: 'America/Toronto',
-    newSessionId: () => 'session-id',
+    newId: () => 'session-id',
   }))
   if (loaded) {
-    store.load(null)
+    store.load(null, ONLY_POMODORO)
   }
   return { store, clock }
 }
@@ -68,6 +68,7 @@ async function startedLog(
       }
     },
     readTimer: async () => savedTimer,
+    readPresets: async () => [...ONLY_POMODORO],
     deleteTimer: async () => undefined,
     sessionsOn: async (localDate) => [
       {

@@ -7,6 +7,7 @@ import { FakeChannels, FakeLocks, FakeTimeouts } from '../testing/fakeTabs.ts'
 import {
   type Clock,
   completeFocus,
+  freshTimerOf,
   MINUTE,
   openTab,
   sessionOn,
@@ -14,7 +15,7 @@ import {
   type TabOptions,
   toronto,
 } from '../testing/logHarness.ts'
-import { POMODORO } from '../timer/defaults.ts'
+import { ADDED_AT, ONLY_POMODORO } from '../testing/presets.ts'
 import { toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import { createTimerState } from '../timer/timer.ts'
@@ -23,7 +24,8 @@ import { type OpenEvents, timerPagePhase } from './sessionLog.ts'
 
 /** Runs `action` on the database at the current version, opened directly around the code under test; creates it first if needed. */
 async function withDatabase<T>(action: (db: IDBPDatabase) => Promise<T>): Promise<T> {
-  ;(await openLogbook()).close()
+  // Pomodoro, if this creates the database, gets the same time as POMODORO_PRESET.
+  ;(await openLogbook({ now: () => ADDED_AT })).close()
   const db = await openDB(DB_NAME)
   try {
     return await action(db)
@@ -315,7 +317,7 @@ describe('one tab runs the timer (D-81)', () => {
   })
 
   it('Use here while the tab in charge is still reading the saved timer: nothing is overwritten, and the asking tab gets the saved timer', async () => {
-    const saved = toSavedTimer(createTimerState(POMODORO), clock.now)
+    const saved = toSavedTimer(createTimerState(ONLY_POMODORO), clock.now)
     const startClock = { now: clock.now }
     const started = openTab({ clock: startClock })
     await started.log.settled()
@@ -422,7 +424,7 @@ describe("Use here from a tab that can't save (D-89)", () => {
   })
 
   it('a handed-over timer that fails a check: a fresh focus timer and the notice; the console names the check, never the timer', async () => {
-    const good = toSavedTimer(createTimerState(POMODORO), clock.now)
+    const good = toSavedTimer(createTimerState(ONLY_POMODORO), clock.now)
     const lengthOutsideSpec = {
       ...good,
       state: { ...good.state, timer: { mode: 'focus', countdown: { status: 'idle', plannedMinutes: 300 }, tagId: MARKER, timeZone: null } },
@@ -438,8 +440,8 @@ describe("Use here from a tab that can't save (D-89)", () => {
 
     expect(a.log.getSnapshot()).toMatchObject({ tab: 'in_charge', restoreFailed: true })
     expect(phaseOf(a)).toBe('ready')
-    expect(a.timer.getSnapshot().state).toEqual(createTimerState(POMODORO))
-    expect(await savedTimerRecord()).toEqual(toSavedTimer(createTimerState(POMODORO), clock.now))
+    expect(a.timer.getSnapshot().state).toEqual(freshTimerOf(a))
+    expect(await savedTimerRecord()).toEqual(toSavedTimer(createTimerState(ONLY_POMODORO), clock.now))
     const calls = logged.flatMap((spy) => spy.mock.calls)
     expect(calls).toEqual([[`Couldn't restore the timer handed over by another tab: it failed the "lengths" check.`]])
     expect(JSON.stringify(calls)).not.toContain(MARKER)
@@ -448,7 +450,7 @@ describe("Use here from a tab that can't save (D-89)", () => {
   it("a handed-over session that fails a check isn't saved; the console names the check and prints nothing of it", async () => {
     const good = sessionOn(crypto.randomUUID(), '2026-12-10', 25 * 60)
     const tooShort = { ...sessionOn(crypto.randomUUID(), '2026-12-10', 10 * 60), tagId: MARKER }
-    await scriptedTabInCharge('X', { timer: toSavedTimer(createTimerState(POMODORO), clock.now), sessions: [tooShort, good] })
+    await scriptedTabInCharge('X', { timer: toSavedTimer(createTimerState(ONLY_POMODORO), clock.now), sessions: [tooShort, good] })
     const a = tabNamed('A')
     await settle(a)
     const logged = watchConsole()
@@ -575,7 +577,7 @@ describe("Use here from a tab that can't save (D-89)", () => {
 
 describe('without Web Locks (D-88)', () => {
   it('each tab runs its timer, uncoordinated', async () => {
-    await writeTimerRecord(toSavedTimer(createTimerState(POMODORO), clock.now))
+    await writeTimerRecord(toSavedTimer(createTimerState(ONLY_POMODORO), clock.now))
     const a = tabNamed('A', { tabs: { locks: undefined, openChannel: channels.forTab('A') } })
     const b = tabNamed('B', { tabs: { locks: undefined, openChannel: channels.forTab('B') } })
     await settle(a, b)

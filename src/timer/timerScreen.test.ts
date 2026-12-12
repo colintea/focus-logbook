@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ONLY_POMODORO } from '../testing/presets.ts'
 import { POMODORO } from './defaults.ts'
 import { nextLine, timerControls } from './display.ts'
 import {
@@ -38,12 +39,12 @@ const T0 = Date.parse('2026-12-08T14:00:00Z')
 function timerScreen() {
   const clock = { now: T0 }
   let ids = 0
-  const store = createTimerStore(POMODORO, () => ({
+  const store = createTimerStore(() => ({
     now: clock.now,
     timeZone: 'America/Toronto',
-    newSessionId: () => `session-${++ids}`,
+    newId: () => `session-${++ids}`,
   }))
-  store.load(null) // No saved timer: a fresh one, as the session log loads it (D-88).
+  store.load(null, ONLY_POMODORO) // No saved timer: a fresh one, as the session log loads it (D-88).
   let stored = SCREEN_AT_REST
   const view = () => store.getSnapshot().view
   const page = {
@@ -308,11 +309,11 @@ describe('time edit popover: that run only (D-35, D-73)', () => {
 })
 
 describe('stopWouldDiscard: under 15:00 focused (D-07, D-74)', () => {
-  const ctx = (now: number): TimerContext => ({ now, timeZone: 'America/Toronto', newSessionId: () => 'session' })
+  const ctx = (now: number): TimerContext => ({ now, timeZone: 'America/Toronto', newId: () => 'session' })
 
   /** A focus session with `seconds` focused, still running or paused, and the time now. */
   function focusedFor(seconds: number, status: 'running' | 'paused'): { state: TimerState; now: number } {
-    const running = startTimer(createTimerState(POMODORO), ctx(T0)).state
+    const running = startTimer(createTimerState(ONLY_POMODORO), ctx(T0)).state
     const now = T0 + seconds * SECOND
     return { state: status === 'paused' ? pauseTimer(running, ctx(now)).state : running, now }
   }

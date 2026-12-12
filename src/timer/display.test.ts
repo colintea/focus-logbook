@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { DEEP_WORK, POMODORO_PRESET, presetRecord } from '../testing/presets.ts'
 import { dotsShown } from './cycle.ts'
 import { POMODORO } from './defaults.ts'
 import {
@@ -45,7 +46,7 @@ const T0 = Date.parse('2026-12-08T14:00:00Z')
 const at = (minutes: number, seconds = 0): number => T0 + minutes * MINUTE + seconds * SECOND
 
 function ctx(now: number): TimerContext {
-  return { now, timeZone: TORONTO, newSessionId: () => 'session-id' }
+  return { now, timeZone: TORONTO, newId: () => 'session-id' }
 }
 
 /** The state after an action that must be applied. */
@@ -76,7 +77,11 @@ function completeSessions(state: TimerState, from: number, count: number): { sta
   return { state: current, now }
 }
 
-const fresh = (): TimerState => createTimerState(POMODORO)
+/** A preset like Pomodoro with 120-minute focus sessions, the longest allowed. */
+const LONG_FOCUS = presetRecord('5e0c8a7d-3b2f-4d61-8a94-c71f0e2b6d35', 'Long focus', { ...POMODORO, focusMinutes: 120 }, 2)
+
+/** Pomodoro (selected), Deep work and Long focus. */
+const fresh = (): TimerState => createTimerState([POMODORO_PRESET, DEEP_WORK, LONG_FOCUS])
 
 /** A short break on offer at at(25), after one completed session. */
 const shortBreakOffered = (): TimerState => completeRun(fresh(), at(0)).state
@@ -187,8 +192,7 @@ describe('modeLabel and pausedLabel', () => {
     // Three sessions done, then a switch to a preset with a long break after 2.
     const three = completeSessions(fresh(), at(0), 3)
     const focus = ok(skipBreak(three.state, ctx(three.now)))
-    const deepWork = { focusMinutes: 50, shortBreakMinutes: 10, longBreakMinutes: 20, longBreakAfter: 2 }
-    const switched = ok(switchPreset(focus, deepWork, ctx(three.now)))
+    const switched = ok(switchPreset(focus, DEEP_WORK.id, ctx(three.now)))
     expect(modeLabel(view(switched, three.now))).toBe('Focus · Session 2 of 2')
   })
 
@@ -307,8 +311,7 @@ describe('session dots (spec 3.4; D-67)', () => {
   })
 
   it('has one dot per session before the long break', () => {
-    const deepWork = { focusMinutes: 50, shortBreakMinutes: 10, longBreakMinutes: 20, longBreakAfter: 2 }
-    const switched = ok(switchPreset(fresh(), deepWork, ctx(at(0))))
+    const switched = ok(switchPreset(fresh(), DEEP_WORK.id, ctx(at(0))))
     expect(dotStates(view(switched, at(0)))).toEqual(['current', 'todo'])
     expect(dotsLabel(view(switched, at(0)))).toBe('0 of 2 sessions done')
   })
@@ -335,12 +338,10 @@ describe('nextLine', () => {
   })
 
   it('uses the selected preset’s focus length and cycle', () => {
-    const deepWork = { focusMinutes: 50, shortBreakMinutes: 10, longBreakMinutes: 20, longBreakAfter: 2 }
-    const switched = ok(switchPreset(shortBreakOffered(), deepWork, ctx(at(25))))
+    const switched = ok(switchPreset(shortBreakOffered(), DEEP_WORK.id, ctx(at(25))))
     expect(next(switched, at(25))).toBe('Up next: Focus · Session 2 · 50:00')
 
-    const long = { ...POMODORO, focusMinutes: 120 }
-    expect(next(ok(switchPreset(shortBreakOffered(), long, ctx(at(25)))), at(25))).toBe(
+    expect(next(ok(switchPreset(shortBreakOffered(), LONG_FOCUS.id, ctx(at(25)))), at(25))).toBe(
       'Up next: Focus · Session 2 · 120:00',
     )
   })

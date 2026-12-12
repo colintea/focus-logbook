@@ -14,6 +14,7 @@ import {
   timerOn,
   toronto,
 } from '../testing/logHarness.ts'
+import { ADDED_AT } from '../testing/presets.ts'
 import { toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import { DB_NAME, DB_VERSION, type LogbookStorage, openLogbook, type StepToSave, TIMER_KEY } from './db.ts'
@@ -39,7 +40,8 @@ function storageOf(tab: Pick<Tab, 'log'>) {
 
 /** Runs `action` on the database at the current version, opened directly around the code under test; creates it first if needed. */
 async function withDatabase<T>(action: (db: IDBPDatabase) => Promise<T>): Promise<T> {
-  ;(await openLogbook()).close()
+  // Pomodoro, if this creates the database, gets the same time as POMODORO_PRESET.
+  ;(await openLogbook({ now: () => ADDED_AT })).close()
   const db = await openDB(DB_NAME)
   try {
     return await action(db)
@@ -360,7 +362,7 @@ describe('a failed save (D-85, D-86)', () => {
     // The same timer with nothing saving, on its own clock, for comparison.
     const controlClock = { now: h.clock.now }
     const control = timerOn(controlClock)
-    control.load(null)
+    control.load(null, h.timer.getSnapshot().state.presets)
 
     storage.control.failing = true
     completeFocus(h)

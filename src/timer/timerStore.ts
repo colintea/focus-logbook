@@ -18,11 +18,15 @@
  */
 
 import { announcement, type TimerAction } from './display.ts'
+import { type Preset, type PresetDraft, pomodoroPreset } from './presets.ts'
 import { type CheckedSavedTimer, restoreTimer, type RestoredTimer } from './savedTimer.ts'
 import type { SessionRecord } from './session.ts'
 import {
+  addPreset,
   advanceTimer,
   createTimerState,
+  deletePreset,
+  editPreset,
   pauseTimer,
   resumeTimer,
   setPlannedMinutes,
@@ -30,12 +34,13 @@ import {
   startTimer,
   type Step,
   stopFocus,
+  switchPreset,
+  TIMER_ERRORS,
   type TimerContext,
   type TimerState,
   type TimerView,
   viewTimer,
 } from './timer.ts'
-import type { PresetLengths } from './validation.ts'
 
 export interface TimerSnapshot {
   readonly state: TimerState
@@ -72,13 +77,23 @@ export interface TimerStore {
    */
   readonly editLength: (minutes: number) => void
   /**
-   * Puts the timer in place and runs it from now on: a checked saved timer,
-   * replayed at the current time (D-64, D-86), or a fresh focus timer for
-   * null. A focus session that ended while the app was closed joins
-   * `records`. Returns whether the replay changed the saved state, in which
-   * case the record is saved again.
+   * The preset changes (D-90, D-91): select a preset, add one (it is
+   * selected), save changes to one, delete one. Each is a timer step, and is
+   * refused while a run is under way. Returns why it was refused, in the
+   * words the screen shows, or null once applied.
    */
-  readonly load: (saved: CheckedSavedTimer | null) => boolean
+  readonly switchPreset: (presetId: string) => string | null
+  readonly addPreset: (draft: PresetDraft) => string | null
+  readonly editPreset: (presetId: string, draft: PresetDraft) => string | null
+  readonly deletePreset: (presetId: string) => string | null
+  /**
+   * Puts the timer in place and runs it from now on, with the presets read
+   * from storage (D-93): a checked saved timer, replayed at the current time
+   * (D-64, D-86), or a fresh focus timer for null. A focus session that ended
+   * while the app was closed joins `records`. Returns whether the replay
+   * changed the saved state, in which case the record is saved again.
+   */
+  readonly load: (saved: CheckedSavedTimer | null, presets: readonly Preset[]) => boolean
   /**
    * Stops running the timer here, because another tab takes it over (D-81):
    * input is ignored from now on, and the store holds a fresh, idle timer
@@ -102,12 +117,13 @@ function sameView(a: TimerView, b: TimerView): boolean {
 }
 
 /**
- * Starts with no timer loaded, on the given preset. `contextAt` returns the
- * device inputs at the moment it is called: the current time, the time zone
- * and a session ID maker (deviceContext(Date.now()) in the app).
+ * Starts with no timer loaded; until one is, it holds a fresh timer on
+ * Pomodoro, which nothing runs or saves. `contextAt` returns the device
+ * inputs at the moment it is called: the current time, the time zone and an
+ * ID maker (deviceContext(Date.now()) in the app).
  */
-export function createTimerStore(preset: PresetLengths, contextAt: () => TimerContext): TimerStore {
-  const initial = createTimerState(preset)
+export function createTimerStore(contextAt: () => TimerContext): TimerStore {
+  const initial = createTimerState([pomodoroPreset(contextAt().now)])
   let snapshot: TimerSnapshot = {
     state: initial,
     view: viewTimer(initial, contextAt()),
@@ -133,9 +149,10 @@ export function createTimerStore(preset: PresetLengths, contextAt: () => TimerCo
     }
   }
 
-  function apply(operation: Operation): void {
+  /** Runs one operation on the loaded timer; returns why it was refused, or null once applied. */
+  function apply(operation: Operation): string | null {
     if (!snapshot.loaded) {
-      return // No timer runs here yet, or any more (D-81, D-88).
+      return TIMER_ERRORS.notLoaded // No timer runs here yet, or any more (D-81, D-88).
     }
     const context = contextAt()
     const step = operation(snapshot.state, context)
@@ -147,6 +164,7 @@ export function createTimerStore(preset: PresetLengths, contextAt: () => TimerCo
       records: ended?.type === 'focus_saved' ? [...snapshot.records, ended.record] : snapshot.records,
       loaded: true,
     })
+    return step.error
   }
 
   return {
@@ -165,12 +183,20 @@ export function createTimerStore(preset: PresetLengths, contextAt: () => TimerCo
         publish({ ...snapshot, view: viewTimer(snapshot.state, contextAt()) })
       }
     },
-    act: (action) => apply(OPERATIONS[action]),
-    editLength: (minutes) => apply((state, context) => setPlannedMinutes(state, minutes, context)),
-    load: (saved) => {
+    act: (action) => {
+      apply(OPERATIONS[action])
+    },
+    editLength: (minutes) => {
+      apply((state, context) => setPlannedMinutes(state, minutes, context))
+    },
+    switchPreset: (presetId) => apply((state, context) => switchPreset(state, presetId, context)),
+    addPreset: (draft) => apply((state, context) => addPreset(state, draft, context)),
+    editPreset: (presetId, draft) => apply((state, context) => editPreset(state, presetId, draft, context)),
+    deletePreset: (presetId) => apply((state, context) => deletePreset(state, presetId, context)),
+    load: (saved, presets) => {
       const context = contextAt()
       const restored: RestoredTimer =
-        saved === null ? { state: createTimerState(preset), ended: null, changed: false } : restoreTimer(saved, context)
+        saved === null ? { state: createTimerState(presets), ended: null, changed: false } : restoreTimer(saved, presets, context)
       const { state, ended } = restored
       publish({
         state,
@@ -184,7 +210,7 @@ export function createTimerStore(preset: PresetLengths, contextAt: () => TimerCo
     },
     unload: () => {
       const { state } = snapshot
-      const fresh = createTimerState(state.preset)
+      const fresh = createTimerState(state.presets, state.presetId)
       publish({ ...snapshot, state: fresh, view: viewTimer(fresh, contextAt()), announcement: '', loaded: false })
       return state
     },

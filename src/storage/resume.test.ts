@@ -4,6 +4,7 @@ import { type IDBPDatabase, openDB } from 'idb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   completeFocus,
+  freshTimerOf,
   DAY,
   HOUR,
   iso,
@@ -16,7 +17,7 @@ import {
   timerOn,
   toronto,
 } from '../testing/logHarness.ts'
-import { POMODORO } from '../timer/defaults.ts'
+import { ADDED_AT, ONLY_POMODORO } from '../testing/presets.ts'
 import { type SavedTimer, type SavedTimerCheck, toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import { createTimerState, type TimerState } from '../timer/timer.ts'
@@ -34,7 +35,8 @@ afterEach(() => {
 
 /** Runs `action` on the database at the current version, opened directly around the code under test; creates it first if needed. */
 async function withDatabase<T>(action: (db: IDBPDatabase) => Promise<T>): Promise<T> {
-  ;(await openLogbook()).close()
+  // Pomodoro, if this creates the database, gets the same time as POMODORO_PRESET.
+  ;(await openLogbook({ now: () => ADDED_AT })).close()
   const db = await openDB(DB_NAME)
   try {
     return await action(db)
@@ -216,7 +218,7 @@ describe('a run that ended while the app was closed is recorded at the real mome
 
     expect(await savedSessions()).toMatchObject([{ localDate: '2026-12-10', endedAt: iso(AT_9 + 25 * MINUTE), outcome: 'completed' }])
     expect(reloaded.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'idle', dots: 0, today: '2026-12-13' })
-    expect(reloaded.timer.getSnapshot().state.timer).toEqual(createTimerState(POMODORO).timer)
+    expect(reloaded.timer.getSnapshot().state.timer).toEqual(createTimerState(ONLY_POMODORO).timer)
     // Today is the new day, so the session isn't in its total.
     expect(storageOf(reloaded)).toEqual({ status: 'ready', todaySeconds: 0, unsaved: null })
   })
@@ -246,7 +248,7 @@ describe('a run that ended while the app was closed is recorded at the real mome
 
     const nextMorning = await reload(sameNight, toronto('2026-12-11', '00:10'))
     expect(nextMorning.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'idle', dots: 0 })
-    expect(nextMorning.timer.getSnapshot().state.timer).toEqual(createTimerState(POMODORO).timer)
+    expect(nextMorning.timer.getSnapshot().state.timer).toEqual(createTimerState(ONLY_POMODORO).timer)
     expect(nextMorning.timer.getSnapshot().records).toEqual([])
     // The dropped break is saved as dropped, and the session stays saved once.
     expect(await savedTimerRecord()).toEqual(toSavedTimer(nextMorning.timer.getSnapshot().state, nextMorning.clock.now))
@@ -357,7 +359,7 @@ const MARKER = 'tag-only-in-the-record-7f3a'
 function goodRecord(): SavedTimer {
   const clock = { now: AT_9 }
   const timer = timerOn(clock)
-  timer.load(null)
+  timer.load(null, ONLY_POMODORO)
   timer.act('start')
   clock.now += 10 * MINUTE
   timer.act('pause')
@@ -436,7 +438,7 @@ describe("a saved timer that fails a check isn't restored (D-87)", () => {
     const tab = await openedTab({ at: READ_AT })
 
     expect(tab.timer.getSnapshot()).toMatchObject({ loaded: true, records: [] })
-    expect(tab.timer.getSnapshot().state).toEqual(createTimerState(POMODORO))
+    expect(tab.timer.getSnapshot().state).toEqual(freshTimerOf(tab))
     expect(tab.log.getSnapshot()).toMatchObject({ status: 'ready', restoreFailed: true, todaySeconds: 1500, unsaved: null })
     expect(await savedTimerRecord()).toBeUndefined()
     expect(await savedSessions()).toEqual([kept])
@@ -468,7 +470,7 @@ describe("a saved timer that fails a check isn't restored (D-87)", () => {
 
     const tab = await openedTab({ at: READ_AT, open })
 
-    expect(tab.timer.getSnapshot().state).toEqual(createTimerState(POMODORO))
+    expect(tab.timer.getSnapshot().state).toEqual(freshTimerOf(tab))
     expect(tab.log.getSnapshot().restoreFailed).toBe(true)
     expect(logged.flatMap((spy) => spy.mock.calls)).toEqual([["Couldn't restore the last timer: it couldn't be read."]])
   })
@@ -479,7 +481,7 @@ describe('start-up order (D-88)', () => {
   function runningFrom9(): { state: TimerState; record: SavedTimer } {
     const clock = { now: AT_9 }
     const timer = timerOn(clock)
-    timer.load(null)
+    timer.load(null, ONLY_POMODORO)
     timer.act('start')
     const { state } = timer.getSnapshot()
     return { state, record: toSavedTimer(state, AT_9) }
@@ -549,6 +551,6 @@ describe('start-up order (D-88)', () => {
     })
     expect(tab.log.getSnapshot()).toMatchObject({ status: 'unavailable', restoreFailed: false })
     expect(tab.timer.getSnapshot()).toMatchObject({ loaded: true })
-    expect(tab.timer.getSnapshot().state).toEqual(createTimerState(POMODORO))
+    expect(tab.timer.getSnapshot().state).toEqual(freshTimerOf(tab))
   })
 })

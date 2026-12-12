@@ -13,23 +13,30 @@
  *   saved one would then overwrite. If the upgrade is blocked by an older
  *   tab, the page says so and the open carries on by itself. If the database
  *   can't be opened at all, a fresh timer is loaded and nothing is saved.
+ * - The presets are read with the saved timer, each time this tab takes the
+ *   timer, and checked before use (D-91): one that fails is left out; if
+ *   none in use is left, Pomodoro is used and saved again. The console names
+ *   the failed check, never the record.
  * - A saved timer that fails a check is deleted; a fresh timer is loaded, and
  *   the page says "Couldn't restore the last timer." until the next timer
  *   step. The console names the failed check, never the record (D-87).
  * - At each timer step (a change of the timer's state: start, pause, resume,
- *   stop, skip, discard, a saved edit, a run ending), the timer record and any
- *   counted session not saved yet are saved in one transaction (D-86). Ticks
+ *   stop, skip, discard, a saved edit, a preset change, a run ending), the
+ *   timer record, any counted session not saved yet and any preset changed
+ *   since the last save are saved in one transaction (D-86, D-93). Ticks
  *   save nothing. If the save fails, the timer keeps going, a session waiting
  *   to be saved is reported in words, and everything is tried again at the
  *   next step. If the page closes first, that session is lost (D-85).
  * - Use here in another tab (D-81): the timer is taken out of the store (the
  *   Timer page shows the notice, which closes any popover or prompt without
  *   applying it), saved, and the lock is let go. If it can't be saved (this
- *   tab stopped saving, say), the timer and the sessions still waiting go to
- *   the other tab in the hand-over message instead (D-89).
+ *   tab stopped saving, say), the timer, the sessions still waiting and the
+ *   presets changed since the last save go to the other tab in the hand-over
+ *   message instead (D-89, D-93).
  * - Taking the timer from a tab that couldn't save it, the timer it sent gets
- *   the same checks and replay as a saved one, and each session it sent the
- *   session checks (spec 9); what passes is saved at once, in one
+ *   the same checks and replay as a saved one (a version 1 timer from a 7b
+ *   tab included, D-93), each session it sent the session checks and each
+ *   preset the preset checks (spec 9); what passes is saved at once, in one
  *   transaction. The console names a failed check, never the data (D-89).
  * - If the connection closes while the app is open (a newer version in
  *   another tab, or the browser), this tab stops saving: the status says
@@ -56,6 +63,8 @@ import {
   type TabRole,
   timerIsElsewhere,
 } from '../tabs/tabCoordinator.ts'
+import { POMODORO_ID } from '../timer/defaults.ts'
+import { checkStoredPresets, type Preset } from '../timer/presets.ts'
 import { type CheckedSavedTimer, checkSavedTimer, toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import type { TimerState } from '../timer/timer.ts'
@@ -232,6 +241,15 @@ export function deviceStatus(status: StorageStatus): {
 
 const NO_TABS: TabDevice = { locks: undefined, openChannel: () => undefined }
 
+/** A record's ID, if it has one as text: to put a handed-over preset in place of the stored one. */
+function idOf(record: unknown): string | undefined {
+  if (typeof record !== 'object' || record === null || !Object.hasOwn(record, 'id')) {
+    return undefined
+  }
+  const { id } = record as { readonly id: unknown }
+  return typeof id === 'string' ? id : undefined
+}
+
 export function createSessionLog({ timer, open, storageManager, now, tabs = NO_TABS }: SessionLogOptions): SessionLog {
   let snapshot: SessionLogSnapshot = {
     status: 'opening',
@@ -254,6 +272,8 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
   let lastToday = timer.getSnapshot().view.today
   /** The timer state to save: the latest one while this tab runs the timer, null while it doesn't. */
   let toSave: TimerState | null = null
+  /** The presets as they are stored, as of the last load or save: any other in the timer state is saved at the next step (D-93). */
+  let savedPresets: readonly Preset[] = []
   /** Timer steps so far, and how many of them are saved. Ticks are not steps. */
   let steps = 0
   let savedSteps = 0
@@ -351,15 +371,17 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
 
   /**
    * This tab runs the timer now (D-81, D-88). Queued after the database
-   * opens, so the saved timer is read first: checked (D-87), replayed at the
-   * current time and loaded. A run that ended while the app was closed is
-   * saved at once, with the new timer record, in one transaction.
+   * opens, so the presets and the saved timer are read first: checked (D-87,
+   * D-91), replayed at the current time and loaded. A run that ended while
+   * the app was closed is saved at once, with the new timer record, in one
+   * transaction.
    *
    * With `handedOver`, the tab that had the timer couldn't save it and sent
    * it instead (D-89), so the stored record is older and isn't read. The
    * timer gets the same checks and replay as a stored one; each session gets
-   * the session checks. The timer and the sessions that pass are saved at
-   * once, in one transaction.
+   * the session checks; each preset it sent replaces the stored one with its
+   * ID and gets the preset checks. What passes is saved at once, in one
+   * transaction.
    */
   async function loadTimer(thisRun: number, thisCharge: number, handedOver: HandedOver | null): Promise<void> {
     if (thisRun !== run || thisCharge !== charge) {
@@ -369,6 +391,16 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
     let saved: CheckedSavedTimer | null = null
     let failed = false
     let received: SessionRecord[] = []
+    let storedPresets: readonly unknown[] = []
+    let presetsUnread = false
+    if (target !== null) {
+      try {
+        storedPresets = await target.readPresets()
+      } catch {
+        presetsUnread = true
+        console.warn("Couldn't read the saved presets.")
+      }
+    }
     if (handedOver !== null) {
       const checked = checkSavedTimer(handedOver.timer, now())
       if (checked.ok) {
@@ -411,15 +443,51 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
       pending.push(...received)
       update({ unsaved: unsavedNow() })
     }
-    const changed = timer.load(saved)
+    const presets = presetsToUse(storedPresets, handedOver?.presets ?? [], presetsUnread)
+    savedPresets = presets.saved
+    const changed = timer.load(saved, presets.presets)
     update({ restoreFailed: failed })
-    // A handed-over timer is newer than the stored record, so it is saved even if the replay changed nothing.
-    if (changed || handedOver !== null) {
+    // A handed-over timer is newer than the stored record, so it is saved even if the replay changed nothing; so are presets not stored yet.
+    if (changed || handedOver !== null || presets.presets.some((preset) => !presets.saved.includes(preset))) {
       steps += 1
       await saveStep()
     }
     // Today follows when this tab takes the timer over (D-82).
     await refreshToday()
+  }
+
+  /**
+   * The presets to use (D-91, D-93): the stored ones, with any a tab that
+   * couldn't save handed over in place of the stored one with the same ID
+   * (they are newer), all checked like outside input. The console names each
+   * check that fails, never the record. Returns them with the ones that are
+   * stored as they are; the others are saved at the next save. A Pomodoro put
+   * back because none passed is saved, unless the stored presets couldn't be
+   * read at all (they may hold a deleted Pomodoro).
+   */
+  function presetsToUse(
+    stored: readonly unknown[],
+    handed: readonly unknown[],
+    unread: boolean,
+  ): { readonly presets: readonly Preset[]; readonly saved: readonly Preset[] } {
+    const handedIds = new Set(handed.map(idOf).filter((id) => id !== undefined))
+    const kept = stored.filter((record) => {
+      const id = idOf(record)
+      return id === undefined || !handedIds.has(id)
+    })
+    const checked = checkStoredPresets([...kept, ...handed], now())
+    for (const { index, check } of checked.leftOut) {
+      const source = index < kept.length ? 'A saved preset' : 'A preset handed over by another tab'
+      // The check's name only: the record itself is never logged (D-91).
+      console.warn(`${source} was left out: it failed the "${check}" check.`)
+    }
+    const saved = checked.presets.filter((preset) => {
+      if (handedIds.has(preset.id)) {
+        return false
+      }
+      return checked.pomodoroAdded && preset.id === POMODORO_ID ? unread : true
+    })
+    return { presets: checked.presets, saved }
   }
 
   /** The handed-over sessions that pass the session checks (spec 9, D-89). The console names each failed check, never the session. */
@@ -441,9 +509,9 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
    * the notice, which closes any popover or prompt without applying it. The
    * timer is saved after any save still under way, and the returned promise
    * settles once it is, so the lock is let go only then. If it couldn't be
-   * saved, it settles with the timer and the sessions still waiting, which go
-   * to the other tab in the hand-over message instead (D-89); this tab no
-   * longer holds them.
+   * saved, it settles with the timer, the sessions still waiting and the
+   * presets changed since the last save, which go to the other tab in the
+   * hand-over message instead (D-89, D-93); this tab no longer holds them.
    */
   function handOver(): Promise<HandedOver | null> {
     const thisRun = run
@@ -468,7 +536,8 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
         const sessions = pending
         pending = []
         update({ unsaved: unsavedNow() })
-        resolve({ timer: toSavedTimer(state, now()), sessions })
+        const presets = state.presets.filter((preset) => !savedPresets.includes(preset))
+        resolve({ timer: toSavedTimer(state, now()), sessions, presets })
       })
     })
   }
@@ -492,10 +561,11 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
   }
 
   /**
-   * Saves the latest timer state and every session not saved yet, in one
-   * transaction (D-86), if there is a step not saved yet. On failure nothing
-   * is saved, and the next step tries again with whatever it has by then.
-   * Settles with false if there was a step to save and it couldn't be saved.
+   * Saves the latest timer state, every session not saved yet and every
+   * preset changed since the last save, in one transaction (D-86, D-93), if
+   * there is a step not saved yet. On failure nothing is saved, and the next
+   * step tries again with whatever it has by then. Settles with false if
+   * there was a step to save and it couldn't be saved.
    */
   async function saveStep(): Promise<boolean> {
     const target = storage
@@ -508,15 +578,17 @@ export function createSessionLog({ timer, open, storageManager, now, tabs = NO_T
       return false
     }
     const sessions = [...pending]
+    const presets = state.presets.filter((preset) => !savedPresets.includes(preset))
     lastSaveFailed = false
     try {
-      await target.saveStep({ timer: toSavedTimer(state, now()), sessions })
+      await target.saveStep({ timer: toSavedTimer(state, now()), sessions, presets })
     } catch {
       lastSaveFailed = true
       update({ unsaved: unsavedNow() })
       return false
     }
     savedSteps = upTo
+    savedPresets = state.presets
     pending = pending.filter((record) => !sessions.includes(record))
     update({ unsaved: unsavedNow() })
     if (sessions.length > 0) {
