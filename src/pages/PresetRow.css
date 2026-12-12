@@ -1,0 +1,216 @@
+/*
+ * The preset chips and the preset editor (spec 6.1; D-96 to D-98). Layout
+ * and spacing follow the mockup (design canvas, Main and A-Edit-Preset);
+ * colors come from tokens only.
+ */
+
+/*
+ * The chip row, at the top of the page, above the timer (D-97): it wraps
+ * onto more rows, centered. The editor opens just below it, centered on it
+ * (position-anchor below).
+ */
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  anchor-name: --preset-row;
+}
+
+/*
+ * A chip: a 44 px pill. The outline is an inset shadow, not a border, so the
+ * chip's button fills the whole 44 px. The selected chip holds two buttons,
+ * the chip itself and its pencil, on one dark fill. A name is never
+ * shortened; in a column narrower than the chip, its label wraps instead.
+ */
+.preset-chip {
+  --chip-outline: var(--color-border-strong);
+
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  border-radius: var(--radius-full);
+  box-shadow: inset 0 0 0 1px var(--chip-outline);
+  color: var(--color-text);
+  transition: background-color var(--duration-fast) ease;
+}
+
+.preset-chip[data-selected='true'] {
+  --chip-outline: var(--color-chip-selected-bg);
+
+  background-color: var(--color-chip-selected-bg);
+  color: var(--color-chip-selected-text);
+}
+
+/* Keyboard focus gets the ring from global.css. */
+.preset-chip-button,
+.preset-pencil,
+.preset-add {
+  position: relative;
+  min-height: var(--size-hit);
+  border-radius: var(--radius-full);
+  background: transparent;
+  font-size: 0.875rem; /* 14 px, as in the mockup */
+  cursor: pointer;
+}
+
+.preset-chip-button {
+  min-width: 0;
+  padding: 0 18px;
+  border: none;
+  overflow-wrap: break-word;
+}
+
+/* The selected chip's label sits close to its pencil. */
+.preset-chip[data-selected='true'] .preset-chip-button {
+  padding-right: var(--space-1);
+}
+
+.preset-pencil {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  border: none;
+}
+
+/* + Preset: dashed, in secondary text (D-96). */
+.preset-add {
+  padding: 0 18px;
+  border: 1px dashed var(--color-border-strong);
+  color: var(--color-text-secondary);
+}
+
+@media (hover: hover) {
+  .preset-chip[data-selected='false'][data-greyed='false']:hover,
+  .preset-add[data-greyed='false']:hover {
+    background-color: var(--color-surface);
+  }
+}
+
+/*
+ * Greyed out while presets can't change (D-90, D-96): the other chips and
+ * + Preset in text-inactive, outlines in the Lines color, and the selected
+ * chip on chip-selected-inactive-bg with its own text, so the preset in use
+ * still shows. They stay focusable, with a tooltip that says why.
+ */
+.preset-chip[data-greyed='true'] {
+  --chip-outline: var(--color-line);
+
+  color: var(--color-text-inactive);
+}
+
+.preset-chip[data-greyed='true'][data-selected='true'] {
+  --chip-outline: var(--color-chip-selected-inactive-bg);
+
+  background-color: var(--color-chip-selected-inactive-bg);
+  color: var(--color-chip-selected-text);
+}
+
+.preset-add[data-greyed='true'] {
+  border-color: var(--color-line);
+  color: var(--color-text-inactive);
+}
+
+.preset-chip[data-greyed='true'] button,
+.preset-add[data-greyed='true'] {
+  cursor: default;
+}
+
+/* The tooltips sit below their control, centered on it, over the timer. */
+.preset-row .tooltip {
+  top: calc(100% + var(--space-2));
+  bottom: auto;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/*
+ * The editor (D-98), on the popover shell's wide variant: just below the
+ * chip row, centered on it, whichever chip opened it.
+ */
+.preset-editor {
+  position-anchor: --preset-row;
+}
+
+.preset-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.preset-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+/* The name runs the editor's width; each length is a short field with its unit beside it. Keyboard focus gets the ring from global.css. */
+.preset-input {
+  height: var(--size-hit);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-md);
+}
+
+.preset-name {
+  width: 100%;
+}
+
+/* The lengths in a 2×2 grid. */
+.preset-lengths {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-3);
+}
+
+.preset-length {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.preset-number {
+  flex: none;
+  width: 4.5rem; /* 72 px */
+  padding: 0 10px;
+}
+
+.preset-unit {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem; /* 14 px */
+}
+
+/* A length's allowed range in small secondary text; primary text when it says what's wrong (D-98). The name's message too. */
+.preset-hint {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.preset-hint[data-error='true'] {
+  color: var(--color-text);
+}
+
+/* Delete preset: a text button at the bottom left (D-92), 44 px tall like the others. */
+.preset-delete {
+  min-height: var(--size-hit);
+  padding: 0 var(--space-2);
+  margin-left: calc(-1 * var(--space-2));
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-md);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .preset-delete:hover {
+    color: var(--color-text);
+  }
+}

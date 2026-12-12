@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
 import { Sidebar } from './components/Sidebar.tsx'
 import { TimerPage } from './pages/TimerPage.tsx'
-import type { ClosedReason, LogbookStorage } from './storage/db.ts'
+import { type ClosedReason, DB_VERSION, type LogbookStorage } from './storage/db.ts'
 import { createSessionLog, type SessionLog, STORAGE_WORDS } from './storage/sessionLog.ts'
 import { SessionLogContext } from './storage/useSessionLog.ts'
 import { ANSWER_TIMEOUT_MS, TAB_WORDS, type TabDevice, TIMER_LOCK } from './tabs/tabCoordinator.ts'
@@ -180,6 +180,21 @@ describe('App', () => {
     expect(html).toMatch(/data-current="false" aria-hidden="true"><svg[^]*?<\/svg>Skip break</)
     // During focus the line under the time is empty: the tag picker goes there (slice 9).
     expect(html).not.toContain('Up next')
+  })
+
+  it('puts the preset chips above the timer, in a group labelled "Presets", with the selected one pressed (spec 6.1, D-97)', () => {
+    const html = renderTimerPage(storeWithClock().store)
+    const row = html.indexOf('<div class="preset-row" role="group" aria-label="Presets">')
+    expect(row).toBeGreaterThan(0)
+    expect(row).toBeLessThan(html.indexOf('<div class="timer-main">'))
+    expect(html).toContain('aria-label="Pomodoro, 25 minute focus, 5 minute break" aria-pressed="true">Pomodoro · 25 / 5</button>')
+    expect(html).toContain('+ Preset')
+    // The editor is in the page only while it is open.
+    expect(html).not.toContain('preset-editor')
+  })
+
+  it('shows no preset chips before the saved timer is read (D-88)', () => {
+    expect(renderTimerPage(storeWithClock({ loaded: false }).store)).not.toContain('preset-row')
   })
 
   it('makes the time a button that opens the edit popover before the timer starts (D-29, D-78)', () => {
@@ -367,7 +382,7 @@ describe('App', () => {
     const timer = storeWithClock({ loaded: false })
     const log = await startedLog(timer, {
       todaySeconds: 30 * 60,
-      tabs: { locks: locks.forTab('this'), openChannel: () => undefined, after: timeouts.after },
+      tabs: { locks: locks.forTab('this'), openChannel: () => undefined, after: timeouts.after, databaseVersion: DB_VERSION },
     })
     await vi.waitFor(() => expect(log.getSnapshot().tab).toBe('waiting'))
 
@@ -378,6 +393,8 @@ describe('App', () => {
     expect(html).not.toContain('role="timer"')
     expect(html).not.toContain('Start focus')
     expect(html).not.toContain('Keyboard shortcuts')
+    // The chips come with the timer (D-90): presets change only in the tab that runs it.
+    expect(html).not.toContain('preset-row')
     expect(html).toContain('<p class="timer-today">')
 
     // Use here, and no answer within about 3 seconds: say to close that tab.
@@ -387,6 +404,33 @@ describe('App', () => {
     const noAnswer = renderTimerPage(timer.store, log)
     expect(noAnswer).toContain(`<p class="timer-notice-detail" aria-hidden="true">${escaped(TAB_WORDS.noAnswer)}</p>`)
     expect(noAnswer).toContain(`<p class="visually-hidden" role="status">${escaped(TAB_WORDS.noAnswer)}</p>`)
+  })
+
+  it('in a tab that is out of date, says to reload with a Reload tab button, and offers no Use here, timer or shortcuts (D-95)', async () => {
+    // Another tab holds the lock; then a newer version upgrades the database, and this waiting tab steps back.
+    const locks = new FakeLocks()
+    void locks.forTab('other').request(TIMER_LOCK, {}, () => new Promise(() => undefined))
+    const timer = storeWithClock({ loaded: false })
+    const log = await startedLog(timer, {
+      closeWith: 'newer_version',
+      tabs: { locks: locks.forTab('this'), openChannel: () => undefined, after: new FakeTimeouts().after, databaseVersion: DB_VERSION },
+    })
+    await vi.waitFor(() => expect(log.getSnapshot().tab).toBe('out_of_date'))
+
+    const html = renderTimerPage(timer.store, log)
+    const words = escaped(TAB_WORDS.outOfDate)
+    expect(html).toContain(
+      `<div class="timer-notice"><p class="timer-notice-title" aria-hidden="true">${words}</p><button type="button" class="timer-button timer-primary">${TAB_WORDS.reloadTab}</button></div>`,
+    )
+    expect(html).toContain(`<p class="visually-hidden" role="status">${words}</p>`)
+    expect(html).not.toContain(TAB_WORDS.useHere)
+    expect(html).not.toContain('role="timer"')
+    expect(html).not.toContain('Keyboard shortcuts')
+    expect(html).not.toContain('preset-row')
+    expect(html).not.toContain('timer-today')
+    expect(deviceStatusLine(renderSidebar(log))).toContain(
+      `<span class="tooltip">${escaped('Logbook was updated in another tab. Reload this tab to keep saving sessions.')}</span>`,
+    )
   })
 
   it('marks only the current page in the sidebar', () => {

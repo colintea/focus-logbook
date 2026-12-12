@@ -8,10 +8,11 @@ import { type Clock, MINUTE, openedTab, openTab, type Tab, type TabOptions, toro
 import { ADDED_AT, asVersion1, DEEP_WORK, DEEP_WORK_LENGTHS, POMODORO_PRESET, presetRecord } from '../testing/presets.ts'
 import { POMODORO, POMODORO_ID } from '../timer/defaults.ts'
 import { type Preset, type PresetCheck, type PresetDraft, pomodoroPreset } from '../timer/presets.ts'
+import { presetStep, runPresetCommand } from '../timer/presetScreen.ts'
 import { type SavedTimer, toSavedTimer } from '../timer/savedTimer.ts'
 import { createTimerState, startTimer } from '../timer/timer.ts'
-import { DB_NAME, type LogbookStorage, openLogbook, TIMER_KEY } from './db.ts'
-import type { OpenEvents } from './sessionLog.ts'
+import { DB_NAME, DB_VERSION, type LogbookStorage, openLogbook, TIMER_KEY } from './db.ts'
+import { type OpenEvents, timerPagePhase } from './sessionLog.ts'
 
 const AT_9 = toronto('2026-12-10', '09:00')
 
@@ -120,7 +121,7 @@ afterEach(() => {
 
 /** A Logbook tab on this device: its own timer and session log, the shared database, lock and channel. */
 function tabNamed(name: string, options: TabOptions = {}): Tab {
-  return openTab({ clock, tabs: { locks: locks.forTab(name), openChannel: channels.forTab(name), after: timeouts.after }, ...options })
+  return openTab({ clock, tabs: { locks: locks.forTab(name), openChannel: channels.forTab(name), after: timeouts.after, databaseVersion: DB_VERSION }, ...options })
 }
 
 /** Lets every tab's storage work, lock grants and channel messages run until things are quiet. */
@@ -445,6 +446,56 @@ describe('presets and tabs (D-88, D-89, D-93)', () => {
     expect(await storedPresets()).toEqual(changed)
     expect(await savedTimerRecord()).toMatchObject({ version: 2, state: { presetId: changed[1].id } })
     expect(logged.flatMap((spy) => spy.mock.calls)).toEqual([])
+  })
+
+  it('a preset edited in an idle tab that has stepped aside reaches the other tab with Use here, which saves it; the old tab then asks for a reload (D-89, D-95)', async () => {
+    const handle = storageHandle()
+    const c = tabNamed('C', { open: handle.open })
+    await settle(c)
+    const a = tabNamed('A')
+    await settle(a, c)
+
+    handle.stepAside()
+    await settle(a, c)
+    expect(c.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', tab: 'in_charge' })
+    const longer = { name: 'Pomodoro', focusMinutes: 30, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakAfter: 4 }
+    expect(c.timer.editPreset(POMODORO_ID, longer)).toBeNull()
+    await settle(a, c)
+    expect(await storedPresets()).toEqual([pomodoroPreset(AT_9)])
+    const edited = c.timer.getSnapshot().state.presets
+
+    a.log.askForTimer()
+    await settle(a, c)
+
+    expect(a.timer.getSnapshot().state).toMatchObject({ presets: edited, presetId: POMODORO_ID })
+    expect(a.timer.getSnapshot().view).toMatchObject({ plannedMinutes: 30 })
+    expect(await storedPresets()).toEqual(edited)
+    expect(c.log.getSnapshot().tab).toBe('out_of_date')
+  })
+
+  it('Use here with the preset editor open in the tab in charge: it closes without saving, and nothing typed in it reaches the other tab or storage (D-98)', async () => {
+    const a = tabNamed('A')
+    await settle(a)
+    const b = tabNamed('B')
+    await settle(a, b)
+    // In A, the editor is open on Pomodoro with 50 typed, not saved yet.
+    let editor = presetStep(null, { type: 'open_edit' }, a.timer.getSnapshot().state).editor
+    editor = presetStep(editor, { type: 'field', field: 'focusMinutes', text: '50' }, a.timer.getSnapshot().state).editor
+    expect(editor).toMatchObject({ editing: POMODORO_ID, form: { focusMinutes: '50' } })
+
+    b.log.askForTimer()
+    await settle(a, b)
+
+    // A shows the notice instead of the timer, so the editor is gone with it; a save it would still send is refused.
+    expect(timerPagePhase(a.log.getSnapshot(), a.timer.getSnapshot().loaded)).toBe('elsewhere')
+    const save = presetStep(editor, { type: 'save' }, a.timer.getSnapshot().state)
+    expect(runPresetCommand(a.timer, save.command)).not.toBeNull()
+    await settle(a, b)
+
+    expect(b.log.getSnapshot().tab).toBe('in_charge')
+    expect(b.timer.getSnapshot().state.presets).toEqual([pomodoroPreset(AT_9)])
+    expect(b.timer.getSnapshot().view).toMatchObject({ plannedMinutes: 25 })
+    expect(await storedPresets()).toEqual([pomodoroPreset(AT_9)])
   })
 
   it('a version 1 timer handed over by a 7b tab (no presets in its message) restores as Pomodoro with the time carried on, and is saved as version 2', async () => {

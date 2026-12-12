@@ -131,3 +131,84 @@
     background-color: var(--color-bg);
   }
 }
+
+/*
+ * Wide (D-98): the preset editor. Fields and buttons are 44 px tall
+ * themselves, so they need no press areas beyond their edges. As wide as
+ * 360 px, or the window less 32 px, and it scrolls inside when the window is
+ * too short for it.
+ */
+.popover-dialog[data-variant='wide'] {
+  --popover-control: var(--size-hit);
+
+  width: min(22.5rem, 100vw - var(--space-7));
+  max-height: calc(100% - var(--space-7));
+  overflow-y: auto;
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  font-size: var(--font-size-md);
+}
+
+/*
+ * Its title, body and buttons in one column. Only while open: an author
+ * display would override the browser's display: none for a closed popover.
+ */
+.popover-dialog[data-variant='wide']:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/*
+ * Just below its anchor, centered on it, and always there (D-98): no flip
+ * above it, so it opens in the same place every time, scrolling inside in
+ * the space below if it must.
+ */
+@supports (position-area: bottom) {
+  .popover-dialog[data-variant='wide'] {
+    max-height: calc(100% - var(--space-4));
+    position-try-fallbacks: none;
+  }
+}
+
+.popover-title {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+}
+
+.popover-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* Wide: Delete preset on the left, then Cancel and OK on the right. */
+.popover-dialog[data-variant='wide'] .popover-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 0;
+}
+
+.popover-actions-start {
+  margin-right: auto;
+}
+
+.popover-dialog[data-variant='wide'] .popover-button {
+  flex: none;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-lg);
+  font-size: var(--font-size-md);
+}
+
+/* The question takes the buttons' row: its words on the left, its answers on the right. */
+.popover-question-text {
+  margin-right: auto;
+  color: var(--color-text);
+}
+
+/* Inert while the question shows: it stays visible, but nothing in it reacts. */
+.popover-body[inert] {
+  cursor: default;
+}
