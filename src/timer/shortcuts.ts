@@ -15,7 +15,8 @@ import type { TimerView } from './timer.ts'
 /**
  * What has keyboard focus, as far as shortcuts care: a field that takes
  * typing, a control that Space presses by itself (a button, checkbox or radio
- * button), or anything else (the page, a link).
+ * button), or anything else (the page, a link, or a greyed-out control, whose
+ * press would do nothing; D-99).
  */
 export type KeyTarget = 'field' | 'space_control' | 'other'
 
@@ -26,6 +27,8 @@ export interface FocusedElement {
   readonly type?: string
   readonly isContentEditable?: boolean
   readonly role?: string | null
+  /** "true" on a control that is greyed out but stays focusable, such as a chip while a run is under way (D-90). */
+  readonly ariaDisabled?: string | null
 }
 
 /** Inputs that Space presses or toggles. Every other input takes typing. */
@@ -42,11 +45,13 @@ export function keyTargetOf(element: FocusedElement | null): KeyTarget {
   if (element.isContentEditable === true || tag === 'textarea' || tag === 'select' || FIELD_ROLES.has(role)) {
     return 'field'
   }
+  // A greyed-out control's press does nothing, so Space there is the shortcut instead (D-99).
+  const pressable = element.ariaDisabled !== 'true'
   if (tag === 'input') {
-    return SPACE_INPUT_TYPES.has((element.type ?? 'text').toLowerCase()) ? 'space_control' : 'field'
+    return SPACE_INPUT_TYPES.has((element.type ?? 'text').toLowerCase()) ? (pressable ? 'space_control' : 'other') : 'field'
   }
   if (tag === 'button' || tag === 'summary' || SPACE_ROLES.has(role)) {
-    return 'space_control'
+    return pressable ? 'space_control' : 'other'
   }
   return 'other'
 }
@@ -69,6 +74,8 @@ export interface ShortcutContext {
   readonly editOpen: boolean
   /** The discard prompt is open (D-74). */
   readonly promptOpen: boolean
+  /** The preset editor, or its delete confirmation, is open (D-99). Its own keys (Enter, Esc, Tab) are handled by the editor. */
+  readonly presetEditorOpen: boolean
   readonly view: Pick<TimerView, 'mode' | 'status'>
 }
 
@@ -87,13 +94,16 @@ const IGNORED: ShortcutResult = Object.freeze({ event: null, preventDefault: fal
 /**
  * What a key press does on the Timer page (D-75). Ignored while typing in a
  * field, with Ctrl, Cmd or Alt held (browser shortcuts keep working), on key
- * auto-repeat, while the edit popover is open (D-78: S on its OK button does
- * nothing), and while the discard prompt is open, where Esc means Keep going.
- * A key that does nothing in the current state is ignored.
+ * auto-repeat, while the edit popover or the preset editor is open (D-78,
+ * D-99: S on their buttons does nothing), and while the discard prompt is
+ * open, where Esc means Keep going. A key that does nothing in the current
+ * state is ignored.
  *
  * Space on a focused button is left to the browser, which presses that
- * button: Space never acts twice. Anywhere else Space never scrolls the page,
- * even when it is ignored.
+ * button: Space never acts twice. Space on a greyed-out control (aria-disabled)
+ * is the shortcut instead, and the browser's own press is prevented, so it
+ * starts or pauses exactly once (D-99). Anywhere else Space never scrolls the
+ * page, even when it is ignored.
  */
 export function shortcutFor(press: KeyPress, context: ShortcutContext): ShortcutResult {
   const isSpace = press.key === ' '
@@ -104,7 +114,7 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
     return IGNORED
   }
   const ignored: ShortcutResult = isSpace ? { event: null, preventDefault: true } : IGNORED
-  if (context.editOpen) {
+  if (context.editOpen || context.presetEditorOpen) {
     return ignored
   }
   if (context.promptOpen) {

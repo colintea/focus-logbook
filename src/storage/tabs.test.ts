@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { type IDBPDatabase, openDB } from 'idb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MESSAGE_WAIT_MS, TIMER_LOCK } from '../tabs/tabCoordinator.ts'
+import { ANSWER_TIMEOUT_MS, HANDOVER_LOCK, MESSAGE_WAIT_MS, TIMER_LOCK } from '../tabs/tabCoordinator.ts'
 import { FakeChannels, FakeLocks, FakeTimeouts } from '../testing/fakeTabs.ts'
 import {
   type Clock,
@@ -19,7 +19,7 @@ import { ADDED_AT, ONLY_POMODORO } from '../testing/presets.ts'
 import { toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import { createTimerState } from '../timer/timer.ts'
-import { DB_NAME, type LogbookStorage, openLogbook, TIMER_KEY } from './db.ts'
+import { DB_NAME, DB_VERSION, type LogbookStorage, openLogbook, TIMER_KEY } from './db.ts'
 import { type OpenEvents, timerPagePhase } from './sessionLog.ts'
 
 /** Runs `action` on the database at the current version, opened directly around the code under test; creates it first if needed. */
@@ -75,7 +75,7 @@ afterEach(() => {
 function tabNamed(name: string, options: TabOptions = {}): Tab & { readonly crash: () => void } {
   const tab = openTab({
     clock,
-    tabs: { locks: locks.forTab(name), openChannel: channels.forTab(name), after: timeouts.after },
+    tabs: { locks: locks.forTab(name), openChannel: channels.forTab(name), after: timeouts.after, databaseVersion: DB_VERSION },
     ...options,
   })
   return {
@@ -382,7 +382,9 @@ describe("Use here from a tab that can't save (D-89)", () => {
     expect(a.log.getSnapshot()).toMatchObject({ tab: 'in_charge', restoreFailed: false })
     expect(a.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'paused', remainingSeconds: 15 * 60 })
     expect(await savedTimerRecord()).toEqual(toSavedTimer(a.timer.getSnapshot().state, clock.now))
-    expect(c.log.getSnapshot().tab).toBe('waiting')
+    // Out of date, C doesn't wait for the timer again: it asks for a reload (D-95).
+    expect(c.log.getSnapshot().tab).toBe('out_of_date')
+    expect(phaseOf(c)).toBe('out_of_date')
   })
 
   it("the same, stopped early at 20 minutes: the session is saved once, the other tab offers the break, and Today's total follows in every tab", async () => {
@@ -412,8 +414,8 @@ describe("Use here from a tab that can't save (D-89)", () => {
     expect(a.timer.getSnapshot().view).toMatchObject({ mode: 'short_break', status: 'idle', dots: 1 })
     expect(a.log.getSnapshot()).toMatchObject({ tab: 'in_charge', todaySeconds: 20 * 60, unsaved: null })
     expect(b.log.getSnapshot()).toMatchObject({ tab: 'waiting', todaySeconds: 20 * 60 })
-    // C no longer holds the session, and still can't read the total.
-    expect(c.log.getSnapshot()).toMatchObject({ tab: 'waiting', unsaved: null, todaySeconds: null })
+    // C no longer holds the session, still can't read the total, and doesn't wait for the timer again (D-95).
+    expect(c.log.getSnapshot()).toMatchObject({ tab: 'out_of_date', unsaved: null, todaySeconds: null })
 
     // Saved once: later steps in A don't save it again.
     const writes = vi.spyOn(IDBObjectStore.prototype, 'put')
@@ -564,10 +566,11 @@ describe("Use here from a tab that can't save (D-89)", () => {
     expect(b.log.getSnapshot().tab).toBe('waiting')
     expect(b.timer.getSnapshot().loaded).toBe(false)
 
-    // B kept nothing from the message: once A resumes and closes (and C, queued ahead of it, too), B takes the timer A saved.
+    // B kept nothing from the message: once A resumes and closes, B takes the timer A saved. C, out of date, doesn't queue again (D-95).
+    expect(c.log.getSnapshot().tab).toBe('out_of_date')
+    expect(locks.queued(TIMER_LOCK)).toEqual(['B'])
     a.timer.act('resume')
     await settle(a, b, c)
-    c.stop()
     a.crash()
     await settle(b)
     expect(b.log.getSnapshot().tab).toBe('in_charge')
@@ -575,11 +578,181 @@ describe("Use here from a tab that can't save (D-89)", () => {
   })
 })
 
+/**
+ * Opens the database at the next version, as slice 9's code will (D-95):
+ * every tab on this code steps aside, and none can open it again.
+ */
+async function openAsNewerVersion(): Promise<void> {
+  ;(await openDB(DB_NAME, DB_VERSION + 1)).close()
+}
+
+/** The saved timer record, read at whatever version the database has. */
+async function timerRecordAtAnyVersion(): Promise<unknown> {
+  const db = await openDB(DB_NAME)
+  try {
+    return await db.get('timer', TIMER_KEY)
+  } finally {
+    db.close()
+  }
+}
+
+/** Messages of a type posted so far, with the tab that sent each. */
+const postedOfType = (type: string) => channels.posted.filter(({ message }) => (message as { readonly type?: unknown }).type === type)
+
+describe('out-of-date tabs (D-95)', () => {
+  it('a newer version upgrades the database: the waiting tab steps back and never takes the timer, even when the tab running it closes; that tab kept it', async () => {
+    const a = tabNamed('A')
+    await settle(a)
+    a.timer.act('start')
+    await settle(a)
+    const running = await savedTimerRecord()
+    const b = tabNamed('B')
+    await settle(a, b)
+
+    await openAsNewerVersion()
+    await settle(a, b)
+
+    expect(b.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', tab: 'out_of_date', todaySeconds: null })
+    expect(phaseOf(b)).toBe('out_of_date')
+    expect(locks.queued(TIMER_LOCK)).toEqual([])
+    // A runs the timer, so it keeps it (D-85) and carries on, not saving.
+    expect(a.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', tab: 'in_charge' })
+    expect(phaseOf(a)).toBe('ready')
+    clock.now += 5 * MINUTE
+    a.timer.tick()
+    expect(a.timer.getSnapshot().view).toMatchObject({ status: 'running', remainingSeconds: 20 * 60 })
+
+    // The tab running the timer closes or reloads: B doesn't take the timer, so nothing fresh can overwrite the running session.
+    a.crash()
+    await settle(b)
+    expect(locks.holder(TIMER_LOCK)).toBeUndefined()
+    expect(b.timer.getSnapshot().loaded).toBe(false)
+    expect(phaseOf(b)).toBe('out_of_date')
+    expect(await timerRecordAtAnyVersion()).toEqual(running)
+  })
+
+  it('a tab running the timer keeps it when it steps aside; at Use here it hands it over, then asks for a reload instead of waiting', async () => {
+    const handle = storageHandle()
+    const c = tabNamed('C', { open: handle.open })
+    await settle(c)
+    c.timer.act('start')
+    await settle(c)
+    const a = tabNamed('A')
+    await settle(a, c)
+
+    handle.stepAside()
+    await settle(a, c)
+    expect(c.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', tab: 'in_charge' })
+    expect(c.timer.getSnapshot()).toMatchObject({ loaded: true, view: { status: 'running' } })
+    expect(locks.holder(TIMER_LOCK)).toBe('C')
+    expect(phaseOf(c)).toBe('ready')
+
+    clock.now += 10 * MINUTE
+    a.log.askForTimer()
+    await settle(a, c)
+    expect(a.timer.getSnapshot().view).toMatchObject({ status: 'running', remainingSeconds: 15 * 60 })
+    expect(c.log.getSnapshot().tab).toBe('out_of_date')
+    expect(phaseOf(c)).toBe('out_of_date')
+    expect(locks.queued(TIMER_LOCK)).toEqual([])
+  })
+
+  it('a fresh tab whose database is newer than it can open shows the reload message, not "can\'t be opened", and never takes the timer', async () => {
+    await withDatabase(async () => undefined)
+    await openAsNewerVersion()
+
+    const c = tabNamed('C')
+    await settle(c)
+
+    expect(c.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', tab: 'out_of_date', todaySeconds: null, unsaved: null })
+    expect(phaseOf(c)).toBe('out_of_date')
+    expect(c.timer.getSnapshot().loaded).toBe(false)
+    expect(locks.holder(TIMER_LOCK)).toBeUndefined()
+    c.timer.act('start')
+    expect(c.timer.getSnapshot().loaded).toBe(false)
+  })
+
+  it('without Web Locks, a tab whose database is newer runs a fresh timer, not saving, as before (D-88)', async () => {
+    await openAsNewerVersion()
+    const a = tabNamed('A', { tabs: { locks: undefined, openChannel: channels.forTab('A'), databaseVersion: DB_VERSION } })
+    await settle(a)
+    expect(a.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', tab: 'uncoordinated' })
+    expect(phaseOf(a)).toBe('ready')
+    expect(a.timer.getSnapshot().state).toEqual(freshTimerOf(a))
+  })
+
+  it('a Use here from an older version is turned away: the tab in charge keeps its running timer, hands nothing over and writes nothing', async () => {
+    const a = tabNamed('A')
+    await settle(a)
+    a.timer.act('start')
+    await settle(a)
+    const record = await savedTimerRecord()
+
+    // Nothing older than version 3 can ask in 8b, so a stand-in claims version 2.
+    channels.forTab('older')().postMessage({ type: 'use_here', request: 'from-version-2', version: DB_VERSION - 1 })
+    await settle(a)
+
+    expect(postedOfType('reload')).toEqual([{ tab: 'A', message: { type: 'reload', request: 'from-version-2' } }])
+    expect(handovers()).toEqual([])
+    expect(a.log.getSnapshot().tab).toBe('in_charge')
+    expect(a.timer.getSnapshot()).toMatchObject({ loaded: true, view: { status: 'running' } })
+    expect(locks.holder(TIMER_LOCK)).toBe('A')
+    expect(await savedTimerRecord()).toEqual(record)
+  })
+
+  it('a Use here with no version, from an 8a tab, is handed the timer as before', async () => {
+    const a = tabNamed('A')
+    await settle(a)
+    a.timer.act('start')
+    await settle(a)
+    const stateInA = a.timer.getSnapshot().state
+
+    // An 8a tab's Use here, as its code does it: it waits for the timer lock, holds the handover lock, and sends no version.
+    const never = () => new Promise<void>(() => undefined)
+    void locks.forTab('8a').request(TIMER_LOCK, {}, never)
+    await new Promise<void>((granted) => {
+      void locks.forTab('8a').request(HANDOVER_LOCK, {}, () => {
+        granted()
+        return never()
+      })
+    })
+    channels.forTab('8a')().postMessage({ type: 'use_here', request: 'from-8a' })
+    await settle(a)
+
+    expect(handovers()).toEqual([{ tab: 'A', message: { type: 'handover', request: 'from-8a', state: null } }])
+    expect(postedOfType('reload')).toEqual([])
+    expect(locks.holder(TIMER_LOCK)).toBe('8a')
+    expect(a.log.getSnapshot().tab).toBe('waiting')
+    expect(a.timer.getSnapshot().loaded).toBe(false)
+    expect(await savedTimerRecord()).toEqual(toSavedTimer(stateInA, clock.now))
+  })
+
+  it('turned away by a newer tab: the asking tab asks for a reload and lets go of the handover lock; the newer tab keeps the timer', async () => {
+    const newer = tabNamed('N', { tabs: { locks: locks.forTab('N'), openChannel: channels.forTab('N'), after: timeouts.after, databaseVersion: DB_VERSION + 1 } })
+    await settle(newer)
+    newer.timer.act('start')
+    await settle(newer)
+    const b = tabNamed('B')
+    await settle(newer, b)
+
+    b.log.askForTimer()
+    await settle(newer, b)
+
+    expect(b.log.getSnapshot().tab).toBe('out_of_date')
+    expect(phaseOf(b)).toBe('out_of_date')
+    expect(locks.holder(HANDOVER_LOCK)).toBeUndefined()
+    expect(locks.queued(TIMER_LOCK)).toEqual([])
+    expect(newer.log.getSnapshot().tab).toBe('in_charge')
+    expect(newer.timer.getSnapshot().view.status).toBe('running')
+    timeouts.advance(ANSWER_TIMEOUT_MS)
+    expect(b.log.getSnapshot().tab).toBe('out_of_date')
+  })
+})
+
 describe('without Web Locks (D-88)', () => {
   it('each tab runs its timer, uncoordinated', async () => {
     await writeTimerRecord(toSavedTimer(createTimerState(ONLY_POMODORO), clock.now))
-    const a = tabNamed('A', { tabs: { locks: undefined, openChannel: channels.forTab('A') } })
-    const b = tabNamed('B', { tabs: { locks: undefined, openChannel: channels.forTab('B') } })
+    const a = tabNamed('A', { tabs: { locks: undefined, openChannel: channels.forTab('A'), databaseVersion: DB_VERSION } })
+    const b = tabNamed('B', { tabs: { locks: undefined, openChannel: channels.forTab('B'), databaseVersion: DB_VERSION } })
     await settle(a, b)
 
     expect(a.log.getSnapshot().tab).toBe('uncoordinated')

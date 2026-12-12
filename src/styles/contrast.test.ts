@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest'
 
 // D-58: every text/background token pair must reach WCAG AA contrast (4.5:1)
 // in both themes. D-70: every progress bar fill/track pair must reach 3:1,
-// the WCAG minimum for non-text graphics. The colors are read from tokens.css
-// itself, so a later color change can't quietly make text or the progress bar
-// hard to see.
+// the WCAG minimum for non-text graphics. D-96: greyed-out (inactive) chips
+// must stay legible at 3:1: WCAG sets no minimum for inactive controls, but
+// they still say which preset is in use. The colors are read from tokens.css
+// itself, so a later color change can't quietly make text, the progress bar
+// or the greyed chips hard to see.
 
 const TEXT_MIN_RATIO = 4.5
 const NON_TEXT_MIN_RATIO = 3
@@ -25,6 +27,8 @@ const COLOR_TOKENS = [
   'break-tint',
   'chip-selected-bg',
   'chip-selected-text',
+  'text-inactive',
+  'chip-selected-inactive-bg',
 ] as const
 type ColorToken = (typeof COLOR_TOKENS)[number]
 
@@ -48,9 +52,16 @@ const FILL_TRACK_PAIRS: ReadonlyArray<readonly [ColorToken, ColorToken]> = [
   ['break', 'break-tint'],
 ]
 
+/** Greyed-out chips while presets can't change (D-96): their text on the page, and the selected chip's text on its greyed fill. */
+const INACTIVE_PAIRS: ReadonlyArray<readonly [ColorToken, ColorToken]> = [
+  ['text-inactive', 'bg'],
+  ['chip-selected-text', 'chip-selected-inactive-bg'],
+]
+
 const CHECKS = [
   ...TEXT_PAIRS.map(([fg, bg]) => ({ fg, bg, kind: 'text', min: TEXT_MIN_RATIO })),
   ...FILL_TRACK_PAIRS.map(([fg, bg]) => ({ fg, bg, kind: 'fill/track', min: NON_TEXT_MIN_RATIO })),
+  ...INACTIVE_PAIRS.map(([fg, bg]) => ({ fg, bg, kind: 'inactive', min: NON_TEXT_MIN_RATIO })),
 ]
 
 const THEME_SELECTORS = {
