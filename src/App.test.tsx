@@ -70,6 +70,8 @@ async function startedLog(
     },
     readTimer: async () => savedTimer,
     readPresets: async () => [...ONLY_POMODORO],
+    readTags: async () => [],
+    changeTags: async () => undefined,
     deleteTimer: async () => undefined,
     sessionsOn: async (localDate) => [
       {

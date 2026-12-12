@@ -352,8 +352,11 @@ describe('one transaction, written at steps only (D-86)', () => {
   })
 })
 
-/** Something only the stored record holds, so a test can check it never reaches the console. */
-const MARKER = 'tag-only-in-the-record-7f3a'
+/**
+ * Something only the stored record holds, so a test can check it never
+ * reaches the console: its chosen tag. A UUID, since a tag must be one (D-104).
+ */
+const MARKER = '7f3a0000-7a90-4000-8000-0000000c0de5'
 
 /** A paused focus session saved at 09:20 (15 minutes focused), with the marker as its tag. */
 function goodRecord(): SavedTimer {
@@ -368,11 +371,7 @@ function goodRecord(): SavedTimer {
   clock.now += 5 * MINUTE
   timer.act('pause')
   const saved = toSavedTimer(timer.getSnapshot().state, clock.now)
-  const focus = saved.state.timer
-  if (focus.mode !== 'focus') {
-    throw new Error('Expected a focus session.')
-  }
-  return { ...saved, state: { ...saved.state, timer: { ...focus, tagId: MARKER } } }
+  return { ...saved, state: { ...saved.state, tagId: MARKER } }
 }
 
 const READ_AT = toronto('2026-12-10', '09:30')
@@ -387,6 +386,7 @@ const BAD_RECORDS: readonly [SavedTimerCheck, readonly Change[]][] = [
   ['timestamps', [['savedAt', '2026-02-30T14:20:00.000Z']]],
   ['lengths', [['state.timer.countdown.plannedMinutes', 181]]],
   ['time_zone', [['state.timer.timeZone', 'Mars/Olympus_Mons']]],
+  ['tag_id', [['state.tagId', 'tag-reading']]],
   ['future', [['savedAt', iso(READ_AT + 6 * MINUTE)]]],
   ['stretch_overlap', [['state.timer.countdown.stretches.1.start', iso(AT_9 + 9 * MINUTE)]]],
   ['stretch_outside', [['state.timer.countdown.stretches.0.start', iso(AT_9 - MINUTE)]]],
@@ -420,11 +420,15 @@ function watchConsole() {
 describe("a saved timer that fails a check isn't restored (D-87)", () => {
   it('the good record the bad ones are made from is restored, with nothing logged', async () => {
     await writeTimerRecord(goodRecord())
+    // The tag is in use, so it is kept (D-103).
+    await withDatabase(async (db) => {
+      await db.put('tags', { id: MARKER, name: 'Marked', deleted: false, updatedAt: '2026-12-01T12:00:00.000Z' })
+    })
     const logged = watchConsole()
     const tab = await openedTab({ at: READ_AT })
 
-    expect(tab.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'paused', elapsedSeconds: 15 * 60 })
-    expect(tab.timer.getSnapshot().state.timer).toMatchObject({ tagId: MARKER })
+    expect(tab.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'paused', elapsedSeconds: 15 * 60, tagId: MARKER })
+    expect(tab.timer.getSnapshot().state.tagId).toBe(MARKER)
     expect(tab.log.getSnapshot().restoreFailed).toBe(false)
     expect(logged.flatMap((spy) => spy.mock.calls)).toEqual([])
   })

@@ -2,13 +2,15 @@ import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { openDB } from 'idb'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { asVersion1, DEEP_WORK, ONLY_POMODORO, POMODORO_PRESET } from '../testing/presets.ts'
+import { asVersion1, asVersion2, DEEP_WORK, ONLY_POMODORO, POMODORO_PRESET } from '../testing/presets.ts'
+import { AZ_104, READING_DELETED, tagRecord, WRITING } from '../testing/tags.ts'
 import { POMODORO_ID } from '../timer/defaults.ts'
 import { pomodoroPreset } from '../timer/presets.ts'
 import { type SavedTimer, toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
+import { addTag, checkStoredTags, type Tag, TAG_WORDS } from '../timer/tags.ts'
 import { createTimerState, startTimer } from '../timer/timer.ts'
-import { type ClosedReason, DB_NAME, DB_VERSION, openLogbook, TIMER_KEY, UPGRADES } from './db.ts'
+import { type ClosedReason, DB_NAME, DB_VERSION, type LogbookStorage, openLogbook, type TagWrite, TIMER_KEY, UPGRADES } from './db.ts'
 
 /** When the tests open the database: Pomodoro, added by the version 3 upgrade, gets this time. */
 const OPENED_AT = Date.parse('2026-12-10T13:00:00Z')
@@ -43,7 +45,7 @@ function record(id: string, localDate = '2026-12-10', focusedSeconds = 1500): Se
 }
 
 /** Reads a store directly, around the module under test. */
-async function rawAll(store: 'sessions' | 'presets' | 'timer'): Promise<unknown[]> {
+async function rawAll(store: 'sessions' | 'presets' | 'timer' | 'tags' | 'meta'): Promise<unknown[]> {
   const db = await openDB(DB_NAME)
   try {
     return await db.getAll(store)
@@ -60,13 +62,17 @@ function timerRecord(): SavedTimer {
 }
 
 describe('the logbook database (D-85)', () => {
-  it('creates version 3: a sessions store keyed by id and indexed on the local date, a meta store, a timer store, and a presets store keyed by id holding Pomodoro', async () => {
+  it('creates version 4: a sessions store keyed by id and indexed on the local date, a meta store, a timer store, a presets store keyed by id holding Pomodoro, and an empty tags store keyed by id', async () => {
     const storage = await open()
     storage.close()
 
     const db = await openDB(DB_NAME)
-    expect(db.version).toBe(3)
-    expect([...db.objectStoreNames]).toEqual(['meta', 'presets', 'sessions', 'timer'])
+    expect(db.version).toBe(4)
+    expect([...db.objectStoreNames]).toEqual(['meta', 'presets', 'sessions', 'tags', 'timer'])
+    const tags = db.transaction('tags').store
+    expect(tags.keyPath).toBe('id')
+    expect([...tags.indexNames]).toEqual([])
+    expect(await tags.getAll()).toEqual([])
     const sessions = db.transaction('sessions').store
     expect(sessions.keyPath).toBe('id')
     expect([...sessions.indexNames]).toEqual(['localDate'])
@@ -84,7 +90,7 @@ describe('the logbook database (D-85)', () => {
 
   it('has one upgrade step per version', () => {
     expect(DB_VERSION).toBe(UPGRADES.length)
-    expect(DB_VERSION).toBe(3)
+    expect(DB_VERSION).toBe(4)
   })
 
   it('saving the same session twice leaves one record (put, keyed by the UUID)', async () => {
@@ -282,7 +288,7 @@ describe('upgrading from version 1 to 2 (D-85, D-88)', () => {
 })
 
 describe('upgrading from version 2 to 3 (D-85, D-91, D-93)', () => {
-  it('a version 2 database with sessions, meta and a running timer record opens as version 3, keeps all three, and adds Pomodoro', async () => {
+  it('a version 2 database with sessions, meta and a running timer record opens as the current version, keeps all three, and adds Pomodoro', async () => {
     // A browser that last ran version 2 (slice 7b), mid-session: its timer record is in 7b's format (version 1).
     const before = await open({ version: 2 })
     await before.setPersistRequestedAt(Date.parse('2026-12-01T12:00:00Z'))
@@ -302,8 +308,8 @@ describe('upgrading from version 2 to 3 (D-85, D-91, D-93)', () => {
     after.close()
 
     const db = await openDB(DB_NAME)
-    expect(db.version).toBe(3)
-    expect([...db.objectStoreNames]).toEqual(['meta', 'presets', 'sessions', 'timer'])
+    expect(db.version).toBe(DB_VERSION)
+    expect([...db.objectStoreNames]).toEqual(['meta', 'presets', 'sessions', 'tags', 'timer'])
     db.close()
   })
 
@@ -345,6 +351,211 @@ describe('upgrading from version 2 to 3 (D-85, D-91, D-93)', () => {
     expect((await upgraded.sessionsOn('2026-12-10')).map((session) => session.id)).toEqual(['kept'])
     expect(await upgraded.readPresets()).toEqual([pomodoroPreset(OPENED_AT)])
     upgraded.close()
+  })
+})
+
+/** Every store's records at whatever version the database has, read directly, keys included (the timer and meta stores have no key path). */
+async function everything(): Promise<Record<string, [unknown, unknown][]>> {
+  const db = await openDB(DB_NAME)
+  try {
+    const all: Record<string, [unknown, unknown][]> = {}
+    for (const name of db.objectStoreNames) {
+      const store = db.transaction(name).store
+      const keys = await store.getAllKeys()
+      const values = await store.getAll()
+      all[name] = keys.map((key, index) => [key, values[index]])
+    }
+    return all
+  } finally {
+    db.close()
+  }
+}
+
+describe('upgrading from version 3 to 4 (D-85, D-104)', () => {
+  it('a version 3 database (slice 8b) mid-session, with sessions, meta, presets (one deleted, one broken) and a version 2 timer record: every record is unchanged, and an empty tags store is added', async () => {
+    // As 8b left it: version 3, a session saved, a preset added and Pomodoro deleted, a broken record someone wrote in the Console, and a focus session under way.
+    ;(await open({ version: 3 })).close()
+    const running = asVersion2(timerRecord())
+    expect(running).toMatchObject({ version: 2, state: { timer: { mode: 'focus', tagId: null, countdown: { status: 'running' } } } })
+    const v3 = await openDB(DB_NAME, 3)
+    await v3.put('sessions', record('3f2c9a4e-0000-4000-8000-000000000001', '2026-12-09'))
+    await v3.put('sessions', record('3f2c9a4e-0000-4000-8000-000000000002', '2026-12-10', 3000))
+    await v3.put('meta', '2026-12-01T12:00:00.000Z', 'persistRequestedAt')
+    await v3.put('presets', { ...pomodoroPreset(OPENED_AT), deleted: true, updatedAt: '2026-12-10T13:30:00.000Z' })
+    await v3.put('presets', DEEP_WORK)
+    await v3.put('presets', { id: '00000000-0000-4000-8000-0000000000bb', name: 42, focusMinutes: 'long' })
+    await v3.put('timer', running, TIMER_KEY)
+    expect([...v3.objectStoreNames]).toEqual(['meta', 'presets', 'sessions', 'timer'])
+    v3.close()
+    const before = await everything()
+
+    const after = await open()
+    expect(await after.readTags()).toEqual([])
+    expect(await after.readTimer()).toEqual(running)
+    after.close()
+
+    const upgraded = await everything()
+    expect(upgraded).toEqual({ ...before, tags: [] })
+    const db = await openDB(DB_NAME)
+    expect(db.version).toBe(4)
+    expect([...db.objectStoreNames]).toEqual(['meta', 'presets', 'sessions', 'tags', 'timer'])
+    db.close()
+  })
+
+  it('a version 3 connection left open (8b, which steps aside) closes at once, and the version 4 open completes', async () => {
+    ;(await open({ version: 3 })).close()
+    const v3 = await openDB(DB_NAME, 3)
+    await v3.put('sessions', record('kept'))
+    v3.close()
+
+    // A tab still on 8b: its connection steps aside for a newer version (the same code as 8b's).
+    const onClosed = vi.fn<(reason: ClosedReason) => void>()
+    await open({ version: 3, onClosed })
+
+    const onBlocked = vi.fn()
+    const upgraded = await within(open({ onBlocked }), 'Opening version 4')
+
+    expect(onClosed).toHaveBeenCalledExactlyOnceWith('newer_version')
+    expect(onBlocked).not.toHaveBeenCalled()
+    expect((await upgraded.sessionsOn('2026-12-10')).map((session) => session.id)).toEqual(['kept'])
+    expect(await upgraded.readTags()).toEqual([])
+    upgraded.close()
+  })
+
+  it('an 8b tab can no longer open the database once it is version 4', async () => {
+    ;(await open()).close()
+    await expect(open({ version: 3 })).rejects.toThrow(expect.objectContaining({ name: 'VersionError' }))
+  })
+})
+
+/** Stores tag records as they are, around the module under test. */
+async function writeTags(...tags: readonly unknown[]): Promise<void> {
+  ;(await open()).close()
+  const db = await openDB(DB_NAME)
+  for (const tag of tags) {
+    await db.put('tags', tag)
+  }
+  db.close()
+}
+
+describe('tags in the database (D-102, D-103)', () => {
+  it('reads back every tag record as stored, deleted ones and broken ones included, unchecked', async () => {
+    await writeTags(AZ_104, READING_DELETED, { id: 'not-a-uuid', name: 7 })
+    const storage = await open()
+    expect(await storage.readTags()).toEqual([AZ_104, READING_DELETED, { id: 'not-a-uuid', name: 7 }])
+    storage.close()
+  })
+
+  it('a change hands `decide` the stored records, unchecked, and saves the tag it returns; null saves nothing', async () => {
+    await writeTags(AZ_104, { id: 'not-a-uuid', name: 7 })
+    const storage = await open()
+    const seen: unknown[][] = []
+
+    await storage.changeTags((stored) => {
+      seen.push([...stored])
+      return { tag: WRITING, step: null }
+    })
+    await storage.changeTags((stored) => {
+      seen.push([...stored])
+      return { tag: null, step: null }
+    })
+
+    expect(seen).toEqual([
+      [AZ_104, { id: 'not-a-uuid', name: 7 }],
+      [AZ_104, WRITING, { id: 'not-a-uuid', name: 7 }],
+    ])
+    expect(await storage.readTags()).toEqual([AZ_104, WRITING, { id: 'not-a-uuid', name: 7 }])
+    // Only the tags store changed.
+    expect(await storage.readTimer()).toBeUndefined()
+    expect(await rawAll('sessions')).toEqual([])
+    storage.close()
+  })
+
+  it('with a timer step, saves the tag, the timer record, the sessions and the presets in one transaction', async () => {
+    const storage = await open()
+    const deleted = { ...AZ_104, deleted: true, updatedAt: '2026-12-10T14:00:00.000Z' }
+    const session = record('3f2c9a4e-0000-4000-8000-000000000001')
+
+    await storage.changeTags(() => ({ tag: deleted, step: { timer: timerRecord(), sessions: [session], presets: [DEEP_WORK] } }))
+
+    expect(await storage.readTags()).toEqual([deleted])
+    expect(await storage.readTimer()).toEqual(timerRecord())
+    expect(await rawAll('sessions')).toEqual([session])
+    expect(await storage.readPresets()).toEqual([DEEP_WORK, pomodoroPreset(OPENED_AT)].sort((a, b) => a.id.localeCompare(b.id)))
+    storage.close()
+  })
+
+  it('all or nothing: if the timer record cannot be written, the tag is not saved either', async () => {
+    await writeTags(AZ_104)
+    const storage = await open()
+    const unstorable = { ...timerRecord(), savedAt: () => 'now' } as unknown as SavedTimer
+
+    await expect(
+      storage.changeTags(() => ({ tag: { ...AZ_104, deleted: true }, step: { timer: unstorable, sessions: [record('a')], presets: [] } })),
+    ).rejects.toThrow(expect.objectContaining({ name: 'DataCloneError' }))
+
+    expect(await storage.readTags()).toEqual([AZ_104])
+    expect(await storage.readTimer()).toBeUndefined()
+    expect(await rawAll('sessions')).toEqual([])
+    storage.close()
+  })
+
+  it('if `decide` throws, nothing is saved and the change rejects', async () => {
+    const storage = await open()
+    await expect(
+      storage.changeTags(() => {
+        throw new Error('A bug in the rules.')
+      }),
+    ).rejects.toThrow('A bug in the rules.')
+    expect(await storage.readTags()).toEqual([])
+    storage.close()
+  })
+})
+
+describe('two tabs change tags at once: the rules run inside the transaction (D-103)', () => {
+  /** What one tab does to add a tag: the rules, run on what is stored now. Records the outcome. */
+  function adding(name: string, id: string, outcomes: string[]): (stored: readonly unknown[]) => TagWrite {
+    return (stored) => {
+      const change = addTag(checkStoredTags(stored).tags, name, id, OPENED_AT)
+      outcomes.push(change.ok ? `added ${name}` : change.error)
+      return { tag: change.ok ? change.tag : null, step: null }
+    }
+  }
+
+  /** Two storage handles on the one database, as two tabs have. */
+  async function twoTabs(): Promise<[LogbookStorage, LogbookStorage]> {
+    return [await open(), await open()]
+  }
+
+  it('both add "Writing" (one as "writing"): exactly one is saved, the other is refused with the message', async () => {
+    const [a, b] = await twoTabs()
+    const outcomes: string[] = []
+
+    await Promise.all([
+      a.changeTags(adding('Writing', tagRecord(10, '').id, outcomes)),
+      b.changeTags(adding('writing', tagRecord(11, '').id, outcomes)),
+    ])
+
+    expect(outcomes).toEqual(['added Writing', TAG_WORDS.nameTaken])
+    expect(((await a.readTags()) as Tag[]).map((tag) => tag.name)).toEqual(['Writing'])
+    a.close()
+    b.close()
+  })
+
+  it('29 tags stored, both add one more: one becomes the 30th, the other would be the 31st and is told about the limit', async () => {
+    await writeTags(...Array.from({ length: 29 }, (_unused, n) => tagRecord(100 + n, `Tag ${n + 1}`)))
+    const [a, b] = await twoTabs()
+    const outcomes: string[] = []
+
+    await Promise.all([
+      a.changeTags(adding('Thirtieth', tagRecord(10, '').id, outcomes)),
+      b.changeTags(adding('Also thirtieth', tagRecord(11, '').id, outcomes)),
+    ])
+
+    expect(outcomes).toEqual(['added Thirtieth', TAG_WORDS.tooMany])
+    expect(await a.readTags()).toHaveLength(30)
+    a.close()
+    b.close()
   })
 })
 

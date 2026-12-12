@@ -13,7 +13,7 @@
  * - restoreTimer: a checked record, replayed through the timer logic at the
  *   current time, so a run that ended while the app was closed ends at the
  *   moment it really ended (D-64), and what comes next follows D-61, D-62 and
- *   D-65. The presets come from their own store (D-93).
+ *   D-65. The presets and the tags come from their own stores (D-93, D-104).
  */
 
 import type { Instant, OpenCountdown, Stretch } from './countdown.ts'
@@ -21,8 +21,10 @@ import type { Cycle } from './cycle.ts'
 import { POMODORO_ID } from './defaults.ts'
 import { isTimeZone, localDateIn } from './localTime.ts'
 import type { Preset } from './presets.ts'
+import type { Tag } from './tags.ts'
 import {
   advanceTimer,
+  dropMissingTag,
   settleSelection,
   type Timer,
   type TimerContext,
@@ -43,17 +45,28 @@ import {
 
 /**
  * The record's format version. A later slice that changes the format adds a
- * new version on purpose (D-87). Version 2 (slice 8a) names the selected
- * preset (D-93).
+ * new version on purpose (D-87), and a database upgrade with it (D-95).
+ * Version 2 (slice 8a) names the selected preset (D-93). Version 3 (slice 9a,
+ * database version 4) keeps the chosen tag with the timer as a whole, not
+ * with the focus run, so it survives breaks (D-104).
  */
-export const SAVED_TIMER_VERSION = 2
+export const SAVED_TIMER_VERSION = 3
+
+/**
+ * Version 2 (slice 8a): the tag, if any, is the focus run's; a break has
+ * none. Still read, whether stored or handed over by an 8a or 8b tab (D-89),
+ * and saved as version 3 at the next step (D-104).
+ */
+const RUN_TAG_VERSION = 2
 
 /**
  * Version 1 (slice 7b), from when Pomodoro was the only preset: still read,
- * as Pomodoro, whether stored or handed over by a 7b tab (D-89), and saved as
- * version 2 at the next step (D-93).
+ * as Pomodoro, whether stored or handed over by a 7b tab (D-89), with its tag
+ * as in version 2, and saved as version 3 at the next step (D-93, D-104).
  */
 const PRESETLESS_VERSION = 1
+
+const KNOWN_VERSIONS: readonly unknown[] = [SAVED_TIMER_VERSION, RUN_TAG_VERSION, PRESETLESS_VERSION]
 
 /**
  * How far in the future a saved time may be, for a device clock that was
@@ -90,15 +103,15 @@ export type SavedRun =
   | {
       readonly mode: 'focus'
       readonly countdown: SavedCountdown
-      readonly tagId: string | null
       readonly timeZone: string | null
     }
   | { readonly mode: BreakMode; readonly countdown: SavedCountdown }
 
 /**
  * The record as stored: a format version, the timer logic's state and when it
- * was saved (spec 10.1, D-87). The presets themselves have their own store;
- * the record names the selected one (D-93).
+ * was saved (spec 10.1, D-87). The presets and the tags themselves have their
+ * own stores; the record names the selected preset (D-93) and the chosen tag
+ * (D-104).
  */
 export interface SavedTimer {
   readonly version: typeof SAVED_TIMER_VERSION
@@ -109,12 +122,14 @@ export interface SavedTimer {
     readonly presetId: string
     /** The lengths in use: for a run in progress, kept if its preset is gone (D-93). */
     readonly preset: PresetLengths
+    /** The chosen tag's ID, or null for no tag (D-100, D-104). */
+    readonly tagId: string | null
     readonly timer: SavedRun
     readonly cycle: Cycle
   }
 }
 
-/** What a record holds of the timer state: all of it but the presets, which are read from their own store. */
+/** What a record holds of the timer state: all of it but the presets, which are read from their own store. The tags aren't part of the state. */
 export type SavedState = Omit<TimerState, 'presets'>
 
 /** A record that passed every check, with its times as instants again. */
@@ -138,8 +153,10 @@ export type SavedTimerCheck =
   | 'lengths'
   /** A focus session that has started has no known IANA time zone. */
   | 'time_zone'
-  /** The selected preset's ID isn't in UUID format (version 2). */
+  /** The selected preset's ID isn't in UUID format (version 2 and later). */
   | 'preset_id'
+  /** The chosen tag isn't a UUID or null (any version, D-104). */
+  | 'tag_id'
   /** A time is later than now, beyond the clock allowance. */
   | 'future'
   /** Running stretches overlap each other, or one ends before it starts. */
@@ -189,12 +206,9 @@ function saveCountdown(countdown: OpenCountdown): SavedCountdown {
  * so IndexedDB stores it as it is.
  */
 export function toSavedTimer(state: SavedState, savedAt: Instant): SavedTimer {
-  const { presetId, preset, timer, cycle } = state
+  const { presetId, preset, tagId, timer, cycle } = state
   const countdown = saveCountdown(timer.countdown)
-  const run: SavedRun =
-    timer.mode === 'focus'
-      ? { mode: 'focus', countdown, tagId: timer.tagId, timeZone: timer.timeZone }
-      : { mode: timer.mode, countdown }
+  const run: SavedRun = timer.mode === 'focus' ? { mode: 'focus', countdown, timeZone: timer.timeZone } : { mode: timer.mode, countdown }
   return {
     version: SAVED_TIMER_VERSION,
     savedAt: iso(Math.floor(savedAt / 1000) * 1000),
@@ -206,6 +220,7 @@ export function toSavedTimer(state: SavedState, savedAt: Instant): SavedTimer {
         longBreakMinutes: preset.longBreakMinutes,
         longBreakAfter: preset.longBreakAfter,
       },
+      tagId,
       timer: run,
       cycle: { localDate: cycle.localDate, count: cycle.count },
     },
@@ -347,20 +362,25 @@ function readCountdown(value: unknown, mode: TimerMode): OpenCountdown {
   return { status, plannedMinutes, startedAt, stretches, pausedAt: instant(field(fields, 'pausedAt')) }
 }
 
-function readTimer(value: unknown): Timer {
+/**
+ * The current run, and the tag a version 1 or 2 record kept on it: the focus
+ * run's, or null for a break (D-104). A version 3 run has no tag of its own;
+ * a tag field in one is ignored, like any field the format doesn't have.
+ */
+function readTimer(value: unknown, runHasTag: boolean): { readonly timer: Timer; readonly runTagId: string | null } {
   const fields = object(value)
   const mode = oneOf(field(fields, 'mode'), ['focus', 'short_break', 'long_break'])
   const countdown = readCountdown(field(fields, 'countdown'), mode)
   if (mode !== 'focus') {
-    return { mode, countdown }
+    return { timer: { mode, countdown }, runTagId: null }
   }
-  const tagId = stringOrNull(field(fields, 'tagId'))
+  const runTagId = runHasTag ? stringOrNull(field(fields, 'tagId')) : null
   const timeZone = stringOrNull(field(fields, 'timeZone'))
   // A session that has started is saved with the zone it started in (D-10).
   if (countdown.status !== 'idle' && (timeZone === null || !isTimeZone(timeZone))) {
     fail('time_zone')
   }
-  return { mode, countdown, tagId, timeZone }
+  return { timer: { mode, countdown, timeZone }, runTagId }
 }
 
 /** The times a started countdown holds, in the order they happened: start, the stretches, and its latest pause or resume. */
@@ -401,30 +421,36 @@ function checkTimes(countdown: OpenCountdown, savedAt: Instant, now: Instant): v
  * anything uses it (D-87, D-89): a known version, every field present with
  * the right type, times that parse, lengths within spec 3.3, a known time
  * zone for a session that has started, a selected preset ID in UUID format,
- * nothing later than now beyond the clock allowance, stretches in order,
- * inside the session and not overlapping, and focused time no more than the
- * planned length. A version 1 record names no preset, so it is read as
- * Pomodoro (D-93). Returns the state it holds, built from the checked fields
- * only, or the first check that failed.
+ * a chosen tag that is a UUID or null, nothing later than now beyond the
+ * clock allowance, stretches in order, inside the session and not
+ * overlapping, and focused time no more than the planned length. A version 1
+ * record names no preset, so it is read as Pomodoro (D-93); a version 1 or 2
+ * record's tag is its focus run's, or none during a break (D-104). Returns
+ * the state it holds, built from the checked fields only, or the first check
+ * that failed.
  */
 export function checkSavedTimer(input: unknown, now: Instant): SavedTimerCheckResult {
   try {
     const record = object(input)
     const version = Object.hasOwn(record, 'version') ? record.version : undefined
-    if (version !== SAVED_TIMER_VERSION && version !== PRESETLESS_VERSION) {
+    if (!KNOWN_VERSIONS.includes(version)) {
       fail('version')
     }
     const savedAt = instant(field(record, 'savedAt'))
     const state = object(field(record, 'state'))
     const presetId = version === PRESETLESS_VERSION ? POMODORO_ID : text(field(state, 'presetId'))
     const preset = readPreset(field(state, 'preset'))
-    const timer = readTimer(field(state, 'timer'))
+    const { timer, runTagId } = readTimer(field(state, 'timer'), version !== SAVED_TIMER_VERSION)
     const cycle = readCycle(field(state, 'cycle'))
+    const tagId = version === SAVED_TIMER_VERSION ? stringOrNull(field(state, 'tagId')) : runTagId
     if (!isUuid(presetId)) {
       fail('preset_id')
     }
+    if (tagId !== null && !isUuid(tagId)) {
+      fail('tag_id')
+    }
     checkTimes(timer.countdown, savedAt, now)
-    return { ok: true, value: { savedAt, state: { presetId, preset, timer, cycle } } }
+    return { ok: true, value: { savedAt, state: { presetId, preset, tagId, timer, cycle } } }
   } catch (error) {
     if (error instanceof CheckFailed) {
       return { ok: false, check: error.check }
@@ -465,15 +491,19 @@ function withoutOneOffLength(timer: Timer, preset: PresetLengths): Timer {
   return { mode: timer.mode, countdown: { status: 'idle', plannedMinutes } }
 }
 
-/** A fresh focus timer on the state's preset, keeping the cycle: its count belongs to its own date, so on a new day the dots read empty (D-62). */
+/**
+ * A fresh focus timer on the state's preset, keeping the cycle: its count
+ * belongs to its own date, so on a new day the dots read empty (D-62). The
+ * chosen tag stays, on a new day too (D-100).
+ */
 function freshFocus(state: TimerState): TimerState {
   const countdown: OpenCountdown = { status: 'idle', plannedMinutes: state.preset.focusMinutes }
-  return { ...state, timer: { mode: 'focus', countdown, tagId: null, timeZone: null } }
+  return { ...state, timer: { mode: 'focus', countdown, timeZone: null } }
 }
 
 /**
  * Replays a checked record at the current time (D-64, D-86), with the
- * presets read from their store (D-93):
+ * presets and the tags read from their stores (D-93, D-103):
  *
  * - A running or paused focus session or break carries on. One that reached
  *   zero, or whose pause ran out, while the app was closed ends at that
@@ -488,18 +518,27 @@ function freshFocus(state: TimerState): TimerState {
  *   it use the selected preset from the store. If that preset is missing or
  *   deleted, a run in progress carries on with its lengths, and once nothing
  *   is running, the first preset in use is selected.
+ * - The chosen tag is kept, unless it isn't one of `tags` in use (deleted
+ *   since): then it is dropped (dropMissingTag), even from a run in progress.
+ *   `tags` null means they couldn't be read, and the tag is kept. A session
+ *   that ended while the app was closed keeps the tag it had.
  */
-export function restoreTimer(saved: CheckedSavedTimer, presets: readonly Preset[], context: TimerContext): RestoredTimer {
+export function restoreTimer(
+  saved: CheckedSavedTimer,
+  presets: readonly Preset[],
+  tags: readonly Tag[] | null,
+  context: TimerContext,
+): RestoredTimer {
   const replayed = replay(saved, presets, context)
-  const state = settleSelection(replayed.state)
+  const state = dropMissingTag(settleSelection(replayed.state), tags)
   return { ...replayed, state, changed: replayed.changed || state !== replayed.state }
 }
 
 function replay(saved: CheckedSavedTimer, presets: readonly Preset[], context: TimerContext): RestoredTimer {
-  const { presetId, preset, cycle } = saved.state
+  const { presetId, preset, tagId, cycle } = saved.state
   const today = localDateIn(context.now, context.timeZone)
   const timer = withoutOneOffLength(saved.state.timer, preset)
-  const state: TimerState = { presets, presetId, preset, timer, cycle }
+  const state: TimerState = { presets, presetId, preset, tagId, timer, cycle }
   if (isOfferedBreak(timer) && localDateIn(saved.savedAt, context.timeZone) !== today) {
     return { state: freshFocus(state), ended: null, changed: true }
   }

@@ -9,6 +9,7 @@ import { type DBSchema, type IDBPDatabase, type IDBPTransaction, openDB, type St
 import { type Preset, pomodoroPreset } from '../timer/presets.ts'
 import type { SavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
+import type { Tag } from '../timer/tags.ts'
 
 export const DB_NAME = 'logbook'
 
@@ -36,6 +37,12 @@ interface LogbookSchema extends DBSchema {
    * until checked (checkStoredPresets); the app writes Preset records.
    */
   presets: { key: string; value: unknown }
+  /**
+   * Tags in the spec 10.1 shape, keyed by their UUID, deleted ones included
+   * (D-102). Typed as unknown because what is read back is untrusted until
+   * checked (checkStoredTags); the app writes Tag records.
+   */
+  tags: { key: string; value: unknown }
 }
 
 /** One upgrade step. `at` is when the upgrade runs, in milliseconds, for the records a step adds. */
@@ -71,6 +78,11 @@ export const UPGRADES: readonly UpgradeStep[] = [
     // If the write fails, the whole upgrade is undone and the open fails, so its own promise is left alone.
     presets.put(pomodoroPreset(at)).catch(() => undefined)
   },
+  // Version 4 (slice 9a): tags keyed by their ID, with no records: there are no default tags (D-102, D-104).
+  // It also ships saved timer format version 3 (D-95, D-104), which needs nothing here: older records are read as they are.
+  (db) => {
+    db.createObjectStore('tags', { keyPath: 'id' })
+  },
 ]
 
 /** The version this code expects: one per upgrade step. */
@@ -84,6 +96,18 @@ export interface StepToSave {
   readonly timer: SavedTimer
   readonly sessions: readonly SessionRecord[]
   readonly presets: readonly Preset[]
+}
+
+/**
+ * What a tag change writes, decided inside its transaction from the tags
+ * stored then (D-103): the tag record to save (new, renamed, or deleted with
+ * its flag set), or null to write nothing (a refused change); and, when it
+ * drops the chosen tag in the tab running the timer, the timer step to save
+ * with it (D-93, D-103), or null.
+ */
+export interface TagWrite {
+  readonly tag: Tag | null
+  readonly step: StepToSave | null
 }
 
 /** What the app can do with the database. */
@@ -101,6 +125,20 @@ export interface LogbookStorage {
   readonly readTimer: () => Promise<unknown>
   /** Every preset record exactly as stored, deleted ones included, unchecked (D-91). */
   readonly readPresets: () => Promise<unknown[]>
+  /** Every tag record exactly as stored, deleted ones included, unchecked (D-102). */
+  readonly readTags: () => Promise<unknown[]>
+  /**
+   * Changes a tag in one transaction (D-103): reads every stored tag record
+   * again, unchecked, hands them to `decide`, and saves what it returns,
+   * with the timer step if there is one, all together or not at all. The
+   * rules run in `decide` against what is stored at that moment, not a tab's
+   * copy in memory, and IndexedDB runs one write transaction on a store at a
+   * time, so two tabs can't both add the same name or a 31st tag: the second
+   * one's `decide` sees the first one's tag. `decide` must not wait for
+   * anything, or the transaction would close under it. Rejects if anything
+   * can't be saved, or if `decide` throws.
+   */
+  readonly changeTags: (decide: (stored: readonly unknown[]) => TagWrite) => Promise<void>
   /** Deletes the saved timer record (one that failed its checks, D-87). */
   readonly deleteTimer: () => Promise<void>
   /** The saved sessions whose local date (D-10) is `localDate`, through the index. */
@@ -177,29 +215,66 @@ export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked, n
     },
   })
 
-  return {
-    saveStep: async ({ timer, sessions, presets }) => {
-      const transaction = db.transaction(['sessions', 'presets', 'timer'], 'readwrite')
-      const writes: Promise<unknown>[] = []
+  type WriteTransaction = IDBPTransaction<LogbookSchema, StoreNames<LogbookSchema>[], 'readwrite'>
+
+  /** Queues a timer step's writes in `transaction`. */
+  function writeStep(transaction: WriteTransaction, { timer, sessions, presets }: StepToSave, writes: Promise<unknown>[]): void {
+    for (const session of sessions) {
+      writes.push(transaction.objectStore('sessions').put(session))
+    }
+    for (const preset of presets) {
+      writes.push(transaction.objectStore('presets').put(preset))
+    }
+    writes.push(transaction.objectStore('timer').put(timer, TIMER_KEY))
+  }
+
+  /**
+   * Runs `queue`, which queues writes in one readwrite transaction, and
+   * settles once the transaction has committed. If anything fails (a write
+   * refused at once, a value that can't be stored, or `queue` throwing), the
+   * transaction is aborted, so the writes already queued in it are undone
+   * too, and the error is passed on.
+   */
+  async function inOneTransaction(
+    stores: StoreNames<LogbookSchema>[],
+    queue: (transaction: WriteTransaction, writes: Promise<unknown>[]) => Promise<void> | void,
+  ): Promise<void> {
+    const transaction: WriteTransaction = db.transaction(stores, 'readwrite')
+    const writes: Promise<unknown>[] = []
+    try {
+      await queue(transaction, writes)
+    } catch (error) {
       try {
-        for (const session of sessions) {
-          writes.push(transaction.objectStore('sessions').put(session))
-        }
-        for (const preset of presets) {
-          writes.push(transaction.objectStore('presets').put(preset))
-        }
-        writes.push(transaction.objectStore('timer').put(timer, TIMER_KEY))
-      } catch (error) {
-        // A write refused at once (a value that can't be stored, say): abort,
-        // so the writes already queued in this transaction are undone too.
         transaction.abort()
-        await Promise.allSettled([...writes, transaction.done])
-        throw error
+      } catch {
+        // Already finished or aborted by the browser: nothing was saved either way.
       }
-      await Promise.all([...writes, transaction.done])
-    },
+      await Promise.allSettled([...writes, transaction.done])
+      throw error
+    }
+    await Promise.all([...writes, transaction.done])
+  }
+
+  return {
+    saveStep: (step) =>
+      inOneTransaction(['sessions', 'presets', 'timer'], (transaction, writes) => {
+        writeStep(transaction, step, writes)
+      }),
+    changeTags: (decide) =>
+      inOneTransaction(['tags', 'sessions', 'presets', 'timer'], async (transaction, writes) => {
+        const stored = await transaction.objectStore('tags').getAll()
+        // No other wait between the read and the writes, so the transaction stays open.
+        const { tag, step } = decide(stored)
+        if (tag !== null) {
+          writes.push(transaction.objectStore('tags').put(tag))
+        }
+        if (step !== null) {
+          writeStep(transaction, step, writes)
+        }
+      }),
     readTimer: () => db.get('timer', TIMER_KEY),
     readPresets: () => db.getAll('presets'),
+    readTags: () => db.getAll('tags'),
     deleteTimer: async () => {
       await db.delete('timer', TIMER_KEY)
     },

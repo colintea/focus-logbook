@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { DEEP_WORK, DEEP_WORK_LENGTHS, ONLY_POMODORO, POMODORO_AND_DEEP_WORK } from '../testing/presets.ts'
+import { AZ_104, READING_DELETED, WRITING } from '../testing/tags.ts'
 import { POMODORO, POMODORO_ID } from './defaults.ts'
 import { PRESET_WORDS } from './presets.ts'
 import { checkSavedTimer, toSavedTimer } from './savedTimer.ts'
 import { createTimerState, TIMER_ERRORS, type TimerContext } from './timer.ts'
+import { TAG_WORDS } from './tags.ts'
 import { createTimerStore } from './timerStore.ts'
 
 const MINUTE = 60_000
@@ -222,6 +224,99 @@ describe('preset changes through the store (D-90, D-91)', () => {
     const running = store.getSnapshot()
     expect(store.deletePreset(DEEP_WORK.id)).toBe(PRESET_WORDS.focusUnderWay)
     expect(store.getSnapshot().state).toBe(running.state)
+  })
+})
+
+describe('the chosen tag through the store (D-100, D-103)', () => {
+  it('refuses a tag while no timer is loaded here', () => {
+    const { store } = unloadedStore()
+    store.setTagsInUse([AZ_104])
+    const before = store.getSnapshot()
+    expect(store.setTag(AZ_104.id)).toBe(TIMER_ERRORS.notLoaded)
+    expect(store.getSnapshot()).toBe(before)
+  })
+
+  it('chooses a tag in use as of the last setTagsInUse, refuses one that is not, and shows the choice in the view', () => {
+    const { store } = storeWithClock()
+    store.setTagsInUse([AZ_104, WRITING])
+    expect(store.setTag(WRITING.id)).toBeNull()
+    expect(store.getSnapshot().view.tagId).toBe(WRITING.id)
+    expect(store.setTag(READING_DELETED.id)).toBe(TAG_WORDS.unknownTag)
+    expect(store.setTag('00000000-0000-4000-8000-000000000099')).toBe(TAG_WORDS.unknownTag)
+    expect(store.getSnapshot().state.tagId).toBe(WRITING.id)
+    expect(store.setTag(null)).toBeNull()
+    expect(store.getSnapshot().view.tagId).toBeNull()
+  })
+
+  it('while the tags have not been read, or could not be, only No tag can be chosen', () => {
+    const { store } = storeWithClock()
+    expect(store.setTag(AZ_104.id)).toBe(TAG_WORDS.unknownTag)
+    store.setTagsInUse([AZ_104])
+    store.setTag(AZ_104.id)
+    store.setTagsInUse(null)
+    expect(store.setTag(WRITING.id)).toBe(TAG_WORDS.unknownTag)
+    expect(store.setTag(null)).toBeNull()
+  })
+
+  it('refuses a tag during a break', () => {
+    const { store, clock } = storeWithClock()
+    store.setTagsInUse([AZ_104])
+    store.act('start')
+    clock.now += 25 * MINUTE
+    store.tick()
+    expect(store.getSnapshot().view.mode).toBe('short_break')
+    expect(store.setTag(AZ_104.id)).toBe(TIMER_ERRORS.tagOnBreak)
+  })
+
+  it('setTagsInUse drops a chosen tag no longer in use, even mid-session, as a change listeners hear; the session runs on', () => {
+    const { store, clock } = storeWithClock()
+    store.setTagsInUse([AZ_104, WRITING])
+    store.setTag(AZ_104.id)
+    store.act('start')
+    clock.now += 10 * MINUTE
+    let heard = 0
+    store.subscribe(() => {
+      heard += 1
+    })
+
+    store.setTagsInUse([WRITING])
+    expect(heard).toBe(1)
+    expect(store.getSnapshot().state.tagId).toBeNull()
+    expect(store.getSnapshot().view).toMatchObject({ status: 'running', tagId: null })
+
+    // Tags that still include the chosen one, or can't be read, change nothing.
+    store.setTag(WRITING.id)
+    const before = store.getSnapshot()
+    store.setTagsInUse([WRITING, AZ_104])
+    store.setTagsInUse(null)
+    expect(store.getSnapshot()).toBe(before)
+  })
+
+  it('setTagsInUse with no timer loaded changes nothing; the tags it gives are used when the timer loads', () => {
+    const tagged = storeWithClock().store
+    tagged.setTagsInUse([AZ_104])
+    tagged.setTag(AZ_104.id)
+    const saved = checkSavedTimer(toSavedTimer(tagged.getSnapshot().state, T0), T0)
+    if (!saved.ok) {
+      throw new Error('The saved timer failed a check.')
+    }
+
+    const { store } = unloadedStore()
+    const before = store.getSnapshot()
+    store.setTagsInUse([WRITING])
+    expect(store.getSnapshot()).toBe(before)
+    store.load(saved.value, ONLY_POMODORO)
+    expect(store.getSnapshot().state.tagId).toBeNull()
+
+    const kept = unloadedStore().store
+    kept.setTagsInUse([AZ_104])
+    kept.load(saved.value, ONLY_POMODORO)
+    expect(kept.getSnapshot().state.tagId).toBe(AZ_104.id)
+
+    // Tags not read yet: the restored tag is kept.
+    const unread = unloadedStore().store
+    unread.load(saved.value, ONLY_POMODORO)
+    expect(unread.getSnapshot().state.tagId).toBe(AZ_104.id)
   })
 })
 

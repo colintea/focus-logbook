@@ -147,7 +147,12 @@ describe('checkSessionRecord: the session rules (spec 9, D-89)', () => {
   it('a good session passes, and comes back built from its checked fields only', () => {
     const result = checkSessionRecord({ ...GOOD, extra: 'not kept' })
     expect(result).toEqual({ ok: true, value: GOOD })
-    expect(checkSessionRecord({ ...GOOD, tagId: 'a-tag' })).toEqual({ ok: true, value: { ...GOOD, tagId: 'a-tag' } })
+    const tagId = '00000000-0000-4000-8000-000000000001'
+    expect(checkSessionRecord({ ...GOOD, tagId })).toEqual({ ok: true, value: { ...GOOD, tagId } })
+  })
+
+  it('accepts any tag ID in UUID form, in either case, whether or not it names a tag: a deleted or unknown tag reads as no tag (D-102)', () => {
+    expect(checkSessionRecord({ ...GOOD, tagId: '0B9D2F4E-6A1C-4C3E-9F57-2D8E1A7B3C40' })).toMatchObject({ ok: true })
   })
 
   it('accepts the bounds: exactly 15 minutes focused, and focused time equal to the planned length', () => {
@@ -172,6 +177,9 @@ describe('checkSessionRecord: the session rules (spec 9, D-89)', () => {
     ['fields', 'stretches that are not a list', withChanges({ stretches: 'all morning' })],
     ['fields', 'a stretch with no end', withChanges({ stretches: [{ start: '2026-12-10T14:00:00.000Z' }] })],
     ['id', 'an ID that is not a UUID', withChanges({ id: 'session-1' })],
+    ['tag_id', 'a tag ID that is not a UUID (D-104)', withChanges({ tagId: 'tag-reading' })],
+    ['tag_id', 'an empty tag ID', withChanges({ tagId: '' })],
+    ['tag_id', "a tag's name instead of its ID", withChanges({ tagId: 'AZ-104 study' })],
     ['timestamps', 'a start not in toISOString form', withChanges({ startedAt: '2026-12-10T14:00:00Z' })],
     ['timestamps', 'an end with milliseconds', withChanges({ endedAt: '2026-12-10T14:25:00.500Z' })],
     [
@@ -249,6 +257,7 @@ describe('checkSessionRecord: the session rules (spec 9, D-89)', () => {
     const checks: readonly SessionCheck[] = [
       'fields',
       'id',
+      'tag_id',
       'timestamps',
       'local_date',
       'time_zone',
