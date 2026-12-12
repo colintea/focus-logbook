@@ -22,7 +22,7 @@ import {
 import { MAX_TAGS, type Tag, TAG_WORDS } from '../timer/tags.ts'
 import { TIMER_ERRORS } from '../timer/timer.ts'
 import { DB_NAME, DB_VERSION, type LogbookStorage, openLogbook } from './db.ts'
-import type { OpenEvents } from './sessionLog.ts'
+import { type OpenEvents, timerPagePhase } from './sessionLog.ts'
 
 // The tag picker on a real session log and timer store (spec 14, "Tag
 // picker"; D-103, D-105 to D-107): what the Timer page does with each step's
@@ -283,6 +283,31 @@ describe('another tab changes the tags while the picker is open (D-101, D-103)',
     expect((await b.log.addTag('Spanish')).type).toBe('applied')
     await settle(a, b)
     expect(screen.rows()).toEqual(['› No tag', 'AZ-104 study', 'Spanish', 'Writing'])
+  })
+})
+
+describe('Use here moves the timer while the picker is open (D-98, D-101)', () => {
+  it('the picker goes with the timer screen; a pick it would still send is refused, and no tag is chosen in either tab', async () => {
+    await writeTags([AZ_104, WRITING])
+    const a = tabNamed('A')
+    await settle(a)
+    const b = tabNamed('B')
+    await settle(a, b)
+    // In A, the picker is open with AZ-104 study highlighted, not picked yet.
+    const screen = new Screen(a)
+    screen.open()
+    await screen.dispatch({ type: 'move', by: 1 })
+
+    b.log.askForTimer()
+    await settle(a, b)
+
+    // A shows the notice instead of the timer, so the picker is gone with it; a pick it would still send is refused.
+    expect(timerPagePhase(a.log.getSnapshot(), a.timer.getSnapshot().loaded)).toBe('elsewhere')
+    await screen.dispatch({ type: 'enter' })
+    expect(screen.refusals).toEqual([TIMER_ERRORS.notLoaded])
+    await settle(a, b)
+    expect(b.log.getSnapshot().tab).toBe('in_charge')
+    expect(b.timer.getSnapshot().state.tagId).toBeNull()
   })
 })
 
