@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import { POMODORO } from './defaults.ts'
+import {
+  DEEP_WORK,
+  DEEP_WORK_LENGTHS,
+  ONLY_POMODORO,
+  POMODORO_AND_DEEP_WORK,
+  POMODORO_PRESET,
+} from '../testing/presets.ts'
+import { POMODORO, POMODORO_ID } from './defaults.ts'
 import type { SessionRecord } from './session.ts'
 import {
   advanceTimer,
@@ -12,13 +19,11 @@ import {
   startTimer,
   type Step,
   stopFocus,
-  switchPreset,
   TIMER_ERRORS,
   type TimerContext,
   type TimerState,
   viewTimer,
 } from './timer.ts'
-import type { PresetLengths } from './validation.ts'
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
@@ -35,13 +40,11 @@ const at = (minutes: number, seconds = 0): number => T0 + minutes * MINUTE + sec
 
 const iso = (instant: number): string => new Date(instant).toISOString()
 
-const DEEP_WORK: PresetLengths = { focusMinutes: 50, shortBreakMinutes: 10, longBreakMinutes: 20, longBreakAfter: 2 }
-
 let sessionIds = 0
 
 /** The inputs for one operation: a fixed time and an explicit zone (Toronto unless named). */
 function ctx(now: number, timeZone = TORONTO): TimerContext {
-  return { now, timeZone, newSessionId: () => `session-${++sessionIds}` }
+  return { now, timeZone, newId: () => `session-${++sessionIds}` }
 }
 
 /** The state after an action that must be applied. */
@@ -117,7 +120,7 @@ function completeSessions(state: TimerState, from: number, count: number, timeZo
 
 describe('focus session lifecycle: idle → running ⇄ paused → ended (spec 3.2)', () => {
   it('starts idle on the preset length, then runs, pauses and resumes', () => {
-    const idle = createTimerState(POMODORO)
+    const idle = createTimerState(ONLY_POMODORO)
     expect(viewTimer(idle, ctx(at(0)))).toEqual({
       mode: 'focus',
       status: 'idle',
@@ -141,7 +144,7 @@ describe('focus session lifecycle: idle → running ⇄ paused → ended (spec 3
   })
 
   it('refuses actions that do not fit the current state, and leaves the state as it was', () => {
-    const idle = createTimerState(POMODORO)
+    const idle = createTimerState(ONLY_POMODORO)
     const running = ok(startTimer(idle, ctx(at(0))))
     const paused = ok(pauseTimer(running, ctx(at(5))))
     const now = ctx(at(6))
@@ -162,32 +165,42 @@ describe('focus session lifecycle: idle → running ⇄ paused → ended (spec 3
     }
   })
 
-  it('refuses a preset out of range', () => {
-    expect(() => createTimerState({ ...POMODORO, focusMinutes: 10 })).toThrow(
+  it('refuses a preset out of range, and a list with no preset in use', () => {
+    expect(() => createTimerState([{ ...POMODORO_PRESET, focusMinutes: 10 }])).toThrow(
       new RangeError('Focus length must be from 15 to 180 minutes.'),
     )
+    expect(() => createTimerState([])).toThrow(new RangeError('At least one preset must be in use.'))
+    expect(() => createTimerState([{ ...POMODORO_PRESET, deleted: true }])).toThrow(RangeError)
+  })
+
+  it('starts on the preset named, or on the first in use if it is missing or deleted (D-93)', () => {
+    expect(createTimerState(POMODORO_AND_DEEP_WORK, DEEP_WORK.id)).toMatchObject({ presetId: DEEP_WORK.id, preset: DEEP_WORK_LENGTHS })
+    expect(createTimerState(POMODORO_AND_DEEP_WORK)).toMatchObject({ presetId: POMODORO_ID, preset: POMODORO })
+    expect(createTimerState(POMODORO_AND_DEEP_WORK, crypto.randomUUID())).toMatchObject({ presetId: POMODORO_ID })
+    const pomodoroDeleted = [{ ...POMODORO_PRESET, deleted: true }, DEEP_WORK]
+    expect(createTimerState(pomodoroDeleted, POMODORO_ID)).toMatchObject({ presetId: DEEP_WORK.id, preset: DEEP_WORK_LENGTHS })
   })
 })
 
 describe('the 15-minute threshold (D-07)', () => {
   it('discards a session with 14:59 focused: nothing is saved and no ID is made', () => {
-    const running = ok(startTimer(createTimerState(POMODORO), ctx(at(0))))
-    const newSessionId = vi.fn(() => 'unused')
+    const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(0))))
+    const newId = vi.fn(() => 'unused')
 
-    const step = stopFocus(running, { now: at(14, 59), timeZone: TORONTO, newSessionId })
+    const step = stopFocus(running, { now: at(14, 59), timeZone: TORONTO, newId })
 
     expect(step.error).toBeNull()
     expect(step.ended).toEqual({ type: 'focus_discarded', outcome: 'stopped_early', focusedSeconds: 899 })
-    expect(newSessionId).not.toHaveBeenCalled()
+    expect(newId).not.toHaveBeenCalled()
   })
 
   it('saves a session with exactly 15:00 focused, as a record in the spec 10.1 shape', () => {
-    const running = ok(startTimer(createTimerState(POMODORO), ctx(at(0))))
-    const newSessionId = vi.fn(() => '5f0c6a8e-2b1d-4c3e-9f7a-1d2e3f4a5b6c')
+    const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(0))))
+    const newId = vi.fn(() => '5f0c6a8e-2b1d-4c3e-9f7a-1d2e3f4a5b6c')
 
-    const record = saved(stopFocus(running, { now: at(15), timeZone: TORONTO, newSessionId }))
+    const record = saved(stopFocus(running, { now: at(15), timeZone: TORONTO, newId }))
 
-    expect(newSessionId).toHaveBeenCalledTimes(1)
+    expect(newId).toHaveBeenCalledTimes(1)
     // toEqual also fails on extra fields: no userId or receivedAt until phase 3.
     expect(record).toEqual({
       id: '5f0c6a8e-2b1d-4c3e-9f7a-1d2e3f4a5b6c',
@@ -207,7 +220,7 @@ describe('the 15-minute threshold (D-07)', () => {
   it('sums focused time across several pauses: 14:59 is discarded, 15:00 is saved', () => {
     // Runs 5:00, paused 10 min, runs 5:00, paused 3 min, then runs 4:59 or 5:00 and is stopped.
     function session(lastRunSeconds: number): Step {
-      let state = ok(startTimer(createTimerState(POMODORO), ctx(at(0))))
+      let state = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(0))))
       state = ok(pauseTimer(state, ctx(at(5))))
       state = ok(resumeTimer(state, ctx(at(15))))
       state = ok(pauseTimer(state, ctx(at(20))))
@@ -231,7 +244,7 @@ describe('the 15-minute threshold (D-07)', () => {
 describe('auto-end after 60 minutes paused (D-13, D-64)', () => {
   /** A focus session started at T0 and paused after `minutes` of focus. */
   function pausedAfter(minutes: number): TimerState {
-    const running = ok(startTimer(createTimerState(POMODORO), ctx(at(0))))
+    const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(0))))
     return ok(pauseTimer(running, ctx(at(minutes))))
   }
 
@@ -280,7 +293,7 @@ describe('auto-end after 60 minutes paused (D-13, D-64)', () => {
 
 describe('completion: ends at the real zero moment (D-64)', () => {
   it('completes when the countdown reaches zero, not a second before', () => {
-    const running = ok(startTimer(createTimerState(POMODORO), ctx(at(0))))
+    const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(0))))
 
     expect(advanceTimer(running, ctx(at(24, 59))).ended).toBeNull()
     expect(saved(advanceTimer(running, ctx(at(25))))).toMatchObject({
@@ -292,7 +305,7 @@ describe('completion: ends at the real zero moment (D-64)', () => {
 
   it('records the real zero moment when the next call comes 2 hours later (laptop asleep)', () => {
     // Runs 10 min, paused 2 min, then resumed: the countdown reaches zero at 27:00.
-    let state = ok(startTimer(createTimerState(POMODORO), ctx(at(0))))
+    let state = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(0))))
     state = ok(pauseTimer(state, ctx(at(10))))
     state = ok(resumeTimer(state, ctx(at(12))))
 
@@ -311,7 +324,7 @@ describe('completion: ends at the real zero moment (D-64)', () => {
   })
 
   it('records the completion and refuses a Pause pressed after zero', () => {
-    const running = ok(startTimer(createTimerState(POMODORO), ctx(at(0))))
+    const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(0))))
 
     const step = pauseTimer(running, ctx(at(30)))
 
@@ -321,7 +334,7 @@ describe('completion: ends at the real zero moment (D-64)', () => {
   })
 
   it('never runs past the planned length', () => {
-    const running = ok(startTimer(createTimerState(POMODORO), ctx(at(0))))
+    const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(0))))
 
     expect(viewTimer(running, ctx(at(40)))).toMatchObject({ elapsedSeconds: 1500, remainingSeconds: 0, progress: 1 })
   })
@@ -329,7 +342,7 @@ describe('completion: ends at the real zero moment (D-64)', () => {
 
 describe('Stop (stopped_early)', () => {
   it('ends a paused session at the moment Stop is pressed, without counting the pause', () => {
-    let state = ok(startTimer(createTimerState(POMODORO), ctx(at(0))))
+    let state = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(0))))
     state = ok(pauseTimer(state, ctx(at(20))))
 
     expect(saved(stopFocus(state, ctx(at(50))))).toMatchObject({
@@ -343,14 +356,14 @@ describe('Stop (stopped_early)', () => {
 
 describe('what comes next (D-61)', () => {
   it('after Stop with 15+ minutes focused, offers the break', () => {
-    const step = focusThenStop(createTimerState(POMODORO), at(0), 15)
+    const step = focusThenStop(createTimerState(ONLY_POMODORO), at(0), 15)
 
     expect(step.ended?.type).toBe('focus_saved')
     expect(viewTimer(step.state, ctx(at(15)))).toMatchObject({ mode: 'short_break', status: 'idle', plannedMinutes: 5 })
   })
 
   it('after Stop with under 15 minutes focused, goes straight back to a fresh focus timer', () => {
-    const tagged = ok(setTag(createTimerState(POMODORO), 'tag-reading', ctx(at(0))))
+    const tagged = ok(setTag(createTimerState(ONLY_POMODORO), 'tag-reading', ctx(at(0))))
 
     const step = focusThenStop(tagged, at(0), 14)
 
@@ -365,7 +378,7 @@ describe('what comes next (D-61)', () => {
   })
 
   it('after a completed session, offers the break; after the break, a fresh focus timer', () => {
-    const offered = completeRun(createTimerState(POMODORO), at(0)).state
+    const offered = completeRun(createTimerState(ONLY_POMODORO), at(0)).state
     expect(viewTimer(offered, ctx(at(25)))).toMatchObject({ mode: 'short_break', status: 'idle' })
 
     const afterBreak = completeRun(offered, at(25))
@@ -375,7 +388,7 @@ describe('what comes next (D-61)', () => {
 
 describe('breaks (spec 3.3; D-07, D-30, D-64)', () => {
   /** The short break offered after a focus session completed at 25:00. */
-  const offeredShortBreak = (): TimerState => completeRun(createTimerState(POMODORO), at(0)).state
+  const offeredShortBreak = (): TimerState => completeRun(createTimerState(ONLY_POMODORO), at(0)).state
 
   it('waits to be started, can pause and resume, and ends at zero with no record', () => {
     const offered = offeredShortBreak()
@@ -428,8 +441,8 @@ describe('breaks (spec 3.3; D-07, D-30, D-64)', () => {
 
 describe('inline length change (D-35)', () => {
   it('changes only the next run, before it starts, and never the preset', () => {
-    const preset: PresetLengths = { ...POMODORO }
-    const edited = ok(setPlannedMinutes(createTimerState(preset), 50, ctx(at(0))))
+    const presets = structuredClone(ONLY_POMODORO)
+    const edited = ok(setPlannedMinutes(createTimerState(presets), 50, ctx(at(0))))
     expect(viewTimer(edited, ctx(at(0)))).toMatchObject({ plannedMinutes: 50, remainingSeconds: 3000 })
 
     const step = completeRun(edited, at(0))
@@ -438,11 +451,12 @@ describe('inline length change (D-35)', () => {
     const nextFocus = ok(skipBreak(step.state, ctx(at(50))))
     expect(viewTimer(nextFocus, ctx(at(50))).plannedMinutes).toBe(25)
     expect(nextFocus.preset).toEqual(POMODORO)
-    expect(preset).toEqual(POMODORO)
+    expect(nextFocus.presets).toEqual(ONLY_POMODORO)
+    expect(presets).toEqual(ONLY_POMODORO)
   })
 
   it('cannot be changed once the run has started, running or paused', () => {
-    const running = ok(startTimer(createTimerState(POMODORO), ctx(at(0))))
+    const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(0))))
     const paused = ok(pauseTimer(running, ctx(at(5))))
 
     expect(setPlannedMinutes(running, 50, ctx(at(1)))).toEqual({ state: running, ended: null, error: TIMER_ERRORS.lengthLocked })
@@ -450,7 +464,7 @@ describe('inline length change (D-35)', () => {
   })
 
   it('is checked against the range of the run’s own mode', () => {
-    const focus = createTimerState(POMODORO)
+    const focus = createTimerState(ONLY_POMODORO)
     expect(setPlannedMinutes(focus, 14, ctx(at(0))).error).toBe('Focus length must be from 15 to 180 minutes.')
     expect(setPlannedMinutes(focus, 181, ctx(at(0))).error).toBe('Focus length must be from 15 to 180 minutes.')
     expect(setPlannedMinutes(focus, 25.5, ctx(at(0))).error).toBe('Focus length must be a whole number of minutes.')
@@ -469,7 +483,7 @@ describe('inline length change (D-35)', () => {
   })
 
   it('changes one break only: the next break is back to the preset length', () => {
-    const edited = ok(setPlannedMinutes(completeRun(createTimerState(POMODORO), at(0)).state, 10, ctx(at(25))))
+    const edited = ok(setPlannedMinutes(completeRun(createTimerState(ONLY_POMODORO), at(0)).state, 10, ctx(at(25))))
 
     const afterBreak = completeRun(edited, at(25))
     expect(afterBreak.ended).toEqual({ type: 'break_ended', mode: 'short_break', outcome: 'completed' })
@@ -481,7 +495,7 @@ describe('inline length change (D-35)', () => {
 
 describe('tags (D-09)', () => {
   it('can be set before the session and changed or cleared during it, running or paused', () => {
-    let state = ok(setTag(createTimerState(POMODORO), 'tag-reading', ctx(at(0))))
+    let state = ok(setTag(createTimerState(ONLY_POMODORO), 'tag-reading', ctx(at(0))))
     state = ok(startTimer(state, ctx(at(0))))
     state = ok(setTag(state, 'tag-writing', ctx(at(5))))
     expect(viewTimer(state, ctx(at(5))).tagId).toBe('tag-writing')
@@ -495,7 +509,7 @@ describe('tags (D-09)', () => {
   })
 
   it('saves a session untagged when the tag was cleared', () => {
-    let state = ok(setTag(createTimerState(POMODORO), 'tag-reading', ctx(at(0))))
+    let state = ok(setTag(createTimerState(ONLY_POMODORO), 'tag-reading', ctx(at(0))))
     state = ok(startTimer(state, ctx(at(0))))
     state = ok(setTag(state, null, ctx(at(5))))
 
@@ -503,7 +517,7 @@ describe('tags (D-09)', () => {
   })
 
   it('is refused for breaks, offered or running', () => {
-    const offered = completeRun(createTimerState(POMODORO), at(0)).state
+    const offered = completeRun(createTimerState(ONLY_POMODORO), at(0)).state
     const running = ok(startTimer(offered, ctx(at(25))))
 
     expect(setTag(offered, 'tag-reading', ctx(at(25)))).toEqual({ state: offered, ended: null, error: TIMER_ERRORS.tagOnBreak })
@@ -512,7 +526,7 @@ describe('tags (D-09)', () => {
   })
 
   it('is refused after the session ended, even when the end is only noticed then', () => {
-    let state = ok(setTag(createTimerState(POMODORO), 'tag-reading', ctx(at(0))))
+    let state = ok(setTag(createTimerState(ONLY_POMODORO), 'tag-reading', ctx(at(0))))
     state = ok(startTimer(state, ctx(at(0))))
 
     const step = setTag(state, 'tag-writing', ctx(at(26)))
@@ -524,7 +538,7 @@ describe('tags (D-09)', () => {
 
 describe('long-break cycle (spec 3.4; D-60, D-62)', () => {
   it('offers the long break after 4 counted sessions; skipping a short break keeps the count', () => {
-    let state = createTimerState(POMODORO)
+    let state = createTimerState(ONLY_POMODORO)
     let now = at(0)
     const offered: string[] = []
     const dots: number[] = []
@@ -546,7 +560,7 @@ describe('long-break cycle (spec 3.4; D-60, D-62)', () => {
   })
 
   it('counts a session stopped early with 20 minutes focused', () => {
-    const three = completeSessions(createTimerState(POMODORO), at(0), 3)
+    const three = completeSessions(createTimerState(ONLY_POMODORO), at(0), 3)
     const focus = ok(skipBreak(three.state, ctx(three.now)))
 
     const step = focusThenStop(focus, three.now, 20)
@@ -557,7 +571,7 @@ describe('long-break cycle (spec 3.4; D-60, D-62)', () => {
   })
 
   it('does not count a discarded session', () => {
-    const three = completeSessions(createTimerState(POMODORO), at(0), 3)
+    const three = completeSessions(createTimerState(ONLY_POMODORO), at(0), 3)
     const focus = ok(skipBreak(three.state, ctx(three.now)))
 
     const discarded = focusThenStop(focus, three.now, 10)
@@ -569,7 +583,7 @@ describe('long-break cycle (spec 3.4; D-60, D-62)', () => {
   })
 
   it('resets the count when the long break is taken', () => {
-    const four = completeSessions(createTimerState(POMODORO), at(0), 4)
+    const four = completeSessions(createTimerState(ONLY_POMODORO), at(0), 4)
 
     const afterLongBreak = completeRun(four.state, four.now)
     expect(afterLongBreak.ended).toEqual({ type: 'break_ended', mode: 'long_break', outcome: 'completed' })
@@ -581,7 +595,7 @@ describe('long-break cycle (spec 3.4; D-60, D-62)', () => {
   })
 
   it('resets the count when the long break is skipped', () => {
-    const four = completeSessions(createTimerState(POMODORO), at(0), 4)
+    const four = completeSessions(createTimerState(ONLY_POMODORO), at(0), 4)
 
     const skipped = skipBreak(four.state, ctx(four.now))
     expect(skipped.ended).toEqual({ type: 'break_ended', mode: 'long_break', outcome: 'skipped' })
@@ -593,7 +607,7 @@ describe('long-break cycle (spec 3.4; D-60, D-62)', () => {
   })
 
   it('starts each local date with empty dots', () => {
-    const two = completeSessions(createTimerState(POMODORO), at(0), 2)
+    const two = completeSessions(createTimerState(ONLY_POMODORO), at(0), 2)
     expect(viewTimer(two.state, ctx(two.now)).dots).toBe(2)
 
     // Wednesday 2026-12-09, 08:00 in Toronto. The short break still on offer keeps its dots (D-67)...
@@ -611,7 +625,7 @@ describe('long-break cycle (spec 3.4; D-60, D-62)', () => {
 
   it('counts a 23:55 → 00:20 session toward the day it started', () => {
     // Three sessions from 22:00 on Tuesday 2026-12-08 in Toronto (03:00 UTC on the 9th).
-    const three = completeSessions(createTimerState(POMODORO), Date.parse('2026-12-09T03:00:00Z'), 3)
+    const three = completeSessions(createTimerState(ONLY_POMODORO), Date.parse('2026-12-09T03:00:00Z'), 3)
     const focus = ok(skipBreak(three.state, ctx(three.now)))
 
     // The fourth starts at 23:55 on the 8th and reaches zero at 00:20 on the 9th.
@@ -641,7 +655,7 @@ describe('after an auto-ended session, the pause counts as the break (D-65)', ()
   }
 
   it('saves a session auto-ended with 15+ minutes focused and offers no break: a fresh focus timer starts', () => {
-    const step = autoEndAfter(createTimerState(POMODORO), at(0), 20)
+    const step = autoEndAfter(createTimerState(ONLY_POMODORO), at(0), 20)
 
     expect(saved(step)).toMatchObject({ outcome: 'auto_ended', focusedSeconds: 1200, endedAt: iso(at(80)) })
     expect(viewTimer(step.state, ctx(at(80)))).toMatchObject({
@@ -655,7 +669,7 @@ describe('after an auto-ended session, the pause counts as the break (D-65)', ()
   })
 
   it('resets the count when the session fills the 4th dot (a long break was due)', () => {
-    const three = completeSessions(createTimerState(POMODORO), at(0), 3)
+    const three = completeSessions(createTimerState(ONLY_POMODORO), at(0), 3)
     const focus = ok(skipBreak(three.state, ctx(three.now)))
     const endedAt = three.now + 80 * MINUTE
 
@@ -670,7 +684,7 @@ describe('after an auto-ended session, the pause counts as the break (D-65)', ()
   })
 
   it('keeps the count when a short break was due', () => {
-    const two = completeSessions(createTimerState(POMODORO), at(0), 2)
+    const two = completeSessions(createTimerState(ONLY_POMODORO), at(0), 2)
     const focus = ok(skipBreak(two.state, ctx(two.now)))
     const endedAt = two.now + 80 * MINUTE
 
@@ -684,7 +698,7 @@ describe('after an auto-ended session, the pause counts as the break (D-65)', ()
   })
 
   it('discards a session auto-ended with under 15 minutes focused, and leaves the count as it was', () => {
-    const two = completeSessions(createTimerState(POMODORO), at(0), 2)
+    const two = completeSessions(createTimerState(ONLY_POMODORO), at(0), 2)
     const focus = ok(skipBreak(two.state, ctx(two.now)))
 
     const step = autoEndAfter(focus, two.now, 10)
@@ -694,7 +708,7 @@ describe('after an auto-ended session, the pause counts as the break (D-65)', ()
   })
 
   it('still offers the break after a completed or stopped-early session', () => {
-    const running = ok(startTimer(createTimerState(POMODORO), ctx(at(0))))
+    const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(0))))
     const paused = ok(pauseTimer(running, ctx(at(20))))
 
     const completed = advanceTimer(running, ctx(at(25)))
@@ -710,55 +724,9 @@ describe('after an auto-ended session, the pause counts as the break (D-65)', ()
   })
 })
 
-describe('switching presets', () => {
-  it('uses >= so a smaller "long break after" mid-cycle still gives the long break', () => {
-    const three = completeSessions(createTimerState(POMODORO), at(0), 3)
-    const focus = ok(skipBreak(three.state, ctx(three.now)))
-
-    const switched = ok(switchPreset(focus, DEEP_WORK, ctx(three.now)))
-    expect(viewTimer(switched, ctx(three.now))).toMatchObject({ plannedMinutes: 50, dots: 2, longBreakAfter: 2 })
-
-    const step = completeRun(switched, three.now)
-    expect(step.state.timer.mode).toBe('long_break')
-    expect(viewTimer(step.state, ctx(three.now + 50 * MINUTE)).plannedMinutes).toBe(20)
-  })
-
-  it('offers an idle break again as short or long by the new "long break after"', () => {
-    const two = completeSessions(createTimerState(POMODORO), at(0), 2)
-    expect(two.state.timer.mode).toBe('short_break')
-
-    const deepWork = ok(switchPreset(two.state, DEEP_WORK, ctx(two.now)))
-    expect(viewTimer(deepWork, ctx(two.now))).toMatchObject({ mode: 'long_break', plannedMinutes: 20 })
-
-    const back = ok(switchPreset(deepWork, POMODORO, ctx(two.now)))
-    expect(viewTimer(back, ctx(two.now))).toMatchObject({ mode: 'short_break', plannedMinutes: 5 })
-  })
-
-  it('leaves a run that has started as it is; the new lengths apply from the next run', () => {
-    const running = ok(startTimer(createTimerState(POMODORO), ctx(at(0))))
-
-    const switched = ok(switchPreset(running, DEEP_WORK, ctx(at(1))))
-    expect(viewTimer(switched, ctx(at(1)))).toMatchObject({ status: 'running', plannedMinutes: 25 })
-
-    const step = advanceTimer(switched, ctx(at(25)))
-    expect(saved(step).plannedMinutes).toBe(25)
-    expect(viewTimer(step.state, ctx(at(25)))).toMatchObject({ mode: 'short_break', plannedMinutes: 10 })
-  })
-
-  it('refuses a preset out of range and keeps the current one', () => {
-    const state = createTimerState(POMODORO)
-
-    expect(switchPreset(state, { ...POMODORO, longBreakAfter: 9 }, ctx(at(0)))).toEqual({
-      state,
-      ended: null,
-      error: '"Long break after" must be from 2 to 8 focus sessions.',
-    })
-  })
-})
-
 describe('remaining time and progress come from timestamps (spec 3.3)', () => {
   it('stays exact with no calls for minutes (a background tab) and across a pause', () => {
-    let state = ok(startTimer(createTimerState(POMODORO), ctx(at(0))))
+    let state = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(0))))
     // No call at all for 10 minutes.
     expect(viewTimer(state, ctx(at(10)))).toMatchObject({ elapsedSeconds: 600, remainingSeconds: 900, progress: 0.4 })
 
@@ -770,7 +738,7 @@ describe('remaining time and progress come from timestamps (spec 3.3)', () => {
   })
 
   it('works in whole seconds of the device clock', () => {
-    const state = ok(startTimer(createTimerState(POMODORO), ctx(at(0) + 999)))
+    const state = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(0) + 999)))
     expect(viewTimer(state, ctx(at(0, 1) + 998)).elapsedSeconds).toBe(1)
 
     expect(saved(stopFocus(state, ctx(at(15) + 500)))).toMatchObject({
@@ -783,7 +751,7 @@ describe('remaining time and progress come from timestamps (spec 3.3)', () => {
 
 describe('time zones (spec 4, D-10)', () => {
   it("the view's today is the device's local date, not the UTC date, and changes at local midnight (D-82)", () => {
-    const state = createTimerState(POMODORO)
+    const state = createTimerState(ONLY_POMODORO)
 
     // 21:30 in Toronto on 2026-12-10 is already 02:30 on 2026-12-11 in UTC.
     expect(viewTimer(state, ctx(Date.parse('2026-12-11T02:30:00Z'))).today).toBe('2026-12-10')
@@ -796,7 +764,7 @@ describe('time zones (spec 4, D-10)', () => {
 
   it('Toronto 2026-03-08: a session across the spring-forward change keeps its start date and offset', () => {
     // Starts 01:50 EST; at 02:00 clocks jump to 03:00 EDT; it ends at 03:15 EDT after 25 real minutes.
-    const record = saved(completeRun(createTimerState(POMODORO), Date.parse('2026-03-08T06:50:00Z')))
+    const record = saved(completeRun(createTimerState(ONLY_POMODORO), Date.parse('2026-03-08T06:50:00Z')))
 
     expect(record).toMatchObject({
       startedAt: '2026-03-08T06:50:00.000Z',
@@ -809,14 +777,14 @@ describe('time zones (spec 4, D-10)', () => {
   })
 
   it('Toronto 2026-03-08: a session started after the change has the daylight offset', () => {
-    const record = saved(completeRun(createTimerState(POMODORO), Date.parse('2026-03-08T07:10:00Z')))
+    const record = saved(completeRun(createTimerState(ONLY_POMODORO), Date.parse('2026-03-08T07:10:00Z')))
 
     expect(record).toMatchObject({ localDate: '2026-03-08', utcOffsetMinutes: -240 })
   })
 
   it('Toronto 2026-11-01: a session across the fall-back change keeps its start date and offset', () => {
     // Starts 01:50 EDT; at 02:00 EDT clocks go back to 01:00 EST; it ends at 01:15 EST after 25 real minutes.
-    const record = saved(completeRun(createTimerState(POMODORO), Date.parse('2026-11-01T05:50:00Z')))
+    const record = saved(completeRun(createTimerState(ONLY_POMODORO), Date.parse('2026-11-01T05:50:00Z')))
 
     expect(record).toMatchObject({
       startedAt: '2026-11-01T05:50:00.000Z',
@@ -829,13 +797,13 @@ describe('time zones (spec 4, D-10)', () => {
 
   it('Toronto 2026-11-01: a session started in the repeated hour has the standard offset', () => {
     // 06:30 UTC is the second 01:30 of the night, now EST.
-    const record = saved(completeRun(createTimerState(POMODORO), Date.parse('2026-11-01T06:30:00Z')))
+    const record = saved(completeRun(createTimerState(ONLY_POMODORO), Date.parse('2026-11-01T06:30:00Z')))
 
     expect(record).toMatchObject({ localDate: '2026-11-01', utcOffsetMinutes: -300 })
   })
 
   it('Asia/Kolkata: +05:30, and a 23:55 → 00:20 session is dated the day it started', () => {
-    const record = saved(completeRun(createTimerState(POMODORO), Date.parse('2026-12-08T18:25:00Z'), KOLKATA))
+    const record = saved(completeRun(createTimerState(ONLY_POMODORO), Date.parse('2026-12-08T18:25:00Z'), KOLKATA))
 
     expect(record).toMatchObject({
       startedAt: '2026-12-08T18:25:00.000Z',
@@ -849,7 +817,7 @@ describe('time zones (spec 4, D-10)', () => {
   it('keeps the zone from the start when the device zone changes mid-session (travel)', () => {
     // Starts 17:00 Tuesday in Toronto, which is already 03:30 Wednesday in Kolkata.
     const start = Date.parse('2026-12-08T22:00:00Z')
-    let state = ok(startTimer(createTimerState(POMODORO), ctx(start, TORONTO)))
+    let state = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(start, TORONTO)))
     state = ok(pauseTimer(state, ctx(start + 10 * MINUTE, KOLKATA)))
     state = ok(resumeTimer(state, ctx(start + 12 * MINUTE, KOLKATA)))
 
@@ -859,7 +827,7 @@ describe('time zones (spec 4, D-10)', () => {
   })
 
   it('refuses to start a focus session in an unknown time zone', () => {
-    const state = createTimerState(POMODORO)
+    const state = createTimerState(ONLY_POMODORO)
 
     expect(startTimer(state, ctx(at(0), 'Not/A_Zone'))).toEqual({ state, ended: null, error: TIMER_ERRORS.unknownTimeZone })
   })
@@ -868,7 +836,7 @@ describe('time zones (spec 4, D-10)', () => {
 describe('running stretches (D-63)', () => {
   it('records one stretch per running period, inside the session, in order, adding up to the focused time', () => {
     // Runs 4, paused 1, runs 6, paused 30, runs 10, paused 2, then runs the last 5 minutes to zero.
-    let state = ok(startTimer(createTimerState(POMODORO), ctx(at(0))))
+    let state = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(0))))
     state = ok(pauseTimer(state, ctx(at(4))))
     state = ok(resumeTimer(state, ctx(at(5))))
     state = ok(pauseTimer(state, ctx(at(11))))
@@ -888,7 +856,7 @@ describe('running stretches (D-63)', () => {
   })
 
   it('leaves no stretch for a running period shorter than a second', () => {
-    let state = ok(startTimer(createTimerState(POMODORO), ctx(at(0))))
+    let state = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(0))))
     state = ok(pauseTimer(state, ctx(at(10))))
     state = ok(resumeTimer(state, ctx(at(10) + 200)))
     state = ok(pauseTimer(state, ctx(at(10) + 900)))
@@ -905,7 +873,7 @@ describe('running stretches (D-63)', () => {
 
 describe('the device clock going backwards', () => {
   it('never shows a negative elapsed time or more than the planned time remaining', () => {
-    const running = ok(startTimer(createTimerState(POMODORO), ctx(at(10))))
+    const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(10))))
     expect(viewTimer(running, ctx(at(5)))).toMatchObject({ elapsedSeconds: 0, remainingSeconds: 1500, progress: 0 })
 
     const paused = ok(pauseTimer(running, ctx(at(20))))
@@ -916,7 +884,7 @@ describe('the device clock going backwards', () => {
     // Runs from 0:00; 10 minutes in, the clock is set back 30 minutes, so it reads -20:00.
     // The timer can't know how much time really passed, so it counts none until the
     // clock passes its last event (0:00) again; nothing goes negative.
-    let state = ok(startTimer(createTimerState(POMODORO), ctx(at(0))))
+    let state = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(0))))
     state = ok(pauseTimer(state, ctx(at(-20))))
     state = ok(resumeTimer(state, ctx(at(-19))))
 
@@ -927,7 +895,7 @@ describe('the device clock going backwards', () => {
   })
 
   it('does not end a pause early when the clock goes back during it', () => {
-    let state = ok(startTimer(createTimerState(POMODORO), ctx(at(0))))
+    let state = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(0))))
     state = ok(pauseTimer(state, ctx(at(20))))
 
     expect(advanceTimer(state, ctx(at(-100))).ended).toBeNull()
@@ -936,7 +904,7 @@ describe('the device clock going backwards', () => {
   })
 
   it('a session stopped at a time before its start has zero focused time and is discarded', () => {
-    const running = ok(startTimer(createTimerState(POMODORO), ctx(at(10))))
+    const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(10))))
 
     expect(stopFocus(running, ctx(at(5))).ended).toEqual({ type: 'focus_discarded', outcome: 'stopped_early', focusedSeconds: 0 })
   })

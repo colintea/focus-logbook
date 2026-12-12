@@ -9,6 +9,6 @@ export function deviceContext(now: number): TimerContext {
   return {
     now,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    newSessionId: () => crypto.randomUUID(),
+    newId: () => crypto.randomUUID(),
   }
 }

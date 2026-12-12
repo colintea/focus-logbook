@@ -1,8 +1,8 @@
 # Logbook — Specification
 
 **App name:** Logbook ("A logbook for your focus.") · **Repo:** `focus-logbook` (public, GitHub) [D-38]
-**Version:** 1.19
-**Last updated:** 2026-12-10
+**Version:** 1.21
+**Last updated:** 2026-12-11
 **Status:** Phase 0 complete (spec and design approved 2026-12-08). Phase 1 in progress; phase status is tracked in section 13.
 **Design canvas:** https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw ("Focus Timer Design Directions"; row A = light, the row above it = dark; rows B and C are rejected directions kept for reference)
 
@@ -57,7 +57,7 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
 
 - **Running stretches:** a session is recorded as one or more running stretches (start and end in UTC), split by pauses. Focused time is the sum of the stretches. [D-63]
 - **End time:** `completed` ends when the countdown actually reached zero, even if the device was asleep or the tab in the background at that moment; `stopped_early` ends when Stop was pressed; `auto_ended` ends when the 60-minute pause ran out. [D-64]
-- **Reload or close mid-session:** the in-progress timer (focus or break) is kept in the browser and resumes when the app is reopened on that device. If it finished or auto-ended while the app was closed, it is recorded at the real moment (see End time). No chime or notification can play while the app is closed. [D-66] A reload restores a running or paused timer, an offered break, the session dots and a one-off length once its timer has started; it doesn't restore an open edit popover or typed value, a one-off length set before Start, or the discard prompt. An offered break that wasn't started is dropped if the local date has changed since the timer was last saved (normally when the break was offered; a break-length edit or Use here saves it again). [D-86] The saved timer is checked before use; if it can't be read, a fresh timer starts and the page says "Couldn't restore the last timer." Saved sessions are unaffected. [D-87] The Timer page shows a timer only after the saved one has been read; if a database upgrade is waiting on an older Logbook tab, it says "Close other Logbook tabs to finish updating." [D-88]
+- **Reload or close mid-session:** the in-progress timer (focus or break) is kept in the browser and resumes when the app is reopened on that device. If it finished or auto-ended while the app was closed, it is recorded at the real moment (see End time). No chime or notification can play while the app is closed. [D-66] A reload restores a running or paused timer, an offered break, the session dots, the selected preset [D-93] and a one-off length once its timer has started; it doesn't restore an open edit popover or typed value, a one-off length set before Start, or the discard prompt. An offered break that wasn't started is dropped if the local date has changed since the timer was last saved (normally when the break was offered; a break-length edit or Use here saves it again). [D-86] The saved timer is checked before use; if it can't be read, a fresh timer starts and the page says "Couldn't restore the last timer." Saved sessions are unaffected. [D-87] The Timer page shows a timer only after the saved one has been read; if a database upgrade is waiting on an older Logbook tab, it says "Close other Logbook tabs to finish updating." [D-88]
 - **One tab runs the timer:** with Logbook open in several tabs on one device, only one tab runs the timer; the others show "Logbook is open in another tab" with a **Use here** button that hands the timer over. Use here gives the timer to the tab where it was pressed. When the tab in charge closes, a waiting tab takes over. [D-81] If the tab in charge can't save its timer at Use here (for example, it stepped aside for a newer database version), it sends the timer and any sessions it couldn't save in the hand-over message instead, and the tab taking over checks them before use. [D-89] Where the browser has no tab lock (plain HTTP during development, such as a phone on the home network), tabs aren't coordinated. [D-88]
 - **What comes next:** after a counted session that was completed or stopped early, the app offers the next break (short or long, started manually). After a counted session that was **auto-ended**, no break is offered: the 60-minute pause counts as the break that was due, and a fresh focus timer starts. After a discarded session, it goes straight back to a fresh focus timer. [D-61, D-65]
 
@@ -127,11 +127,16 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
 
 ## 6. Timer and settings
 
-### 6.1 Presets [D-30]
+### 6.1 Presets [D-30, D-90 to D-93]
 - Each preset has: name, focus length, short break, long break, and "long break after N focus sessions".
-- Default preset **Pomodoro: 25 min focus / 5 min short break / 15 min long break after 4 sessions.**
-- Users can add presets (e.g. "Deep work 50 / 10").
-- **Preset editor:** a small popover opened from the pencil button on the selected preset chip. No separate settings page is needed for timer lengths.
+- Default preset **Pomodoro: 25 min focus / 5 min short break / 15 min long break after 4 sessions.** It has a fixed ID, `33388577-12b5-4dfb-988c-96b3f9950429`, the same on every device, and is added once, when the presets store is created; after that it is an ordinary preset that can be edited or deleted. [D-91]
+- Users can add presets (e.g. "Deep work 50 / 10"). **Limits:** up to **8** presets; names 1–24 characters (spaces at the ends are removed), unique ignoring upper and lower case; lengths as in 3.3. Any preset can be edited or deleted, except the last one. Deleted presets are kept with a deleted flag, hidden and not counted, so deletions can sync in phase 3. Presets are listed in the order they were added [D-94]. Presets read from storage are checked before use, like the saved timer; one that fails stays stored but hidden, with a console warning. If no preset in use passes, Pomodoro is put back under its fixed ID and saved, replacing a broken Pomodoro record. [D-91]
+- **Chips:** a row of chips above the timer, each labelled "Name · focus / short break" (e.g. "Pomodoro · 25 / 5"). The selected chip is dark, with a pencil button that opens the preset editor; a dashed **+ Preset** chip comes last. [D-29, D-92]
+- **When presets can change:** only when nothing is running or paused (a focus session ready to start, or a break on offer). While a session or break is running or paused, the chips, the pencil and + Preset are greyed out but stay focusable, with a tooltip saying why ("Stop or finish the session to change presets." / "Skip or finish the break to change presets."). The timer logic enforces this too. [D-90]
+- **Switching** applies the new preset at once: the ready run takes its length (a one-off edit is dropped), the dots keep their count (shown up to the new "long break after"), and a break on offer is worked out again (the long break if the count has reached the new number). Saving changes to the selected preset updates the ready timer the same way, even if only the name changed (a one-off edit is dropped). Deleting the selected preset selects the first remaining one. [D-90]
+- **Preset editor:** a dialog opened from the pencil on the selected chip ("Edit preset") or from + Preset ("New preset", with an empty name and Pomodoro's lengths filled in). It holds the name, the four lengths with their allowed ranges, and **Cancel** / **Save preset**; it reuses the edit popover's shell (D-78). An invalid value keeps it open with a message that says how to fix it: the slice 6 wording for lengths ("At least 15 min", "At most 180 min", "Whole minutes only", "Enter a number"; for "long break after": "At least 2 sessions", "At most 8 sessions", "Whole numbers only"), and "Enter a name", "At most 24 characters" or "You already have a preset with this name". Saving a new preset selects it. With 8 presets, + Preset is greyed out with the tooltip "You can have up to 8 presets." No separate settings page is needed for timer lengths. [D-92]
+- **Delete:** a "Delete preset" text button at the bottom left of the editor asks first, inline: "Delete Deep work?" with **Keep** (focused, so a stray Enter or Space is safe; Esc also keeps) and **Delete**. It isn't shown for a new preset or for the only preset. [D-92]
+- **Selected preset:** remembered per device, in the in-progress timer record; it doesn't sync. [D-93]
 
 ### 6.2 Timer screen
 - **The time is edited directly on the timer, before it starts:** before a focus session or a break starts, click the time (or press **E**) and type a new length. The change applies to **that one session or break only**; preset defaults change only in the preset editor. Once a session or break has started, its length can't be changed in v1. [D-35]
@@ -215,7 +220,7 @@ Direction **A · Paper**, revised and approved 2026-12-08. Mockups: design canva
 |---|---|
 | External ID (identity) | Email address, password (managed by Microsoft; the app never sees it). No name or other profile fields. |
 | App database | Anonymous user ID from the token (Entra object ID), sessions, tags, presets, settings. **No email, no name.** |
-| Browser storage (device) | **IndexedDB:** unsynced sessions, the in-progress timer (versioned, checked before use) [D-66, D-87], cached presets/tags/settings, and when persistent storage was last requested [D-83, D-85]. **localStorage:** the theme choice only [D-53]. Cleared on sign-out (the theme choice may stay). |
+| Browser storage (device) | **IndexedDB:** unsynced sessions, the in-progress timer (versioned, checked before use) [D-66, D-87], presets (deleted ones kept with a deleted flag) [D-91], cached tags/settings, and when persistent storage was last requested [D-83, D-85]. **localStorage:** the theme choice only [D-53]. Cleared on sign-out (the theme choice may stay). |
 | Logs (Application Insights) | Anonymous user ID only. Never emails, tokens or passwords. Client IP addresses are not stored (Application Insights default IP masking kept on). |
 
 ### 8.2 User rights
@@ -243,7 +248,7 @@ A plain-language privacy page in the app describing 8.1 and 8.2, including the 3
 - **CI supply chain:** workflows use a read-only token and only the `pull_request` trigger; only GitHub-created actions are allowed, pinned to full commit SHAs (enforced by repo setting); fork workflows from first-time outside contributors need approval; Dependabot proposes monthly grouped updates, reviewed and never auto-merged. [D-48, D-50, D-51]
 - **Content Security Policy readiness:** the web app uses no inline scripts and loads nothing from third-party hosts (fonts are self-hosted), so phase 4 can serve a strict CSP header (scripts, styles and fonts from the app's own origin only). [D-53, D-55]
 - **Azure access:** RBAC with least privilege; admin roles assigned to specific identities only; break-glass account documented.
-- **Stored browser data is untrusted:** the saved timer record, and a timer or sessions handed over from another tab, are checked like API input before use; anything that fails is discarded (a timer with a notice). [D-87, D-89]
+- **Stored browser data is untrusted:** the saved timer record, presets read from storage, and a timer or sessions handed over from another tab, are checked like API input before use; anything that fails is discarded (a timer with a notice). [D-87, D-89, D-91]
 - **Input validation:** the API re-checks every timer, preset and tag value against sections 3.3 and 3.6, whatever the client sends. Session records are checked too: focused time at most the planned length, stretches inside the session's start and end, not overlapping each other, and summing to the focused time. [D-63]
 - **Account cap and email verification** limit abuse that could exhaust the free database allowance.
 
@@ -279,9 +284,9 @@ Exact schema is designed in phase 3. Phase 1 stores the same shapes in IndexedDB
 - **User:** internal ID, Entra object ID (unique), created at (UTC).
 - **Session:** ID (device-generated UUID), user ID, tag ID (optional), started at (UTC), ended at (UTC), local date, IANA time zone, UTC offset at start, planned length, focused seconds, running stretches (list of start/end UTC pairs; sum = focused seconds) [D-63], outcome (`completed` / `stopped_early` / `auto_ended`), received at (server UTC). Phase 3 stores the stretches as a child table or JSON column.
 - **Tag:** ID (UUID), user ID, name, deleted flag (tombstone), updated at (server UTC).
-- **Preset:** ID (UUID), user ID, name, focus length, short break, long break, long break after N sessions, deleted flag, updated at (server UTC).
+- **Preset:** ID (UUID), user ID, name, focus length, short break, long break, long break after N sessions, deleted flag, created at (UTC, used only for their order) [D-94], updated at (server UTC).
 - **Settings:** user ID, values (e.g. mute, keyboard shortcuts on/off [D-76]), updated at (server UTC) per item.
-- **In-progress timer (this device only, never synced):** one record with a format version, the timer state and when it was saved [D-86, D-87].
+- **In-progress timer (this device only, never synced):** one record with a format version, the timer state and when it was saved [D-86, D-87]. Format version 2 also names the selected preset [D-93].
 
 ---
 
@@ -319,7 +324,7 @@ GitHub: public repo, GitHub Actions on standard hosted runners, rulesets, secret
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Interview, spec, design mockups | **Done** (2026-12-08) |
-| 1 | Core timer and settings, running locally (both themes) | **In progress** (slices 1–7b done 2026-12-08 to 2026-12-10: repo, CI, protected `main`, app shell, timer logic, timer screen, time edit popover and keyboard shortcuts, blue palette, saving sessions and Today's total, resume after reload and one tab in charge; next 8: presets). Includes the pop-out mini timer (D-71). |
+| 1 | Core timer and settings, running locally (both themes) | **In progress** (slices 1–7b done 2026-12-08 to 2026-12-10: repo, CI, protected `main`, app shell, timer logic, timer screen, time edit popover and keyboard shortcuts, blue palette, saving sessions and Today's total, resume after reload and one tab in charge; 8a in review: presets logic and storage; next 8b: preset chips and editor). Includes the pop-out mini timer (D-71). |
 | 2 | Streaks and heat map (Stats page) | |
 | 3 | Accounts and database (sync) | |
 | 4 | Azure deployment: Terraform, GitHub Actions, Key Vault, RBAC, monitoring | Budget alert first |
@@ -339,6 +344,10 @@ Platform notes:
 - 15-minute threshold: 14:59 discarded, 15:00 saved; focused time summed across pauses.
 - Pause auto-end at exactly 60 minutes; save vs. discard depending on focused time.
 - Timer and preset validation: focus 15–180, short break 1–30, long break 5–60, long break after 2–8; rejected by the API as well as the UI.
+- Presets: at most 8 (deleted ones not counted); names 0/1/24/25 characters, spaces at the ends removed, unique ignoring case ("deep work" clashes with "Deep Work"; a deleted preset's name is free again); the last preset can't be deleted; Pomodoro has the fixed ID on every device and is added only when the store is created (deleting it and reloading doesn't bring it back); a preset read from storage that fails a check is left out, and the record is never logged. [D-91]
+- Switching presets: refused while a session or break is running or paused, allowed with a focus session ready or a break on offer; the ready run takes the new length and a one-off edit is dropped; the dots keep their count; a break on offer becomes the long break if the count has reached the new "long break after"; editing the selected preset applies at once; deleting it selects the first remaining one. [D-90]
+- Preset editor: each invalid input shows its message; Cancel, Esc and clicking outside change nothing; a new preset is selected after saving; + Preset is greyed out at 8; Delete asks first, Keep is focused, and Delete isn't offered for a new or the only preset. [D-92]
+- Saved timer format: version 2 names the selected preset and restores it after a reload; a version 1 record (slice 7b), stored or handed over by a 7b tab, restores as Pomodoro; a record naming a deleted or missing preset keeps a run in progress and then selects the first remaining preset; a preset change and the timer record are saved together or not at all. [D-93]
 - Tag validation: max 30 tags, names 1–24 characters, unique (case-insensitive).
 - Inline time edit: allowed only before start; changes that run only, not the preset; the saved session's planned length is the edited value; the next timer uses the preset again. Input: boundaries 14/15/180/181 (focus), 0/1/30/31 (short break), 4/5/60/61 (long break); empty, decimals, negative numbers and letters rejected; spaces around the number ignored; Cancel, Esc and clicking outside the popover leave the length unchanged, even with a valid value typed; a click outside that lands on Start only closes the popover; OK or Enter with an invalid value keeps the popover open. [D-35, D-73, D-78]
 - Edit popover: the field, OK and Cancel each have a press area at least 44 px tall, and the areas don't overlap; each invalid input shows its message ("At least 15 min", "At most 180 min", "Whole minutes only", "Enter a number") with the right limit for the mode; OK is green during breaks. [D-80]
@@ -408,3 +417,6 @@ Platform notes:
 - "System" theme option to go back to following the device after a manual choice
 - Theme change applied to other open tabs without a reload
 - Remappable keyboard shortcuts (beyond the on/off setting, D-76)
+- Reordering presets (drag or move up/down)
+- Number keys (1–8) to switch presets
+- Sync the selected preset across devices (D-93)

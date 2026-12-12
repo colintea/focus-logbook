@@ -6,6 +6,7 @@
  */
 
 import { type DBSchema, type IDBPDatabase, type IDBPTransaction, openDB, type StoreNames } from 'idb'
+import { type Preset, pomodoroPreset } from '../timer/presets.ts'
 import type { SavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
 
@@ -29,11 +30,19 @@ interface LogbookSchema extends DBSchema {
    * (checkSavedTimer); the app writes SavedTimer records.
    */
   timer: { key: typeof TIMER_KEY; value: unknown }
+  /**
+   * Presets in the spec 10.1 shape, keyed by their UUID, deleted ones
+   * included (D-91). Typed as unknown because what is read back is untrusted
+   * until checked (checkStoredPresets); the app writes Preset records.
+   */
+  presets: { key: string; value: unknown }
 }
 
+/** One upgrade step. `at` is when the upgrade runs, in milliseconds, for the records a step adds. */
 type UpgradeStep = (
   db: IDBPDatabase<LogbookSchema>,
   transaction: IDBPTransaction<LogbookSchema, StoreNames<LogbookSchema>[], 'versionchange'>,
+  at: number,
 ) => void
 
 /**
@@ -55,29 +64,43 @@ export const UPGRADES: readonly UpgradeStep[] = [
   (db) => {
     db.createObjectStore('timer')
   },
+  // Version 3 (slice 8a): presets keyed by their ID, starting with Pomodoro under its fixed ID (D-91).
+  // Pomodoro is added here, when the store is created, and nowhere else: never "if missing", so a deleted one stays deleted.
+  (db, _transaction, at) => {
+    const presets = db.createObjectStore('presets', { keyPath: 'id' })
+    // If the write fails, the whole upgrade is undone and the open fails, so its own promise is left alone.
+    presets.put(pomodoroPreset(at)).catch(() => undefined)
+  },
 ]
 
 /** The version this code expects: one per upgrade step. */
 export const DB_VERSION = UPGRADES.length
 
-/** What one timer step saves: the timer record, and any counted sessions not saved yet, oldest first. */
+/**
+ * What one timer step saves: the timer record, any counted sessions not saved
+ * yet (oldest first), and the presets changed since the last save (D-93).
+ */
 export interface StepToSave {
   readonly timer: SavedTimer
   readonly sessions: readonly SessionRecord[]
+  readonly presets: readonly Preset[]
 }
 
 /** What the app can do with the database. */
 export interface LogbookStorage {
   /**
-   * Saves a timer step in one transaction over both stores (D-86): the
-   * sessions and the timer record are saved together or not at all, so a
-   * crash can't leave a session saved with the timer still running, or the
-   * other way round. Sessions are keyed by their UUID with `put`, so saving
-   * one again leaves one record (D-16, D-85).
+   * Saves a timer step in one transaction over the sessions, presets and
+   * timer stores (D-86, D-93): all of it is saved together or not at all, so
+   * a crash can't leave a session saved with the timer still running, or a
+   * preset changed with the timer record still naming the one before.
+   * Sessions and presets are keyed by their UUID with `put`, so saving one
+   * again leaves one record (D-16, D-85).
    */
   readonly saveStep: (step: StepToSave) => Promise<void>
   /** The saved timer record exactly as stored, unchecked, or undefined if there is none (D-87). */
   readonly readTimer: () => Promise<unknown>
+  /** Every preset record exactly as stored, deleted ones included, unchecked (D-91). */
+  readonly readPresets: () => Promise<unknown[]>
   /** Deletes the saved timer record (one that failed its checks, D-87). */
   readonly deleteTimer: () => Promise<void>
   /** The saved sessions whose local date (D-10) is `localDate`, through the index. */
@@ -106,6 +129,8 @@ export interface OpenOptions {
    * carries on by itself once that connection closes (D-88).
    */
   readonly onBlocked?: () => void
+  /** The clock for the records an upgrade adds (Pomodoro's times); Date.now by default. */
+  readonly now?: () => number
 }
 
 /**
@@ -118,7 +143,7 @@ export interface OpenOptions {
  * isn't blocked, and `onClosed` says why. This has to be in every version,
  * because a tab already running a version can't be changed later.
  */
-export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked }: OpenOptions = {}): Promise<LogbookStorage> {
+export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked, now = Date.now }: OpenOptions = {}): Promise<LogbookStorage> {
   if (!Number.isInteger(version) || version < 1 || version > DB_VERSION) {
     throw new RangeError(`The database version must be a whole number from 1 to ${DB_VERSION}.`)
   }
@@ -133,8 +158,9 @@ export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked }:
   }
   const db = await openDB<LogbookSchema>(DB_NAME, version, {
     upgrade(database, oldVersion, _newVersion, transaction) {
+      const at = now()
       for (let step = oldVersion; step < version; step++) {
-        UPGRADES[step](database, transaction)
+        UPGRADES[step](database, transaction, at)
       }
     },
     // An older connection hasn't closed for this upgrade yet; the open waits for it.
@@ -152,12 +178,15 @@ export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked }:
   })
 
   return {
-    saveStep: async ({ timer, sessions }) => {
-      const transaction = db.transaction(['sessions', 'timer'], 'readwrite')
+    saveStep: async ({ timer, sessions, presets }) => {
+      const transaction = db.transaction(['sessions', 'presets', 'timer'], 'readwrite')
       const writes: Promise<unknown>[] = []
       try {
         for (const session of sessions) {
           writes.push(transaction.objectStore('sessions').put(session))
+        }
+        for (const preset of presets) {
+          writes.push(transaction.objectStore('presets').put(preset))
         }
         writes.push(transaction.objectStore('timer').put(timer, TIMER_KEY))
       } catch (error) {
@@ -170,6 +199,7 @@ export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked }:
       await Promise.all([...writes, transaction.done])
     },
     readTimer: () => db.get('timer', TIMER_KEY),
+    readPresets: () => db.getAll('presets'),
     deleteTimer: async () => {
       await db.delete('timer', TIMER_KEY)
     },

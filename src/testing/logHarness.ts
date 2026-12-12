@@ -9,9 +9,8 @@
 import { type LogbookStorage, openLogbook } from '../storage/db.ts'
 import { createSessionLog, type OpenEvents, type PersistentStorageManager, type SessionLog } from '../storage/sessionLog.ts'
 import type { TabDevice } from '../tabs/tabCoordinator.ts'
-import { POMODORO } from '../timer/defaults.ts'
 import type { SessionRecord } from '../timer/session.ts'
-import type { TimerContext } from '../timer/timer.ts'
+import { createTimerState, type TimerContext, type TimerState } from '../timer/timer.ts'
 import { createTimerStore, type TimerStore } from '../timer/timerStore.ts'
 
 export const SECOND = 1000
@@ -31,14 +30,14 @@ export interface Clock {
   now: number
 }
 
-/** The timer store on a clock the test moves, in Toronto. Session IDs are UUIDs, as in the app, so a handed-over session passes its checks (D-89). */
+/** The timer store on a clock the test moves, in Toronto. IDs are UUIDs, as in the app, so a handed-over session or preset passes its checks (D-89). */
 export function timerOn(clock: Clock): TimerStore {
   const contextAt = (): TimerContext => ({
     now: clock.now,
     timeZone: TORONTO,
-    newSessionId: () => crypto.randomUUID(),
+    newId: () => crypto.randomUUID(),
   })
-  return createTimerStore(POMODORO, contextAt)
+  return createTimerStore(contextAt)
 }
 
 export interface Tab {
@@ -64,7 +63,7 @@ export interface TabOptions {
 export function openTab({
   at = toronto('2026-12-10', '09:00'),
   clock = { now: at },
-  open = (events) => openLogbook(events),
+  open = (events) => openLogbook({ ...events, now: () => clock.now }),
   storageManager,
   tabs,
 }: TabOptions = {}): Tab {
@@ -117,4 +116,9 @@ export function sessionOn(id: string, localDate: string, focusedSeconds = 1500):
     stretches: [{ start: iso(start), end: iso(start + focusedSeconds * SECOND) }],
     outcome: 'completed',
   }
+}
+
+/** A fresh focus timer on the presets a tab loaded, the first in use selected: what a tab runs with no saved timer. */
+export function freshTimerOf({ timer }: Pick<Tab, 'timer'>): TimerState {
+  return createTimerState(timer.getSnapshot().state.presets)
 }

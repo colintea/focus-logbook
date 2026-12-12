@@ -122,6 +122,16 @@ export function isLocalDate(value: string): boolean {
 /** A UUID in its usual text form: hex digits in groups of 8-4-4-4-12. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/** Is `value` a UUID in its usual text form (a session's, a preset's)? */
+export function isUuid(value: string): boolean {
+  return UUID.test(value)
+}
+
+/** A time as Logbook stores it (spec 10.1): UTC, ISO 8601, rounded down to the whole second. */
+export function toUtcSecond(at: number): string {
+  return new Date(Math.floor(at / 1000) * 1000).toISOString()
+}
+
 const FOCUS_OUTCOMES: readonly FocusOutcome[] = ['completed', 'stopped_early', 'auto_ended']
 
 /**
@@ -244,7 +254,7 @@ export function checkSessionRecord(input: unknown): SessionCheckResult {
       return { start: text(own(stretch, 'start')), end: text(own(stretch, 'end')) }
     })
 
-    if (!UUID.test(id)) {
+    if (!isUuid(id)) {
       failSession('id')
     }
     const start = utcSecond(startedAt)

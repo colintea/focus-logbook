@@ -98,12 +98,14 @@ export interface TabDevice {
 /**
  * What a tab in charge that couldn't save its timer at Use here sends in its
  * hand-over message instead (D-89): the timer in its stored format, with its
- * format version (D-87), and the finished sessions it still holds unsaved.
- * Untrusted on arrival: the tab taking over checks both before use.
+ * format version (D-87), the finished sessions it still holds unsaved, and
+ * the presets it changed since its last save (D-93; a 7b tab sends none).
+ * Untrusted on arrival: the tab taking over checks them all before use.
  */
 export interface HandedOver {
   readonly timer: unknown
   readonly sessions: readonly unknown[]
+  readonly presets: readonly unknown[]
 }
 
 /** What the coordinator asks of the rest of the app. */
@@ -210,10 +212,16 @@ function readMessage(data: unknown): Message | null {
   }
   const handed = fieldsOf(state)
   const sessions = handed !== null && Object.hasOwn(handed, 'sessions') ? handed.sessions : undefined
-  if (handed === null || !Object.hasOwn(handed, 'timer') || !Array.isArray(sessions)) {
+  // A 7b tab sends no presets; any other tab sends a list.
+  const presets = handed !== null && Object.hasOwn(handed, 'presets') ? handed.presets : []
+  if (handed === null || !Object.hasOwn(handed, 'timer') || !Array.isArray(sessions) || !Array.isArray(presets)) {
     return null
   }
-  return { type, request, state: { timer: handed.timer, sessions: sessions as readonly unknown[] } }
+  return {
+    type,
+    request,
+    state: { timer: handed.timer, sessions: sessions as readonly unknown[], presets: presets as readonly unknown[] },
+  }
 }
 
 function defaultAfter(ms: number, run: () => void): () => void {

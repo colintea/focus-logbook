@@ -41,10 +41,11 @@ function firstRequest(): string {
   return request
 }
 
-/** What a tab in charge that couldn't save sends instead (D-89). The coordinator only carries it. */
+/** What a tab in charge that couldn't save sends instead (D-89, D-93). The coordinator only carries it. */
 const HANDED_OVER: HandedOver = {
-  timer: { version: 1, savedAt: '2026-12-10T14:10:00.000Z', state: 'as stored' },
+  timer: { version: 2, savedAt: '2026-12-10T14:10:00.000Z', state: 'as stored' },
   sessions: [{ id: 'a session it held unsaved' }],
+  presets: [{ id: 'a preset it changed and could not save' }],
 }
 
 /** Lets lock grants (microtasks) and channel messages (a later task) through. */
@@ -153,6 +154,19 @@ describe('one tab runs the timer (D-81)', () => {
     expect(a.coordinator.role()).toBe('waiting')
     expect(b.handlers.takeCharge).toHaveBeenCalledExactlyOnceWith(HANDED_OVER)
     expect(postedOfType('handover')).toEqual([{ tab: 'A', message: { type: 'handover', request: firstRequest(), state: HANDED_OVER } }])
+  })
+
+  it('takes a hand-over message from a 7b tab, which sends no presets, as handing over none (D-93)', async () => {
+    const a = openTab('A')
+    await settle()
+    const b = openTab('B')
+    await settle()
+    const fromSeventhB = { timer: HANDED_OVER.timer, sessions: HANDED_OVER.sessions }
+    a.handlers.handOver.mockResolvedValueOnce(fromSeventhB as HandedOver)
+
+    b.coordinator.askForTimer()
+    await settle()
+    expect(b.handlers.takeCharge).toHaveBeenCalledExactlyOnceWith({ ...fromSeventhB, presets: [] })
   })
 
   it('a hand-over whose save worked carries nothing: the asking tab reads the stored record (D-89)', async () => {
@@ -264,6 +278,7 @@ describe('one tab runs the timer (D-81)', () => {
     const stranger = channels.forTab('elsewhere')()
     stranger.postMessage({ type: 'handover', request: crypto.randomUUID(), state: HANDED_OVER })
     stranger.postMessage({ type: 'handover', request, state: { timer: {}, sessions: 'not a list' } })
+    stranger.postMessage({ type: 'handover', request, state: { timer: {}, sessions: [], presets: 'not a list' } })
     stranger.postMessage({ type: 'handover', request, state: { sessions: [] } })
     stranger.postMessage({ type: 'handover', request })
     stranger.postMessage({ type: 'handover', state: null })

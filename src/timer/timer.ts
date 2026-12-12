@@ -1,7 +1,8 @@
 /**
- * The timer screen's logic (spec 3, 6.2): the current focus session or break,
- * the long-break cycle, and what comes next. Pure functions over plain data;
- * no React, browser timers, storage or alerts.
+ * The timer screen's logic (spec 3, 6.1, 6.2): the current focus session or
+ * break, the long-break cycle, what comes next, and the presets, which change
+ * only between runs (D-90). Pure functions over plain data; no React,
+ * browser timers, storage or alerts.
  *
  * Every operation takes a TimerContext: the current time, the device's time
  * zone and a session ID generator. Nothing here reads the clock, so tests
@@ -37,11 +38,26 @@ import {
   stopCountdown,
 } from './countdown.ts'
 import { isTimeZone, localDateIn } from './localTime.ts'
+import {
+  checkPresetDraft,
+  firstError,
+  lengthsOf,
+  MAX_PRESETS,
+  nextCreatedAt,
+  type Preset,
+  type PresetDraft,
+  presetInUse,
+  presetsInUse,
+  PRESET_WORDS,
+  sameLengths,
+} from './presets.ts'
 import { endFocusSession, type FocusEnd } from './session.ts'
 import {
   type BreakMode,
+  isUuid,
   type PresetLengths,
   type TimerMode,
+  toUtcSecond,
   validatePlannedMinutes,
   validatePresetLengths,
 } from './validation.ts'
@@ -52,8 +68,8 @@ export interface TimerContext {
   readonly now: Instant
   /** The device's IANA time zone now, e.g. "America/Toronto". */
   readonly timeZone: string
-  /** Makes the ID of a session record; called only when a session is saved. */
-  readonly newSessionId: () => string
+  /** Makes a UUID for a record an operation creates: a counted session (D-16) or a new preset (D-91). */
+  readonly newId: () => string
 }
 
 export interface FocusTimer {
@@ -73,7 +89,15 @@ export type Timer = FocusTimer | BreakTimer
 
 /** Everything the timer screen needs; plain data, so the app can keep it as it likes. */
 export interface TimerState {
-  /** The selected preset's lengths. Only switchPreset changes them; an inline edit never does (D-35). */
+  /** Every preset on this device, deleted ones included, in the order they were added (D-91). */
+  readonly presets: readonly Preset[]
+  /** The selected preset's ID (D-93). */
+  readonly presetId: string
+  /**
+   * The lengths upcoming runs use: the selected preset's. An inline edit never
+   * changes them (D-35). Only while a run restored from a record whose preset
+   * is gone carries on are they that record's lengths (D-93).
+   */
   readonly preset: PresetLengths
   /** The current run. Never ended: when a run ends, the next one is put in its place. */
   readonly timer: Timer
@@ -105,6 +129,8 @@ export const TIMER_ERRORS = {
   lengthLocked: 'The length can only be changed before the timer starts.',
   tagOnBreak: 'Breaks have no tag.',
   unknownTimeZone: 'The device time zone is not a known IANA time zone.',
+  /** The timer runs in another tab, or hasn't been read yet (D-81, D-88). */
+  notLoaded: "This tab isn't running the timer.",
 } as const
 
 /** What the timer screen shows. */
@@ -165,13 +191,62 @@ function nowOf(context: TimerContext): Instant {
 
 const applied = (state: TimerState): Step => ({ state, ended: null, error: null })
 
-/** Starts the timer screen on a fresh focus timer. Throws a RangeError if the preset is out of range. */
-export function createTimerState(preset: PresetLengths): TimerState {
-  const checked = validatePresetLengths(preset)
+/**
+ * Starts the timer screen on a fresh focus timer, with the preset `presetId`
+ * selected, or the first preset in use if that one is missing or deleted (or
+ * no ID is given). Throws a RangeError if no preset is in use, or the
+ * selected one's lengths are out of range.
+ */
+export function createTimerState(presets: readonly Preset[], presetId?: string): TimerState {
+  const selected = (presetId === undefined ? undefined : presetInUse(presets, presetId)) ?? presetsInUse(presets).at(0)
+  if (selected === undefined) {
+    throw new RangeError('At least one preset must be in use.')
+  }
+  const checked = validatePresetLengths(selected)
   if (!checked.ok) {
     throw new RangeError(Object.values(checked.errors).join(' '))
   }
-  return { preset: checked.value, timer: freshFocus(checked.value), cycle: NEW_CYCLE }
+  return { presets, presetId: selected.id, preset: checked.value, timer: freshFocus(checked.value), cycle: NEW_CYCLE }
+}
+
+/** Is a run under way: a focus session or break that has started and not ended? */
+function runUnderWay(state: TimerState): boolean {
+  return state.timer.countdown.status !== 'idle'
+}
+
+/**
+ * Selects a preset in use, as a switch does (D-90): the run on offer takes its
+ * length (a one-off edit is dropped), the dots keep their count, and a break
+ * on offer is worked out again, the long one if the count has reached the
+ * new "long break after". Only when no run is under way.
+ */
+function selectPreset(state: TimerState, preset: Preset): TimerState {
+  const lengths = lengthsOf(preset)
+  const { timer, cycle } = state
+  const next: Timer =
+    timer.mode === 'focus'
+      ? { ...timer, countdown: idle(lengths.focusMinutes) }
+      : offeredBreak(lengths, nextBreakMode(cycle, lengths.longBreakAfter))
+  return { ...state, presetId: preset.id, preset: lengths, timer: next }
+}
+
+/**
+ * Keeps the selection in step with the presets (D-93). A run under way keeps
+ * its own length; the runs after it use the selected preset's lengths, or,
+ * if that preset is gone (a restored record that names a missing or deleted
+ * preset), the lengths the record held. Once no run is under way, a selected
+ * preset that is gone is replaced by the first preset in use.
+ */
+export function settleSelection(state: TimerState): TimerState {
+  const selected = presetInUse(state.presets, state.presetId)
+  if (runUnderWay(state)) {
+    return selected === undefined || sameLengths(selected, state.preset) ? state : { ...state, preset: lengthsOf(selected) }
+  }
+  const target = selected ?? presetsInUse(state.presets).at(0)
+  if (target === undefined) {
+    throw new Error('At least one preset is always in use.')
+  }
+  return target.id === state.presetId && sameLengths(target, state.preset) ? state : selectPreset(state, target)
 }
 
 /**
@@ -197,22 +272,21 @@ function finishRun(state: TimerState, countdown: EndedCountdown, context: TimerC
   if (timer.timeZone === null) {
     throw new Error('A focus session that has started always has a time zone.')
   }
-  const ended = endFocusSession(countdown, { tagId: timer.tagId, timeZone: timer.timeZone, newSessionId: context.newSessionId })
+  const ended = endFocusSession(countdown, { tagId: timer.tagId, timeZone: timer.timeZone, newSessionId: context.newId })
   if (ended.type === 'focus_discarded') {
-    return { state: { preset, cycle, timer: freshFocus(preset) }, ended, error: null }
+    return { state: settleSelection({ ...state, timer: freshFocus(preset) }), ended, error: null }
   }
   const counted = addCountedSession(cycle, ended.record.localDate)
   const due = nextBreakMode(counted, preset.longBreakAfter)
   if (ended.record.outcome === 'auto_ended') {
-    return { state: { preset, cycle: afterBreak(counted, due), timer: freshFocus(preset) }, ended, error: null }
+    return { state: settleSelection({ ...state, cycle: afterBreak(counted, due), timer: freshFocus(preset) }), ended, error: null }
   }
-  return { state: { preset, cycle: counted, timer: offeredBreak(preset, due) }, ended, error: null }
+  return { state: settleSelection({ ...state, cycle: counted, timer: offeredBreak(preset, due) }), ended, error: null }
 }
 
 function finishBreak(state: TimerState, mode: BreakMode, outcome: BreakOutcome): Step {
-  const { preset, cycle } = state
   return {
-    state: { preset, cycle: afterBreak(cycle, mode), timer: freshFocus(preset) },
+    state: settleSelection({ ...state, cycle: afterBreak(state.cycle, mode), timer: freshFocus(state.preset) }),
     ended: { type: 'break_ended', mode, outcome },
     error: null,
   }
@@ -328,27 +402,130 @@ export function setTag(state: TimerState, tagId: string | null, context: TimerCo
   })
 }
 
+// --- Changing presets (D-90, D-91) ----------------------------------------
+
 /**
- * Selects another preset. A run that has started keeps its length; an idle
- * run takes the new preset's length, and an idle break is offered again as
- * short or long by the new "long break after".
+ * Why presets can't change now, in the words of the greyed-out chips'
+ * tooltip (D-90), or null when they can: with a focus session ready to start
+ * or a break on offer. While a focus session or a break is running or
+ * paused, presets can't be switched, added, edited or deleted.
  */
-export function switchPreset(state: TimerState, preset: PresetLengths, context: TimerContext): Step {
-  const caughtUp = advanceTimer(state, context)
-  const checked = validatePresetLengths(preset)
-  if (!checked.ok) {
-    return { ...caughtUp, error: Object.values(checked.errors).join(' ') }
+export function presetChangeRefusal(state: TimerState): string | null {
+  if (!runUnderWay(state)) {
+    return null
   }
-  const lengths = checked.value
-  const { timer, cycle } = caughtUp.state
-  let next: Timer = timer
-  if (timer.countdown.status === 'idle') {
-    next =
-      timer.mode === 'focus'
-        ? { ...timer, countdown: idle(lengths.focusMinutes) }
-        : offeredBreak(lengths, nextBreakMode(cycle, lengths.longBreakAfter))
-  }
-  return { state: { preset: lengths, timer: next, cycle }, ended: caughtUp.ended, error: null }
+  return state.timer.mode === 'focus' ? PRESET_WORDS.focusUnderWay : PRESET_WORDS.breakUnderWay
+}
+
+/**
+ * Runs a preset change on the timer the user was looking at, like act, but
+ * only when presets can change (D-90): otherwise it is refused, and nothing
+ * changes.
+ */
+function changePresets(
+  state: TimerState,
+  context: TimerContext,
+  change: (current: TimerState, now: Instant) => TimerState | string,
+): Step {
+  return act(state, context, (current, now) => {
+    const refusal = presetChangeRefusal(current)
+    if (refusal !== null) {
+      return refusal
+    }
+    const result = change(current, now)
+    return typeof result === 'string' ? result : applied(result)
+  })
+}
+
+/**
+ * Selects another preset in use (D-90): the run on offer takes its length (a
+ * one-off edit is dropped), the dots keep their count, and a break on offer
+ * is worked out again by the new "long break after". Selecting the preset
+ * that is already selected changes nothing.
+ */
+export function switchPreset(state: TimerState, presetId: string, context: TimerContext): Step {
+  return changePresets(state, context, (current) => {
+    const preset = presetInUse(current.presets, presetId)
+    if (preset === undefined) {
+      return PRESET_WORDS.unknownPreset
+    }
+    return preset.id === current.presetId ? current : selectPreset(current, preset)
+  })
+}
+
+/**
+ * Adds a preset after the others and selects it (D-90, D-91). Refused with
+ * 8 presets in use, or a draft that breaks a rule (the first message, in the
+ * editor's field order). Its ID comes from the context.
+ */
+export function addPreset(state: TimerState, draft: PresetDraft, context: TimerContext): Step {
+  return changePresets(state, context, (current, now) => {
+    if (presetsInUse(current.presets).length >= MAX_PRESETS) {
+      return PRESET_WORDS.tooMany
+    }
+    const checked = checkPresetDraft(draft, current.presets, null)
+    if (!checked.ok) {
+      return firstError(checked.errors)
+    }
+    const id = context.newId()
+    if (!isUuid(id) || current.presets.some((preset) => preset.id === id)) {
+      throw new Error('A new preset needs an unused ID in UUID format.')
+    }
+    const time = toUtcSecond(now)
+    const added: Preset = {
+      id,
+      name: checked.value.name,
+      ...lengthsOf(checked.value),
+      deleted: false,
+      createdAt: nextCreatedAt(current.presets, now),
+      updatedAt: time,
+    }
+    return selectPreset({ ...current, presets: [...current.presets, added] }, added)
+  })
+}
+
+/**
+ * Saves changes to a preset in use (D-90, D-91). Saving the selected preset
+ * updates the run on offer the same way as a switch. A save that changes
+ * nothing leaves everything as it was, its time included.
+ */
+export function editPreset(state: TimerState, presetId: string, draft: PresetDraft, context: TimerContext): Step {
+  return changePresets(state, context, (current, now) => {
+    const preset = presetInUse(current.presets, presetId)
+    if (preset === undefined) {
+      return PRESET_WORDS.unknownPreset
+    }
+    const checked = checkPresetDraft(draft, current.presets, presetId)
+    if (!checked.ok) {
+      return firstError(checked.errors)
+    }
+    if (checked.value.name === preset.name && sameLengths(checked.value, preset)) {
+      return current
+    }
+    const edited: Preset = { ...preset, name: checked.value.name, ...lengthsOf(checked.value), updatedAt: toUtcSecond(now) }
+    const next = { ...current, presets: current.presets.map((item) => (item.id === presetId ? edited : item)) }
+    return presetId === current.presetId ? selectPreset(next, edited) : next
+  })
+}
+
+/**
+ * Deletes a preset (D-90, D-91): it is kept with its deleted flag set, hidden
+ * and not counted, so the deletion can sync. The only preset in use can't be
+ * deleted. If it was selected, the first preset still in use is selected.
+ */
+export function deletePreset(state: TimerState, presetId: string, context: TimerContext): Step {
+  return changePresets(state, context, (current, now) => {
+    if (presetInUse(current.presets, presetId) === undefined) {
+      return PRESET_WORDS.unknownPreset
+    }
+    if (presetsInUse(current.presets).length <= 1) {
+      return PRESET_WORDS.onlyPreset
+    }
+    const presets = current.presets.map((item) => (item.id === presetId ? { ...item, deleted: true, updatedAt: toUtcSecond(now) } : item))
+    const next = { ...current, presets }
+    const first = presetsInUse(presets)[0]
+    return presetId === current.presetId ? selectPreset(next, first) : next
+  })
 }
 
 /**

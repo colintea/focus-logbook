@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { POMODORO } from './defaults.ts'
+import { DEEP_WORK, DEEP_WORK_LENGTHS, ONLY_POMODORO, POMODORO_AND_DEEP_WORK } from '../testing/presets.ts'
+import { POMODORO, POMODORO_ID } from './defaults.ts'
+import { PRESET_WORDS } from './presets.ts'
 import { checkSavedTimer, toSavedTimer } from './savedTimer.ts'
-import { createTimerState, type TimerContext } from './timer.ts'
+import { createTimerState, TIMER_ERRORS, type TimerContext } from './timer.ts'
 import { createTimerStore } from './timerStore.ts'
 
 const MINUTE = 60_000
@@ -16,15 +18,15 @@ function unloadedStore() {
   const contextAt = (): TimerContext => ({
     now: clock.now,
     timeZone: 'America/Toronto',
-    newSessionId: () => `session-${++ids}`,
+    newId: () => `session-${++ids}`,
   })
-  return { store: createTimerStore(POMODORO, contextAt), clock }
+  return { store: createTimerStore(contextAt), clock }
 }
 
 /** A store on a clock the test moves by hand, running a fresh timer (no saved one). */
 function storeWithClock() {
   const { store, clock } = unloadedStore()
-  store.load(null)
+  store.load(null, ONLY_POMODORO)
   return { store, clock }
 }
 
@@ -142,9 +144,9 @@ describe('loading the timer (D-81, D-86, D-88)', () => {
   it('loads a fresh focus timer when there is no saved one, and runs it from then on', () => {
     const { store } = unloadedStore()
 
-    expect(store.load(null)).toBe(false)
+    expect(store.load(null, ONLY_POMODORO)).toBe(false)
     expect(store.getSnapshot()).toMatchObject({ loaded: true, announcement: '', records: [] })
-    expect(store.getSnapshot().state).toEqual(createTimerState(POMODORO))
+    expect(store.getSnapshot().state).toEqual(createTimerState(ONLY_POMODORO))
 
     store.act('start')
     expect(store.getSnapshot().view.status).toBe('running')
@@ -161,7 +163,7 @@ describe('loading the timer (D-81, D-86, D-88)', () => {
     // The app opened again 40 minutes later.
     const { store, clock } = unloadedStore()
     clock.now = T0 + 40 * MINUTE
-    const changed = store.load(saved.value)
+    const changed = store.load(saved.value, ONLY_POMODORO)
 
     expect(changed).toBe(true)
     expect(store.getSnapshot().records).toMatchObject([{ endedAt: new Date(T0 + 25 * MINUTE).toISOString(), outcome: 'completed' }])
@@ -175,13 +177,50 @@ describe('loading the timer (D-81, D-86, D-88)', () => {
 
     expect(store.unload()).toBe(running)
     expect(store.getSnapshot()).toMatchObject({ loaded: false, announcement: '' })
-    expect(store.getSnapshot().state).toEqual(createTimerState(POMODORO))
+    expect(store.getSnapshot().state).toEqual(createTimerState(ONLY_POMODORO))
 
     store.editLength(50)
     store.act('start')
     clock.now = T0 + 60 * MINUTE
     store.tick()
     expect(store.getSnapshot().records).toEqual([])
-    expect(store.getSnapshot().state).toEqual(createTimerState(POMODORO))
+    expect(store.getSnapshot().state).toEqual(createTimerState(ONLY_POMODORO))
+  })
+})
+
+describe('preset changes through the store (D-90, D-91)', () => {
+  /** A store on a clock the test moves, whose new IDs are UUIDs, as in the app. */
+  function presetStore() {
+    const clock = { now: T0 }
+    const store = createTimerStore(() => ({ now: clock.now, timeZone: 'America/Toronto', newId: () => crypto.randomUUID() }))
+    return { store, clock }
+  }
+
+  it("refuses every change while no timer is loaded here, and changes nothing", () => {
+    const { store } = presetStore()
+    const before = store.getSnapshot()
+    expect(store.switchPreset(POMODORO_ID)).toBe(TIMER_ERRORS.notLoaded)
+    expect(store.addPreset({ name: 'Deep work', ...DEEP_WORK_LENGTHS })).toBe(TIMER_ERRORS.notLoaded)
+    expect(store.editPreset(POMODORO_ID, { name: 'Classic', ...POMODORO })).toBe(TIMER_ERRORS.notLoaded)
+    expect(store.deletePreset(POMODORO_ID)).toBe(TIMER_ERRORS.notLoaded)
+    expect(store.getSnapshot()).toBe(before)
+  })
+
+  it('applies a change and returns null, or returns the refusal in the words the screen shows', () => {
+    const { store, clock } = presetStore()
+    store.load(null, POMODORO_AND_DEEP_WORK)
+
+    expect(store.switchPreset(DEEP_WORK.id)).toBeNull()
+    expect(store.getSnapshot().view).toMatchObject({ plannedMinutes: 50 })
+    expect(store.addPreset({ name: 'deep WORK', ...DEEP_WORK_LENGTHS })).toBe(PRESET_WORDS.nameTaken)
+    expect(store.addPreset({ name: 'Reading', ...POMODORO, focusMinutes: 40 })).toBeNull()
+    expect(store.getSnapshot().state.presets.map((preset) => preset.name)).toEqual(['Pomodoro', 'Deep work', 'Reading'])
+    expect(store.getSnapshot().view).toMatchObject({ plannedMinutes: 40 })
+
+    store.act('start')
+    clock.now += MINUTE
+    const running = store.getSnapshot()
+    expect(store.deletePreset(DEEP_WORK.id)).toBe(PRESET_WORDS.focusUnderWay)
+    expect(store.getSnapshot().state).toBe(running.state)
   })
 })
