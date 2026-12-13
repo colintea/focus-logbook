@@ -1,0 +1,234 @@
+/*
+ * The tag pill below the time and the tag picker (spec 6.2, 6.3; D-101,
+ * D-107). Sizes follow mockup option B on the design canvas (row "Tag picker
+ * options (slice 9)"); colors come from tokens only.
+ */
+
+/*
+ * A tag chosen: a small soft pill, 28 px tall, fully rounded, with no outline:
+ * primary text on the Lines color (D-101). It looks 28 px tall but takes a
+ * press 44 px tall (::before), as in the edit popover (D-80). The picker opens
+ * just below it (position-anchor below).
+ */
+.tag-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 1.75rem; /* 28 px */
+  padding: 0 12px 0 10px;
+  border: none;
+  border-radius: var(--radius-full);
+  background-color: var(--color-line);
+  color: var(--color-text);
+  font-size: var(--font-size-sm); /* 13 px */
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  anchor-name: --tag-pill;
+  transition: background-color var(--duration-fast) ease;
+}
+
+/* The 44 px press area, centered on the pill (spec 6.3). */
+.tag-pill::before {
+  content: '';
+  position: absolute;
+  inset: calc((100% - var(--size-hit)) / 2) 0;
+}
+
+.tag-pill > svg {
+  flex: none;
+}
+
+/* No tag: "Add tag" in secondary text, no fill, as the mockup draws it (D-101). */
+.tag-pill[data-chosen='false'] {
+  height: 2rem; /* 32 px */
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem; /* 14 px */
+}
+
+/*
+ * On hover and while the picker is open, the chosen pill turns one step
+ * darker (border-strong) and "Add tag" gets the surface color behind it
+ * (D-107). Hover only where there is a real pointer.
+ */
+.tag-pill[data-chosen='true'][aria-expanded='true'] {
+  background-color: var(--color-border-strong);
+}
+
+.tag-pill[data-chosen='false'][aria-expanded='true'] {
+  background-color: var(--color-surface);
+}
+
+@media (hover: hover) {
+  .tag-pill[data-chosen='true']:hover {
+    background-color: var(--color-border-strong);
+  }
+
+  .tag-pill[data-chosen='false']:hover {
+    background-color: var(--color-surface);
+  }
+}
+
+/*
+ * The picker: 248 px wide, or the window less 32 px, with the border-strong
+ * outline, a 10 px radius and no shadow, like the other popovers (D-101). A
+ * browser without anchor positioning keeps its own place for a popover: the
+ * middle of the window, as the time popover does.
+ */
+.tag-picker {
+  width: min(15.5rem, 100vw - var(--space-7));
+  max-height: calc(100vh - var(--space-7));
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.875rem; /* 14 px, as in the mockup */
+  line-height: var(--line-height-normal);
+  /* The rows read from the left, as in the mockup, not centered like the timer around the pill. */
+  text-align: start;
+  position-anchor: --tag-pill;
+}
+
+/* The field over the list, in one column. Only while open: an author display would override the browser's display: none for a closed popover. */
+.tag-picker:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+
+/*
+ * Just below the pill, centered on it, and always there: no flip above it,
+ * so it opens in the same place every time, its list scrolling inside in the
+ * space below if it must.
+ */
+@supports (position-area: bottom) {
+  .tag-picker {
+    inset: auto;
+    max-height: calc(100% - var(--space-4));
+    margin: 6px 0 0;
+    position-area: bottom;
+    position-try-fallbacks: none;
+  }
+}
+
+/*
+ * The field without a box, a line under it (D-101). The line turns to the
+ * accent while the field has focus, which is how keyboard focus shows here.
+ */
+.tag-picker-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--size-hit);
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-text-secondary);
+}
+
+.tag-picker-search:focus-within {
+  border-bottom-color: var(--color-accent);
+  box-shadow: inset 0 -1px 0 var(--color-accent);
+}
+
+.tag-picker-search > svg {
+  flex: none;
+}
+
+.tag-picker-field {
+  flex: 1;
+  min-width: 0;
+  height: 2.5rem; /* 40 px */
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+}
+
+.tag-picker-field:focus-visible {
+  outline: none;
+}
+
+.tag-picker-field::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 1;
+}
+
+/* About five rows show; more scroll inside (D-101). Half a sixth row hints that the list goes on. */
+.tag-picker-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: calc(5.5 * var(--size-hit) + var(--space-2));
+  margin: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  list-style: none;
+}
+
+/* 44 px rows (spec 6.3); the check on the current one sits on the right. */
+.tag-picker-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-hit);
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.tag-picker-option[data-kind='none'] {
+  color: var(--color-text-secondary);
+}
+
+/* + Create tag “…” in the accent color (D-101). */
+.tag-picker-option[data-kind='create'] {
+  color: var(--color-accent);
+}
+
+/* The Create row's message in its place: primary text, as the other messages that say what's wrong. */
+.tag-picker-option[data-message='true'] {
+  color: var(--color-text);
+}
+
+.tag-picker-option[aria-disabled='true'] {
+  cursor: default;
+}
+
+.tag-picker-option > svg {
+  flex: none;
+}
+
+.tag-picker-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tag-picker-check {
+  color: var(--color-accent);
+}
+
+@media (hover: hover) {
+  .tag-picker-option:hover {
+    background-color: var(--color-bg);
+  }
+}
+
+/* The keyboard's row (aria-activedescendant), tinted with accent-tint (D-101). After hover, so it wins. */
+.tag-picker-option[aria-selected='true'] {
+  background-color: var(--color-accent-tint);
+}
+
+/* While the tags can't be read: this line alone (D-106). */
+.tag-picker-message {
+  padding: var(--space-3);
+  color: var(--color-text);
+}

@@ -63,7 +63,8 @@
  *   record. The tags in use are kept in the snapshot (null while they can't
  *   be read) and given to the timer store, which, in the tab running the
  *   timer, drops a chosen tag that is no longer in use: a timer step, so it
- *   is saved. While they can't be read, the chosen tag is kept as it is.
+ *   is saved. While they can't be read, the chosen tag is kept as it is, and
+ *   the snapshot keeps the last list read, for its name only (D-106).
  * - Adding, renaming and deleting a tag each run in one transaction that
  *   reads the stored tags again and runs the rules there, so two tabs can't
  *   both get past them (D-103). Once saved, the other tabs are told, with no
@@ -141,6 +142,13 @@ export interface SessionLogSnapshot {
    * opened, or this tab has stopped saving or is out of date (D-103).
    */
   readonly tags: readonly Tag[] | null
+  /**
+   * The last list of tags in use read successfully, for display only
+   * (D-106): while `tags` is null, the pill and the Up next line keep the
+   * chosen tag's name from it. Null until a read has worked. It never feeds
+   * the timer: choosing a tag and the drop rule use `tags` alone (D-103).
+   */
+  readonly lastReadTags: readonly Tag[] | null
 }
 
 /** What became of a tag change (D-102, D-103). */
@@ -356,6 +364,7 @@ export function createSessionLog({
     restoreFailed: false,
     tab: 'starting',
     tags: null,
+    lastReadTags: null,
   }
   const listeners = new Set<() => void>()
 
@@ -716,10 +725,12 @@ export function createSessionLog({
    * The tags in use now, or null while they can't be read: kept in the
    * snapshot, and given to the timer store, which drops a chosen tag that is
    * no longer in use in the tab running the timer, as a timer step (D-103).
+   * A list read also becomes the last one read, which the screen shows names
+   * from while they can't be read (D-106); the timer is never given that one.
    */
   function setTagsInUse(tags: readonly Tag[] | null): void {
     if (!sameTags(snapshot.tags, tags)) {
-      update({ tags })
+      update(tags === null ? { tags } : { tags, lastReadTags: tags })
     }
     timer.setTagsInUse(tags)
   }

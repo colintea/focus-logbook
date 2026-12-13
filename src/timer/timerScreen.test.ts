@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { DEEP_WORK, ONLY_POMODORO, POMODORO_AND_DEEP_WORK } from '../testing/presets.ts'
+import { AZ_104, WRITING } from '../testing/tags.ts'
 import { POMODORO, POMODORO_ID } from './defaults.ts'
 import { nextLine, timerControls } from './display.ts'
 import { presetRow, presetStep } from './presetScreen.ts'
 import type { Preset } from './presets.ts'
+import { runTagChoice, type TagPicker, type TagPickerContext, tagPickerOnTimerChange, tagPickerStep } from './tagPicker.ts'
 import {
   createTimerState,
   pauseTimer,
@@ -278,7 +280,7 @@ describe('time edit popover: that run only (D-35, D-73)', () => {
     expect(records[0]).toMatchObject({ plannedMinutes: 50, focusedSeconds: 50 * 60, outcome: 'completed' })
     expect(state.preset).toEqual(POMODORO)
     expect(view).toMatchObject({ mode: 'short_break', plannedMinutes: 5 })
-    expect(nextLine(view, state.preset)).toBe('Up next: Focus · Session 2 · 25:00')
+    expect(nextLine(view, state.preset, null)).toBe('Up next: Focus · Session 2 · 25:00')
 
     page.send({ type: 'act', action: 'skip' })
     expect(page.view()).toMatchObject({ mode: 'focus', status: 'idle', plannedMinutes: 25 })
@@ -704,5 +706,81 @@ describe('the preset row counts as the timer’s controls (D-99, extends D-77)',
     }
     page.send({ type: 'act', action: 'start' })
     expect(moveFrom(SIDEBAR_LINK, page.wait(5 * MINUTE))).toBeNull()
+  })
+})
+
+// Spec 14 (D-101, D-107, extends D-77): the tag pill and the open picker are
+// the timer's controls too, so a step or a timer reaching zero with focus on
+// either moves it to Start/Pause, and the next Space starts or pauses. The
+// places below are as TagPicker.tsx marks them: the pill button and the
+// picker carry data-timer-control (checked in App.test.tsx).
+describe('the tag pill and the picker count as the timer’s controls (D-101, D-107, extends D-77)', () => {
+  const MARKED = { attributes: ['data-timer-control'] }
+  /** The pill: the button itself is marked. */
+  const PILL = focusedElement(MARKED, {})
+  /** The picker's field, in its label, in the picker. */
+  const PICKER_FIELD = focusedElement({}, {}, MARKED, {})
+  /** The picker itself, focused when it shows only the D-106 message. */
+  const PICKER = focusedElement(MARKED, {})
+  const moveFrom = (focused: FocusedControl | null, target: FocusTarget | null) => focusToMove(target, isFocusOnTimer(focused))
+
+  /** The picker's context on this page, with AZ-104 study and Writing in use. */
+  function tagsOn(page: TimerScreen): TagPickerContext {
+    const { state, view } = page.store.getSnapshot()
+    return { tags: [AZ_104, WRITING], chosen: state.tagId, mode: view.mode }
+  }
+
+  function withTags(): TimerScreen {
+    const page = timerScreen()
+    page.store.setTagsInUse([AZ_104, WRITING])
+    return page
+  }
+
+  it('the pill, the picker’s field and the picker count', () => {
+    for (const focused of [PILL, PICKER_FIELD, PICKER]) {
+      expect(isFocusOnTimer(focused)).toBe(true)
+    }
+  })
+
+  it('focus on the pill, then S at 16 minutes: focus goes to Start/Pause, and Space starts the break', () => {
+    const page = withTags()
+    page.send({ type: 'act', action: 'start' })
+    page.wait(16 * MINUTE)
+    const stop = page.send({ type: 'act', action: 'stop' })
+    expect(moveFrom(PILL, stop.focus)).toBe('primary')
+    page.spaceOn('primary')
+    expect(page.view()).toMatchObject({ mode: 'short_break', status: 'running' })
+  })
+
+  it('a pick moves focus from the picker to Start/Pause: Space then starts the session, with the tag', () => {
+    const page = withTags()
+    const opened = tagPickerStep(null, { type: 'open', session: 1 }, tagsOn(page))
+    const picked = tagPickerStep(opened.picker, { type: 'pick', key: AZ_104.id }, tagsOn(page))
+    expect(picked.command).toMatchObject({ type: 'choose', tagId: AZ_104.id })
+    if (picked.command?.type === 'choose') {
+      expect(runTagChoice(page.store, picked.command)).toBeNull()
+    }
+    // The page sends 'primary' through the same focus rule as a timer step (TimerPage's queueFocus).
+    expect(picked.focus).toBe('primary')
+    expect(moveFrom(PICKER_FIELD, 'primary')).toBe('primary')
+    page.spaceOn('primary')
+    expect(page.view()).toMatchObject({ mode: 'focus', status: 'running', tagId: AZ_104.id })
+  })
+
+  it('focus in the picker when the session reaches zero: the picker closes with no change, focus goes to Start/Pause, and Space starts the break', () => {
+    const page = withTags()
+    page.send({ type: 'act', action: 'start' })
+    let picker: TagPicker | null = tagPickerStep(null, { type: 'open', session: 1 }, tagsOn(page)).picker
+    picker = tagPickerStep(picker, { type: 'move', by: 1 }, tagsOn(page)).picker
+    expect(picker).not.toBeNull()
+
+    const before = page.view()
+    const focus = page.wait(25 * MINUTE)
+    picker = tagPickerOnTimerChange(picker, before, page.view())
+    expect(picker).toBeNull()
+    expect(moveFrom(PICKER_FIELD, focus)).toBe('primary')
+    page.spaceOn('primary')
+    expect(page.view()).toMatchObject({ mode: 'short_break', status: 'running' })
+    expect(page.store.getSnapshot().state.tagId).toBeNull()
   })
 })

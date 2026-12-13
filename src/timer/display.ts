@@ -74,20 +74,43 @@ export function tabTitle(view: Pick<TimerView, 'mode' | 'status' | 'remainingSec
 }
 
 /**
- * During a break, the line where the tag picker sits during focus: what comes
+ * During a break, the line where the tag pill sits during focus: what comes
  * next, as in the mockup ("Up next: Focus · Session 3 · 25:00"). A break is
  * always followed by a fresh focus timer of the preset's length (spec 3.2,
  * 6.2); its session number is the one its label will show, so session 1 after
- * a long break or on a new day. Null during focus.
+ * a long break or on a new day. It ends with the tag the next session will
+ * get, which carries over (D-100): "… · 25:00 · AZ-104 study", or "· Tag" for
+ * a tag whose name was never read (tagPicker.ts's chosenTagName, D-106); with
+ * no tag (null) it ends at the length. Null during focus.
  */
 export function nextLine(
   view: Pick<TimerView, 'mode' | 'focusSession'>,
   preset: Pick<PresetLengths, 'focusMinutes'>,
+  tagName: string | null,
 ): string | null {
+  return nextLineRuns(view, preset, tagName)?.join(' ') ?? null
+}
+
+/**
+ * The Up next line (nextLine) in the runs the screen keeps whole (D-108):
+ * each part with the "·" that follows it, so in a narrow window the line
+ * breaks only after a "·", never inside the tag name or the time:
+ * "Up next: Focus ·", "Session 3 ·", "25:00 ·", "AZ-104 study". Joined with
+ * spaces they are nextLine. Null during focus.
+ */
+export function nextLineRuns(
+  view: Pick<TimerView, 'mode' | 'focusSession'>,
+  preset: Pick<PresetLengths, 'focusMinutes'>,
+  tagName: string | null,
+): readonly string[] | null {
   if (view.mode === 'focus') {
     return null
   }
-  return `Up next: Focus · Session ${view.focusSession} · ${formatClock(preset.focusMinutes * 60)}`
+  const parts = ['Up next: Focus', `Session ${view.focusSession}`, formatClock(preset.focusMinutes * 60)]
+  if (tagName !== null) {
+    parts.push(tagName)
+  }
+  return parts.map((part, index) => (index < parts.length - 1 ? `${part} ·` : part))
 }
 
 export type DotState = 'done' | 'current' | 'todo'

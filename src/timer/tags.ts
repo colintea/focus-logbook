@@ -33,6 +33,8 @@ export const TAG_WORDS = {
   nameTooLong: 'At most 24 characters',
   nameTaken: 'You already have a tag with this name',
   tooMany: 'You can have up to 30 tags.',
+  /** A change that couldn't be saved, wherever it was made: the picker's Create row now, the Tags page in 9c (D-105). */
+  saveFailed: "Couldn't save the tag. Try again.",
   /** Not worded in the spec: the picker and the Tags page only ever name tags in use. */
   unknownTag: "That tag doesn't exist.",
 } as const

@@ -177,9 +177,9 @@
 }
 
 /*
- * The tag picker's place during focus (slice 9; empty for now) and the
- * "Next" line during a break. The same height either way, so nothing moves
- * when the mode changes.
+ * The tag pill during focus (TagPicker.css) and the "Up next" line during a
+ * break, in the same place (D-100, D-101). The same height either way, so
+ * nothing moves when the mode changes.
  */
 .timer-below {
   display: flex;
@@ -188,6 +188,16 @@
   color: var(--color-text-secondary);
   font-size: 0.875rem; /* 14 px */
   text-align: center; /* stays centered if it wraps in a narrow window */
+}
+
+/*
+ * Each run of the Up next line ("Session 3 ·", "AZ-104 study") is kept whole,
+ * so a narrow window breaks the line only after a "·" (D-108). Two 21 px lines
+ * fit the 44 px above. A run wider than a whole line would still wrap inside
+ * itself rather than spill out.
+ */
+.timer-next-run {
+  display: inline-block;
 }
 
 .timer-buttons {

@@ -44,6 +44,14 @@ const TEXT_PAIRS: ReadonlyArray<readonly [ColorToken, ColorToken]> = [
   ['break', 'bg'],
   ['on-break', 'break'],
   ['chip-selected-text', 'chip-selected-bg'],
+  // The tag pill with a tag chosen, and its hover and open fill (D-101).
+  ['text', 'line'],
+  ['text', 'border-strong'],
+  // The tag picker's rows on its surface, and on the highlight (D-101): a tag,
+  // "No tag" and the Create row.
+  ['accent', 'surface'],
+  ['text', 'accent-tint'],
+  ['text-secondary', 'accent-tint'],
 ]
 
 /** Progress bar: fill on track, focus then break (D-70). */

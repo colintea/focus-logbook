@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { type KeyPress, type KeyTarget, keyTargetOf, shortcutFor, shortcutHints } from './shortcuts.ts'
+import { type KeyPress, type KeyTarget, keyTargetOf, type ShortcutEvent, shortcutFor, shortcutHints } from './shortcuts.ts'
 import type { ScreenEvent } from './timerScreen.ts'
 import type { TimerView } from './timer.ts'
 
-// Spec 14 (D-75, D-78, D-99): each key does the right thing in each timer
-// state and nothing where it doesn't apply; ignored in text fields, with
-// Ctrl/Cmd/Alt held, on auto-repeat and while the edit popover, the preset
-// editor (or its delete confirmation) or the discard prompt is open (S with
-// focus on the popover's OK button does nothing); Space never acts twice;
-// Space on a greyed-out chip starts or pauses; the footer list is the same in
-// every state. (Outside the Timer page there is no listener at all: the page
-// adds it.)
+// Spec 14 (D-75, D-78, D-99, D-101): each key does the right thing in each
+// timer state and nothing where it doesn't apply; ignored in text fields,
+// with Ctrl/Cmd/Alt held, on auto-repeat and while the edit popover, the
+// preset editor (or its delete confirmation), the tag picker or the discard
+// prompt is open (S with focus on the popover's OK button does nothing);
+// Space never acts twice; Space on a greyed-out chip starts or pauses; T opens
+// the tag picker during focus (ready, running, paused), never during a break;
+// the footer list is the same in every state. (Outside the Timer page there
+// is no listener at all: the page adds it.)
 
 type TimerFacts = Pick<TimerView, 'mode' | 'status'>
 
@@ -39,16 +40,22 @@ interface Where {
   readonly editOpen?: boolean
   readonly promptOpen?: boolean
   readonly presetEditorOpen?: boolean
+  readonly tagPickerOpen?: boolean
 }
 
-/** A key press on the Timer page, with the popovers and the prompt closed and focus on the page itself unless given. */
+/** A key press on the Timer page, with the popovers, the picker and the prompt closed and focus on the page itself unless given. */
 function shortcut(
   state: string,
   key: KeyPress,
-  { target = 'other', editOpen = false, promptOpen = false, presetEditorOpen = false }: Where = {},
+  { target = 'other', editOpen = false, promptOpen = false, presetEditorOpen = false, tagPickerOpen = false }: Where = {},
 ) {
-  return shortcutFor(key, { target, editOpen, promptOpen, presetEditorOpen, view: STATES[state] })
+  return shortcutFor(key, { target, editOpen, promptOpen, presetEditorOpen, tagPickerOpen, view: STATES[state] })
 }
+
+/** The states during focus, where T opens the tag picker, and during a break, where it does nothing (D-101). */
+const FOCUS_STATES = ['ready', 'running', 'paused']
+const BREAK_STATES = STATE_NAMES.filter((name) => !FOCUS_STATES.includes(name))
+const OPEN_TAG_PICKER: ShortcutEvent = { type: 'open_tag_picker' }
 
 const act = (action: 'start' | 'pause' | 'resume' | 'stop' | 'skip'): ScreenEvent => ({ type: 'act', action })
 const IGNORED = { event: null, preventDefault: false }
@@ -74,8 +81,22 @@ describe('each key in each timer state', () => {
     }
   })
 
-  it.each(STATE_NAMES)('%s: T (slice 9), Enter, Esc and other keys do nothing', (state) => {
-    for (const key of ['t', 'T', 'Enter', 'Escape', 'x', '1', 'Tab', 'ArrowDown']) {
+  it.each(FOCUS_STATES)('%s: T opens the tag picker, and keeps the "t" from being typed into its field (D-101)', (state) => {
+    for (const key of ['t', 'T']) {
+      expect(shortcut(state, press(key))).toEqual({ event: OPEN_TAG_PICKER, preventDefault: true })
+      // With a timer button focused too: buttons don't use T.
+      expect(shortcut(state, press(key), { target: 'space_control' })).toEqual({ event: OPEN_TAG_PICKER, preventDefault: true })
+    }
+  })
+
+  it.each(BREAK_STATES)('%s: T does nothing during a break, which has no tag (D-101)', (state) => {
+    for (const key of ['t', 'T']) {
+      expect(shortcut(state, press(key))).toEqual(IGNORED)
+    }
+  })
+
+  it.each(STATE_NAMES)('%s: Enter, Esc and other keys do nothing', (state) => {
+    for (const key of ['Enter', 'Escape', 'x', '1', 'Tab', 'ArrowDown']) {
       expect(shortcut(state, press(key))).toEqual(IGNORED)
     }
   })
@@ -83,14 +104,14 @@ describe('each key in each timer state', () => {
 
 describe('guards, in every timer state', () => {
   it.each(STATE_NAMES)('%s: ignored while typing in a field, Space included', (state) => {
-    for (const key of [' ', 'e', 's', 'Escape']) {
+    for (const key of [' ', 'e', 's', 't', 'T', 'Escape']) {
       expect(shortcut(state, press(key), { target: 'field' })).toEqual(IGNORED)
       expect(shortcut(state, press(key), { target: 'field', promptOpen: true })).toEqual(IGNORED)
     }
   })
 
   it.each(STATE_NAMES)('%s: ignored with Ctrl, Cmd or Alt held, so browser shortcuts keep working', (state) => {
-    for (const key of [' ', 'e', 'E', 's', 'S']) {
+    for (const key of [' ', 'e', 'E', 's', 'S', 't', 'T']) {
       for (const modifier of ['ctrlKey', 'metaKey', 'altKey'] as const) {
         expect(shortcut(state, press(key, { [modifier]: true }))).toEqual(IGNORED)
       }
@@ -99,14 +120,14 @@ describe('guards, in every timer state', () => {
 
   it.each(STATE_NAMES)('%s: ignored on key auto-repeat; a held Space still doesn’t scroll', (state) => {
     expect(shortcut(state, press(' ', { repeat: true }))).toEqual(IGNORED_NO_SCROLL)
-    for (const key of ['e', 's']) {
+    for (const key of ['e', 's', 't']) {
       expect(shortcut(state, press(key, { repeat: true }))).toEqual(IGNORED)
     }
   })
 
   it.each(STATE_NAMES)('%s: ignored while the discard prompt is open, where Esc means Keep going', (state) => {
     expect(shortcut(state, press(' '), { promptOpen: true })).toEqual(IGNORED_NO_SCROLL)
-    for (const key of ['e', 's', 'S']) {
+    for (const key of ['e', 's', 'S', 't', 'T']) {
       expect(shortcut(state, press(key), { promptOpen: true })).toEqual(IGNORED)
     }
     const keepGoing = { event: { type: 'keep_going' }, preventDefault: true }
@@ -144,6 +165,21 @@ describe('guards, in every timer state', () => {
       expect(shortcut(state, press(' '), { target: 'field', presetEditorOpen: true })).toEqual(IGNORED)
       expect(shortcut(state, press(' '), { target: 'space_control', presetEditorOpen: true })).toEqual(IGNORED)
       expect(shortcut(state, press(' '), { target: 'other', presetEditorOpen: true })).toEqual(IGNORED_NO_SCROLL)
+    },
+  )
+
+  // The picker opens only during focus (D-101).
+  it.each(FOCUS_STATES)(
+    '%s: every shortcut is ignored while the tag picker is open; its own keys are left to it (D-101)',
+    (state) => {
+      for (const target of ['field', 'space_control', 'other'] as const) {
+        for (const key of ['e', 'E', 's', 'S', 't', 'T', 'Escape', 'Enter', 'Tab', 'ArrowDown', 'ArrowUp']) {
+          expect(shortcut(state, press(key), { target, tagPickerOpen: true })).toEqual(IGNORED)
+        }
+      }
+      // Space types in the field; with focus on the picker itself (the D-106 message), it doesn't scroll the page.
+      expect(shortcut(state, press(' '), { target: 'field', tagPickerOpen: true })).toEqual(IGNORED)
+      expect(shortcut(state, press(' '), { target: 'other', tagPickerOpen: true })).toEqual(IGNORED_NO_SCROLL)
     },
   )
 
@@ -241,20 +277,21 @@ describe('keyTargetOf', () => {
 })
 
 describe('shortcutHints: the footer list', () => {
-  it('lists the shortcuts built so far (T joins in slice 9)', () => {
+  it('lists the shortcuts built so far: Space, E, S and T (D-75, D-101)', () => {
     expect(shortcutHints({ mode: 'focus' })).toEqual([
       { key: 'Space', label: 'Start / pause' },
       { key: 'E', label: 'Edit time' },
       { key: 'S', label: 'Stop' },
+      { key: 'T', label: 'Tag' },
     ])
   })
 
-  it('is the same in every timer state, E included while a timer runs; only S’s label follows the mode', () => {
+  it('is the same in every timer state, E included while a timer runs and T during a break; only S’s label follows the mode', () => {
     const lists = Object.fromEntries(
       STATE_NAMES.map((name) => [name, shortcutHints(STATES[name]).map((hint) => `${hint.key} ${hint.label}`)]),
     )
-    const duringFocus = ['Space Start / pause', 'E Edit time', 'S Stop']
-    const duringBreak = ['Space Start / pause', 'E Edit time', 'S Skip break']
+    const duringFocus = ['Space Start / pause', 'E Edit time', 'S Stop', 'T Tag']
+    const duringBreak = ['Space Start / pause', 'E Edit time', 'S Skip break', 'T Tag']
     expect(lists).toEqual({
       ready: duringFocus,
       running: duringFocus,
