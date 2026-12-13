@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ONLY_POMODORO } from '../testing/presets.ts'
+import { heard } from '../testing/statusRegion.ts'
 import { AZ_104, tagId, tagRecord, WRITING } from '../testing/tags.ts'
 import { TIMER_ERRORS } from './timer.ts'
 import {
@@ -386,6 +387,19 @@ describe('creating a tag (D-105, D-107)', () => {
     expect(view.rows).toEqual([expect.objectContaining({ key: CREATE_KEY, label: TAG_WORDS.saveFailed, message: true, inert: false, highlighted: true })])
     expect(TAG_WORDS.saveFailed).toBe("Couldn't save the tag. Try again.")
     expect(view.status).toBe(TAG_WORDS.saveFailed)
+  })
+
+  it('a retry that fails the same way is read out again: each failure counts as a new announcement (D-109)', () => {
+    const failed: TagPickerEvent = { type: 'created', session: 1, result: { type: 'failed' } }
+    const first = tagPickerStep(creating(), failed, context()).picker as TagPicker
+    const retried = tagPickerStep(first, ENTER, context()).picker as TagPicker
+    const second = tagPickerStep(retried, failed, context()).picker as TagPicker
+    const views = [tagPickerView(first, context()), tagPickerView(second, context())]
+    expect(views.map((view) => view.status)).toEqual([TAG_WORDS.saveFailed, TAG_WORDS.saveFailed])
+    expect(views[1].statusCount).toBe(views[0].statusCount + 1)
+    expect(heard(views.map((view) => ({ text: view.status, count: view.statusCount })))).toEqual([TAG_WORDS.saveFailed, TAG_WORDS.saveFailed])
+    // A picker opened again starts from no failures.
+    expect(tagPickerView(pickerAfter(context(), OPEN), context()).statusCount).toBe(0)
   })
 
   it('after a failed save, Enter tries again, and the next edit puts the row back to Create', () => {

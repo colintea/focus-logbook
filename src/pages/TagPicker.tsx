@@ -1,5 +1,6 @@
 import { type KeyboardEvent, type PointerEvent, type Ref, type RefObject, useEffect, useImperativeHandle, useRef } from 'react'
 import { CheckIcon, PlusIcon, SearchIcon, TagIcon } from '../components/icons.tsx'
+import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { useTopLayerPopover } from '../components/useTopLayerPopover.ts'
 import {
   currentRowName,
@@ -53,6 +54,8 @@ interface PickerPanelProps {
  */
 function PickerPanel({ picker, onEvent, root, field }: PickerPanelProps) {
   useTopLayerPopover(root, () => onEvent({ type: 'close', how: 'outside' }))
+  // Why a create didn't happen, read out each time, even in the same words as the last (D-109).
+  const spoken = useStatusRegion(picker.status, picker.statusCount)
 
   // The highlighted row stays in sight when Up and Down move it through a list that scrolls.
   useEffect(() => {
@@ -143,9 +146,9 @@ function PickerPanel({ picker, onEvent, root, field }: PickerPanelProps) {
               </li>
             ))}
           </ul>
-          {/* Why a create didn't happen (D-105), read out politely when it appears. */}
+          {/* Why a create didn't happen (D-105), read out politely each time, a retry that fails again included (D-109). */}
           <p className="visually-hidden" role="status">
-            {picker.status}
+            {spoken}
           </p>
         </>
       )}
@@ -196,7 +199,8 @@ export function TagPicker({ ref, pill, picker, onOpen, onEvent }: TagPickerProps
         onClick={onOpen}
       >
         <TagIcon size={pill.chosen ? 12 : 14} />
-        {pill.text}
+        {/* Its own element, so a name wider than the line can break inside (D-109). */}
+        <span className="tag-pill-text">{pill.text}</span>
       </button>
       {picker !== null && <PickerPanel picker={picker} onEvent={onEvent} root={panel} field={field} />}
     </>

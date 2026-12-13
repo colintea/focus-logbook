@@ -123,6 +123,12 @@ export interface TagPicker {
   readonly highlight: string
   /** Why the last create didn't happen, shown in the Create row until the next edit (D-105, D-107). */
   readonly createProblem: string | null
+  /**
+   * How many creates haven't happened since the picker opened: the count of
+   * its status region's announcements, so a retry that fails the same way is
+   * read out again (D-109, statusRegion.ts).
+   */
+  readonly problems: number
   /** A create is under way: keys and presses wait for its result. */
   readonly creating: boolean
 }
@@ -167,6 +173,8 @@ export interface TagPickerView {
   readonly highlight: string | null
   /** What the picker's polite status region reads out: why a create didn't happen (D-105); empty otherwise. */
   readonly status: string
+  /** How many times it has said why: the same words with a higher count are read out again (D-109). */
+  readonly statusCount: number
 }
 
 /** The row the highlight starts on with nothing typed: the current choice, "No tag" if none (D-107). */
@@ -249,6 +257,7 @@ export function tagPickerView(picker: TagPicker, context: TagPickerContext): Tag
     rows: rows.map((row) => ({ ...row, highlighted: row.key === highlight })),
     highlight,
     status: context.tags === null ? '' : (picker.createProblem ?? ''),
+    statusCount: picker.problems,
   }
 }
 
@@ -367,6 +376,7 @@ export function tagPickerStep(previous: TagPicker | null, event: TagPickerEvent,
       text: '',
       highlight: currentKey(context),
       createProblem: null,
+      problems: 0,
       creating: false,
     }
     return step(currentTagPicker(opened, context), null, readable ? 'field' : 'picker')
@@ -426,8 +436,9 @@ function onCreated(picker: TagPicker | null, event: Extract<TagPickerEvent, { ty
   if (!ours) {
     return step(picker)
   }
+  // Counted, so the same words after a retry are read out again (D-109).
   const problem = result.type === 'refused' ? result.message : TAG_WORDS.saveFailed
-  return step({ ...picker, creating: false, createProblem: problem })
+  return step({ ...picker, creating: false, createProblem: problem, problems: picker.problems + 1 })
 }
 
 /** The parts of a keydown in the picker that it reads. A KeyboardEvent fits. */

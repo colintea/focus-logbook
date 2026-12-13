@@ -202,10 +202,17 @@
   font-size: var(--font-size-md);
 }
 
-/* The question takes the buttons' row: its words on the left, its answers on the right. */
+/*
+ * The question takes the buttons' row: its words on the left, its answers on
+ * the right. It holds a preset name, which moves to the next line whole and
+ * breaks inside only when wider than a whole line (D-109): "anywhere" lets
+ * the question shrink to the row instead of overflowing past its start.
+ */
 .popover-question-text {
+  min-width: 0;
   margin-right: auto;
   color: var(--color-text);
+  overflow-wrap: anywhere;
 }
 
 /* Inert while the question shows: it stays visible, but nothing in it reacts. */

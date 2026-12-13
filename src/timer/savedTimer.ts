@@ -25,6 +25,7 @@ import type { Tag } from './tags.ts'
 import {
   advanceTimer,
   dropMissingTag,
+  sessionTag,
   settleSelection,
   type Timer,
   type TimerContext,
@@ -457,6 +458,23 @@ export function checkSavedTimer(input: unknown, now: Instant): SavedTimerCheckRe
     }
     throw error
   }
+}
+
+/**
+ * The tag of the session in progress, as the saved timer record tells it
+ * (D-102, refined in the PR #12 review), for a tab that doesn't run the
+ * timer: the record is checked as on load first (checkSavedTimer). Null when
+ * there is no record, when it fails a check, and when it holds no focus
+ * session running or paused with a tag (sessionTag). The tab running the
+ * timer saves at every step, choosing a tag included, so the record is
+ * current. The record is never logged.
+ */
+export function savedSessionTag(input: unknown, now: Instant): string | null {
+  if (input === undefined) {
+    return null
+  }
+  const checked = checkSavedTimer(input, now)
+  return checked.ok ? sessionTag(checked.value.state) : null
 }
 
 // --- Replaying a checked record ------------------------------------------

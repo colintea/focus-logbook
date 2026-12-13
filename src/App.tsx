@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router'
 import { Sidebar } from './components/Sidebar.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
 import { PlaceholderPage } from './pages/PlaceholderPage.tsx'
+import { TagsPage } from './pages/TagsPage.tsx'
 import { TimerPage } from './pages/TimerPage.tsx'
 import { SessionLogProvider } from './storage/SessionLogProvider.tsx'
 import { TimerProvider } from './timer/TimerProvider.tsx'
@@ -25,7 +26,7 @@ function App() {
             <Routes>
               <Route path="/" element={<TimerPage />} />
               <Route path="/stats" element={<PlaceholderPage title="Stats" message="Stats arrive in phase 2." />} />
-              <Route path="/tags" element={<PlaceholderPage title="Tags" message="Coming later in phase 1." />} />
+              <Route path="/tags" element={<TagsPage />} />
               <Route
                 path="/settings"
                 element={<PlaceholderPage title="Settings" message="Coming later in phase 1." />}

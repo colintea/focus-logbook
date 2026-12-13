@@ -495,10 +495,12 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
         {/* The tag pill during focus; during a break, what comes next, in the same place (D-100, D-101). */}
         <div className="timer-below">
           {next !== null ? (
-            // Each run stays whole, so in a narrow window the line breaks only after a "·" (D-108).
+            // Each run stays whole, so in a narrow window the line breaks only after a "·" (D-108). The runs
+            // never reorder, so they are keyed by position: a tag named like another run ("Session 3 ·") would
+            // repeat a key made from the text (D-109).
             <p className="timer-next">
               {next.map((run, index) => (
-                <Fragment key={run}>
+                <Fragment key={index}>
                   {index > 0 ? ' ' : null}
                   <span className="timer-next-run">{run}</span>
                 </Fragment>
