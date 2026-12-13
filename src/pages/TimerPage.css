@@ -190,6 +190,16 @@
   text-align: center; /* stays centered if it wraps in a narrow window */
 }
 
+/*
+ * Each run of the Up next line ("Session 3 ·", "AZ-104 study") is kept whole,
+ * so a narrow window breaks the line only after a "·" (D-108). Two 21 px lines
+ * fit the 44 px above. A run wider than a whole line would still wrap inside
+ * itself rather than spill out.
+ */
+.timer-next-run {
+  display: inline-block;
+}
+
 .timer-buttons {
   display: flex;
   flex-wrap: wrap;

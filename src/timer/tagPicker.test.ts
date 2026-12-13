@@ -91,7 +91,6 @@ describe('the words of the pill and the picker (D-101, D-106, D-107)', () => {
   it('are word for word', () => {
     expect(TAG_PICKER_WORDS).toEqual({
       addTag: 'Add tag',
-      addTagName: 'Add a tag',
       unknownTag: 'Tag',
       dialog: 'Choose a tag',
       field: 'Find or create a tag',
@@ -109,13 +108,26 @@ describe('the words of the pill and the picker (D-101, D-106, D-107)', () => {
   })
 })
 
-describe('the pill (D-101, D-106)', () => {
-  it('with no tag: "Add tag", named "Add a tag"', () => {
-    expect(tagPill(null)).toEqual({ chosen: false, text: 'Add tag', name: 'Add a tag' })
+describe('the pill (D-101, D-106, D-108)', () => {
+  it('with no tag: "Add tag", named "Add tag", the words it shows (D-108)', () => {
+    expect(tagPill(null)).toEqual({ chosen: false, text: 'Add tag', name: 'Add tag' })
   })
 
   it('with a tag: its name, named "Tag: AZ-104 study. Change tag"', () => {
     expect(tagPill('AZ-104 study')).toEqual({ chosen: true, text: 'AZ-104 study', name: 'Tag: AZ-104 study. Change tag' })
+  })
+
+  // WCAG 2.5.3, Label in Name: a speech-control user says what they see ("click Add tag"), so the
+  // name contains the visible words in every state, whatever the wording becomes later.
+  it.each([
+    ['no tag', null],
+    ['a tag', 'AZ-104 study'],
+    ['a tag whose name was never read (D-106)', chosenTagName(AZ_104.id, null, null)],
+    ['a 24-character tag', 'Portfolio app, version 2'],
+  ])('its accessible name contains the words it shows: %s', (_, name) => {
+    const pill = tagPill(name)
+    expect(pill.text).not.toBe('')
+    expect(pill.name.toLowerCase()).toContain(pill.text.toLowerCase())
   })
 
   it('names the chosen tag from the tags in use; null for no tag', () => {

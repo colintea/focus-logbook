@@ -55,6 +55,13 @@ export interface TimerSnapshot {
   readonly view: TimerView
   /** The latest change of state, for the screen reader status region; empty until the first one. */
   readonly announcement: string
+  /**
+   * How many announcements have been made. It goes up by one with each, even
+   * one in the same words as the last (picking the tag already chosen, D-107),
+   * so the screen can have the status region say them again; a step or tick
+   * with nothing to say leaves it as it is.
+   */
+  readonly announcementCount: number
   /** Counted sessions that ended since the app opened, oldest first. Only ever added to; the session log saves each one. */
   readonly records: readonly SessionRecord[]
   /**
@@ -112,8 +119,9 @@ export interface TimerStore {
   /**
    * Makes `text` the latest announcement, for a change the screen words
    * itself: a preset switch, "Deep work selected" (D-99). It is read out from
-   * the same status region as the timer's own announcements. Does nothing
-   * until the timer is loaded.
+   * the same status region as the timer's own announcements, every time, even
+   * in the same words as the last (D-107). Does nothing until the timer is
+   * loaded.
    */
   readonly announce: (text: string) => void
   /**
@@ -160,6 +168,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     state: initial,
     view: viewTimer(initial, contextAt()),
     announcement: '',
+    announcementCount: 0,
     records: [],
     loaded: false,
   }
@@ -171,6 +180,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     const unchanged =
       next.state === snapshot.state &&
       next.announcement === snapshot.announcement &&
+      next.announcementCount === snapshot.announcementCount &&
       next.records === snapshot.records &&
       next.loaded === snapshot.loaded &&
       sameView(next.view, snapshot.view)
@@ -191,10 +201,13 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     const context = contextAt()
     const step = operation(snapshot.state, context)
     const { ended } = step
+    // Once per step that says something; a tick with nothing to say keeps the last words, not read again.
+    const said = announcement(snapshot.state, step)
     publish({
       state: step.state,
       view: viewTimer(step.state, context),
-      announcement: announcement(snapshot.state, step) ?? snapshot.announcement,
+      announcement: said ?? snapshot.announcement,
+      announcementCount: said === null ? snapshot.announcementCount : snapshot.announcementCount + 1,
       records: ended?.type === 'focus_saved' ? [...snapshot.records, ended.record] : snapshot.records,
       loaded: true,
     })
@@ -240,7 +253,8 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     },
     announce: (text) => {
       if (snapshot.loaded) {
-        publish({ ...snapshot, announcement: text })
+        // Counted even when the words are the last ones again, so they are read out again (D-107).
+        publish({ ...snapshot, announcement: text, announcementCount: snapshot.announcementCount + 1 })
       }
     },
     load: (saved, presets) => {
@@ -248,11 +262,13 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       const restored: RestoredTimer =
         saved === null ? { state: createTimerState(presets), ended: null, changed: false } : restoreTimer(saved, presets, tags, context)
       const { state, ended } = restored
+      // A run that ended while the app was closed is announced with what comes next.
+      const said = ended === null ? '' : (announcement(state, { state, ended, error: null }) ?? '')
       publish({
         state,
         view: viewTimer(state, context),
-        // A run that ended while the app was closed is announced with what comes next.
-        announcement: ended === null ? '' : (announcement(state, { state, ended, error: null }) ?? ''),
+        announcement: said,
+        announcementCount: said === '' ? snapshot.announcementCount : snapshot.announcementCount + 1,
         records: ended?.type === 'focus_saved' ? [...snapshot.records, ended.record] : snapshot.records,
         loaded: true,
       })

@@ -22,12 +22,10 @@ import type { TimerView } from './timer.ts'
 import type { TimerStore } from './timerStore.ts'
 import type { TimerMode } from './validation.ts'
 
-/** The words of the pill and the picker (D-101, D-106, D-107). The messages are TAG_WORDS'. */
+/** The words of the pill and the picker (D-101, D-106 to D-108). The messages are TAG_WORDS'. */
 export const TAG_PICKER_WORDS = {
-  /** The pill with no tag chosen. */
+  /** The pill with no tag chosen, and its accessible name: the same words, so a speech-control user can say them (D-108). */
   addTag: 'Add tag',
-  /** Its accessible name (D-101). */
-  addTagName: 'Add a tag',
   /** A chosen tag whose name was never read (D-106). */
   unknownTag: 'Tag',
   /** The picker's accessible name, as in the mockup. */
@@ -88,14 +86,17 @@ export interface TagPillView {
   readonly chosen: boolean
   /** "AZ-104 study", "Tag" or "Add tag". */
   readonly text: string
-  /** "Tag: AZ-104 study. Change tag" or "Add a tag". */
+  /**
+   * Its accessible name, which always contains `text` (WCAG 2.5.3, Label in
+   * Name; D-108): "Tag: AZ-104 study. Change tag", or "Add tag".
+   */
   readonly name: string
 }
 
 /** The pill for the chosen tag's name (chosenTagName), or null for no tag. */
 export function tagPill(name: string | null): TagPillView {
   return name === null
-    ? { chosen: false, text: TAG_PICKER_WORDS.addTag, name: TAG_PICKER_WORDS.addTagName }
+    ? { chosen: false, text: TAG_PICKER_WORDS.addTag, name: TAG_PICKER_WORDS.addTag }
     : { chosen: true, text: name, name: pillName(name) }
 }
 
@@ -466,10 +467,11 @@ export function tagPickerKey(press: PickerKeyPress): TagPickerEvent | null {
 /**
  * Runs a choice on the timer store (D-107). Returns why the timer logic
  * refused it (a break, or a tag no longer in use), or null once applied; an
- * applied choice is announced through the timer's status region, a refused
- * one by the store with the reason, like any refused step. A create is run
- * by the screen through the session log, whose result comes back as a
- * 'created' event.
+ * applied choice is announced through the timer's status region, even one
+ * that changed nothing (the tag already chosen: the store's announce speaks
+ * the same words again), a refused one by the store with the reason, like any
+ * refused step. A create is run by the screen through the session log, whose
+ * result comes back as a 'created' event.
  */
 export function runTagChoice(
   store: Pick<TimerStore, 'setTag' | 'announce'>,

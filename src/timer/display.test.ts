@@ -12,6 +12,7 @@ import {
   IDLE_TITLE,
   modeLabel,
   nextLine,
+  nextLineRuns,
   pausedLabel,
   progressLabel,
   tabTitle,
@@ -407,6 +408,42 @@ describe('nextLine', () => {
       expect(lineAfterSessionWith(AZ_104.id, null, null)).toBe('Up next: Focus · Session 2 · 25:00 · Tag')
       expect(lineAfterSessionWith(AZ_104.id, null, [WRITING])).toBe('Up next: Focus · Session 2 · 25:00 · Tag')
     })
+  })
+})
+
+// Spec 14 (D-108): in a narrow window the Up next line breaks only between its parts, never inside the
+// tag name or the time. The screen keeps each run whole; the browser check measures where it breaks.
+describe('nextLineRuns: the runs of the Up next line kept whole (D-108)', () => {
+  /** The runs during a short break offered after session 1, on `state`'s preset, with `tagName` chosen. */
+  function runsWith(tagName: string | null, state: TimerState = shortBreakOffered()): readonly string[] | null {
+    return nextLineRuns(view(state, at(25)), state.preset, tagName)
+  }
+
+  it('is each part with the "·" after it, so the line breaks only after a "·"', () => {
+    expect(runsWith('AZ-104 study')).toEqual(['Up next: Focus ·', 'Session 2 ·', '25:00 ·', 'AZ-104 study'])
+    expect(runsWith(null)).toEqual(['Up next: Focus ·', 'Session 2 ·', '25:00'])
+  })
+
+  it('keeps the tag name whole, spaces and all, as the last run', () => {
+    for (const name of ['AZ-104 study', 'Portfolio app, version 2', 'Tag', 'A · B']) {
+      expect(runsWith(name)?.at(-1)).toBe(name)
+    }
+    expect(runsWith('Portfolio app, version 2')).toHaveLength(4)
+  })
+
+  it('keeps the time whole: "120:00 ·"', () => {
+    const longFocus = ok(switchPreset(shortBreakOffered(), LONG_FOCUS.id, ctx(at(25))))
+    expect(runsWith('AZ-104 study', longFocus)).toEqual(['Up next: Focus ·', 'Session 2 ·', '120:00 ·', 'AZ-104 study'])
+  })
+
+  it('joined with spaces, reads as the line: nextLine', () => {
+    const state = shortBreakOffered()
+    expect(runsWith('AZ-104 study')?.join(' ')).toBe(nextLine(view(state, at(25)), state.preset, 'AZ-104 study'))
+    expect(runsWith('AZ-104 study')?.join(' ')).toBe('Up next: Focus · Session 2 · 25:00 · AZ-104 study')
+  })
+
+  it('is null during focus, where the tag pill goes', () => {
+    expect(nextLineRuns(view(fresh(), at(0)), POMODORO, 'AZ-104 study')).toBeNull()
   })
 })
 

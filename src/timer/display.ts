@@ -88,11 +88,29 @@ export function nextLine(
   preset: Pick<PresetLengths, 'focusMinutes'>,
   tagName: string | null,
 ): string | null {
+  return nextLineRuns(view, preset, tagName)?.join(' ') ?? null
+}
+
+/**
+ * The Up next line (nextLine) in the runs the screen keeps whole (D-108):
+ * each part with the "·" that follows it, so in a narrow window the line
+ * breaks only after a "·", never inside the tag name or the time:
+ * "Up next: Focus ·", "Session 3 ·", "25:00 ·", "AZ-104 study". Joined with
+ * spaces they are nextLine. Null during focus.
+ */
+export function nextLineRuns(
+  view: Pick<TimerView, 'mode' | 'focusSession'>,
+  preset: Pick<PresetLengths, 'focusMinutes'>,
+  tagName: string | null,
+): readonly string[] | null {
   if (view.mode === 'focus') {
     return null
   }
-  const line = `Up next: Focus · Session ${view.focusSession} · ${formatClock(preset.focusMinutes * 60)}`
-  return tagName === null ? line : `${line} · ${tagName}`
+  const parts = ['Up next: Focus', `Session ${view.focusSession}`, formatClock(preset.focusMinutes * 60)]
+  if (tagName !== null) {
+    parts.push(tagName)
+  }
+  return parts.map((part, index) => (index < parts.length - 1 ? `${part} ·` : part))
 }
 
 export type DotState = 'done' | 'current' | 'todo'

@@ -1,6 +1,7 @@
-import { type ComponentType, type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { type ComponentType, Fragment, type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { PauseIcon, PlayIcon, SkipIcon, StopIcon } from '../components/icons.tsx'
 import { PopoverDialog } from '../components/PopoverDialog.tsx'
+import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { formatTotal, spokenTotal } from '../stats/today.ts'
 import { SPINNER_AFTER_MS, STORAGE_WORDS, type TimerPagePhase, timerPagePhase, unsavedMessage } from '../storage/sessionLog.ts'
 import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
@@ -11,7 +12,7 @@ import {
   formatClock,
   IDLE_TITLE,
   modeLabel,
-  nextLine,
+  nextLineRuns,
   pausedLabel,
   progressLabel,
   tabTitle,
@@ -161,7 +162,7 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
   const tagName = chosenTagName(view.tagId, storage.tags, storage.lastReadTags)
 
   const { primary, secondary } = timerControls(view)
-  const next = nextLine(view, state.preset, tagName)
+  const next = nextLineRuns(view, state.preset, tagName)
   const paused = pausedLabel(view)
 
   // Taken over with Use here, whose button has now left the page: focus goes
@@ -494,7 +495,15 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
         {/* The tag pill during focus; during a break, what comes next, in the same place (D-100, D-101). */}
         <div className="timer-below">
           {next !== null ? (
-            <p>{next}</p>
+            // Each run stays whole, so in a narrow window the line breaks only after a "·" (D-108).
+            <p className="timer-next">
+              {next.map((run, index) => (
+                <Fragment key={run}>
+                  {index > 0 ? ' ' : null}
+                  <span className="timer-next-run">{run}</span>
+                </Fragment>
+              ))}
+            </p>
           ) : (
             <TagPicker
               ref={tagPickerHandle}
@@ -600,11 +609,13 @@ function phaseNotice(phase: TimerPagePhase, details: { restoreFailed: boolean; n
  */
 export function TimerPage() {
   const { snapshot } = useTimer()
-  const { view, announcement, loaded } = snapshot
+  const { view, announcement, announcementCount, loaded } = snapshot
   const storage = useSessionLog()
   const { askForTimer } = useSessionLogActions()
   const phase = timerPagePhase(storage, loaded)
   const ready = phase === 'ready'
+  // Each announcement once, even in the same words as the last (D-107).
+  const spoken = useStatusRegion(ready ? announcement : '', announcementCount)
   const spinner = useShownAfter(phase === 'loading', SPINNER_AFTER_MS)
   // Use here was pressed, so focus follows into the timer when it arrives.
   const focusOnShowRef = useRef(false)
@@ -725,9 +736,9 @@ export function TimerPage() {
       </footer>
 
       {/* Always in the page, so each message is read out when it appears. */}
-      {/* Changes of state only: session ended, break started, paused (spec 6.3), a preset switched (D-99). */}
+      {/* Changes of state only: session ended, break started, paused (spec 6.3), a preset switched (D-99), a tag chosen (D-107). */}
       <p className="visually-hidden" role="status">
-        {ready ? announcement : ''}
+        {spoken}
       </p>
       <p className="visually-hidden" role="status">
         {saveMessage ?? ''}

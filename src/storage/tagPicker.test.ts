@@ -59,6 +59,8 @@ async function savedSessions(): Promise<unknown[]> {
 class Screen {
   picker: TagPicker | null = null
   focus: TagPickerStep['focus'] = null
+  /** Every focus move the picker's steps asked for, in order. */
+  readonly moves: NonNullable<TagPickerStep['focus']>[] = []
   /** The choices refused by the timer logic, as runTagChoice returned them. */
   readonly refusals: string[] = []
   private sessions = 0
@@ -84,6 +86,9 @@ class Screen {
     const result = tagPickerStep(this.picker, event, this.context())
     this.picker = result.picker
     this.focus = result.focus
+    if (result.focus !== null) {
+      this.moves.push(result.focus)
+    }
     const { command } = result
     if (command?.type === 'choose') {
       const refusal = runTagChoice(this.tab.timer, command)
@@ -266,6 +271,66 @@ describe('creating a tag from the picker (D-105, D-107)', () => {
     await screen.dispatch({ type: 'enter' })
     expect(screen.picker).toMatchObject({ creating: false })
     expect(tab.log.getSnapshot().tags).toHaveLength(MAX_TAGS)
+  })
+})
+
+// D-107, refined in the PR #13 review: Enter on Create asked to create and choose, so a save that
+// finishes after the picker was closed still chooses the tag, with focus left where it was.
+describe('a create that finishes after the picker was closed (D-107)', () => {
+  it('Esc while the tag is being added: once saved, it is still chosen and announced, and focus stays on the pill', async () => {
+    await writeTags([AZ_104, WRITING])
+    const tab = await openedTab({ clock })
+    const screen = new Screen(tab)
+
+    screen.open()
+    await screen.dispatch({ type: 'text', text: 'Spanish' })
+    const creating = screen.dispatch({ type: 'enter' })
+    expect(screen.picker).toMatchObject({ creating: true })
+    const announced = tab.timer.getSnapshot().announcementCount
+
+    // Esc before the save finishes: the picker closes, focus back on the pill.
+    await screen.dispatch({ type: 'close', how: 'escape' })
+    expect(screen.picker).toBeNull()
+    expect(screen.moves).toEqual(['field', 'pill'])
+
+    await creating
+    const spanish = tab.log.getSnapshot().tags?.find((tag) => tag.name === 'Spanish')
+    expect(spanish).toBeDefined()
+    expect(tab.timer.getSnapshot()).toMatchObject({
+      state: { tagId: spanish?.id },
+      announcement: 'Spanish chosen',
+      announcementCount: announced + 1,
+    })
+    expect(screen.pill()).toBe('Spanish')
+    expect(screen.refusals).toEqual([])
+    // No move to Start/Pause: focus stays on the pill, where Esc put it.
+    expect(screen.moves).toEqual(['field', 'pill'])
+  })
+
+  it('Esc, then the session reaches zero before the save finishes: the tag stays added, and the timer refuses the choice', async () => {
+    const tab = await openedTab({ clock })
+    const screen = new Screen(tab)
+    tab.timer.act('start')
+    clock.now += 25 * MINUTE - 1000
+
+    screen.open()
+    await screen.dispatch({ type: 'text', text: 'Spanish' })
+    const creating = screen.dispatch({ type: 'enter' })
+    await screen.dispatch({ type: 'close', how: 'escape' })
+    expect(screen.moves).toEqual(['field', 'pill'])
+
+    clock.now += 1000
+    tab.timer.tick()
+    screen.timerChanged({ status: 'running' })
+    expect(tab.timer.getSnapshot().view.mode).toBe('short_break')
+
+    await creating
+    expect(tab.log.getSnapshot().tags?.map((tag) => tag.name)).toEqual(['Spanish'])
+    expect(screen.refusals).toEqual([TIMER_ERRORS.tagOnBreak])
+    expect(tab.timer.getSnapshot()).toMatchObject({ state: { tagId: null }, announcement: TIMER_ERRORS.tagOnBreak })
+    expect(tab.timer.getSnapshot().records.at(-1)).toMatchObject({ tagId: null, outcome: 'completed' })
+    // The picker moves no focus; where focus goes when the pill leaves for the break is the timer's step rule (D-77).
+    expect(screen.moves).toEqual(['field', 'pill'])
   })
 })
 

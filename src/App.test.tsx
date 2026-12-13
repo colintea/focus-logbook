@@ -152,6 +152,12 @@ function renderTimerPage(store: TimerStore, log: SessionLog = openingLog(store))
   )
 }
 
+/** The runs of the Up next line, each kept whole (D-108), or null without the line. */
+function upNextRuns(html: string): string[] | null {
+  const line = html.match(/<p class="timer-next">(.*?)<\/p>/)?.[1]
+  return line === undefined ? null : [...line.matchAll(/<span class="timer-next-run">([^<]*)<\/span>/g)].map((match) => match[1])
+}
+
 /** The opening <a> tag of the link to a path. */
 function linkTo(html: string, path: string): string | undefined {
   return html.match(/<a\b[^>]*>/g)?.find((tag) => tag.includes(`href="${path}"`))
@@ -189,10 +195,10 @@ describe('App', () => {
     expect(html).toContain('<div class="timer-below"><button type="button" class="tag-pill"')
   })
 
-  it('puts the quiet "Add tag" pill under the time with no tag chosen: named "Add a tag", a timer control that opens a closed dialog (D-101)', () => {
+  it('puts the quiet "Add tag" pill under the time with no tag chosen: named "Add tag", a timer control that opens a closed dialog (D-101, D-108)', () => {
     const html = renderTimerPage(storeWithClock().store)
     expect(html).toMatch(
-      /<button type="button" class="tag-pill" data-chosen="false" aria-label="Add a tag" aria-haspopup="dialog" aria-expanded="false" data-timer-control=""><svg[^>]*width="14"[^]*?<\/svg>Add tag<\/button>/,
+      /<button type="button" class="tag-pill" data-chosen="false" aria-label="Add tag" aria-haspopup="dialog" aria-expanded="false" data-timer-control=""><svg[^>]*width="14"[^]*?<\/svg>Add tag<\/button>/,
     )
     // The picker is in the page only while it is open.
     expect(html).not.toContain('class="tag-picker"')
@@ -295,7 +301,7 @@ describe('App', () => {
 
     expect(html).toMatch(/>Short break · 1 of 4 sessions done</)
     expect(html).toMatch(/>05:00</)
-    expect(html).toMatch(/>Up next: Focus · Session 2 · 25:00</)
+    expect(upNextRuns(html)).toEqual(['Up next: Focus ·', 'Session 2 ·', '25:00'])
     expect(html).toMatch(/data-current="true"><svg[^]*?<\/svg>Start break</)
     expect(html).toMatch(/data-current="false" aria-hidden="true"><svg[^]*?<\/svg>Stop</)
     // Breaks have no tag: Up next takes the pill's place (D-101).
@@ -311,8 +317,23 @@ describe('App', () => {
     timer.store.tick()
 
     const html = renderTimerPage(timer.store, log)
-    expect(html).toMatch(/>Up next: Focus · Session 2 · 25:00 · AZ-104 study</)
+    expect(upNextRuns(html)).toEqual(['Up next: Focus ·', 'Session 2 ·', '25:00 ·', 'AZ-104 study'])
     expect(html).not.toContain('tag-pill')
+  })
+
+  it('puts each run of Up next in its own element, spaces between, so a narrow window breaks it only after a "·" (D-108)', async () => {
+    const timer = storeWithClock()
+    const log = await startedLog(timer, { tags: [AZ_104, WRITING] })
+    expect(timer.store.setTag(AZ_104.id)).toBeNull()
+    timer.store.act('start')
+    timer.clock.now += 25 * 60 * 1000
+    timer.store.tick()
+
+    expect(renderTimerPage(timer.store, log)).toContain(
+      '<div class="timer-below"><p class="timer-next">' +
+        '<span class="timer-next-run">Up next: Focus ·</span> <span class="timer-next-run">Session 2 ·</span> ' +
+        '<span class="timer-next-run">25:00 ·</span> <span class="timer-next-run">AZ-104 study</span></p></div>',
+    )
   })
 
   it('shows no Today total until the saved sessions are read, and the sidebar says "On this device" with the laptop', () => {
