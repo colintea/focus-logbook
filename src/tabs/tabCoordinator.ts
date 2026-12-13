@@ -48,6 +48,8 @@
  *   from the database again (D-103). The notice carries no tag data, so
  *   there is nothing in it to trust; older tabs (8b and before) don't know
  *   it and ignore it, like any message they can't read.
+ * - Any tab that changes a setting tells the others the same way, so they
+ *   read their settings again (D-114). Older tabs (9c and before) ignore it.
  */
 
 /** The lock held by the tab that runs the timer. */
@@ -165,6 +167,8 @@ export interface TabHandlers {
   readonly sessionSavedElsewhere: () => void
   /** Another tab changed a tag: read the tags from the database again (D-103). Nothing comes with it. */
   readonly tagsChangedElsewhere: () => void
+  /** Another tab changed a setting: read the settings from the database again (D-114). Nothing comes with it. */
+  readonly settingsChangedElsewhere: () => void
   /** The role changed. */
   readonly onRole: (role: TabRole) => void
 }
@@ -179,6 +183,8 @@ export interface TabCoordinator {
   readonly sessionSaved: () => void
   /** Tells the other tabs a tag changed, so they read their tags again (D-103). The notice carries no tag data. */
   readonly tagsChanged: () => void
+  /** Tells the other tabs a setting changed, so they read their settings again (D-114). The notice carries no data. */
+  readonly settingsChanged: () => void
   /**
    * This tab is out of date (D-95): a newer version upgraded the database, or
    * the database is newer than this tab can open. For good, until a reload.
@@ -207,6 +213,8 @@ type Message =
   | { readonly type: 'session_saved' }
   /** A tab changed a tag (D-103). Deliberately empty: each tab reads the tags from the database itself. */
   | { readonly type: 'tags_changed' }
+  /** A tab changed a setting (D-114). Deliberately empty, like the tags notice. */
+  | { readonly type: 'settings_changed' }
 
 /** A lock this tab holds. */
 interface Held {
@@ -263,7 +271,7 @@ function readMessage(data: unknown): Message | null {
   const type = field('type')
   const request = field('request')
   // Nothing else in these is read: whatever else a message holds is ignored.
-  if (type === 'session_saved' || type === 'tags_changed') {
+  if (type === 'session_saved' || type === 'tags_changed' || type === 'settings_changed') {
     return { type }
   }
   if (typeof request !== 'string') {
@@ -547,6 +555,9 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
       case 'tags_changed':
         handlers.tagsChangedElsewhere()
         return
+      case 'settings_changed':
+        handlers.settingsChangedElsewhere()
+        return
     }
   }
 
@@ -638,6 +649,7 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
     },
     sessionSaved: () => post({ type: 'session_saved' }),
     tagsChanged: () => post({ type: 'tags_changed' }),
+    settingsChanged: () => post({ type: 'settings_changed' }),
     outOfDate: (runningTimer) => {
       outOfDate = true
       if (locks === undefined || run === 0) {

@@ -860,6 +860,79 @@ describe('out-of-date tabs (D-95)', () => {
   })
 })
 
+/** Slice 9c's database version (D-104): the old tabs at the version 5 upgrade (D-114). */
+const VERSION_9C = 4
+
+/**
+ * Opens the database at version 4, as a 9c tab does: it upgrades no further,
+ * and has no settings store (9c never reads one). The rest runs on this code,
+ * which is all the tabs need of it.
+ */
+async function openAtVersion4(events: OpenEvents): Promise<LogbookStorage> {
+  const real = await openLogbook({ ...events, version: VERSION_9C, now: () => clock.now })
+  return { ...real, readSettings: async () => [] }
+}
+
+describe('the version 5 upgrade: 9c tabs are the out-of-date ones (D-95, D-114)', () => {
+  it('a Use here from a 9c tab (version 4) gets the reload reply: the tab in charge keeps its running timer, hands nothing over and writes nothing', async () => {
+    const a = tabNamed('A')
+    await settle(a)
+    a.timer.act('start')
+    await settle(a)
+    const record = await savedTimerRecord()
+    // A 9c tab whose database couldn't open, so it never found out about the upgrade and still offers Use here.
+    const old = tabNamed('9c', {
+      open: async () => {
+        throw new Error("The database couldn't be opened.")
+      },
+      tabs: deviceFor('9c', VERSION_9C),
+    })
+    await settle(a, old)
+    expect(old.log.getSnapshot().tab).toBe('waiting')
+
+    old.log.askForTimer()
+    await settle(a, old)
+
+    expect(postedOfType('use_here')).toMatchObject([{ tab: '9c', message: { version: VERSION_9C } }])
+    expect(postedOfType('reload')).toMatchObject([{ tab: 'A', message: { type: 'reload' } }])
+    expect(handovers()).toEqual([])
+    expect(a.log.getSnapshot().tab).toBe('in_charge')
+    expect(a.timer.getSnapshot()).toMatchObject({ loaded: true, view: { status: 'running' } })
+    expect(await savedTimerRecord()).toEqual(record)
+    expect(old.log.getSnapshot().tab).toBe('out_of_date')
+    expect(locks.holder(HANDOVER_LOCK)).toBeUndefined()
+  })
+
+  it('a 9c tab running a tagged session when this version upgrades the database: it keeps the timer, hands it over at Use here as before, and the session carries on with its tag', async () => {
+    const old = tabNamed('old', { open: openAtVersion4, tabs: deviceFor('old', VERSION_9C) })
+    await settle(old)
+    const added = await old.log.addTag('AZ-104 study')
+    if (added.type !== 'applied') {
+      throw new Error('The tag was not added.')
+    }
+    expect(old.timer.setTag(added.tag.id)).toBeNull()
+    old.timer.act('start')
+    await settle(old)
+    expect(await storedVersion()).toBe(VERSION_9C)
+    expect(await timerRecordAtAnyVersion()).toMatchObject({ version: 3, state: { tagId: added.tag.id } })
+
+    const b = tabNamed('B')
+    await settle(old, b)
+    expect(await storedVersion()).toBe(5)
+    expect(old.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', tab: 'in_charge' })
+    expect(b.log.getSnapshot()).toMatchObject({ status: 'ready', tab: 'waiting' })
+
+    clock.now += 10 * MINUTE
+    b.log.askForTimer()
+    await settle(old, b)
+    expect(b.log.getSnapshot().tab).toBe('in_charge')
+    expect(b.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'running', remainingSeconds: 15 * 60, tagId: added.tag.id })
+    expect(old.log.getSnapshot().tab).toBe('out_of_date')
+    expect(await savedTimerRecord()).toMatchObject({ version: 3, state: { tagId: added.tag.id } })
+    expect(await withDatabase((db) => db.getAll('settings'))).toEqual([])
+  })
+})
+
 describe('without Web Locks (D-88)', () => {
   it('each tab runs its timer, uncoordinated', async () => {
     await writeTimerRecord(toSavedTimer(createTimerState(ONLY_POMODORO), clock.now))

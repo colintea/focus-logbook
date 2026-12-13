@@ -73,6 +73,15 @@
  *   both get past them (D-103). Once saved, the other tabs are told, with no
  *   tag data in the message. A delete that drops the chosen tag in the tab
  *   running the timer saves the timer step in the same transaction.
+ * - Settings (D-114) follow the tags: read in every tab when the database
+ *   opens (before the timer loads, so the shortcuts setting is known), and
+ *   again whenever a tab says they changed. Each record is checked; one that
+ *   fails is ignored and its setting keeps its default, the record stays
+ *   stored, and the console names the check, never the record. A missing
+ *   record means the default and is never written. While they can't be
+ *   read, the snapshot keeps the last values read. A change is saved in one
+ *   transaction, then every other tab is told, with no data, and this tab
+ *   reads them again too.
  *
  * Storage work runs one task at a time, in order, so a save, a load, a total
  * read and a persistent storage request never overlap.
@@ -90,6 +99,7 @@ import { POMODORO_ID } from '../timer/defaults.ts'
 import { checkStoredPresets, type Preset } from '../timer/presets.ts'
 import { type CheckedSavedTimer, checkSavedTimer, savedSessionTag, toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
+import { checkStoredSettings, type SettingName, type Settings, sameSettings, settingRecord } from '../timer/settings.ts'
 import {
   addTag as addTagRule,
   checkStoredTags,
@@ -159,7 +169,25 @@ export interface SessionLogSnapshot {
    * the tags can't be read, as the Timer page waits for the saved timer (D-88).
    */
   readonly tagsPending: boolean
+  /**
+   * Every setting's value as last read from the database (D-114), missing or
+   * failed records as their defaults; or null while they can't be read: the
+   * database is opening, can't be opened, or this tab has stopped saving or
+   * is out of date.
+   */
+  readonly settings: Settings | null
+  /**
+   * The last settings read successfully, or null until a read has worked.
+   * While settings is null, the app keeps to these, else the defaults
+   * (settingsInEffect), and the Settings page shows them read-only (D-114).
+   */
+  readonly lastReadSettings: Settings | null
+  /** True until the first read of the settings has settled, as tagsPending. The Settings page shows only its title until then. */
+  readonly settingsPending: boolean
 }
+
+/** What became of a setting change (D-114): saved, or not saved (no database here, or the save failed). */
+export type SettingChangeResult = { readonly type: 'applied' } | { readonly type: 'failed' }
 
 /** What became of a tag change (D-102, D-103). */
 export type TagChangeResult =
@@ -231,6 +259,12 @@ export interface SessionLog {
    * no focus session running or paused with a tag.
    */
   readonly readSessionTag: () => Promise<string | null>
+  /**
+   * Saves one setting (D-114) in one transaction, after the storage work
+   * queued so far. Once saved, the other tabs are told and every tab, this
+   * one included, reads the settings again. Settles with what became of it.
+   */
+  readonly changeSetting: (name: SettingName, value: boolean) => Promise<SettingChangeResult>
   /** Settles once the storage work queued so far, and any work it queued, is done. For tests. */
   readonly settled: () => Promise<void>
 }
@@ -384,6 +418,9 @@ export function createSessionLog({
     tags: null,
     lastReadTags: null,
     tagsPending: true,
+    settings: null,
+    lastReadSettings: null,
+    settingsPending: true,
   }
   const listeners = new Set<() => void>()
 
@@ -403,6 +440,8 @@ export function createSessionLog({
   let savedPresets: readonly Preset[] = []
   /** The last read of the tags failed: the console said so, and says it again only after a read that works. */
   let tagReadFailed = false
+  /** The same, for the settings. */
+  let settingsReadFailed = false
   /** Timer steps so far, and how many of them are saved. Ticks are not steps. */
   let steps = 0
   let savedSteps = 0
@@ -452,6 +491,7 @@ export function createSessionLog({
     sessionSavedElsewhere: () => enqueue(refreshToday),
     // The message carries nothing: the tags are read from the database (D-103).
     tagsChangedElsewhere: () => enqueue(refreshTags),
+    settingsChangedElsewhere: () => enqueue(refreshSettings),
     onRole: (tab) => update({ tab }),
   })
 
@@ -467,6 +507,9 @@ export function createSessionLog({
       // Sessions still waiting for a retry will never be saved here now.
       unsaved: pending.length > 0 ? 'stopped' : null,
       tagsPending: false,
+      // The last values read stay in effect (D-114).
+      settings: null,
+      settingsPending: false,
     })
     // The tags can't be read here now: the chosen tag is kept as it is (D-103).
     setTagsInUse(null)
@@ -507,13 +550,13 @@ export function createSessionLog({
       }
       if (isNewerDatabase(error)) {
         // Like stepping aside: same status and tooltip, Today hidden, and the tab is out of date (D-95).
-        update({ status: 'stepped_aside', todaySeconds: null, unsaved: unsavedNow(), tagsPending: false })
+        update({ status: 'stepped_aside', todaySeconds: null, unsaved: unsavedNow(), tagsPending: false, settingsPending: false })
         becomeOutOfDate()
         return
       }
       // Nothing tries to save from now on, and today's total can't be read (D-82, D-85).
       pending = []
-      update({ status: 'unavailable', todaySeconds: null, unsaved: null, tagsPending: false })
+      update({ status: 'unavailable', todaySeconds: null, unsaved: null, tagsPending: false, settingsPending: false })
       return
     }
     if (thisRun !== run || hasStoppedSaving(snapshot.status)) {
@@ -524,6 +567,8 @@ export function createSessionLog({
     update({ status: 'ready' })
     await refreshToday()
     await refreshTags()
+    // Before the timer loads (queued after this), so the shortcuts setting is known when it shows.
+    await refreshSettings()
   }
 
   /**
@@ -741,6 +786,69 @@ export function createSessionLog({
     }
     setTagsInUse(tagsInUse(checked.tags))
     update({ tagsPending: false })
+  }
+
+  /**
+   * Reads the settings from the database again and checks them (D-114): a
+   * record that fails is ignored and its setting keeps its default, and the
+   * console names the check, never the record. Nothing is written, even for
+   * a missing record. If they can't be read, they are null and the last
+   * values read stay in effect; the console says so once, not at each try.
+   */
+  async function refreshSettings(): Promise<void> {
+    const target = storage
+    if (target === null) {
+      return
+    }
+    let stored: unknown[]
+    try {
+      stored = await target.readSettings()
+    } catch {
+      if (storage === target) {
+        if (!settingsReadFailed) {
+          console.warn("Couldn't read the saved settings.")
+        }
+        settingsReadFailed = true
+        update({ settings: null, settingsPending: false })
+      }
+      return
+    }
+    if (storage !== target) {
+      return // This tab stopped saving meanwhile, so its settings stay unread.
+    }
+    settingsReadFailed = false
+    const checked = checkStoredSettings(stored)
+    for (const { check } of checked.leftOut) {
+      // The check's name only: the record itself is never logged (D-114).
+      console.warn(`A saved setting was ignored: it failed the "${check}" check.`)
+    }
+    // The same values keep the same objects, so nothing re-renders for a read that found no change.
+    const settings = sameSettings(snapshot.settings, checked.settings) ? snapshot.settings : checked.settings
+    const lastReadSettings = sameSettings(snapshot.lastReadSettings, settings) ? snapshot.lastReadSettings : settings
+    update({ settings, lastReadSettings, settingsPending: false })
+  }
+
+  /** Queues a setting change after the storage work already queued, and settles with what became of it. */
+  function changeSetting(name: SettingName, value: boolean): Promise<SettingChangeResult> {
+    return new Promise<SettingChangeResult>((resolve) => {
+      enqueue(async () => {
+        const target = storage
+        if (target === null) {
+          resolve({ type: 'failed' })
+          return
+        }
+        try {
+          await target.saveSetting(settingRecord(name, value, now()))
+        } catch {
+          resolve({ type: 'failed' }) // Nothing was saved, so nothing changes here either.
+          return
+        }
+        tabCoordinator.settingsChanged()
+        // This tab reads them again too, as every other tab does (D-114).
+        await refreshSettings()
+        resolve({ type: 'applied' })
+      })
+    })
   }
 
   /**
@@ -1044,6 +1152,7 @@ export function createSessionLog({
     renameTag: (tagId, name) => changeTag((tags, at) => renameTagRule(tags, tagId, name, at)),
     deleteTag: (tagId) => changeTag((tags, at) => deleteTagRule(tags, tagId, at)),
     readSessionTag,
+    changeSetting,
     settled: async () => {
       let current: Promise<void>
       do {

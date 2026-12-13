@@ -14,8 +14,10 @@ import {
   UNVERSIONED_REQUEST_VERSION,
 } from './tabCoordinator.ts'
 
-/** The database version these tabs' code opens: slice 9a's (D-95). Not read from db.ts, which this module never imports. */
-const VERSION = 4
+/** The database version these tabs' code opens: slice 10a's (D-95, D-114). Not read from db.ts, which this module never imports. */
+const VERSION = 5
+/** Slice 9c's database version (D-104): the old tabs at this upgrade (D-114). */
+const VERSION_9C = 4
 /** Slice 8b's database version (D-95). */
 const VERSION_8B = 3
 
@@ -70,6 +72,7 @@ function openTab(name: string, { withLocks = true, version = VERSION } = {}) {
     handOver: vi.fn<TabHandlers['handOver']>(async () => null),
     sessionSavedElsewhere: vi.fn<TabHandlers['sessionSavedElsewhere']>(),
     tagsChangedElsewhere: vi.fn<TabHandlers['tagsChangedElsewhere']>(),
+    settingsChangedElsewhere: vi.fn<TabHandlers['settingsChangedElsewhere']>(),
     onRole: (role: TabRole) => roles.push(role),
   }
   const coordinator = createTabCoordinator(
@@ -577,7 +580,7 @@ describe('out-of-date tabs (D-95)', () => {
     expect(useHeresFrom('B')).toEqual([{ tab: 'B', message: { type: 'use_here', request: firstRequest(), version: VERSION } }])
   })
 
-  it('a request with no version (an 8a tab) counts as version 3: at version 4 it is turned away with a reload reply, and nothing is handed over', async () => {
+  it('a request with no version (an 8a tab) counts as version 3: at version 5 it is turned away with a reload reply, and nothing is handed over', async () => {
     const a = openTab('A')
     await settle()
     const stranger = channels.forTab('8a')()
@@ -622,6 +625,7 @@ describe('out-of-date tabs (D-95)', () => {
   })
 
   it.each([
+    ['a 9c tab (version 4)', VERSION_9C],
     ['an 8b tab (version 3)', VERSION_8B],
     ['version 2', 2],
   ])('a request from %s is turned away with a reload reply: the tab in charge keeps the timer and hands nothing over', async (_name, version) => {
@@ -637,15 +641,15 @@ describe('out-of-date tabs (D-95)', () => {
     expect(postedOfType('handover')).toEqual([])
   })
 
-  it('an 8b tab (version 3) asking a version 4 tab is turned away: it lets go of the handover lock and steps back, and never takes the timer', async () => {
+  it('a 9c tab (version 4) asking a version 5 tab is turned away: it lets go of the handover lock and steps back, and never takes the timer (D-114)', async () => {
     const a = openTab('A')
     await settle()
-    const old = openTab('8b', { version: VERSION_8B })
+    const old = openTab('9c', { version: VERSION_9C })
     await settle()
 
     old.coordinator.askForTimer()
     await settle()
-    expect(useHeresFrom('8b')).toEqual([{ tab: '8b', message: { type: 'use_here', request: firstRequest(), version: VERSION_8B } }])
+    expect(useHeresFrom('9c')).toEqual([{ tab: '9c', message: { type: 'use_here', request: firstRequest(), version: VERSION_9C } }])
     expect(postedOfType('reload')).toEqual([{ tab: 'A', message: { type: 'reload', request: firstRequest() } }])
     expect(old.coordinator.role()).toBe('out_of_date')
     expect(locks.holder(HANDOVER_LOCK)).toBeUndefined()
@@ -670,6 +674,19 @@ describe('out-of-date tabs (D-95)', () => {
     await settle()
     expect(b.coordinator.role()).toBe('in_charge')
     expect(a.coordinator.role()).toBe('waiting')
+    expect(postedOfType('reload')).toEqual([])
+  })
+
+  it('a 9c tab (version 4) running the timer hands it to a version 5 request as before: the rule only turns away older versions (D-95, D-114)', async () => {
+    const old = openTab('9c', { version: VERSION_9C })
+    await settle()
+    const b = openTab('B')
+    await settle()
+    b.coordinator.askForTimer()
+    await settle()
+    expect(old.handlers.handOver).toHaveBeenCalledTimes(1)
+    expect(postedOfType('handover')).toEqual([{ tab: '9c', message: { type: 'handover', request: firstRequest(), state: null } }])
+    expect(b.coordinator.role()).toBe('in_charge')
     expect(postedOfType('reload')).toEqual([])
   })
 
@@ -882,6 +899,7 @@ describe('the tags notice (D-103)', () => {
       handOver: vi.fn(async () => null),
       sessionSavedElsewhere: vi.fn(),
       tagsChangedElsewhere: vi.fn(),
+      settingsChangedElsewhere: vi.fn(),
       onRole: vi.fn(),
     }
     const coordinator = createTabCoordinator({ locks: locks.forTab('A'), openChannel: () => channel, after: timeouts.after, databaseVersion: VERSION }, handlers)
@@ -900,6 +918,134 @@ describe('the tags notice (D-103)', () => {
     expect(readMessage8b(message)).toBeNull()
     // The parser copy still reads what 8b's tabs send each other.
     expect(readMessage8b({ type: 'session_saved' })).toEqual({ type: 'session_saved' })
+  })
+})
+
+/*
+ * Slice 9c's message parser, copied word for word from src/tabs/tabCoordinator.ts
+ * on main at acbf635 (its helpers are the ones above, unchanged since 8b), to
+ * show what a 9c tab, still open after the upgrade, makes of the settings notice (D-114).
+ */
+type Message9c =
+  /**
+   * Use here, with the ID of this press, which the tab in charge repeats in
+   * its answer, and the asking tab's database version (D-95).
+   */
+  | { readonly type: 'use_here'; readonly request: string; readonly version: number }
+  /** The tab in charge has handed over for that request: with what it couldn't save, or null if it saved it all (D-89). */
+  | { readonly type: 'handover'; readonly request: string; readonly state: HandedOver | null }
+  /** The tab in charge turned that request away: the asking tab's version is older, so it must reload (D-95). */
+  | { readonly type: 'reload'; readonly request: string }
+  /** The tab in charge saved a session (D-82). */
+  | { readonly type: 'session_saved' }
+  /** A tab changed a tag (D-103). Deliberately empty: each tab reads the tags from the database itself. */
+  | { readonly type: 'tags_changed' }
+
+/** A message from another Logbook tab, or null for one that is unknown or malformed. Only its own fields are read. */
+function readMessage9c(data: unknown): Message9c | null {
+  const fields = fieldsOf(data)
+  if (fields === null) {
+    return null
+  }
+  const field = (name: string): unknown => (Object.hasOwn(fields, name) ? fields[name] : undefined)
+  const type = field('type')
+  const request = field('request')
+  // Nothing else in these is read: whatever else a message holds is ignored.
+  if (type === 'session_saved' || type === 'tags_changed') {
+    return { type }
+  }
+  if (typeof request !== 'string') {
+    return null
+  }
+  if (type === 'use_here') {
+    // An 8a tab sends no version; any other version must be a whole number from 1 (D-95).
+    const version = Object.hasOwn(fields, 'version') ? fields.version : UNVERSIONED_REQUEST_VERSION
+    return isDatabaseVersion(version) ? { type, request, version } : null
+  }
+  if (type === 'reload') {
+    return { type, request }
+  }
+  if (type !== 'handover') {
+    return null
+  }
+  const state = field('state')
+  if (state === null) {
+    return { type, request, state }
+  }
+  const handed = fieldsOf(state)
+  const sessions = handed !== null && Object.hasOwn(handed, 'sessions') ? handed.sessions : undefined
+  // A 7b tab sends no presets; any other tab sends a list.
+  const presets = handed !== null && Object.hasOwn(handed, 'presets') ? handed.presets : []
+  if (handed === null || !Object.hasOwn(handed, 'timer') || !Array.isArray(sessions) || !Array.isArray(presets)) {
+    return null
+  }
+  return {
+    type,
+    request,
+    state: { timer: handed.timer, sessions: sessions as readonly unknown[], presets: presets as readonly unknown[] },
+  }
+}
+
+describe('the settings notice (D-114)', () => {
+  it('a setting change is told to every other tab, whatever it is doing, with no data; the tab that made it is not told', async () => {
+    const a = openTab('A')
+    await settle()
+    const b = openTab('B')
+    const c = openTab('C')
+    await settle()
+    c.coordinator.outOfDate(false)
+
+    b.coordinator.settingsChanged()
+    await settle()
+
+    expect(postedOfType('settings_changed')).toEqual([{ tab: 'B', message: { type: 'settings_changed' } }])
+    expect(a.handlers.settingsChangedElsewhere).toHaveBeenCalledExactlyOnceWith()
+    expect(c.handlers.settingsChangedElsewhere).toHaveBeenCalledExactlyOnceWith()
+    expect(b.handlers.settingsChangedElsewhere).not.toHaveBeenCalled()
+    // Nothing else moves: it isn't the tags notice either.
+    expect(a.handlers.tagsChangedElsewhere).not.toHaveBeenCalled()
+    expect(a.handlers.sessionSavedElsewhere).not.toHaveBeenCalled()
+    expect(a.coordinator.role()).toBe('in_charge')
+    expect(b.coordinator.role()).toBe('waiting')
+  })
+
+  it('a notice carrying data passes none of it on: the tab reads its settings from the database', async () => {
+    const a = openTab('A')
+    await settle()
+    const stranger = channels.forTab('elsewhere')()
+    stranger.postMessage({ type: 'settings_changed', keyboardShortcuts: false, settings: { chime: 'false' }, request: 'r', state: { timer: {} } })
+    await settle()
+    expect(a.handlers.settingsChangedElsewhere).toHaveBeenCalledExactlyOnceWith()
+    expect(a.handlers.handOver).not.toHaveBeenCalled()
+  })
+
+  it('look-alike messages are ignored, and Use here still works afterwards', async () => {
+    const a = openTab('A')
+    await settle()
+    const b = openTab('B')
+    await settle()
+    const stranger = channels.forTab('elsewhere')()
+    for (const junk of ['settings_changed', ['settings_changed'], { type: 'SETTINGS_CHANGED' }, { type: 'setting_changed' }, { kind: 'settings_changed' }]) {
+      stranger.postMessage(junk)
+    }
+    await settle()
+    expect(a.handlers.settingsChangedElsewhere).not.toHaveBeenCalled()
+    expect(b.handlers.settingsChangedElsewhere).not.toHaveBeenCalled()
+    b.coordinator.askForTimer()
+    await settle()
+    expect(b.coordinator.role()).toBe('in_charge')
+  })
+
+  it.each([
+    ['the notice', { type: 'settings_changed' }],
+    ['the notice with a request ID', { type: 'settings_changed', request: 'r' }],
+    ['the notice carrying settings', { type: 'settings_changed', settings: { keyboardShortcuts: false } }],
+  ])("a 9c tab's parser, and an 8b tab's, read %s as a message they don't know, which their coordinators drop at once", (_name, message) => {
+    expect(readMessage9c(message)).toBeNull()
+    expect(readMessage8b(message)).toBeNull()
+    // The parser copies still read what their tabs send each other.
+    expect(readMessage9c({ type: 'tags_changed' })).toEqual({ type: 'tags_changed' })
+    expect(readMessage9c({ type: 'session_saved' })).toEqual({ type: 'session_saved' })
   })
 })
 

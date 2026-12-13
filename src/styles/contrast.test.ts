@@ -5,9 +5,10 @@ import { describe, expect, it } from 'vitest'
 // in both themes. D-70: every progress bar fill/track pair must reach 3:1,
 // the WCAG minimum for non-text graphics. D-96: greyed-out (inactive) chips
 // must stay legible at 3:1: WCAG sets no minimum for inactive controls, but
-// they still say which preset is in use. The colors are read from tokens.css
-// itself, so a later color change can't quietly make text, the progress bar
-// or the greyed chips hard to see.
+// they still say which preset is in use. D-116: each part of a Settings
+// switch (track, outline, knob) at 3:1 (WCAG 1.4.11). The colors are read
+// from tokens.css itself, so a later color change can't quietly make text,
+// the progress bar, the greyed chips or a switch hard to see.
 
 const TEXT_MIN_RATIO = 4.5
 const NON_TEXT_MIN_RATIO = 3
@@ -66,10 +67,25 @@ const INACTIVE_PAIRS: ReadonlyArray<readonly [ColorToken, ColorToken]> = [
   ['chip-selected-text', 'chip-selected-inactive-bg'],
 ]
 
+/**
+ * The Settings page's switches (D-116): each part of the control against
+ * what is around it, at 3:1, the WCAG 1.4.11 minimum for the parts of a
+ * control. Named by part, so a failure says which one.
+ */
+const SWITCH_PAIRS: ReadonlyArray<readonly [string, ColorToken, ColorToken]> = [
+  ['switch on: track against the background', 'accent', 'bg'],
+  ['switch on: knob on the track', 'on-accent', 'accent'],
+  ['switch off: outline against the background', 'text-secondary', 'bg'],
+  ['switch off: knob on the surface track', 'text-secondary', 'surface'],
+  ['switch greyed: track against the background', 'text-inactive', 'bg'],
+  ['switch greyed: knob on the track', 'surface', 'text-inactive'],
+]
+
 const CHECKS = [
   ...TEXT_PAIRS.map(([fg, bg]) => ({ fg, bg, kind: 'text', min: TEXT_MIN_RATIO })),
   ...FILL_TRACK_PAIRS.map(([fg, bg]) => ({ fg, bg, kind: 'fill/track', min: NON_TEXT_MIN_RATIO })),
   ...INACTIVE_PAIRS.map(([fg, bg]) => ({ fg, bg, kind: 'inactive', min: NON_TEXT_MIN_RATIO })),
+  ...SWITCH_PAIRS.map(([part, fg, bg]) => ({ fg, bg, kind: part, min: NON_TEXT_MIN_RATIO })),
 ]
 
 const THEME_SELECTORS = {

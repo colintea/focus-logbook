@@ -3,6 +3,7 @@ import { StaticRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
 import { Sidebar } from './components/Sidebar.tsx'
+import { SettingsPage } from './pages/SettingsPage.tsx'
 import { TagsPage } from './pages/TagsPage.tsx'
 import { TimerPage } from './pages/TimerPage.tsx'
 import { pageTitle } from './pages/usePageTitle.ts'
@@ -14,6 +15,8 @@ import { FakeLocks, FakeTimeouts } from './testing/fakeTabs.ts'
 import { DEEP_WORK, ONLY_POMODORO, POMODORO_AND_DEEP_WORK } from './testing/presets.ts'
 import { AZ_104, tagRecord, WRITING } from './testing/tags.ts'
 import { presetStep, runPresetCommand } from './timer/presetScreen.ts'
+import { SETTINGS_WORDS } from './timer/settings.ts'
+import { SETTING_ROWS, SETTINGS_PAGE_WORDS } from './timer/settingsPage.ts'
 import { runTagChoice } from './timer/tagPicker.ts'
 import { MAX_TAGS } from './timer/tags.ts'
 import { TAGS_PAGE_WORDS } from './timer/tagsPage.ts'
@@ -53,7 +56,7 @@ function storeWithClock({ loaded = true } = {}) {
 /**
  * A started session log on a stand-in database that holds `todaySeconds` of
  * sessions for any day asked, whose saves fail if `failSaves`, and whose
- * saved timer is `savedTimer`, and whose tags are `tags`; with `failOpen`, the database can't be opened
+ * saved timer is `savedTimer`, and whose tags and setting records are `tags` and `settings`; with `failOpen`, the database can't be opened
  * at all; with `closeWith`, the connection then closes under the app for that
  * reason. With `tabs`, it runs on those tab fakes; otherwise uncoordinated.
  */
@@ -66,6 +69,7 @@ async function startedLog(
     closeWith = undefined as ClosedReason | undefined,
     savedTimer = undefined as unknown,
     tags = [] as unknown[],
+    settings = [] as unknown[],
     tabs = undefined as TabDevice | undefined,
   } = {},
 ): Promise<SessionLog> {
@@ -79,6 +83,8 @@ async function startedLog(
     readPresets: async () => [...ONLY_POMODORO],
     readTags: async () => [...tags],
     changeTags: async () => undefined,
+    readSettings: async () => [...settings],
+    saveSetting: async () => undefined,
     deleteTimer: async () => undefined,
     sessionsOn: async (localDate) => [
       {
@@ -180,6 +186,15 @@ function renderTagsPage(store: TimerStore, log: SessionLog): string {
         <TagsPage />
       </SessionLogContext>
     </TimerStoreContext>,
+  )
+}
+
+/** Server-renders the Settings page alone, on the given session log. */
+function renderSettingsPage(log: SessionLog): string {
+  return renderToString(
+    <SessionLogContext value={log}>
+      <SettingsPage />
+    </SessionLogContext>,
   )
 }
 
@@ -628,6 +643,98 @@ describe('App', () => {
     expect(tagNames(html)).toEqual(['AZ-104 study', 'Writing'])
     expect(html).not.toContain('tags-new')
     expect(html).not.toContain('<button')
+  })
+
+  it('hides the footer’s shortcut list while keyboard shortcuts are off; Today stays (D-115)', async () => {
+    const timer = storeWithClock()
+    const off = { name: 'keyboardShortcuts', value: false, updatedAt: '2026-12-08T13:00:00.000Z' }
+    const html = renderTimerPage(timer.store, await startedLog(timer, { todaySeconds: 45 * 60, settings: [off] }))
+
+    expect(html).not.toContain('timer-shortcuts')
+    expect(html).not.toContain('<kbd>')
+    expect(html).toContain('<p class="timer-today">')
+    expect(html).toMatch(/>45m</)
+    // On, the list is back.
+    const on = renderTimerPage(timer.store, await startedLog(timer, { todaySeconds: 45 * 60, settings: [{ ...off, value: true }] }))
+    expect(on).toContain('<ul class="timer-shortcuts" aria-label="Keyboard shortcuts">')
+  })
+
+  it('serves the Settings page at /settings, titled "Settings · Logbook" and marked in the sidebar; only its heading shows until the settings are read', () => {
+    const html = renderAt('/settings')
+
+    expect(html).toContain('<h1 class="page-title">Settings</h1>')
+    expect(linkTo(html, '/settings')).toContain('aria-current="page"')
+    expect(pageTitle(SETTINGS_PAGE_WORDS.title)).toBe('Settings · Logbook')
+    // Neither the switches nor the "can't be changed" message flash while the database opens.
+    expect(html).not.toContain('role="switch"')
+    expect(html).not.toContain(escaped(SETTINGS_WORDS.unreadable))
+    expect(html).not.toContain('Coming later')
+  })
+
+  it('shows "Alerts" with Chime and "Keyboard" with Keyboard shortcuts: each a switch named by its label, described by its description, on by default (spec 6.7, D-116)', async () => {
+    const timer = storeWithClock()
+    const html = renderSettingsPage(await startedLog(timer))
+
+    expect(html.match(/<h2 [^>]*class="settings-heading">[^<]*<\/h2>/g)).toEqual([
+      '<h2 id="settings-alerts-heading" class="settings-heading">Alerts</h2>',
+      '<h2 id="settings-keyboard-heading" class="settings-heading">Keyboard</h2>',
+    ])
+    expect(html).toContain('<section class="settings-section" aria-labelledby="settings-alerts-heading">')
+    for (const name of ['chime', 'keyboardShortcuts'] as const) {
+      const { label, description } = SETTING_ROWS[name]
+      expect(html).toContain(`<span id="setting-${name}-label" class="settings-label">${label}</span>`)
+      expect(html).toContain(`<p id="setting-${name}-description" class="settings-description">${description}</p>`)
+      const button = openingTag(html, 'button', `aria-labelledby="setting-${name}-label"`)
+      expect(button).toBe(
+        `<button type="button" role="switch" class="settings-switch has-tooltip" aria-checked="true" aria-labelledby="setting-${name}-label" aria-describedby="setting-${name}-description" data-greyed="false">`,
+      )
+    }
+    expect(html).not.toContain('aria-disabled')
+    expect(html).not.toContain('class="tooltip')
+    expect(html).not.toContain('settings-unreadable')
+    // The status regions are in the page before anything is read out.
+    expect(html).toContain('<p class="visually-hidden" role="status"></p><p class="visually-hidden" role="status"></p>')
+  })
+
+  it('shows a switch off when its stored value is false', async () => {
+    const timer = storeWithClock()
+    const off = { name: 'keyboardShortcuts', value: false, updatedAt: '2026-12-08T13:00:00.000Z' }
+    const html = renderSettingsPage(await startedLog(timer, { settings: [off] }))
+
+    expect(openingTag(html, 'button', 'setting-keyboardShortcuts-label')).toContain('aria-checked="false"')
+    expect(openingTag(html, 'button', 'setting-chime-label')).toContain('aria-checked="true"')
+  })
+
+  it('in a tab that went out of date, shows "Settings can’t be changed in this tab right now." in words and in a status region, above greyed switches showing the last values read (D-114)', async () => {
+    const timer = storeWithClock()
+    const off = { name: 'keyboardShortcuts', value: false, updatedAt: '2026-12-08T13:00:00.000Z' }
+    const log = await startedLog(timer, { settings: [off], closeWith: 'newer_version' })
+    expect(log.getSnapshot()).toMatchObject({ settings: null, lastReadSettings: { chime: true, keyboardShortcuts: false } })
+    const html = renderSettingsPage(log)
+    const words = escaped(SETTINGS_WORDS.unreadable)
+
+    expect(html).toContain(`<p class="settings-unreadable" aria-hidden="true">${words}</p>`)
+    expect(html).toContain(`<p class="visually-hidden" role="status">${words}</p>`)
+    const shortcuts = openingTag(html, 'button', 'setting-keyboardShortcuts-label')
+    expect(shortcuts).toContain('aria-checked="false"')
+    expect(shortcuts).toContain('aria-disabled="true"')
+    expect(shortcuts).toContain('data-greyed="true"')
+    // Still focusable: greyed with aria-disabled, never disabled.
+    expect(shortcuts).not.toMatch(/\sdisabled=/)
+    expect(openingTag(html, 'button', 'setting-chime-label')).toContain('aria-checked="true"')
+    expect(html.match(new RegExp(`<span class="tooltip tooltip-end" aria-hidden="true">${words}</span>`, 'g'))).toHaveLength(2)
+  })
+
+  it('with no database at all, shows the defaults, greyed out, under the same message (D-114)', async () => {
+    const timer = storeWithClock()
+    const html = renderSettingsPage(await startedLog(timer, { failOpen: true }))
+
+    expect(html).toContain(`<p class="settings-unreadable" aria-hidden="true">${escaped(SETTINGS_WORDS.unreadable)}</p>`)
+    for (const name of ['chime', 'keyboardShortcuts']) {
+      const button = openingTag(html, 'button', `setting-${name}-label`)
+      expect(button).toContain('aria-checked="true"')
+      expect(button).toContain('aria-disabled="true"')
+    }
   })
 
   it('shows "Page not found" with a link back to the timer for unknown paths', () => {

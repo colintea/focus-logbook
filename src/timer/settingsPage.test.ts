@@ -1,0 +1,195 @@
+import { describe, expect, it, vi } from 'vitest'
+import { heard } from '../testing/statusRegion.ts'
+import { DEFAULT_SETTINGS, type SettingName, type Settings, SETTINGS_WORDS } from './settings.ts'
+import {
+  runSettingsPageCommand,
+  SETTING_ROWS,
+  SETTINGS_PAGE_AT_REST,
+  SETTINGS_PAGE_WORDS,
+  SETTINGS_SECTIONS,
+  type SettingsLog,
+  type SettingsPage,
+  type SettingsPageEvent,
+  settingsPageContext,
+  settingsPageStep,
+  settingsPageView,
+} from './settingsPage.ts'
+
+// Spec 6.7 and 14, "Settings" (D-114, D-116): the rows and their words; a
+// change flips the switch and is saved; a failed save puts the switch back and
+// shows "Couldn't save the setting. Try again.", read out again when a retry
+// fails the same way, and gone at the next press; while settings can't be
+// read, the last values read (or the defaults) show, greyed out, read-only.
+
+const SHORTCUTS_OFF: Settings = { chime: true, keyboardShortcuts: false }
+const CHIME_OFF: Settings = { chime: false, keyboardShortcuts: true }
+
+/** The session log as the page reads it: settings read and ready, unless given. */
+function log(more: Partial<SettingsLog> = {}): SettingsLog {
+  return { status: 'ready', settings: DEFAULT_SETTINGS, lastReadSettings: DEFAULT_SETTINGS, settingsPending: false, ...more }
+}
+
+/** The page after these events, each against `context`. Returns every command too. */
+function run(events: readonly SettingsPageEvent[], from: SettingsLog = log(), page: SettingsPage = SETTINGS_PAGE_AT_REST) {
+  const context = settingsPageContext(from)
+  const commands = []
+  let current = page
+  for (const event of events) {
+    const result = settingsPageStep(current, event, context)
+    current = result.page
+    if (result.command !== null) {
+      commands.push(result.command)
+    }
+  }
+  return { page: current, commands, view: settingsPageView(current, context) }
+}
+
+/** A row of the view, by setting. */
+function rowOf(view: ReturnType<typeof settingsPageView>, name: SettingName) {
+  const row = view.sections.flatMap((section) => section.rows).find((candidate) => candidate.name === name)
+  if (row === undefined) {
+    throw new Error(`No row for ${name}.`)
+  }
+  return row
+}
+
+const toggle = (name: SettingName): SettingsPageEvent => ({ type: 'toggle', name })
+const failed = (name: SettingName): SettingsPageEvent => ({ type: 'saved', name, result: { type: 'failed' } })
+const applied = (name: SettingName): SettingsPageEvent => ({ type: 'saved', name, result: { type: 'applied' } })
+
+describe('what the Settings page shows (spec 6.7, D-116)', () => {
+  it('the title, then "Alerts" with Chime and "Keyboard" with Keyboard shortcuts, in their exact words', () => {
+    expect(SETTINGS_PAGE_WORDS.title).toBe('Settings')
+    const { view } = run([])
+    expect(view.loading).toBe(false)
+    expect(view.readOnly).toBe(false)
+    expect(view.sections.map((section) => [section.heading, section.rows.map((row) => row.label)])).toEqual([
+      ['Alerts', ['Chime']],
+      ['Keyboard', ['Keyboard shortcuts']],
+    ])
+    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(['alerts', 'keyboard'])
+    expect(SETTING_ROWS.chime.description).toBe('A soft sound when a focus session or a break ends.')
+    expect(SETTING_ROWS.keyboardShortcuts.description).toBe(
+      'Space starts or pauses, E edits the time, S stops or skips the break, T picks a tag. Turn them off if you use speech control, which can press them by accident.',
+    )
+  })
+
+  it('each switch shows the value in effect: on by default', () => {
+    expect(rowOf(run([]).view, 'chime')).toMatchObject({ checked: true, greyed: false, tooltip: null, problem: null })
+    expect(rowOf(run([], log({ settings: SHORTCUTS_OFF })).view, 'keyboardShortcuts').checked).toBe(false)
+    expect(rowOf(run([], log({ settings: CHIME_OFF })).view, 'chime').checked).toBe(false)
+  })
+
+  it('shows only the title while the database opens or the first read is under way, never the read-only message', () => {
+    for (const opening of [log({ status: 'opening', settings: null, lastReadSettings: null, settingsPending: true }), log({ settings: null, lastReadSettings: null, settingsPending: true })]) {
+      const { view } = run([], opening)
+      expect(view).toMatchObject({ loading: true, readOnly: false, sections: [] })
+    }
+  })
+})
+
+describe('changing a setting (D-114)', () => {
+  it('a press flips the switch at once and saves the new value', () => {
+    const { commands, view } = run([toggle('keyboardShortcuts')])
+    expect(commands).toEqual([{ type: 'save', name: 'keyboardShortcuts', value: false }])
+    expect(rowOf(view, 'keyboardShortcuts').checked).toBe(false)
+    expect(rowOf(view, 'chime').checked).toBe(true)
+  })
+
+  it('from off, a press saves on', () => {
+    expect(run([toggle('keyboardShortcuts')], log({ settings: SHORTCUTS_OFF })).commands).toEqual([{ type: 'save', name: 'keyboardShortcuts', value: true }])
+  })
+
+  it('once saved, the switch shows what the session log read back', () => {
+    const saving = run([toggle('chime')]).page
+    const after = settingsPageStep(saving, applied('chime'), settingsPageContext(log({ settings: CHIME_OFF })))
+    expect(after.command).toBeNull()
+    const view = settingsPageView(after.page, settingsPageContext(log({ settings: CHIME_OFF })))
+    expect(rowOf(view, 'chime')).toMatchObject({ checked: false, problem: null })
+    expect(view.spoken.text).toBe('')
+  })
+
+  it('a second press while that switch saves does nothing; the other switch still works', () => {
+    const { commands } = run([toggle('chime'), toggle('chime'), toggle('keyboardShortcuts')])
+    expect(commands).toEqual([
+      { type: 'save', name: 'chime', value: false },
+      { type: 'save', name: 'keyboardShortcuts', value: false },
+    ])
+  })
+
+  it('a change made in another tab shows at once: the switch follows the session log', () => {
+    const page = run([]).page
+    expect(rowOf(settingsPageView(page, settingsPageContext(log({ settings: SHORTCUTS_OFF }))), 'keyboardShortcuts').checked).toBe(false)
+  })
+})
+
+describe('a save that fails (D-114, D-109)', () => {
+  it('puts the switch back and says "Couldn\'t save the setting. Try again." under its row only, read out', () => {
+    const { page, view } = run([toggle('keyboardShortcuts'), failed('keyboardShortcuts')])
+    expect(rowOf(view, 'keyboardShortcuts')).toMatchObject({ checked: true, problem: SETTINGS_WORDS.saveFailed })
+    expect(rowOf(view, 'chime').problem).toBeNull()
+    expect(page.spoken).toEqual({ text: SETTINGS_WORDS.saveFailed, count: 1 })
+  })
+
+  it('a retry that fails the same way is read out again', () => {
+    const { page } = run([toggle('chime'), failed('chime')])
+    const again = run([toggle('chime'), failed('chime')], log(), page)
+    expect(again.page.spoken).toEqual({ text: SETTINGS_WORDS.saveFailed, count: 2 })
+    expect(heard([{ text: '', count: 0 }, page.spoken, again.page.spoken])).toEqual([SETTINGS_WORDS.saveFailed, SETTINGS_WORDS.saveFailed])
+  })
+
+  it('the message goes away at that switch’s next press', () => {
+    const { page } = run([toggle('chime'), failed('chime')])
+    const pressed = run([toggle('chime')], log(), page)
+    expect(rowOf(pressed.view, 'chime')).toMatchObject({ checked: false, problem: null })
+    expect(pressed.commands).toEqual([{ type: 'save', name: 'chime', value: false }])
+  })
+
+  it('a result for a switch that isn’t saving changes nothing', () => {
+    const { page } = run([failed('chime'), applied('keyboardShortcuts')])
+    expect(page).toEqual(SETTINGS_PAGE_AT_REST)
+  })
+})
+
+describe('while settings can’t be read (D-114)', () => {
+  const unreadable = (lastReadSettings: Settings | null) => log({ status: 'stepped_aside', settings: null, lastReadSettings })
+
+  it('shows the last values read, greyed out, with the reason as each switch’s tooltip', () => {
+    const { view } = run([], unreadable(SHORTCUTS_OFF))
+    expect(view.readOnly).toBe(true)
+    expect(rowOf(view, 'keyboardShortcuts')).toMatchObject({ checked: false, greyed: true, tooltip: SETTINGS_WORDS.unreadable })
+    expect(rowOf(view, 'chime')).toMatchObject({ checked: true, greyed: true })
+  })
+
+  it('shows the defaults if none were ever read (the database never opened)', () => {
+    const { view } = run([], log({ status: 'unavailable', settings: null, lastReadSettings: null }))
+    expect(view.readOnly).toBe(true)
+    expect(rowOf(view, 'keyboardShortcuts')).toMatchObject({ checked: true, greyed: true })
+    expect(rowOf(view, 'chime')).toMatchObject({ checked: true, greyed: true })
+  })
+
+  it('a press does nothing and saves nothing', () => {
+    const { commands, view, page } = run([toggle('keyboardShortcuts'), toggle('chime')], unreadable(SHORTCUTS_OFF))
+    expect(commands).toEqual([])
+    expect(page).toEqual(SETTINGS_PAGE_AT_REST)
+    expect(rowOf(view, 'keyboardShortcuts').checked).toBe(false)
+  })
+
+  it('a save that was under way when the tab went read-only shows the last values read, and no row message', () => {
+    const saving = run([toggle('keyboardShortcuts')]).page
+    const failedNow = settingsPageStep(saving, failed('keyboardShortcuts'), settingsPageContext(unreadable(DEFAULT_SETTINGS)))
+    const view = settingsPageView(failedNow.page, settingsPageContext(unreadable(DEFAULT_SETTINGS)))
+    expect(rowOf(view, 'keyboardShortcuts')).toMatchObject({ checked: true, greyed: true, problem: null })
+  })
+})
+
+describe('runSettingsPageCommand', () => {
+  it('saves through the session log and sends the result back as an event', async () => {
+    const changeSetting = vi.fn(async () => ({ type: 'failed' }) as const)
+    const dispatch = vi.fn()
+    runSettingsPageCommand({ changeSetting }, { type: 'save', name: 'chime', value: false }, dispatch)
+    await vi.waitFor(() => expect(dispatch).toHaveBeenCalledOnce())
+    expect(changeSetting).toHaveBeenCalledExactlyOnceWith('chime', false)
+    expect(dispatch).toHaveBeenCalledWith(failed('chime'))
+  })
+})

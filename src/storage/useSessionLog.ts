@@ -31,10 +31,14 @@ export function useSessionLogSource(): Pick<SessionLog, 'getSnapshot' | 'subscri
 
 /**
  * What a page can ask of the session log: Use here (D-81), the tag changes
- * from the tag picker and the Tags page (D-101, D-102), and the saved timer
- * record's session tag for the Tags page's delete confirmation (D-102).
+ * from the tag picker and the Tags page (D-101, D-102), the saved timer
+ * record's session tag for the Tags page's delete confirmation (D-102), and
+ * a setting change from the Settings page (D-114).
  */
-export function useSessionLogActions(): Pick<SessionLog, 'askForTimer' | 'addTag' | 'renameTag' | 'deleteTag' | 'readSessionTag'> {
-  const { askForTimer, addTag, renameTag, deleteTag, readSessionTag } = useLog()
-  return { askForTimer, addTag, renameTag, deleteTag, readSessionTag }
+export function useSessionLogActions(): Pick<
+  SessionLog,
+  'askForTimer' | 'addTag' | 'renameTag' | 'deleteTag' | 'readSessionTag' | 'changeSetting'
+> {
+  const { askForTimer, addTag, renameTag, deleteTag, readSessionTag, changeSetting } = useLog()
+  return { askForTimer, addTag, renameTag, deleteTag, readSessionTag, changeSetting }
 }

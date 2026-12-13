@@ -30,6 +30,7 @@ import {
   presetStep,
   runPresetCommand,
 } from '../timer/presetScreen.ts'
+import { settingsInEffect } from '../timer/settings.ts'
 import { keyTargetOf, shortcutFor, shortcutHints } from '../timer/shortcuts.ts'
 import {
   chosenTagName,
@@ -116,8 +117,10 @@ function ButtonFaces({ faces, current }: { faces: readonly TimerButtonFace[]; cu
  * editor, tag picker or discard prompt closes without applying anything
  * (D-98, D-101), and the shortcuts stop listening.
  *
- * Not here yet: Streak (phase 2), chime, notification and the shortcuts
- * setting (slice 10).
+ * The Keyboard shortcuts setting (D-115) is read from the session log at
+ * each key press, so a change in another tab applies at once.
+ *
+ * Not here yet: Streak (phase 2), chime and notification (slice 10b).
  */
 function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<boolean> }) {
   const { snapshot, store } = useTimer()
@@ -364,6 +367,8 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
       promptOpen: open.askingStop,
       presetEditorOpen: currentPresetEditor(latestPresetEditor.current, stateNow) !== null,
       tagPickerOpen: currentTagPicker(latestTagPicker.current, tagContextNow()) !== null,
+      // As the session log has it now: another tab's change applies at once, with no reload (D-114, D-115).
+      shortcutsOn: settingsInEffect(storageSnapshot()).keyboardShortcuts,
       view: now,
     })
     if (result.preventDefault) {
@@ -713,8 +718,8 @@ export function TimerPage() {
             {saveMessage}
           </p>
         )}
-        {/* Only where the shortcuts work: with the timer shown here (D-75, D-81). */}
-        {ready && (
+        {/* Only where the shortcuts work: with the timer shown here (D-75, D-81), and while they are on (D-115). Today stays on the right. */}
+        {ready && settingsInEffect(storage).keyboardShortcuts && (
           <ul className="timer-shortcuts" aria-label="Keyboard shortcuts">
             {shortcutHints(view).map((hint) => (
               <li key={hint.key}>
