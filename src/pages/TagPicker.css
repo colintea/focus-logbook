@@ -114,13 +114,13 @@
 /*
  * Just below the pill, centered on it, and always there: no flip above it,
  * so it opens in the same place every time, its list scrolling inside in the
- * space below if it must.
+ * space below if it must. 16 px from the window's sides (global.css, D-109).
  */
 @supports (position-area: bottom) {
   .tag-picker {
     inset: auto;
     max-height: calc(100% - var(--space-4));
-    margin: 6px 0 0;
+    margin-block: 6px 0;
     position-area: bottom;
     position-try-fallbacks: none;
   }

@@ -39,6 +39,21 @@ button {
   color: inherit;
 }
 
+/*
+ * Every popover placed next to its anchor (the popover shell, the tag picker)
+ * keeps at least 16 px from both sides of the window (spec 6.3, D-109). It is
+ * centered on its anchor with the margins counted in, and a box that would
+ * cross the window's edge is shifted back inside it, so equal margins leave
+ * the centered place alone and push the box in only as far as it must. Each
+ * popover sets its own margin above and below. A browser without anchor
+ * positioning keeps its own place for a popover: the middle of the window.
+ */
+@supports (position-area: bottom) {
+  [popover] {
+    margin-inline: var(--space-4);
+  }
+}
+
 /* Visible keyboard focus (spec 6.3). */
 :focus-visible {
   outline: 2px solid var(--color-accent);
