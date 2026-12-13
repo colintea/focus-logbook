@@ -193,11 +193,16 @@
 /*
  * Each run of the Up next line ("Session 3 ·", "AZ-104 study") is kept whole,
  * so a narrow window breaks the line only after a "·" (D-108). Two 21 px lines
- * fit the 44 px above. A run wider than a whole line would still wrap inside
- * itself rather than spill out.
+ * fit the 44 px above. A run wider than a whole line, a long tag name without
+ * spaces, breaks inside, so nothing scrolls sideways at 320 px (D-109):
+ * "anywhere" lets the run's box shrink to the line, where "break-word" would
+ * keep it as wide as its longest word. A run that fits on a line still moves
+ * to the next line whole, since its box is never narrower than its text when
+ * a whole line has room for it.
  */
 .timer-next-run {
   display: inline-block;
+  overflow-wrap: anywhere;
 }
 
 .timer-buttons {

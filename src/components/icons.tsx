@@ -193,16 +193,16 @@ export function SkipIcon({ className }: IconProps) {
 }
 
 /**
- * 14 px, for the pencil on the selected preset chip (D-97): a line pencil,
- * as in the mockup, a little heavier than the 18 px icons so it holds up at
- * the smaller size.
+ * A line pencil, as in the mockups, a little heavier than the 18 px icons so
+ * it holds up at the smaller size: 14 px on the selected preset chip (D-97),
+ * 16 px on a Tags page row (D-110).
  */
-export function PencilIcon({ className }: IconProps) {
+export function PencilIcon({ className, size = 14 }: IconProps & { size?: 14 | 16 }) {
   return (
     <svg
       className={className}
-      width="14"
-      height="14"
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -275,6 +275,18 @@ export function CheckIcon({ className }: IconProps) {
   return (
     <SmallIcon className={className} size={14} strokeWidth={2.2}>
       <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </SmallIcon>
+  )
+}
+
+/** 16 px, the bin on a Tags page row (D-110), with the pencil's line weight. */
+export function BinIcon({ className }: IconProps) {
+  return (
+    <SmallIcon className={className} size={16} strokeWidth={1.8}>
+      <path d="M4 7h16" />
+      <path d="M9 7V4.5h6V7" />
+      <path d="M6.5 7l1 12.5h9l1-12.5" />
+      <path d="M10 11v5.5M14 11v5.5" />
     </SmallIcon>
   )
 }

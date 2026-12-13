@@ -4,7 +4,9 @@ import { openDB } from 'idb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeChannels, FakeLocks, FakeTimeouts } from '../testing/fakeTabs.ts'
 import { type Clock, MINUTE, openedTab, openTab, type Tab, type TabOptions, toronto } from '../testing/logHarness.ts'
+import type { Announcement } from '../components/statusRegion.ts'
 import { ADDED_AT } from '../testing/presets.ts'
+import { heard } from '../testing/statusRegion.ts'
 import { AZ_104, tagRecord, WRITING } from '../testing/tags.ts'
 import { nextLine } from '../timer/display.ts'
 import {
@@ -247,6 +249,35 @@ describe('creating a tag from the picker (D-105, D-107)', () => {
 
     await screen.dispatch({ type: 'text', text: 'Spanis' })
     expect(screen.rows()).toEqual(['› Create tag “Spanis”'])
+  })
+
+  it('Enter again after a failed save tries again; failing the same way, it is read out again (D-109)', async () => {
+    const open = async (events: OpenEvents): Promise<LogbookStorage> => ({
+      ...(await openLogbook({ ...events, now: () => clock.now })),
+      changeTags: async () => {
+        throw new DOMException('The disk is full.', 'QuotaExceededError')
+      },
+    })
+    const tab = await openedTab({ clock, open })
+    const screen = new Screen(tab)
+    const changes = vi.spyOn(tab.log, 'addTag')
+    const spoken: Announcement[] = []
+    const listen = () => {
+      const view = tagPickerView(screen.picker as TagPicker, screen.context())
+      spoken.push({ text: view.status, count: view.statusCount })
+    }
+
+    screen.open()
+    await screen.dispatch({ type: 'text', text: 'Spanish' })
+    await screen.dispatch({ type: 'enter' })
+    listen()
+    await screen.dispatch({ type: 'enter' })
+    listen()
+
+    expect(changes).toHaveBeenCalledTimes(2)
+    expect(screen.rows()).toEqual([`› ${TAG_WORDS.saveFailed}`])
+    expect(heard(spoken)).toEqual([TAG_WORDS.saveFailed, TAG_WORDS.saveFailed])
+    expect(tab.log.getSnapshot().tags).toEqual([])
   })
 
   it('at 30 tags, another tab’s 30th makes this tab’s Create a refusal decided in the database; no 31st tag is saved', async () => {

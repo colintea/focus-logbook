@@ -25,13 +25,14 @@
 
 /*
  * Just below its anchor, centered on it, or just above when there isn't room
- * below. A browser without anchor positioning keeps its own place for a
- * popover: the middle of the window.
+ * below; 16 px from the window's sides (global.css, D-109). A browser without
+ * anchor positioning keeps its own place for a popover: the middle of the
+ * window.
  */
 @supports (position-area: bottom) {
   .popover-dialog {
     inset: auto;
-    margin: var(--space-2) 0;
+    margin-block: var(--space-2);
     position-area: bottom;
     position-try-fallbacks: flip-block;
   }
@@ -202,10 +203,17 @@
   font-size: var(--font-size-md);
 }
 
-/* The question takes the buttons' row: its words on the left, its answers on the right. */
+/*
+ * The question takes the buttons' row: its words on the left, its answers on
+ * the right. It holds a preset name, which moves to the next line whole and
+ * breaks inside only when wider than a whole line (D-109): "anywhere" lets
+ * the question shrink to the row instead of overflowing past its start.
+ */
 .popover-question-text {
+  min-width: 0;
   margin-right: auto;
   color: var(--color-text);
+  overflow-wrap: anywhere;
 }
 
 /* Inert while the question shows: it stays visible, but nothing in it reacts. */

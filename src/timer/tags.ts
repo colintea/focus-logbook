@@ -33,7 +33,7 @@ export const TAG_WORDS = {
   nameTooLong: 'At most 24 characters',
   nameTaken: 'You already have a tag with this name',
   tooMany: 'You can have up to 30 tags.',
-  /** A change that couldn't be saved, wherever it was made: the picker's Create row now, the Tags page in 9c (D-105). */
+  /** A change that couldn't be saved, wherever it was made: the picker's Create row and the Tags page (D-105). */
   saveFailed: "Couldn't save the tag. Try again.",
   /** Not worded in the spec: the picker and the Tags page only ever name tags in use. */
   unknownTag: "That tag doesn't exist.",
@@ -85,9 +85,12 @@ export type TagChange =
  * How to fix a name, or null if it can be saved: 1–24 characters once the
  * spaces at the ends are removed, and not the name of another tag in use,
  * ignoring case (names.ts, as for presets). A deleted tag's name is free
- * again. `renaming` is the tag being renamed, which may keep its own name.
+ * again. `renaming` is the tag being renamed, which may keep its own name in
+ * another letter case ("az-104 study" to "AZ-104 Study", D-110). The Tags
+ * page uses it to say what's wrong before saving; the changes below run it
+ * again inside the database transaction (D-103).
  */
-function nameError(name: string, tags: readonly Tag[], renaming: string | null): string | null {
+export function tagNameError(name: string, tags: readonly Tag[], renaming: string | null): string | null {
   const trimmed = trimName(name)
   if (trimmed === '') {
     return TAG_WORDS.enterName
@@ -108,7 +111,7 @@ export function addTag(tags: readonly Tag[], name: string, id: string, now: Inst
   if (tags.filter((tag) => !tag.deleted).length >= MAX_TAGS) {
     return { ok: false, error: TAG_WORDS.tooMany }
   }
-  const error = nameError(name, tags, null)
+  const error = tagNameError(name, tags, null)
   if (error !== null) {
     return { ok: false, error }
   }
@@ -128,7 +131,7 @@ export function renameTag(tags: readonly Tag[], id: string, name: string, now: I
   if (current === undefined) {
     return { ok: false, error: TAG_WORDS.unknownTag }
   }
-  const error = nameError(name, tags, id)
+  const error = tagNameError(name, tags, id)
   if (error !== null) {
     return { ok: false, error }
   }

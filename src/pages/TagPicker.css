@@ -9,24 +9,34 @@
  * primary text on the Lines color (D-101). It looks 28 px tall but takes a
  * press 44 px tall (::before), as in the edit popover (D-80). The picker opens
  * just below it (position-anchor below).
+ *
+ * A name wider than the line, a long one without spaces in a narrow window,
+ * breaks inside (D-109), and the pill grows taller rather than spill out
+ * sideways; one line keeps the 28 px look.
  */
 .tag-pill {
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 1.75rem; /* 28 px */
-  padding: 0 12px 0 10px;
+  max-width: 100%;
+  min-height: 1.75rem; /* 28 px */
+  padding: 4px 12px 4px 10px;
   border: none;
   border-radius: var(--radius-full);
   background-color: var(--color-line);
   color: var(--color-text);
   font-size: var(--font-size-sm); /* 13 px */
-  line-height: 1;
-  white-space: nowrap;
+  line-height: 1.25;
   cursor: pointer;
   anchor-name: --tag-pill;
   transition: background-color var(--duration-fast) ease;
+}
+
+/* "anywhere", so the text's box can shrink to the line instead of staying as wide as its longest word (D-109). */
+.tag-pill-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* The 44 px press area, centered on the pill (spec 6.3). */
@@ -42,7 +52,7 @@
 
 /* No tag: "Add tag" in secondary text, no fill, as the mockup draws it (D-101). */
 .tag-pill[data-chosen='false'] {
-  height: 2rem; /* 32 px */
+  min-height: 2rem; /* 32 px */
   padding: 0 10px;
   border-radius: var(--radius-md);
   background-color: transparent;
@@ -104,13 +114,13 @@
 /*
  * Just below the pill, centered on it, and always there: no flip above it,
  * so it opens in the same place every time, its list scrolling inside in the
- * space below if it must.
+ * space below if it must. 16 px from the window's sides (global.css, D-109).
  */
 @supports (position-area: bottom) {
   .tag-picker {
     inset: auto;
     max-height: calc(100% - var(--space-4));
-    margin: 6px 0 0;
+    margin-block: 6px 0;
     position-area: bottom;
     position-try-fallbacks: none;
   }

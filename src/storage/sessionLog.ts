@@ -65,6 +65,9 @@
  *   timer, drops a chosen tag that is no longer in use: a timer step, so it
  *   is saved. While they can't be read, the chosen tag is kept as it is, and
  *   the snapshot keeps the last list read, for its name only (D-106).
+ * - A Tags page in a tab that doesn't run the timer reads the saved timer
+ *   record when its delete confirmation opens, checked as on load, to learn
+ *   the tag of the session in progress (D-102).
  * - Adding, renaming and deleting a tag each run in one transaction that
  *   reads the stored tags again and runs the rules there, so two tabs can't
  *   both get past them (D-103). Once saved, the other tabs are told, with no
@@ -85,7 +88,7 @@ import {
 } from '../tabs/tabCoordinator.ts'
 import { POMODORO_ID } from '../timer/defaults.ts'
 import { checkStoredPresets, type Preset } from '../timer/presets.ts'
-import { type CheckedSavedTimer, checkSavedTimer, toSavedTimer } from '../timer/savedTimer.ts'
+import { type CheckedSavedTimer, checkSavedTimer, savedSessionTag, toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import {
   addTag as addTagRule,
@@ -149,6 +152,13 @@ export interface SessionLogSnapshot {
    * the timer: choosing a tag and the drop rule use `tags` alone (D-103).
    */
   readonly lastReadTags: readonly Tag[] | null
+  /**
+   * True until the first read of the tags has settled, whether it worked or
+   * not, or the database is known not to open. While the database opens and
+   * that read is under way, the Tags page shows nothing yet, rather than say
+   * the tags can't be read, as the Timer page waits for the saved timer (D-88).
+   */
+  readonly tagsPending: boolean
 }
 
 /** What became of a tag change (D-102, D-103). */
@@ -213,6 +223,14 @@ export interface SessionLog {
   readonly addTag: (name: string) => Promise<TagChangeResult>
   readonly renameTag: (tagId: string, name: string) => Promise<TagChangeResult>
   readonly deleteTag: (tagId: string) => Promise<TagChangeResult>
+  /**
+   * The tag of the session in progress as the saved timer record tells it,
+   * for a Tags page in a tab that doesn't run the timer (D-102): read now,
+   * after the storage work queued so far, and checked as on load (D-87).
+   * Settles with null when the record can't be read, fails a check, or holds
+   * no focus session running or paused with a tag.
+   */
+  readonly readSessionTag: () => Promise<string | null>
   /** Settles once the storage work queued so far, and any work it queued, is done. For tests. */
   readonly settled: () => Promise<void>
 }
@@ -365,6 +383,7 @@ export function createSessionLog({
     tab: 'starting',
     tags: null,
     lastReadTags: null,
+    tagsPending: true,
   }
   const listeners = new Set<() => void>()
 
@@ -447,6 +466,7 @@ export function createSessionLog({
       todaySeconds: null,
       // Sessions still waiting for a retry will never be saved here now.
       unsaved: pending.length > 0 ? 'stopped' : null,
+      tagsPending: false,
     })
     // The tags can't be read here now: the chosen tag is kept as it is (D-103).
     setTagsInUse(null)
@@ -487,13 +507,13 @@ export function createSessionLog({
       }
       if (isNewerDatabase(error)) {
         // Like stepping aside: same status and tooltip, Today hidden, and the tab is out of date (D-95).
-        update({ status: 'stepped_aside', todaySeconds: null, unsaved: unsavedNow() })
+        update({ status: 'stepped_aside', todaySeconds: null, unsaved: unsavedNow(), tagsPending: false })
         becomeOutOfDate()
         return
       }
       // Nothing tries to save from now on, and today's total can't be read (D-82, D-85).
       pending = []
-      update({ status: 'unavailable', todaySeconds: null, unsaved: null })
+      update({ status: 'unavailable', todaySeconds: null, unsaved: null, tagsPending: false })
       return
     }
     if (thisRun !== run || hasStoppedSaving(snapshot.status)) {
@@ -706,6 +726,7 @@ export function createSessionLog({
         }
         tagReadFailed = true
         setTagsInUse(null)
+        update({ tagsPending: false })
       }
       return
     }
@@ -719,6 +740,29 @@ export function createSessionLog({
       console.warn(`A saved tag was left out: it failed the "${check}" check.`)
     }
     setTagsInUse(tagsInUse(checked.tags))
+    update({ tagsPending: false })
+  }
+
+  /**
+   * The tag of the session in progress, from the saved timer record, checked
+   * as on load (savedSessionTag). Null when there is no database, or the
+   * record can't be read or fails a check; the record is never logged.
+   */
+  function readSessionTag(): Promise<string | null> {
+    return new Promise<string | null>((resolve) => {
+      enqueue(async () => {
+        const target = storage
+        if (target === null) {
+          resolve(null)
+          return
+        }
+        try {
+          resolve(savedSessionTag(await target.readTimer(), now()))
+        } catch {
+          resolve(null)
+        }
+      })
+    })
   }
 
   /**
@@ -999,6 +1043,7 @@ export function createSessionLog({
     addTag: (name) => changeTag((tags, at) => addTagRule(tags, name, newId(), at)),
     renameTag: (tagId, name) => changeTag((tags, at) => renameTagRule(tags, tagId, name, at)),
     deleteTag: (tagId) => changeTag((tags, at) => deleteTagRule(tags, tagId, at)),
+    readSessionTag,
     settled: async () => {
       let current: Promise<void>
       do {

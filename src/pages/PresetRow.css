@@ -165,11 +165,19 @@
   width: 100%;
 }
 
-/* The lengths in a 2×2 grid. */
+/*
+ * The lengths in a 2×2 grid whose columns shrink to fit the window (D-109):
+ * in a narrow one, the field gives up width so its unit ("sessions") stays
+ * whole beside it, and nothing scrolls sideways inside the editor.
+ */
 .preset-lengths {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4) var(--space-3);
+}
+
+.preset-lengths > .preset-field {
+  min-width: 0;
 }
 
 .preset-length {
@@ -179,12 +187,13 @@
 }
 
 .preset-number {
-  flex: none;
-  width: 4.5rem; /* 72 px */
+  flex: 0 1 4.5rem; /* 72 px, less when the column is narrower */
+  min-width: 0;
   padding: 0 10px;
 }
 
 .preset-unit {
+  flex: none;
   color: var(--color-text-secondary);
   font-size: 0.875rem; /* 14 px */
 }

@@ -3,16 +3,20 @@ import { StaticRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
 import { Sidebar } from './components/Sidebar.tsx'
+import { TagsPage } from './pages/TagsPage.tsx'
 import { TimerPage } from './pages/TimerPage.tsx'
+import { pageTitle } from './pages/usePageTitle.ts'
 import { type ClosedReason, DB_VERSION, type LogbookStorage } from './storage/db.ts'
 import { createSessionLog, type SessionLog, STORAGE_WORDS } from './storage/sessionLog.ts'
 import { SessionLogContext } from './storage/useSessionLog.ts'
 import { ANSWER_TIMEOUT_MS, TAB_WORDS, type TabDevice, TIMER_LOCK } from './tabs/tabCoordinator.ts'
 import { FakeLocks, FakeTimeouts } from './testing/fakeTabs.ts'
 import { DEEP_WORK, ONLY_POMODORO, POMODORO_AND_DEEP_WORK } from './testing/presets.ts'
-import { AZ_104, WRITING } from './testing/tags.ts'
+import { AZ_104, tagRecord, WRITING } from './testing/tags.ts'
 import { presetStep, runPresetCommand } from './timer/presetScreen.ts'
 import { runTagChoice } from './timer/tagPicker.ts'
+import { MAX_TAGS } from './timer/tags.ts'
+import { TAGS_PAGE_WORDS } from './timer/tagsPage.ts'
 import { createTimerStore, type TimerStore } from './timer/timerStore.ts'
 import { TimerStoreContext } from './timer/useTimer.ts'
 
@@ -163,6 +167,27 @@ function linkTo(html: string, path: string): string | undefined {
   return html.match(/<a\b[^>]*>/g)?.find((tag) => tag.includes(`href="${path}"`))
 }
 
+/** The first opening tag of an element with this name whose attributes contain `needle`. */
+function openingTag(html: string, name: string, needle: string): string | undefined {
+  return html.match(new RegExp(`<${name}\\b[^>]*>`, 'g'))?.find((tag) => tag.includes(needle))
+}
+
+/** Server-renders the Tags page alone, on the given timer store and session log. */
+function renderTagsPage(store: TimerStore, log: SessionLog): string {
+  return renderToString(
+    <TimerStoreContext value={store}>
+      <SessionLogContext value={log}>
+        <TagsPage />
+      </SessionLogContext>
+    </TimerStoreContext>,
+  )
+}
+
+/** The tag names in the Tags page's list, in order. */
+function tagNames(html: string): string[] {
+  return [...html.matchAll(/<span class="tags-name">([^<]*)<\/span>/g)].map((match) => match[1])
+}
+
 describe('App', () => {
   it('renders the shell with the Logbook wordmark, and no timer until the saved one has been read (D-88)', () => {
     // A server render is the first render: nothing has been read yet.
@@ -198,7 +223,7 @@ describe('App', () => {
   it('puts the quiet "Add tag" pill under the time with no tag chosen: named "Add tag", a timer control that opens a closed dialog (D-101, D-108)', () => {
     const html = renderTimerPage(storeWithClock().store)
     expect(html).toMatch(
-      /<button type="button" class="tag-pill" data-chosen="false" aria-label="Add tag" aria-haspopup="dialog" aria-expanded="false" data-timer-control=""><svg[^>]*width="14"[^]*?<\/svg>Add tag<\/button>/,
+      /<button type="button" class="tag-pill" data-chosen="false" aria-label="Add tag" aria-haspopup="dialog" aria-expanded="false" data-timer-control=""><svg[^>]*width="14"[^]*?<\/svg><span class="tag-pill-text">Add tag<\/span><\/button>/,
     )
     // The picker is in the page only while it is open.
     expect(html).not.toContain('class="tag-picker"')
@@ -211,7 +236,7 @@ describe('App', () => {
     expect(timer.store.setTag(AZ_104.id)).toBeNull()
     const html = renderTimerPage(timer.store, log)
     expect(html).toMatch(
-      /<button type="button" class="tag-pill" data-chosen="true" aria-label="Tag: AZ-104 study. Change tag" aria-haspopup="dialog" aria-expanded="false" data-timer-control=""><svg[^>]*width="12"[^]*?<\/svg>AZ-104 study<\/button>/,
+      /<button type="button" class="tag-pill" data-chosen="true" aria-label="Tag: AZ-104 study. Change tag" aria-haspopup="dialog" aria-expanded="false" data-timer-control=""><svg[^>]*width="12"[^]*?<\/svg><span class="tag-pill-text">AZ-104 study<\/span><\/button>/,
     )
   })
 
@@ -523,6 +548,86 @@ describe('App', () => {
     expect(html).toContain('Stats arrive in phase 2.')
     expect(linkTo(html, '/stats')).toContain('aria-current="page"')
     expect(linkTo(html, '/')).not.toContain('aria-current')
+  })
+
+  it('serves the Tags page at /tags, titled "Tags · Logbook" and marked in the sidebar; only its heading shows until the tags are read', () => {
+    const html = renderAt('/tags')
+
+    expect(html).toContain('<h1 class="page-title">Tags</h1>')
+    expect(linkTo(html, '/tags')).toContain('aria-current="page"')
+    expect(pageTitle(TAGS_PAGE_WORDS.title)).toBe('Tags · Logbook')
+    // Neither the field nor the "can't be changed" message flashes while the database opens.
+    expect(html).not.toContain('tags-count')
+    expect(html).not.toContain('tags-new')
+    expect(html).not.toContain(escaped(TAGS_PAGE_WORDS.unreadable))
+    expect(html).not.toContain('arrive in')
+  })
+
+  it('lists the tags A to Z under "2 of 30 tags", the New tag field and Add; each pencil and bin is named for its tag, with "Rename" and "Delete" tooltips (spec 6.6, D-110)', async () => {
+    const timer = storeWithClock()
+    const html = renderTagsPage(timer.store, await startedLog(timer, { tags: [WRITING, AZ_104] }))
+
+    expect(html).toContain('<p class="tags-count">2 of 30 tags</p>')
+    const field = openingTag(html, 'input', 'tags-new-field')
+    expect(field).toContain('aria-label="New tag"')
+    expect(field).toContain('placeholder="New tag"')
+    expect(field).not.toMatch(/readonly/i)
+    expect(field).not.toContain('aria-disabled')
+    expect(html).toContain('<button type="submit" class="tags-add has-tooltip">Add</button>')
+    expect(html).toContain('<ul class="tags-list" aria-label="Tags">')
+    expect(tagNames(html)).toEqual(['AZ-104 study', 'Writing'])
+    for (const name of ['AZ-104 study', 'Writing']) {
+      expect(html).toMatch(new RegExp(`aria-label="Rename ${name}"><svg.*?</svg><span class="tooltip" aria-hidden="true">Rename</span></button>`))
+      expect(html).toMatch(new RegExp(`aria-label="Delete ${name}"><svg.*?</svg><span class="tooltip tooltip-end" aria-hidden="true">Delete</span></button>`))
+    }
+    expect(html).not.toContain(TAGS_PAGE_WORDS.empty)
+    // The status regions are in the page before anything is read out.
+    expect(html).toContain('<p class="visually-hidden" role="status"></p><p class="visually-hidden" role="status"></p>')
+  })
+
+  it('with no tags, says so in one line under the field, with no list (D-110)', async () => {
+    const timer = storeWithClock()
+    const html = renderTagsPage(timer.store, await startedLog(timer))
+
+    expect(html).toContain('<p class="tags-count">0 of 30 tags</p>')
+    expect(html).toContain('tags-new-field')
+    expect(html).toContain('<p class="tags-empty">No tags yet. Add one here, or from the tag pill below the timer.</p>')
+    expect(html).not.toContain('tags-list')
+  })
+
+  it('at 30 tags, greys out the field and Add but keeps both focusable, with the limit under the field and as their tooltip (D-102, D-110)', async () => {
+    const timer = storeWithClock()
+    const thirty = Array.from({ length: MAX_TAGS }, (_, index) => tagRecord(index + 10, `tag ${String(index + 1).padStart(2, '0')}`))
+    const html = renderTagsPage(timer.store, await startedLog(timer, { tags: thirty }))
+
+    expect(html).toContain('<p class="tags-count">30 of 30 tags</p>')
+    const field = openingTag(html, 'input', 'tags-new-field')
+    // React writes the attribute as readOnly; HTML attribute names ignore case.
+    expect(field).toMatch(/\breadonly=""/i)
+    expect(field).toContain('aria-disabled="true"')
+    expect(field).toContain('aria-describedby="tags-new-message"')
+    const add = openingTag(html, 'button', 'tags-add')
+    expect(add).toContain('aria-disabled="true"')
+    expect(add).toContain('aria-describedby="tags-new-message"')
+    expect(`${field}${add}`).not.toMatch(/\sdisabled=/)
+    expect(html).toContain('<p id="tags-new-message" class="tags-message" data-limit="true">You can have up to 30 tags.</p>')
+    expect(html.match(/<span class="tooltip" aria-hidden="true">You can have up to 30 tags\.<\/span>/g)).toHaveLength(2)
+    expect(tagNames(html)).toHaveLength(30)
+  })
+
+  it('in a tab that went out of date, shows the last list read under "Tags can’t be changed in this tab right now.", in words and in a status region, with no field and no buttons (D-106)', async () => {
+    const timer = storeWithClock()
+    const log = await startedLog(timer, { tags: [AZ_104, WRITING], closeWith: 'newer_version' })
+    expect(log.getSnapshot()).toMatchObject({ tags: null, lastReadTags: [AZ_104, WRITING] })
+    const html = renderTagsPage(timer.store, log)
+    const words = escaped(TAGS_PAGE_WORDS.unreadable)
+
+    expect(html).toContain(`<p class="tags-unreadable" aria-hidden="true">${words}</p>`)
+    expect(html).toContain(`<p class="visually-hidden" role="status">${words}</p>`)
+    expect(html).toContain('<p class="tags-count">2 of 30 tags</p>')
+    expect(tagNames(html)).toEqual(['AZ-104 study', 'Writing'])
+    expect(html).not.toContain('tags-new')
+    expect(html).not.toContain('<button')
   })
 
   it('shows "Page not found" with a link back to the timer for unknown paths', () => {
