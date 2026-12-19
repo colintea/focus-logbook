@@ -75,7 +75,6 @@ describe('popOutView: the bar in every timer state (D-117)', () => {
       ring: 0,
       time: '25:00',
       mode: 'Focus',
-      modeRuns: ['Focus'],
       primary: { action: 'start', label: 'Start focus', icon: 'play' },
       secondary: null,
     })
@@ -92,14 +91,13 @@ describe('popOutView: the bar in every timer state (D-117)', () => {
       ring: 0.25,
       time: '18:45',
       mode: 'Focus',
-      modeRuns: ['Focus'],
       primary: { action: 'pause', label: 'Pause', icon: 'pause' },
       secondary: { action: 'stop', label: 'Stop', icon: 'stop' },
     })
     expect(shown.ring).toBe(t.view().progress)
   })
 
-  it('paused: Resume and Stop, "Focus · paused", and the ring stands still while paused (running time only)', () => {
+  it('paused: Resume and Stop, the label still just "Focus", and the ring stands still while paused (running time only)', () => {
     const t = timer()
     t.store.act('start')
     t.pass(5 * MINUTE)
@@ -112,8 +110,7 @@ describe('popOutView: the bar in every timer state (D-117)', () => {
       tone: 'focus',
       ring: 0.2,
       time: '20:00',
-      mode: 'Focus · paused',
-      modeRuns: ['Focus ·', 'paused'],
+      mode: 'Focus',
       primary: { action: 'resume', label: 'Resume', icon: 'play' },
       secondary: { action: 'stop', label: 'Stop', icon: 'stop' },
     })
@@ -133,13 +130,12 @@ describe('popOutView: the bar in every timer state (D-117)', () => {
       ring: 0,
       time: '05:00',
       mode: 'Short break',
-      modeRuns: ['Short break'],
       primary: { action: 'start', label: 'Start break', icon: 'play' },
       secondary: { action: 'skip', label: 'Skip break', icon: 'skip' },
     })
   })
 
-  it('break running and paused: Pause or Resume, Skip break, "Short break · paused"', () => {
+  it('break running and paused: Pause or Resume, Skip break, the label still just "Short break"', () => {
     const t = timer()
     t.completeFocus()
     t.store.act('start')
@@ -154,14 +150,13 @@ describe('popOutView: the bar in every timer state (D-117)', () => {
     })
     t.store.act('pause')
     expect(popOutView(t.view(), SCREEN_AT_REST)).toMatchObject({
-      mode: 'Short break · paused',
-      modeRuns: ['Short break ·', 'paused'],
+      mode: 'Short break',
       primary: { action: 'resume', label: 'Resume', icon: 'play' },
       secondary: { action: 'skip', label: 'Skip break', icon: 'skip' },
     })
   })
 
-  it('long break: "Long break", on offer, running and paused', () => {
+  it('long break: the label is "Long break" on offer, running and paused', () => {
     const t = timer()
     reachLongBreak(t)
     expect(popOutView(t.view(), SCREEN_AT_REST)).toMatchObject({ tone: 'break', time: '15:00', mode: 'Long break', primary: { label: 'Start break' } })
@@ -169,7 +164,54 @@ describe('popOutView: the bar in every timer state (D-117)', () => {
     t.pass(3 * MINUTE)
     expect(popOutView(t.view(), SCREEN_AT_REST)).toMatchObject({ ring: 0.2, time: '12:00', mode: 'Long break', primary: { label: 'Pause' } })
     t.store.act('pause')
-    expect(popOutView(t.view(), SCREEN_AT_REST)).toMatchObject({ mode: 'Long break · paused', modeRuns: ['Long break ·', 'paused'], primary: { label: 'Resume' } })
+    expect(popOutView(t.view(), SCREEN_AT_REST)).toMatchObject({ mode: 'Long break', primary: { action: 'resume', label: 'Resume', icon: 'play' } })
+  })
+
+  it('the label is exactly the mode name in every state, never with "paused" (D-117, refined in the PR #17 review)', () => {
+    const t = timer()
+    const labels: string[] = []
+    const record = (): void => {
+      const shown = popOutView(t.view(), SCREEN_AT_REST)
+      labels.push(`${t.view().mode} ${t.view().status}: ${shown.mode} / ${shown.primary.label}`)
+    }
+    record() // ready
+    t.store.act('start')
+    t.pass(1 * MINUTE)
+    record() // running
+    t.store.act('pause')
+    record() // paused
+    t.store.act('resume')
+    t.completeFocus()
+    record() // break on offer
+    t.store.act('start')
+    t.pass(1 * MINUTE)
+    record() // break running
+    t.store.act('pause')
+    record() // break paused
+    t.store.act('skip')
+    for (let session = 2; session <= 4; session += 1) {
+      t.completeFocus()
+      if (session < 4) {
+        t.store.act('skip')
+      }
+    }
+    record() // long break on offer
+    t.store.act('start')
+    t.pass(1 * MINUTE)
+    record() // long break running
+    t.store.act('pause')
+    record() // long break paused
+    expect(labels).toEqual([
+      'focus idle: Focus / Start focus',
+      'focus running: Focus / Pause',
+      'focus paused: Focus / Resume',
+      'short_break idle: Short break / Start break',
+      'short_break running: Short break / Pause',
+      'short_break paused: Short break / Resume',
+      'long_break idle: Long break / Start break',
+      'long_break running: Long break / Pause',
+      'long_break paused: Long break / Resume',
+    ])
   })
 
   it('shows the same time as the main timer, and keeps the ring between empty and full', () => {
@@ -353,7 +395,7 @@ describe('the discard question and focus in the pop-out (D-74, D-120)', () => {
     expect(popOutStep(SCREEN_AT_REST, { type: 'act', action: 'pause' }, t.view())).toEqual({ screen: SCREEN_AT_REST, command: null, focus: null })
   })
 
-  it('the question is per window: the pop-out asking leaves the main tab as it is, and a step closes it in both', () => {
+  it('the question is per window: the pop-out asking leaves the main tab as it is, a pause there leaves it open, and ending the session closes it in both', () => {
     const t = timer()
     t.store.act('start')
     t.pass(5 * MINUTE)
@@ -361,6 +403,13 @@ describe('the discard question and focus in the pop-out (D-74, D-120)', () => {
     let popOut = popOutStep(SCREEN_AT_REST, { type: 'act', action: 'stop' }, t.view()).screen
     expect(popOut.askingStop).toBe(true)
     expect(currentScreen(main, t.view()).askingStop).toBe(false)
+
+    // Pause and Resume from the main tab leave the pop-out's question open: it is still true (D-120, refined in the PR #17 review).
+    runScreenCommand(t.store, screenStep(main, { type: 'act', action: 'pause' }, t.view()).command)
+    expect(t.view().status).toBe('paused')
+    expect(currentScreen(popOut, t.view()).askingStop).toBe(true)
+    runScreenCommand(t.store, screenStep(main, { type: 'act', action: 'resume' }, t.view()).command)
+    expect(currentScreen(popOut, t.view()).askingStop).toBe(true)
 
     // The main tab asks too, then the pop-out's Discard ends the session: neither window still asks.
     main = screenStep(main, { type: 'act', action: 'stop' }, t.view()).screen

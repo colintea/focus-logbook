@@ -9,7 +9,10 @@
  * into the Picture-in-Picture window, from the same timer store: it is only
  * another view of the one timer (D-120). Its discard question uses
  * timerScreen.ts's screen state, one per window: each window asks for
- * itself, and a timer step closes the question in both (currentScreen).
+ * itself. Pausing or resuming from the other window leaves the question
+ * open; a step that ends or discards the session, or focused time reaching
+ * 15:00, closes it in both (currentScreen; D-120, refined in the PR #17
+ * review).
  */
 
 import { formatClock, modeName, type TimerAction, timerControls } from './display.ts'
@@ -23,8 +26,6 @@ export const POP_OUT_WORDS = {
   open: 'Pop out timer',
   /** The same button while the pop-out is open. */
   close: 'Close pop-out',
-  /** After the mode while paused: "Focus · paused". */
-  paused: 'paused',
   /** The pop-out window's title, which the browser may show in its frame. */
   windowTitle: 'Logbook',
   /** The bar's accessible name. */
@@ -66,14 +67,14 @@ export interface PopOutView {
   readonly ring: number
   /** The remaining time, as the main timer shows it ("24:13"). */
   readonly time: string
-  /** The mode in words, with "· paused" while paused: "Focus", "Short break · paused" (D-117). */
-  readonly mode: string
   /**
-   * The same words in the runs the bar keeps whole, each with the "·" that
-   * follows it ("Short break ·", "paused"), so in the narrow bar the label
-   * wraps only after a "·", as the Up next line does (D-108).
+   * The mode in words, the same in every state: "Focus", "Short break" or
+   * "Long break". It never says "paused": at 320 px that would wrap onto two
+   * lines, and paused already shows as the play icon, the time standing
+   * still and the button's name, "Resume" (D-117, refined in the PR #17
+   * review).
    */
-  readonly modeRuns: readonly string[]
+  readonly mode: string
   /** The round Start/Pause button in the ring: Start focus, Start break, Pause or Resume. */
   readonly primary: PopOutButton
   /**
@@ -103,15 +104,12 @@ export function popOutView(
   screen: ScreenState,
 ): PopOutView {
   const { primary, secondary } = timerControls(view)
-  const name = modeName(view.mode)
-  const paused = view.status === 'paused'
   return {
     asking: currentScreen(screen, view).askingStop,
     tone: view.mode === 'focus' ? 'focus' : 'break',
     ring: ringShare(view.progress),
     time: formatClock(view.remainingSeconds),
-    mode: paused ? `${name} · ${POP_OUT_WORDS.paused}` : name,
-    modeRuns: paused ? [`${name} ·`, POP_OUT_WORDS.paused] : [name],
+    mode: modeName(view.mode),
     primary: { action: primary.action, label: primary.label, icon: ICONS[primary.action] },
     secondary: secondary.enabled ? { action: secondary.action, label: secondary.label, icon: ICONS[secondary.action] } : null,
   }

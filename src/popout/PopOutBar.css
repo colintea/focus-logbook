@@ -111,17 +111,16 @@
   line-height: var(--line-height-tight);
 }
 
-/* "Short break · paused" wraps onto two lines rather than being cut off. */
+/*
+ * One line at 320 px in every state ("Short break" is the longest, D-117).
+ * With very large text it wraps between words rather than being cut off.
+ */
 .popout-mode {
   flex: 1;
   min-width: 0;
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
   line-height: 1.3;
-}
-
-.popout-mode-run {
-  white-space: nowrap;
 }
 
 /* A 44 px press area; the second one stays empty until Show more arrives (slice 11b). */
@@ -163,9 +162,10 @@
 }
 
 /*
- * "Discard this session?" in place of the bar (D-74), on one line so it
+ * "Discard this session?" in place of the bar (D-74), in one row so it
  * fits the bar's 60 px: the question, Keep going (outlined) and Discard
- * (text). Each button looks 32 px tall in a 44 px press area.
+ * (text). At 320 px the question wraps onto two short lines (D-117). Each
+ * button looks 32 px tall in a 44 px press area.
  */
 .popout-prompt {
   display: flex;

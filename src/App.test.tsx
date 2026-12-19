@@ -851,7 +851,7 @@ describe('the pop-out (spec 6.5; D-117, D-119)', () => {
     const html = renderPopOutBar(storeWithClock().store)
     expect(html).toContain('<div class="popout" data-tone="focus"><div class="popout-bar" role="group" aria-label="Timer">')
     expect(html).toMatch(/<button type="button" class="popout-primary" aria-label="Start focus" title="Start focus"><svg class="popout-ring" viewBox="0 0 100 100" aria-hidden="true">/)
-    expect(html).toContain('<p class="popout-time tabular-nums" role="timer">25:00</p><p class="popout-mode"><span class="popout-mode-run">Focus</span></p>')
+    expect(html).toContain('<p class="popout-time tabular-nums" role="timer">25:00</p><p class="popout-mode">Focus</p>')
     // No Stop before the session starts: a button that does nothing isn't drawn. The two slots are there.
     expect(html).toContain('<div class="popout-slot"></div><div class="popout-slot"></div>')
     expect(html).not.toContain('aria-label="Stop"')
@@ -862,7 +862,7 @@ describe('the pop-out (spec 6.5; D-117, D-119)', () => {
     expect(html).toContain('<p class="popout-status visually-hidden" role="status"></p>')
   })
 
-  it('the bar, running then paused: Pause or Resume, a Stop icon button, "Focus · paused", the ring filled to the share done', () => {
+  it('the bar, running then paused: Pause or Resume, a Stop icon button, the label still just "Focus", the ring filled to the share done', () => {
     const { store, clock } = storeWithClock()
     store.act('start')
     clock.now += 5 * 60_000
@@ -879,7 +879,7 @@ describe('the pop-out (spec 6.5; D-117, D-119)', () => {
     store.tick()
     html = renderPopOutBar(store)
     expect(html).toContain('aria-label="Resume" title="Resume"')
-    expect(html).toContain('<p class="popout-time tabular-nums" role="timer">20:00</p><p class="popout-mode"><span class="popout-mode-run">Focus ·</span> <span class="popout-mode-run">paused</span></p>')
+    expect(html).toContain('<p class="popout-time tabular-nums" role="timer">20:00</p><p class="popout-mode">Focus</p>')
     expect(html).toContain('stroke-dasharray="20 100"')
   })
 
@@ -891,7 +891,7 @@ describe('the pop-out (spec 6.5; D-117, D-119)', () => {
     const html = renderPopOutBar(store)
     expect(html).toContain('<div class="popout" data-tone="break">')
     expect(html).toContain('aria-label="Start break" title="Start break"')
-    expect(html).toContain('<p class="popout-time tabular-nums" role="timer">05:00</p><p class="popout-mode"><span class="popout-mode-run">Short break</span></p>')
+    expect(html).toContain('<p class="popout-time tabular-nums" role="timer">05:00</p><p class="popout-mode">Short break</p>')
     expect(html).toContain('aria-label="Skip break" title="Skip break"')
   })
 })

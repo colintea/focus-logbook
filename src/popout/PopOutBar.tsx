@@ -1,4 +1,4 @@
-import { type ComponentType, Fragment, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { type ComponentType, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { PauseIcon, PlayIcon, SkipIcon, StopIcon } from '../components/icons.tsx'
 import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { useSessionLogSource } from '../storage/useSessionLog.ts'
@@ -36,8 +36,9 @@ function keyTargetIn(window: Window, target: EventTarget | null): FocusedElement
  * popOut.ts and timerScreen.ts, and it acts on the main tab's timer store.
  *
  * It keeps its own discard question (one per window): Stop under 15 minutes
- * replaces the bar with "Discard this session?" (D-74), and a timer step
- * closes it in both windows. Space and S work while the pop-out has focus,
+ * replaces the bar with "Discard this session?" (D-74). Pausing or resuming
+ * from the main tab leaves it open; a step that ends or discards the session
+ * closes it in both windows (D-120). Space and S work while the pop-out has focus,
  * from a listener on the pop-out's window; the main tab's own listener never
  * hears them (D-120). Its status region reads out the same announcements as
  * the main tab's (D-107, D-109).
@@ -197,15 +198,8 @@ export function PopOutBar({ window: popOut }: { readonly window: Window }) {
           <p className="popout-time tabular-nums" role="timer">
             {shown.time}
           </p>
-          {/* Each run stays whole, so the label wraps only after a "·" (D-108). They never reorder: keyed by position. */}
-          <p className="popout-mode">
-            {shown.modeRuns.map((run, index) => (
-              <Fragment key={index}>
-                {index > 0 ? ' ' : null}
-                <span className="popout-mode-run">{run}</span>
-              </Fragment>
-            ))}
-          </p>
+          {/* The mode only, never "paused": the play icon, the still time and "Resume" show that (D-117). */}
+          <p className="popout-mode">{shown.mode}</p>
           <div className="popout-slot">
             {secondary !== null && SecondaryIcon !== null && (
               // Keyed by what it does: Stop and Skip break are different buttons, so focus never carries from one to the other.
