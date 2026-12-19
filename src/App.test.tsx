@@ -713,9 +713,13 @@ describe('App', () => {
     const html = renderSettingsPage(log)
     const words = escaped(SETTINGS_WORDS.unreadable)
 
-    expect(html).toContain(`<p class="settings-unreadable" aria-hidden="true">${words}</p>`)
+    expect(html).toContain(`<p id="settings-unreadable-notice" class="settings-unreadable" aria-hidden="true">${words}</p>`)
     expect(html).toContain(`<p class="visually-hidden" role="status">${words}</p>`)
     const shortcuts = openingTag(html, 'button', 'setting-keyboardShortcuts-label')
+    // Described by its description and the notice, so a switch focused later says why it is greyed (D-116).
+    expect(shortcuts).toContain('aria-describedby="setting-keyboardShortcuts-description settings-unreadable-notice"')
+    expect(openingTag(html, 'button', 'setting-chime-label')).toContain('aria-describedby="setting-chime-description settings-unreadable-notice"')
+    expect(html.match(/id="settings-unreadable-notice"/g)).toHaveLength(1)
     expect(shortcuts).toContain('aria-checked="false"')
     expect(shortcuts).toContain('aria-disabled="true"')
     expect(shortcuts).toContain('data-greyed="true"')
@@ -729,11 +733,12 @@ describe('App', () => {
     const timer = storeWithClock()
     const html = renderSettingsPage(await startedLog(timer, { failOpen: true }))
 
-    expect(html).toContain(`<p class="settings-unreadable" aria-hidden="true">${escaped(SETTINGS_WORDS.unreadable)}</p>`)
+    expect(html).toContain(`<p id="settings-unreadable-notice" class="settings-unreadable" aria-hidden="true">${escaped(SETTINGS_WORDS.unreadable)}</p>`)
     for (const name of ['chime', 'keyboardShortcuts']) {
       const button = openingTag(html, 'button', `setting-${name}-label`)
       expect(button).toContain('aria-checked="true"')
       expect(button).toContain('aria-disabled="true"')
+      expect(button).toContain(`aria-describedby="setting-${name}-description settings-unreadable-notice"`)
     }
   })
 

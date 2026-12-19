@@ -4,6 +4,7 @@ import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../sto
 import { SETTINGS_WORDS } from '../timer/settings.ts'
 import {
   runSettingsPageCommand,
+  SETTINGS_IDS,
   SETTINGS_PAGE_AT_REST,
   SETTINGS_PAGE_WORDS,
   type SettingRowView,
@@ -19,26 +20,26 @@ import './SettingsPage.css'
 /**
  * One setting's row (D-116): its name and description on the left, its
  * switch on the right. The switch is a real button with role="switch",
- * named by the row's label and described by its description; screen readers
- * read out its state, so a change needs no announcement of its own. While
- * settings can't be read, it is greyed out but stays focusable, with the
- * reason as its tooltip, and a press does nothing (D-114).
+ * named by the row's label and described by its description, plus the
+ * read-only notice while greyed or the row's failed-save message while it
+ * shows (row.describedBy); screen readers read out its state, so a change
+ * needs no announcement of its own. While settings can't be read, it is
+ * greyed out but stays focusable, with the reason as its tooltip, and a
+ * press does nothing (D-114).
  */
-function SettingRow({ row, dispatch }: { readonly row: SettingRowView; readonly dispatch: (event: SettingsPageEvent) => void }) {
-  const labelId = `setting-${row.name}-label`
-  const descriptionId = `setting-${row.name}-description`
+export function SettingRow({ row, dispatch }: { readonly row: SettingRowView; readonly dispatch: (event: SettingsPageEvent) => void }) {
   return (
     <li className="settings-row">
       <div className="settings-text">
-        <span id={labelId} className="settings-label">
+        <span id={row.labelId} className="settings-label">
           {row.label}
         </span>
-        <p id={descriptionId} className="settings-description">
+        <p id={row.descriptionId} className="settings-description">
           {row.description}
         </p>
-        {/* Read out from the page's status region when it appears, again if it repeats (D-109). */}
+        {/* Read out from the page's status region when it appears, again if it repeats (D-109), and part of the switch's description while it shows (D-116). */}
         {row.problem !== null && (
-          <p className="settings-message" aria-hidden="true">
+          <p id={row.problemId ?? undefined} className="settings-message" aria-hidden="true">
             {row.problem}
           </p>
         )}
@@ -48,8 +49,8 @@ function SettingRow({ row, dispatch }: { readonly row: SettingRowView; readonly 
         role="switch"
         className="settings-switch has-tooltip"
         aria-checked={row.checked}
-        aria-labelledby={labelId}
-        aria-describedby={descriptionId}
+        aria-labelledby={row.labelId}
+        aria-describedby={row.describedBy}
         aria-disabled={row.greyed ? true : undefined}
         data-greyed={row.greyed}
         onClick={() => dispatch({ type: 'toggle', name: row.name })}
@@ -107,9 +108,9 @@ export function SettingsPage() {
 
       {!view.loading && (
         <div className="settings-body">
-          {/* Read out from the status region below when it appears. */}
+          {/* Read out from the status region below when it appears, and part of each greyed switch's description (D-116). */}
           {view.readOnly && (
-            <p className="settings-unreadable" aria-hidden="true">
+            <p id={SETTINGS_IDS.unreadable} className="settings-unreadable" aria-hidden="true">
               {SETTINGS_WORDS.unreadable}
             </p>
           )}

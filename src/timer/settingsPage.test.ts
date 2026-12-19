@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS, type SettingName, type Settings, SETTINGS_WORDS } fro
 import {
   runSettingsPageCommand,
   SETTING_ROWS,
+  SETTINGS_IDS,
   SETTINGS_PAGE_AT_REST,
   SETTINGS_PAGE_WORDS,
   SETTINGS_SECTIONS,
@@ -180,6 +181,74 @@ describe('while settings can’t be read (D-114)', () => {
     const failedNow = settingsPageStep(saving, failed('keyboardShortcuts'), settingsPageContext(unreadable(DEFAULT_SETTINGS)))
     const view = settingsPageView(failedNow.page, settingsPageContext(unreadable(DEFAULT_SETTINGS)))
     expect(rowOf(view, 'keyboardShortcuts')).toMatchObject({ checked: true, greyed: true, problem: null })
+  })
+})
+
+describe('what describes each switch (D-116, refined in the PR #15 review)', () => {
+  const unreadable = log({ status: 'stepped_aside', settings: null, lastReadSettings: SHORTCUTS_OFF })
+
+  it('the ids that tie a switch to its words', () => {
+    expect(SETTINGS_IDS.label('chime')).toBe('setting-chime-label')
+    expect(SETTINGS_IDS.description('chime')).toBe('setting-chime-description')
+    expect(SETTINGS_IDS.message('keyboardShortcuts')).toBe('setting-keyboardShortcuts-message')
+    expect(SETTINGS_IDS.unreadable).toBe('settings-unreadable-notice')
+  })
+
+  it('normally: named by its label, described by its description only', () => {
+    const { view } = run([])
+    for (const name of ['chime', 'keyboardShortcuts'] as const) {
+      expect(rowOf(view, name)).toMatchObject({
+        labelId: `setting-${name}-label`,
+        descriptionId: `setting-${name}-description`,
+        problemId: null,
+        describedBy: `setting-${name}-description`,
+      })
+    }
+  })
+
+  it('while its save is under way: still its description only', () => {
+    const { view } = run([toggle('chime')])
+    expect(rowOf(view, 'chime').describedBy).toBe('setting-chime-description')
+  })
+
+  it('greyed (settings can’t be read): its description, then the read-only notice, on every switch', () => {
+    const { view } = run([], unreadable)
+    for (const name of ['chime', 'keyboardShortcuts'] as const) {
+      expect(rowOf(view, name)).toMatchObject({ problemId: null, describedBy: `setting-${name}-description settings-unreadable-notice` })
+    }
+  })
+
+  it('greyed with nothing ever read (no database): the same', () => {
+    const { view } = run([], log({ status: 'unavailable', settings: null, lastReadSettings: null }))
+    expect(rowOf(view, 'keyboardShortcuts').describedBy).toBe('setting-keyboardShortcuts-description settings-unreadable-notice')
+  })
+
+  it('after a failed save: its description, then that row’s message; the other switch keeps its description only', () => {
+    const { view } = run([toggle('keyboardShortcuts'), failed('keyboardShortcuts')])
+    expect(rowOf(view, 'keyboardShortcuts')).toMatchObject({
+      problem: SETTINGS_WORDS.saveFailed,
+      problemId: 'setting-keyboardShortcuts-message',
+      describedBy: 'setting-keyboardShortcuts-description setting-keyboardShortcuts-message',
+    })
+    expect(rowOf(view, 'chime')).toMatchObject({ problemId: null, describedBy: 'setting-chime-description' })
+  })
+
+  it('a retry that fails the same way keeps the message in the description', () => {
+    const { view } = run([toggle('chime'), failed('chime'), toggle('chime'), failed('chime')])
+    expect(rowOf(view, 'chime').describedBy).toBe('setting-chime-description setting-chime-message')
+  })
+
+  it('the message leaves the description when it goes, at that switch’s next press, and stays gone once saved', () => {
+    const pressedAgain = run([toggle('chime'), failed('chime'), toggle('chime')])
+    expect(rowOf(pressedAgain.view, 'chime')).toMatchObject({ problem: null, problemId: null, describedBy: 'setting-chime-description' })
+    const savedNow = run([toggle('chime'), failed('chime'), toggle('chime'), applied('chime')])
+    expect(rowOf(savedNow.view, 'chime').describedBy).toBe('setting-chime-description')
+  })
+
+  it('a failed save in a tab that then goes read-only: the notice, not the hidden message', () => {
+    const failedPage = run([toggle('chime'), failed('chime')]).page
+    const view = settingsPageView(failedPage, settingsPageContext(unreadable))
+    expect(rowOf(view, 'chime')).toMatchObject({ problemId: null, describedBy: 'setting-chime-description settings-unreadable-notice' })
   })
 })
 

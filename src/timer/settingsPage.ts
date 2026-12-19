@@ -44,6 +44,18 @@ export const SETTINGS_SECTIONS: readonly { readonly id: string; readonly heading
   { id: 'keyboard', heading: 'Keyboard', rows: ['keyboardShortcuts'] },
 ]
 
+/**
+ * The ids that tie each switch to the words around it (D-116): its label
+ * names it; its description, and while they show the read-only notice and
+ * its row's failed-save message, describe it.
+ */
+export const SETTINGS_IDS = {
+  label: (name: SettingName) => `setting-${name}-label`,
+  description: (name: SettingName) => `setting-${name}-description`,
+  message: (name: SettingName) => `setting-${name}-message`,
+  unreadable: 'settings-unreadable-notice',
+} as const
+
 // --- What the page needs ---------------------------------------------------
 
 /** The session log's snapshot as the Settings page reads it. */
@@ -106,12 +118,24 @@ export interface SettingRowView {
   readonly tooltip: string | null
   /** Under the row: why its last change didn't happen, or null. */
   readonly problem: string | null
+  readonly labelId: string
+  readonly descriptionId: string
+  /** The id of the problem under the row, or null when there is none. */
+  readonly problemId: string | null
+  /**
+   * The switch's aria-describedby: its description, then the read-only notice
+   * while it is greyed, or its row's problem while that shows (D-116). Both
+   * are aria-hidden on the page, as their words are also read out from a
+   * status region when they appear (D-109); a description still reads them,
+   * so a switch focused later says why it is greyed or what went wrong.
+   */
+  readonly describedBy: string
 }
 
 export interface SettingsPageView {
   /** Nothing to show yet but the title. */
   readonly loading: boolean
-  /** Settings can't be read: the message above the greyed switches (D-114). */
+  /** Settings can't be read: the message above the greyed switches (D-114), with the id that describes them (D-116). */
   readonly readOnly: boolean
   readonly sections: readonly { readonly id: string; readonly heading: string; readonly rows: readonly SettingRowView[] }[]
   readonly spoken: Spoken
@@ -120,14 +144,23 @@ export interface SettingsPageView {
 /** What the page shows for the settings as they are now. */
 export function settingsPageView(page: SettingsPage, context: SettingsPageContext): SettingsPageView {
   const readOnly = !context.loading && context.settings === null
-  const rowOf = (name: SettingName): SettingRowView => ({
-    name,
-    ...SETTING_ROWS[name],
-    checked: readOnly ? context.inEffect[name] : (page.saving[name] ?? context.inEffect[name]),
-    greyed: readOnly,
-    tooltip: readOnly ? SETTINGS_WORDS.unreadable : null,
-    problem: readOnly ? null : (page.problems[name] ?? null),
-  })
+  const rowOf = (name: SettingName): SettingRowView => {
+    const problem = readOnly ? null : (page.problems[name] ?? null)
+    const problemId = problem === null ? null : SETTINGS_IDS.message(name)
+    const extra = readOnly ? SETTINGS_IDS.unreadable : problemId
+    return {
+      name,
+      ...SETTING_ROWS[name],
+      checked: readOnly ? context.inEffect[name] : (page.saving[name] ?? context.inEffect[name]),
+      greyed: readOnly,
+      tooltip: readOnly ? SETTINGS_WORDS.unreadable : null,
+      problem,
+      labelId: SETTINGS_IDS.label(name),
+      descriptionId: SETTINGS_IDS.description(name),
+      problemId,
+      describedBy: extra === null ? SETTINGS_IDS.description(name) : `${SETTINGS_IDS.description(name)} ${extra}`,
+    }
+  }
   return {
     loading: context.loading,
     readOnly,
