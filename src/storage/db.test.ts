@@ -9,7 +9,7 @@ import { pomodoroPreset } from '../timer/presets.ts'
 import { type SavedTimer, toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import { addTag, checkStoredTags, type Tag, TAG_WORDS } from '../timer/tags.ts'
-import { createTimerState, startTimer } from '../timer/timer.ts'
+import { createTimerState, setTag, startTimer } from '../timer/timer.ts'
 import { type ClosedReason, DB_NAME, DB_VERSION, type LogbookStorage, openLogbook, type TagWrite, TIMER_KEY, UPGRADES } from './db.ts'
 
 /** When the tests open the database: Pomodoro, added by the version 3 upgrade, gets this time. */
@@ -45,7 +45,7 @@ function record(id: string, localDate = '2026-12-10', focusedSeconds = 1500): Se
 }
 
 /** Reads a store directly, around the module under test. */
-async function rawAll(store: 'sessions' | 'presets' | 'timer' | 'tags' | 'meta'): Promise<unknown[]> {
+async function rawAll(store: 'sessions' | 'presets' | 'timer' | 'tags' | 'meta' | 'settings'): Promise<unknown[]> {
   const db = await openDB(DB_NAME)
   try {
     return await db.getAll(store)
@@ -62,13 +62,18 @@ function timerRecord(): SavedTimer {
 }
 
 describe('the logbook database (D-85)', () => {
-  it('creates version 4: a sessions store keyed by id and indexed on the local date, a meta store, a timer store, a presets store keyed by id holding Pomodoro, and an empty tags store keyed by id', async () => {
+  it('creates version 5: a sessions store keyed by id and indexed on the local date, a meta store, a timer store, a presets store keyed by id holding Pomodoro, an empty tags store keyed by id, and an empty settings store keyed by name', async () => {
     const storage = await open()
     storage.close()
 
     const db = await openDB(DB_NAME)
-    expect(db.version).toBe(4)
-    expect([...db.objectStoreNames]).toEqual(['meta', 'presets', 'sessions', 'tags', 'timer'])
+    expect(db.version).toBe(5)
+    expect([...db.objectStoreNames]).toEqual(['meta', 'presets', 'sessions', 'settings', 'tags', 'timer'])
+    const settings = db.transaction('settings').store
+    expect(settings.keyPath).toBe('name')
+    expect([...settings.indexNames]).toEqual([])
+    // No default records: a missing record means the default (D-114).
+    expect(await settings.getAll()).toEqual([])
     const tags = db.transaction('tags').store
     expect(tags.keyPath).toBe('id')
     expect([...tags.indexNames]).toEqual([])
@@ -90,7 +95,7 @@ describe('the logbook database (D-85)', () => {
 
   it('has one upgrade step per version', () => {
     expect(DB_VERSION).toBe(UPGRADES.length)
-    expect(DB_VERSION).toBe(4)
+    expect(DB_VERSION).toBe(5)
   })
 
   it('saving the same session twice leaves one record (put, keyed by the UUID)', async () => {
@@ -309,7 +314,7 @@ describe('upgrading from version 2 to 3 (D-85, D-91, D-93)', () => {
 
     const db = await openDB(DB_NAME)
     expect(db.version).toBe(DB_VERSION)
-    expect([...db.objectStoreNames]).toEqual(['meta', 'presets', 'sessions', 'tags', 'timer'])
+    expect([...db.objectStoreNames]).toEqual(['meta', 'presets', 'sessions', 'settings', 'tags', 'timer'])
     db.close()
   })
 
@@ -389,7 +394,7 @@ describe('upgrading from version 3 to 4 (D-85, D-104)', () => {
     v3.close()
     const before = await everything()
 
-    const after = await open()
+    const after = await open({ version: 4 })
     expect(await after.readTags()).toEqual([])
     expect(await after.readTimer()).toEqual(running)
     after.close()
@@ -413,7 +418,7 @@ describe('upgrading from version 3 to 4 (D-85, D-104)', () => {
     await open({ version: 3, onClosed })
 
     const onBlocked = vi.fn()
-    const upgraded = await within(open({ onBlocked }), 'Opening version 4')
+    const upgraded = await within(open({ version: 4, onBlocked }), 'Opening version 4')
 
     expect(onClosed).toHaveBeenCalledExactlyOnceWith('newer_version')
     expect(onBlocked).not.toHaveBeenCalled()
@@ -425,6 +430,110 @@ describe('upgrading from version 3 to 4 (D-85, D-104)', () => {
   it('an 8b tab can no longer open the database once it is version 4', async () => {
     ;(await open()).close()
     await expect(open({ version: 3 })).rejects.toThrow(expect.objectContaining({ name: 'VersionError' }))
+  })
+})
+
+/** A focus session with AZ-104 study chosen, started at 09:00 Toronto time on 2026-12-10, in the saved timer's format version 3 (D-104). */
+function taggedTimerRecord(): SavedTimer {
+  const at = Date.parse('2026-12-10T14:00:00Z')
+  const context = { now: at, timeZone: 'America/Toronto', newId: () => 'unused' }
+  const tagged = setTag(createTimerState(ONLY_POMODORO), AZ_104.id, [AZ_104], context).state
+  return toSavedTimer(startTimer(tagged, context).state, at)
+}
+
+describe('upgrading from version 4 to 5 (D-85, D-114)', () => {
+  it('a version 4 database (slice 9c) mid-session with a tag, with sessions, meta, presets (one deleted, one broken), tags (one deleted) and a format 3 timer record: every record is unchanged, and an empty settings store is added', async () => {
+    // As 9c left it: version 4, two sessions saved, Pomodoro deleted and a preset added, a broken preset written in
+    // the Console, a tag in use and a deleted one, and a focus session with that tag under way.
+    ;(await open({ version: 4 })).close()
+    const running = taggedTimerRecord()
+    expect(running).toMatchObject({ version: 3, state: { tagId: AZ_104.id, timer: { mode: 'focus', countdown: { status: 'running' } } } })
+    const v4 = await openDB(DB_NAME, 4)
+    await v4.put('sessions', record('3f2c9a4e-0000-4000-8000-000000000001', '2026-12-09'))
+    await v4.put('sessions', { ...record('3f2c9a4e-0000-4000-8000-000000000002', '2026-12-10', 3000), tagId: AZ_104.id })
+    await v4.put('meta', '2026-12-01T12:00:00.000Z', 'persistRequestedAt')
+    await v4.put('presets', { ...pomodoroPreset(OPENED_AT), deleted: true, updatedAt: '2026-12-10T13:30:00.000Z' })
+    await v4.put('presets', DEEP_WORK)
+    await v4.put('presets', { id: '00000000-0000-4000-8000-0000000000bb', name: 42, focusMinutes: 'long' })
+    await v4.put('tags', AZ_104)
+    await v4.put('tags', READING_DELETED)
+    await v4.put('timer', running, TIMER_KEY)
+    expect([...v4.objectStoreNames]).toEqual(['meta', 'presets', 'sessions', 'tags', 'timer'])
+    v4.close()
+    const before = await everything()
+    expect(before.tags).toHaveLength(2)
+    expect(before.presets).toHaveLength(3)
+
+    const after = await open()
+    expect(await after.readSettings()).toEqual([])
+    expect(await after.readTimer()).toEqual(running)
+    expect(await after.readTags()).toEqual([AZ_104, READING_DELETED])
+    after.close()
+
+    const upgraded = await everything()
+    expect(upgraded).toEqual({ ...before, settings: [] })
+    const db = await openDB(DB_NAME)
+    expect(db.version).toBe(5)
+    expect([...db.objectStoreNames]).toEqual(['meta', 'presets', 'sessions', 'settings', 'tags', 'timer'])
+    db.close()
+  })
+
+  it('a version 4 connection left open (9c, which steps aside) closes at once, and the version 5 open completes', async () => {
+    ;(await open({ version: 4 })).close()
+    const v4 = await openDB(DB_NAME, 4)
+    await v4.put('sessions', record('kept'))
+    v4.close()
+
+    // A tab still on 9c: its connection steps aside for a newer version (the same code as 9c's).
+    const onClosed = vi.fn<(reason: ClosedReason) => void>()
+    await open({ version: 4, onClosed })
+
+    const onBlocked = vi.fn()
+    const upgraded = await within(open({ onBlocked }), 'Opening version 5')
+
+    expect(onClosed).toHaveBeenCalledExactlyOnceWith('newer_version')
+    expect(onBlocked).not.toHaveBeenCalled()
+    expect((await upgraded.sessionsOn('2026-12-10')).map((session) => session.id)).toEqual(['kept'])
+    expect(await upgraded.readSettings()).toEqual([])
+    upgraded.close()
+  })
+
+  it('a 9c tab can no longer open the database once it is version 5', async () => {
+    ;(await open()).close()
+    await expect(open({ version: 4 })).rejects.toThrow(expect.objectContaining({ name: 'VersionError' }))
+  })
+})
+
+describe('settings in the database (D-114)', () => {
+  it('saves one record per setting, keyed by its name: saving again replaces it, and the other stays missing', async () => {
+    const storage = await open()
+    await storage.saveSetting({ name: 'keyboardShortcuts', value: false, updatedAt: '2026-12-10T14:00:00.000Z' })
+    await storage.saveSetting({ name: 'keyboardShortcuts', value: true, updatedAt: '2026-12-10T14:05:00.000Z' })
+    expect(await storage.readSettings()).toEqual([{ name: 'keyboardShortcuts', value: true, updatedAt: '2026-12-10T14:05:00.000Z' }])
+    storage.close()
+    expect(await rawAll('settings')).toEqual([{ name: 'keyboardShortcuts', value: true, updatedAt: '2026-12-10T14:05:00.000Z' }])
+  })
+
+  it('reads back every record as stored, broken ones included, unchecked', async () => {
+    ;(await open()).close()
+    const db = await openDB(DB_NAME)
+    await db.put('settings', { name: 'chime', value: 'false', updatedAt: 'yesterday' })
+    await db.put('settings', { name: 'volume', value: 11 })
+    db.close()
+    const storage = await open()
+    expect(await storage.readSettings()).toEqual([
+      { name: 'chime', value: 'false', updatedAt: 'yesterday' },
+      { name: 'volume', value: 11 },
+    ])
+    storage.close()
+  })
+
+  it('a save that fails saves nothing and rejects', async () => {
+    const storage = await open()
+    // A record without its key can't be stored: the transaction is aborted.
+    await expect(storage.saveSetting({ value: false } as never)).rejects.toThrow()
+    expect(await storage.readSettings()).toEqual([])
+    storage.close()
   })
 })
 

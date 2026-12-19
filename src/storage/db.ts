@@ -9,6 +9,7 @@ import { type DBSchema, type IDBPDatabase, type IDBPTransaction, openDB, type St
 import { type Preset, pomodoroPreset } from '../timer/presets.ts'
 import type { SavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
+import type { SettingRecord } from '../timer/settings.ts'
 import type { Tag } from '../timer/tags.ts'
 
 export const DB_NAME = 'logbook'
@@ -43,6 +44,13 @@ interface LogbookSchema extends DBSchema {
    * checked (checkStoredTags); the app writes Tag records.
    */
   tags: { key: string; value: unknown }
+  /**
+   * Settings, one record per setting keyed by its name (D-114). A setting
+   * with no record has its default. Typed as unknown because what is read
+   * back is untrusted until checked (checkStoredSettings); the app writes
+   * SettingRecord records.
+   */
+  settings: { key: string; value: unknown }
 }
 
 /** One upgrade step. `at` is when the upgrade runs, in milliseconds, for the records a step adds. */
@@ -58,7 +66,7 @@ type UpgradeStep = (
  * older version runs only the steps it is missing, so existing records stay.
  * Steps are never changed once released: a change is a new step. Each slice
  * adds the store it first needs (D-85): `timer` (7b), `presets` (8), `tags`
- * (9), `settings` (10).
+ * (9), `settings` (10a).
  */
 export const UPGRADES: readonly UpgradeStep[] = [
   // Version 1 (slice 7a): saved sessions, and the meta store.
@@ -82,6 +90,11 @@ export const UPGRADES: readonly UpgradeStep[] = [
   // It also ships saved timer format version 3 (D-95, D-104), which needs nothing here: older records are read as they are.
   (db) => {
     db.createObjectStore('tags', { keyPath: 'id' })
+  },
+  // Version 5 (slice 10a): settings keyed by their name, with no records (D-114). A missing record means the
+  // default, so none is written here: phase 3 must never upload a default as a change. No saved timer format change.
+  (db) => {
+    db.createObjectStore('settings', { keyPath: 'name' })
   },
 ]
 
@@ -139,6 +152,10 @@ export interface LogbookStorage {
    * can't be saved, or if `decide` throws.
    */
   readonly changeTags: (decide: (stored: readonly unknown[]) => TagWrite) => Promise<void>
+  /** Every setting record exactly as stored, unchecked (D-114). */
+  readonly readSettings: () => Promise<unknown[]>
+  /** Saves one setting's record in one transaction (D-114), replacing the one with its name. */
+  readonly saveSetting: (record: SettingRecord) => Promise<void>
   /** Deletes the saved timer record (one that failed its checks, D-87). */
   readonly deleteTimer: () => Promise<void>
   /** The saved sessions whose local date (D-10) is `localDate`, through the index. */
@@ -275,6 +292,11 @@ export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked, n
     readTimer: () => db.get('timer', TIMER_KEY),
     readPresets: () => db.getAll('presets'),
     readTags: () => db.getAll('tags'),
+    readSettings: () => db.getAll('settings'),
+    saveSetting: (record) =>
+      inOneTransaction(['settings'], (transaction, writes) => {
+        writes.push(transaction.objectStore('settings').put(record))
+      }),
     deleteTimer: async () => {
       await db.delete('timer', TIMER_KEY)
     },

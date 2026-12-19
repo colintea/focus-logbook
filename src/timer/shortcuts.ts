@@ -1,6 +1,7 @@
 /**
  * Keyboard shortcuts on the Timer page (spec 6.2, D-75): Space start / pause,
- * E edit time, S stop / skip break, T tag (D-101).
+ * E edit time, S stop / skip break, T tag (D-101). The Keyboard shortcuts
+ * setting turns them off (D-76, D-115).
  *
  * A pure function from a key press, and where it happened, to the screen
  * event it means, so every rule is tested here (D-69). The Timer page listens
@@ -81,6 +82,14 @@ export interface ShortcutContext {
   readonly presetEditorOpen: boolean
   /** The tag picker is open (D-101). Its own keys (Up, Down, Enter, Esc, Tab) are handled by the picker. */
   readonly tagPickerOpen: boolean
+  /**
+   * The Keyboard shortcuts setting (D-76, D-115). Off, Space, E, S and T do
+   * nothing, Space on a greyed-out control included, and none of them is
+   * kept from the browser: keys that act on the focused control work as
+   * usual. Esc in the discard prompt still keeps going: it is the prompt's
+   * own key, not a character shortcut (D-74).
+   */
+  readonly shortcutsOn: boolean
   readonly view: Pick<TimerView, 'mode' | 'status'>
 }
 
@@ -109,6 +118,12 @@ const IGNORED: ShortcutResult = Object.freeze({ event: null, preventDefault: fal
  * is the shortcut instead, and the browser's own press is prevented, so it
  * starts or pauses exactly once (D-99). Anywhere else Space never scrolls the
  * page, even when it is ignored.
+ *
+ * With the Keyboard shortcuts setting off (D-115), no key is a shortcut, and
+ * nothing is prevented: Space on a focused button presses it, Space on a
+ * greyed-out control presses it too (which does nothing, like a click), and
+ * Space elsewhere does what the browser does. Only Esc in the discard prompt
+ * still keeps going.
  */
 export function shortcutFor(press: KeyPress, context: ShortcutContext): ShortcutResult {
   const isSpace = press.key === ' '
@@ -118,14 +133,15 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
   if (isSpace && context.target === 'space_control') {
     return IGNORED
   }
-  const ignored: ShortcutResult = isSpace ? { event: null, preventDefault: true } : IGNORED
+  // Off, a key that isn't handled is left to the browser (D-115).
+  const ignored: ShortcutResult = isSpace && context.shortcutsOn ? { event: null, preventDefault: true } : IGNORED
   if (context.editOpen || context.presetEditorOpen || context.tagPickerOpen) {
     return ignored
   }
   if (context.promptOpen) {
     return press.key === 'Escape' ? { event: { type: 'keep_going' }, preventDefault: true } : ignored
   }
-  if (press.repeat) {
+  if (!context.shortcutsOn || press.repeat) {
     return ignored
   }
   const { primary, secondary } = timerControls(context.view)

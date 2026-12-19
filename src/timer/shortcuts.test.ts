@@ -41,15 +41,17 @@ interface Where {
   readonly promptOpen?: boolean
   readonly presetEditorOpen?: boolean
   readonly tagPickerOpen?: boolean
+  /** The Keyboard shortcuts setting (D-115); on unless given. */
+  readonly shortcutsOn?: boolean
 }
 
 /** A key press on the Timer page, with the popovers, the picker and the prompt closed and focus on the page itself unless given. */
 function shortcut(
   state: string,
   key: KeyPress,
-  { target = 'other', editOpen = false, promptOpen = false, presetEditorOpen = false, tagPickerOpen = false }: Where = {},
+  { target = 'other', editOpen = false, promptOpen = false, presetEditorOpen = false, tagPickerOpen = false, shortcutsOn = true }: Where = {},
 ) {
-  return shortcutFor(key, { target, editOpen, promptOpen, presetEditorOpen, tagPickerOpen, view: STATES[state] })
+  return shortcutFor(key, { target, editOpen, promptOpen, presetEditorOpen, tagPickerOpen, shortcutsOn, view: STATES[state] })
 }
 
 /** The states during focus, where T opens the tag picker, and during a break, where it does nothing (D-101). */
@@ -222,6 +224,69 @@ describe('guards, in every timer state', () => {
 
   it('Shift doesn’t block a shortcut (Shift+S, or Caps Lock, gives "S")', () => {
     expect(shortcut('break running', press('S'))).toEqual({ event: act('skip'), preventDefault: true })
+  })
+})
+
+// Spec 14, "Shortcuts setting" (D-76, D-115): with the setting off, Space, E,
+// S and T do nothing in every timer state, Space on a greyed-out preset
+// control included; keys that act on the focused control are left to the
+// browser (nothing is prevented); Esc in the discard prompt still keeps going.
+describe('with keyboard shortcuts off (D-115)', () => {
+  const off = { shortcutsOn: false } as const
+  const KEYS = [' ', 'e', 'E', 's', 'S', 't', 'T']
+  const greyed = keyTargetOf({ tagName: 'BUTTON', type: 'button', ariaDisabled: 'true' })
+
+  it.each(STATE_NAMES)('%s: Space, E, S and T do nothing, and the browser keeps each key, on the page and on a greyed-out chip', (state) => {
+    for (const key of KEYS) {
+      expect(shortcut(state, press(key), off), `"${key}" on the page`).toEqual(IGNORED)
+      expect(shortcut(state, press(key), { ...off, target: greyed }), `"${key}" on a greyed-out chip`).toEqual(IGNORED)
+      expect(shortcut(state, press(key, { repeat: true }), off), `"${key}" held`).toEqual(IGNORED)
+    }
+  })
+
+  it('Space on a greyed-out chip, pencil or + Preset neither starts nor pauses: the control’s own press, which does nothing, is not prevented (D-99, D-115)', () => {
+    expect(greyed).toBe('other')
+    for (const state of ['running', 'paused', 'break running', 'break paused']) {
+      expect(shortcut(state, press(' '), { ...off, target: greyed })).toEqual(IGNORED)
+    }
+  })
+
+  it.each(STATE_NAMES)('%s: Space on a focused button is left to that button, which still presses it', (state) => {
+    expect(shortcut(state, press(' '), { ...off, target: 'space_control' })).toEqual(IGNORED)
+    expect(shortcut(state, press('Enter'), { ...off, target: 'space_control' })).toEqual(IGNORED)
+  })
+
+  it.each(STATE_NAMES)('%s: Enter, Esc, Tab and the arrows are left to the browser and the control with focus', (state) => {
+    for (const target of ['other', 'space_control', 'field'] as const) {
+      for (const key of ['Enter', 'Escape', 'Tab', 'ArrowDown', 'ArrowUp']) {
+        expect(shortcut(state, press(key), { ...off, target })).toEqual(IGNORED)
+      }
+    }
+  })
+
+  it('the popovers, the preset editor and the tag picker keep their own keys: nothing is prevented, Space and Esc included', () => {
+    for (const where of [{ editOpen: true }, { presetEditorOpen: true }, { tagPickerOpen: true }]) {
+      for (const target of ['field', 'space_control', 'other'] as const) {
+        for (const key of [...KEYS, 'Escape', 'Enter', 'Tab', 'ArrowDown']) {
+          expect(shortcut('ready', press(key), { ...off, ...where, target })).toEqual(IGNORED)
+        }
+      }
+    }
+  })
+
+  it.each(STATE_NAMES)('%s: in the discard prompt, Esc still keeps going (the prompt’s own key, not a character shortcut); Space and the letters do nothing', (state) => {
+    const keepGoing = { event: { type: 'keep_going' }, preventDefault: true }
+    expect(shortcut(state, press('Escape'), { ...off, promptOpen: true })).toEqual(keepGoing)
+    expect(shortcut(state, press('Escape'), { ...off, promptOpen: true, target: 'space_control' })).toEqual(keepGoing)
+    for (const key of KEYS) {
+      expect(shortcut(state, press(key), { ...off, promptOpen: true })).toEqual(IGNORED)
+    }
+  })
+
+  it('turned back on, every key works again at once (the setting is read at each press)', () => {
+    expect(shortcut('running', press(' '), off)).toEqual(IGNORED)
+    expect(shortcut('running', press(' '))).toEqual({ event: act('pause'), preventDefault: true })
+    expect(shortcut('running', press(' '), { target: greyed })).toEqual({ event: act('pause'), preventDefault: true })
   })
 })
 

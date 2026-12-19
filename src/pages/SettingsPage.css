@@ -1,0 +1,197 @@
+/*
+ * The Settings page (spec 6.7; D-116). Layout and sizes follow mockup option
+ * A on the design canvas (row "Settings page options (slice 10)"): the plain
+ * style of the Tags and Stats pages, sections with 15 px headings, rows on
+ * the page divided by lines in the Lines color, no card. Colors come from
+ * tokens only; the switch's pairs are in the contrast test (D-116).
+ */
+
+.settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+/* The sections, left-aligned, up to 560 px wide (D-116). */
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+  width: 100%;
+  max-width: 35rem; /* 560 px */
+}
+
+/* While settings can't be read (D-114): the message above the greyed switches, as on the Tags page. */
+.settings-unreadable {
+  padding: var(--space-3) 14px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 0.875rem; /* 14 px */
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 15 px semibold (D-116). */
+.settings-heading {
+  padding-left: 2px;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.settings-list {
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--color-line);
+  list-style: none;
+}
+
+/* At least 64 px, a line above each row (D-116). */
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 4rem; /* 64 px */
+  padding: var(--space-3) 0 var(--space-3) 2px;
+  border-top: 1px solid var(--color-line);
+}
+
+/* The name and description take what the switch leaves, and wrap in a narrow window. */
+.settings-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.settings-label {
+  display: block;
+  font-size: var(--font-size-md);
+}
+
+.settings-description {
+  margin-top: 3px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+/* A save that failed (D-114), under the description, in primary text like the Tags page's messages. */
+.settings-message {
+  margin-top: 6px;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+
+/*
+ * The switch (D-116): a 52 × 44 px press area around a 40 × 24 px track with
+ * a 1.5 px outline and a 15 px knob. Keyboard focus gets the ring from
+ * global.css around the press area.
+ */
+.settings-switch {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 3.25rem; /* 52 px */
+  height: var(--size-hit);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  cursor: pointer;
+}
+
+.settings-track {
+  display: flex;
+  align-items: center;
+  width: 2.5rem; /* 40 px */
+  height: 1.5rem; /* 24 px */
+  padding: 0 3px;
+  border: 1.5px solid var(--color-text-secondary);
+  border-radius: var(--radius-full);
+  background-color: var(--color-surface);
+}
+
+.settings-knob {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background-color: var(--color-text-secondary);
+  transition: transform var(--duration-fast) ease-out;
+}
+
+/* On: the accent track and an on-accent knob, at the right end (40 − 3 border − 6 padding − 15 knob = 16 px). */
+.settings-switch[aria-checked='true'] .settings-track {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent);
+}
+
+.settings-switch[aria-checked='true'] .settings-knob {
+  background-color: var(--color-on-accent);
+  transform: translateX(16px);
+}
+
+/* Greyed out while settings can't be read (D-114): text-inactive, as the greyed chips (D-96). */
+.settings-switch[data-greyed='true'] {
+  cursor: default;
+}
+
+.settings-switch[data-greyed='true'] .settings-track {
+  border-color: var(--color-text-inactive);
+  background-color: transparent;
+}
+
+.settings-switch[data-greyed='true'] .settings-knob {
+  background-color: var(--color-text-inactive);
+}
+
+.settings-switch[data-greyed='true'][aria-checked='true'] .settings-track {
+  background-color: var(--color-text-inactive);
+}
+
+.settings-switch[data-greyed='true'][aria-checked='true'] .settings-knob {
+  background-color: var(--color-surface);
+}
+
+/* High contrast (Windows): the system colors, so the track and the knob still show which way it is. */
+@media (forced-colors: active) {
+  .settings-track {
+    forced-color-adjust: none;
+    border-color: ButtonText;
+    background-color: Canvas;
+  }
+
+  .settings-knob {
+    background-color: ButtonText;
+  }
+
+  .settings-switch[aria-checked='true'] .settings-track {
+    border-color: Highlight;
+    background-color: Highlight;
+  }
+
+  .settings-switch[aria-checked='true'] .settings-knob {
+    background-color: HighlightText;
+  }
+
+  .settings-switch[data-greyed='true'] .settings-track {
+    border-color: GrayText;
+  }
+
+  .settings-switch[data-greyed='true'] .settings-knob {
+    background-color: GrayText;
+  }
+
+  .settings-switch[data-greyed='true'][aria-checked='true'] .settings-track {
+    background-color: GrayText;
+  }
+
+  .settings-switch[data-greyed='true'][aria-checked='true'] .settings-knob {
+    background-color: Canvas;
+  }
+}
