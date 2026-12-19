@@ -17,7 +17,9 @@ export const DB_NAME = 'logbook'
 /** Small values about this device. */
 export type MetaKey =
   /** When the app last asked for persistent storage, UTC ISO 8601 (D-83). */
-  'persistRequestedAt'
+  | 'persistRequestedAt'
+  /** When the app asked for the notification permission, UTC ISO 8601 (D-113). No upgrade: meta takes any key. */
+  | 'notificationsAskedAt'
 
 /** The one key in the `timer` store. */
 export const TIMER_KEY = 'current'
@@ -163,6 +165,9 @@ export interface LogbookStorage {
   /** When persistent storage was last requested, in milliseconds since the epoch, or null if never (D-83). */
   readonly persistRequestedAt: () => Promise<number | null>
   readonly setPersistRequestedAt: (at: number) => Promise<void>
+  /** When the notification permission was asked for on this device, in milliseconds since the epoch, or null if never (D-113). */
+  readonly notificationsAskedAt: () => Promise<number | null>
+  readonly setNotificationsAskedAt: (at: number) => Promise<void>
   readonly close: () => void
 }
 
@@ -272,6 +277,17 @@ export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked, n
     await Promise.all([...writes, transaction.done])
   }
 
+  /** A time kept in the meta store, or null if there is none or it isn't a time. */
+  async function readTime(key: MetaKey): Promise<number | null> {
+    const stored: unknown = await db.get('meta', key)
+    const at = typeof stored === 'string' ? Date.parse(stored) : Number.NaN
+    return Number.isFinite(at) ? at : null
+  }
+
+  async function saveTime(key: MetaKey, at: number): Promise<void> {
+    await db.put('meta', new Date(at).toISOString(), key)
+  }
+
   return {
     saveStep: (step) =>
       inOneTransaction(['sessions', 'presets', 'timer'], (transaction, writes) => {
@@ -301,14 +317,10 @@ export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked, n
       await db.delete('timer', TIMER_KEY)
     },
     sessionsOn: (localDate) => db.getAllFromIndex('sessions', 'localDate', localDate),
-    persistRequestedAt: async () => {
-      const stored = await db.get('meta', 'persistRequestedAt')
-      const at = stored === undefined ? Number.NaN : Date.parse(stored)
-      return Number.isFinite(at) ? at : null
-    },
-    setPersistRequestedAt: async (at) => {
-      await db.put('meta', new Date(at).toISOString(), 'persistRequestedAt')
-    },
+    persistRequestedAt: () => readTime('persistRequestedAt'),
+    setPersistRequestedAt: (at) => saveTime('persistRequestedAt', at),
+    notificationsAskedAt: () => readTime('notificationsAskedAt'),
+    setNotificationsAskedAt: (at) => saveTime('notificationsAskedAt', at),
     close: () => {
       // Closed by the app: not a reason to report.
       closed = true

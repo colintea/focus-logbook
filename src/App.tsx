@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router'
+import { AlertsProvider } from './alerts/AlertsProvider.tsx'
 import { Sidebar } from './components/Sidebar.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
 import { PlaceholderPage } from './pages/PlaceholderPage.tsx'
@@ -16,23 +17,27 @@ import './App.css'
  * TimerProvider sits around every page, so a running timer carries on while
  * another page is open. SessionLogProvider saves its counted sessions, and
  * gives the sidebar its status and the timer footer Today's total (D-82, D-85).
+ * AlertsProvider plays the chime and shows the notification when a run ends
+ * (D-111 to D-113).
  */
 function App() {
   return (
     <TimerProvider>
       <SessionLogProvider>
-        <div className="app">
-          <Sidebar />
-          <main className="app-main">
-            <Routes>
-              <Route path="/" element={<TimerPage />} />
-              <Route path="/stats" element={<PlaceholderPage title="Stats" message="Stats arrive in phase 2." />} />
-              <Route path="/tags" element={<TagsPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
-          </main>
-        </div>
+        <AlertsProvider>
+          <div className="app">
+            <Sidebar />
+            <main className="app-main">
+              <Routes>
+                <Route path="/" element={<TimerPage />} />
+                <Route path="/stats" element={<PlaceholderPage title="Stats" message="Stats arrive in phase 2." />} />
+                <Route path="/tags" element={<TagsPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="*" element={<NotFoundPage />} />
+              </Routes>
+            </main>
+          </div>
+        </AlertsProvider>
       </SessionLogProvider>
     </TimerProvider>
   )

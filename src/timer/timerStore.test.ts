@@ -343,3 +343,66 @@ describe('announce (D-99)', () => {
     expect(store.getSnapshot()).toBe(before)
   })
 })
+
+describe('run ends, for the alert (D-111)', () => {
+  it('counts each end once, with when it really ended, when it was noticed and what comes next', () => {
+    const { store, clock } = storeWithClock()
+    expect(store.getSnapshot()).toMatchObject({ endCount: 0, lastEnd: null })
+    store.act('start')
+    clock.now = T0 + 25 * MINUTE + 1500
+    store.tick()
+
+    const { endCount, lastEnd } = store.getSnapshot()
+    expect(endCount).toBe(1)
+    expect(lastEnd).toMatchObject({
+      ended: { type: 'focus_saved' },
+      endedAt: T0 + 25 * MINUTE,
+      noticedAt: T0 + 25 * MINUTE + 1500,
+      replayed: false,
+      next: { mode: 'short_break', focusSession: 2, plannedMinutes: 5 },
+    })
+    // Ticks with nothing ending leave the count and the end as they are, so it alerts once.
+    clock.now += 1000
+    store.tick()
+    expect(store.getSnapshot().endCount).toBe(1)
+    expect(store.getSnapshot().lastEnd).toBe(lastEnd)
+  })
+
+  it('counts a break’s end with its own end time, and a Skip, Stop or Discard too (the rule decides)', () => {
+    const { store, clock } = storeWithClock()
+    store.act('start')
+    clock.now = T0 + 25 * MINUTE
+    store.tick()
+    store.act('start')
+    clock.now += 5 * MINUTE + 300
+    store.tick()
+    expect(store.getSnapshot()).toMatchObject({
+      endCount: 2,
+      lastEnd: { ended: { type: 'break_ended', outcome: 'completed', endedAt: T0 + 30 * MINUTE }, endedAt: T0 + 30 * MINUTE, replayed: false },
+    })
+    store.act('start')
+    clock.now += 3 * MINUTE
+    store.act('stop')
+    expect(store.getSnapshot()).toMatchObject({ endCount: 3, lastEnd: { ended: { type: 'focus_discarded' }, endedAt: null } })
+  })
+
+  it('reports an end found while replaying a saved timer at load as replayed', () => {
+    const before = storeWithClock()
+    before.store.act('start')
+    const saved = checkSavedTimer(toSavedTimer(before.store.unload(), T0), T0)
+    if (!saved.ok) {
+      throw new Error('The saved timer should pass its checks.')
+    }
+    const { store, clock } = unloadedStore()
+    clock.now = T0 + 25 * MINUTE + 5000
+    store.load(saved.value, ONLY_POMODORO)
+    expect(store.getSnapshot()).toMatchObject({ endCount: 1, lastEnd: { replayed: true, endedAt: T0 + 25 * MINUTE, noticedAt: T0 + 25 * MINUTE + 5000 } })
+  })
+
+  it('a refused action or an announcement ends nothing', () => {
+    const { store } = storeWithClock()
+    store.act('stop')
+    store.announce('Deep work selected')
+    expect(store.getSnapshot().endCount).toBe(0)
+  })
+})

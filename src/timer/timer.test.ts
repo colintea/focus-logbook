@@ -412,7 +412,7 @@ describe('breaks (spec 3.3; D-07, D-30, D-64)', () => {
     expect(advanceTimer(state, ctx(at(42, 59))).ended).toBeNull()
     const step = advanceTimer(state, ctx(at(43)))
 
-    expect(step.ended).toEqual({ type: 'break_ended', mode: 'short_break', outcome: 'completed' })
+    expect(step.ended).toEqual({ type: 'break_ended', mode: 'short_break', outcome: 'completed', endedAt: at(43) })
     expect(viewTimer(step.state, ctx(at(43)))).toMatchObject({ mode: 'focus', status: 'idle', plannedMinutes: 25 })
   })
 
@@ -428,14 +428,15 @@ describe('breaks (spec 3.3; D-07, D-30, D-64)', () => {
     const step = skipBreak(state, ctx(at(32)))
 
     expect(step.error).toBeNull()
-    expect(step.ended).toEqual({ type: 'break_ended', mode: 'short_break', outcome: 'skipped' })
+    expect(step.ended).toEqual({ type: 'break_ended', mode: 'short_break', outcome: 'skipped', endedAt: at(32) })
     expect(viewTimer(step.state, ctx(at(32)))).toMatchObject({ mode: 'focus', status: 'idle' })
   })
 
   it('ends a break paused for 60 minutes, however late that is noticed', () => {
     let state = ok(startTimer(offeredShortBreak(), ctx(at(30))))
     state = ok(pauseTimer(state, ctx(at(31))))
-    const autoEnded = { type: 'break_ended', mode: 'short_break', outcome: 'auto_ended' }
+    // Ended when the 60-minute pause ran out, however late that is noticed (D-64).
+    const autoEnded = { type: 'break_ended', mode: 'short_break', outcome: 'auto_ended', endedAt: at(91) }
 
     expect(advanceTimer(state, ctx(at(90, 59))).ended).toBeNull()
     expect(advanceTimer(state, ctx(at(91))).ended).toEqual(autoEnded)
@@ -496,7 +497,7 @@ describe('inline length change (D-35)', () => {
     const edited = ok(setPlannedMinutes(completeRun(createTimerState(ONLY_POMODORO), at(0)).state, 10, ctx(at(25))))
 
     const afterBreak = completeRun(edited, at(25))
-    expect(afterBreak.ended).toEqual({ type: 'break_ended', mode: 'short_break', outcome: 'completed' })
+    expect(afterBreak.ended).toMatchObject({ type: 'break_ended', mode: 'short_break', outcome: 'completed' })
 
     const nextBreak = completeRun(afterBreak.state, at(35)).state
     expect(viewTimer(nextBreak, ctx(at(60)))).toMatchObject({ mode: 'short_break', plannedMinutes: 5 })
@@ -706,7 +707,7 @@ describe('long-break cycle (spec 3.4; D-60, D-62)', () => {
     const four = completeSessions(createTimerState(ONLY_POMODORO), at(0), 4)
 
     const afterLongBreak = completeRun(four.state, four.now)
-    expect(afterLongBreak.ended).toEqual({ type: 'break_ended', mode: 'long_break', outcome: 'completed' })
+    expect(afterLongBreak.ended).toMatchObject({ type: 'break_ended', mode: 'long_break', outcome: 'completed' })
     expect(viewTimer(afterLongBreak.state, ctx(four.now + 15 * MINUTE)).dots).toBe(0)
 
     const next = completeRun(afterLongBreak.state, four.now + 15 * MINUTE)
@@ -718,7 +719,7 @@ describe('long-break cycle (spec 3.4; D-60, D-62)', () => {
     const four = completeSessions(createTimerState(ONLY_POMODORO), at(0), 4)
 
     const skipped = skipBreak(four.state, ctx(four.now))
-    expect(skipped.ended).toEqual({ type: 'break_ended', mode: 'long_break', outcome: 'skipped' })
+    expect(skipped.ended).toEqual({ type: 'break_ended', mode: 'long_break', outcome: 'skipped', endedAt: four.now })
     expect(viewTimer(skipped.state, ctx(four.now)).dots).toBe(0)
 
     const next = completeRun(skipped.state, four.now)

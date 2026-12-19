@@ -33,12 +33,13 @@ export function useSessionLogSource(): Pick<SessionLog, 'getSnapshot' | 'subscri
  * What a page can ask of the session log: Use here (D-81), the tag changes
  * from the tag picker and the Tags page (D-101, D-102), the saved timer
  * record's session tag for the Tags page's delete confirmation (D-102), and
- * a setting change from the Settings page (D-114).
+ * a setting change from the Settings page (D-114), and the mark that the
+ * Settings page's Turn on asked for notifications (D-113).
  */
 export function useSessionLogActions(): Pick<
   SessionLog,
-  'askForTimer' | 'addTag' | 'renameTag' | 'deleteTag' | 'readSessionTag' | 'changeSetting'
+  'askForTimer' | 'addTag' | 'renameTag' | 'deleteTag' | 'readSessionTag' | 'changeSetting' | 'markNotificationsAsked'
 > {
-  const { askForTimer, addTag, renameTag, deleteTag, readSessionTag, changeSetting } = useLog()
-  return { askForTimer, addTag, renameTag, deleteTag, readSessionTag, changeSetting }
+  const { askForTimer, addTag, renameTag, deleteTag, readSessionTag, changeSetting, markNotificationsAsked } = useLog()
+  return { askForTimer, addTag, renameTag, deleteTag, readSessionTag, changeSetting, markNotificationsAsked }
 }

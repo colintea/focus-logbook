@@ -115,8 +115,22 @@ export interface TimerState {
 
 export type BreakOutcome = 'completed' | 'skipped' | 'auto_ended'
 
-/** A run that ended during a step. Breaks are never stored, so a break end carries no record (D-07). */
-export type TimerEnd = FocusEnd | { readonly type: 'break_ended'; readonly mode: BreakMode; readonly outcome: BreakOutcome }
+/**
+ * A break that ended. Breaks are never stored, so it carries no record (D-07),
+ * only when it really ended, in whole seconds: when its countdown reached
+ * zero, when Skip break was pressed, or when its 60-minute pause ran out
+ * (D-64). The end-of-session alert compares that with when the end was
+ * noticed (D-111).
+ */
+export interface BreakEnd {
+  readonly type: 'break_ended'
+  readonly mode: BreakMode
+  readonly outcome: BreakOutcome
+  readonly endedAt: Instant
+}
+
+/** A run that ended during a step. */
+export type TimerEnd = FocusEnd | BreakEnd
 
 /** The result of every operation. */
 export interface Step {
@@ -281,7 +295,7 @@ export function advanceTimer(state: TimerState, context: TimerContext): Step {
 function finishRun(state: TimerState, countdown: EndedCountdown, context: TimerContext): Step {
   const { preset, timer, cycle } = state
   if (timer.mode !== 'focus') {
-    return finishBreak(state, timer.mode, BREAK_OUTCOME[countdown.endReason])
+    return finishBreak(state, timer.mode, BREAK_OUTCOME[countdown.endReason], countdown.endedAt)
   }
   if (timer.timeZone === null) {
     throw new Error('A focus session that has started always has a time zone.')
@@ -299,10 +313,10 @@ function finishRun(state: TimerState, countdown: EndedCountdown, context: TimerC
   return { state: settleSelection({ ...state, cycle: counted, timer: offeredBreak(preset, due) }), ended, error: null }
 }
 
-function finishBreak(state: TimerState, mode: BreakMode, outcome: BreakOutcome): Step {
+function finishBreak(state: TimerState, mode: BreakMode, outcome: BreakOutcome, endedAt: Instant): Step {
   return {
     state: settleSelection({ ...state, cycle: afterBreak(state.cycle, mode), timer: freshFocus(state.preset) }),
-    ended: { type: 'break_ended', mode, outcome },
+    ended: { type: 'break_ended', mode, outcome, endedAt },
     error: null,
   }
 }
@@ -379,12 +393,15 @@ export function stopFocus(state: TimerState, context: TimerContext): Step {
 
 /** Skip break: ends the break, whether it is idle, running or paused. */
 export function skipBreak(state: TimerState, context: TimerContext): Step {
-  return act(state, context, (current) => {
+  return act(state, context, (current, now) => {
     const { timer } = current
     if (timer.mode === 'focus') {
       return TIMER_ERRORS.skipOnFocus
     }
-    return finishBreak(current, timer.mode, 'skipped')
+    const { countdown } = timer
+    // A break that started ends as a stopped countdown would; one on offer ends now, in whole seconds.
+    const endedAt = countdown.status === 'idle' ? Math.floor(now / 1000) * 1000 : stopCountdown(countdown, now).endedAt
+    return finishBreak(current, timer.mode, 'skipped', endedAt)
   })
 }
 

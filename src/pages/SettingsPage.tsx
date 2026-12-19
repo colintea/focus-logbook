@@ -1,8 +1,12 @@
 import { useRef, useState } from 'react'
+import { useAlerts, useNotificationPermission } from '../alerts/useAlerts.ts'
+import { CheckIcon, PlayIcon } from '../components/icons.tsx'
 import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
+import { chimeTones } from '../timer/chime.ts'
 import { SETTINGS_WORDS } from '../timer/settings.ts'
 import {
+  type NotificationsRowView,
   runSettingsPageCommand,
   SETTINGS_IDS,
   SETTINGS_PAGE_AT_REST,
@@ -37,6 +41,13 @@ export function SettingRow({ row, dispatch }: { readonly row: SettingRowView; re
         <p id={row.descriptionId} className="settings-description">
           {row.description}
         </p>
+        {/* Under the description, its own control (D-116): the ▶ is an icon, so the name is the words. */}
+        {row.play !== null && (
+          <button type="button" className="settings-play" onClick={() => dispatch({ type: 'play_chime' })}>
+            <PlayIcon />
+            {row.play}
+          </button>
+        )}
         {/* Read out from the page's status region when it appears, again if it repeats (D-109), and part of the switch's description while it shows (D-116). */}
         {row.problem !== null && (
           <p id={row.problemId ?? undefined} className="settings-message" aria-hidden="true">
@@ -69,6 +80,51 @@ export function SettingRow({ row, dispatch }: { readonly row: SettingRowView; re
 }
 
 /**
+ * The Desktop notifications row (D-113): no switch, since the browser holds
+ * the permission. On the right, Turn on while the browser hasn't been asked
+ * (or the prompt was dismissed), else the state in words ("On" with a check,
+ * "Blocked"), or nothing where notifications aren't available. The
+ * description says what each state means.
+ */
+export function NotificationsRow({
+  row,
+  dispatch,
+}: {
+  readonly row: NotificationsRowView
+  readonly dispatch: (event: SettingsPageEvent) => void
+}) {
+  return (
+    <li className="settings-row">
+      <div className="settings-text">
+        <span id={row.labelId} className="settings-label">
+          {row.label}
+        </span>
+        <p id={row.descriptionId} className="settings-description">
+          {row.description}
+        </p>
+      </div>
+      {row.turnOn !== null && (
+        <button
+          type="button"
+          className="settings-turn-on"
+          aria-label={row.turnOn.name}
+          aria-describedby={row.descriptionId}
+          onClick={() => dispatch({ type: 'turn_on_notifications' })}
+        >
+          {row.turnOn.label}
+        </button>
+      )}
+      {row.status !== null && (
+        <span className="settings-status" data-on={row.status.on}>
+          {row.status.on && <CheckIcon />}
+          {row.status.text}
+        </span>
+      )}
+    </li>
+  )
+}
+
+/**
  * The Settings page (spec 6.7; D-114, D-116). Display only (D-69): what it
  * shows, what each press does and what is read out come from settingsPage.ts;
  * this component renders the view and runs each save through the session
@@ -82,23 +138,41 @@ export function SettingsPage() {
   usePageTitle(SETTINGS_PAGE_WORDS.title)
   const log = useSessionLog()
   const { getSnapshot: logSnapshot } = useSessionLogSource()
-  const { changeSetting } = useSessionLogActions()
+  const { changeSetting, markNotificationsAsked } = useSessionLogActions()
+  const { player, notifier } = useAlerts()
+  // Follows a change made in the browser's site settings, without a reload (D-113).
+  const notifications = useNotificationPermission(notifier)
 
   const [storedPage, setStoredPage] = useState<SettingsPageState>(SETTINGS_PAGE_AT_REST)
   // The latest page, for a result that comes before React re-renders.
   const latestPage = useRef<SettingsPageState>(SETTINGS_PAGE_AT_REST)
-  const view = settingsPageView(storedPage, settingsPageContext(log))
+  const view = settingsPageView(storedPage, settingsPageContext(log, notifications))
   // A save that fails again is read out again (D-109).
   const spoken = useStatusRegion(view.spoken.text, view.spoken.count)
 
   function dispatch(event: SettingsPageEvent): void {
-    const result = settingsPageStep(latestPage.current, event, settingsPageContext(logSnapshot()))
+    const result = settingsPageStep(latestPage.current, event, settingsPageContext(logSnapshot(), notifier.permission()))
     if (result.page !== latestPage.current) {
       latestPage.current = result.page
       setStoredPage(result.page)
     }
     if (result.command !== null) {
-      runSettingsPageCommand({ changeSetting }, result.command, dispatch)
+      // Inside the press, so the browser lets the sound start and the permission prompt show (D-112, D-113).
+      runSettingsPageCommand(
+        {
+          changeSetting,
+          playChime: () => {
+            player.unlock()
+            player.play(chimeTones('focus_done'))
+          },
+          askNotifications: () => {
+            markNotificationsAsked()
+            void notifier.request()
+          },
+        },
+        result.command,
+        dispatch,
+      )
     }
   }
 
@@ -120,10 +194,14 @@ export function SettingsPage() {
                 {section.heading}
               </h2>
               <ul className="settings-list">
-                {section.rows.map((row) => (
-                  // Keyed by setting, so the switch keeps its element, and keyboard focus, when it changes.
-                  <SettingRow key={row.name} row={row} dispatch={dispatch} />
-                ))}
+                {section.rows.map((row) =>
+                  // Keyed by row, so each control keeps its element, and keyboard focus, when it changes.
+                  row.kind === 'switch' ? (
+                    <SettingRow key={row.name} row={row} dispatch={dispatch} />
+                  ) : (
+                    <NotificationsRow key={row.name} row={row} dispatch={dispatch} />
+                  ),
+                )}
               </ul>
             </section>
           ))}

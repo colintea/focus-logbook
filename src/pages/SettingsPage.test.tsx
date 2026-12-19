@@ -23,12 +23,12 @@ const UNREADABLE: SettingsLog = { status: 'stepped_aside', settings: null, lastR
 
 /** The row for `name` after these events, rendered. */
 function render(name: SettingName, events: readonly SettingsPageEvent[] = [], log: SettingsLog = READY): string {
-  const context = settingsPageContext(log)
+  const context = settingsPageContext(log, 'default')
   const page = events.reduce<SettingsPage>((current, event) => settingsPageStep(current, event, context).page, SETTINGS_PAGE_AT_REST)
   const row = settingsPageView(page, context)
     .sections.flatMap((section) => section.rows)
     .find((candidate) => candidate.name === name)
-  if (row === undefined) {
+  if (row?.kind !== 'switch') {
     throw new Error(`No row for ${name}.`)
   }
   return renderToString(<SettingRow row={row} dispatch={() => undefined} />)

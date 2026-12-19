@@ -83,6 +83,11 @@
  *   transaction, then every other tab is told, with no data, and this tab
  *   reads them again too.
  *
+ * - When the notification permission was asked for (D-113) is kept in the
+ *   meta store. It is read each time this tab takes the timer, before the
+ *   timer loads, so whether Start should ask is known at once, in memory,
+ *   when Start is pressed. Asking marks it in memory at once, then saves it.
+ *
  * Storage work runs one task at a time, in order, so a save, a load, a total
  * read and a persistent storage request never overlap.
  */
@@ -184,6 +189,14 @@ export interface SessionLogSnapshot {
   readonly lastReadSettings: Settings | null
   /** True until the first read of the settings has settled, as tagsPending. The Settings page shows only its title until then. */
   readonly settingsPending: boolean
+  /**
+   * Whether Logbook has asked for the notification permission on this device
+   * (D-113), as read from the meta store when this tab took the timer, or
+   * marked since. Null while that isn't known: the timer hasn't loaded here,
+   * there is no database, or the read failed. Start asks only when it is
+   * false (shouldAskAtStart).
+   */
+  readonly notificationsAsked: boolean | null
 }
 
 /** What became of a setting change (D-114): saved, or not saved (no database here, or the save failed). */
@@ -265,6 +278,13 @@ export interface SessionLog {
    * one included, reads the settings again. Settles with what became of it.
    */
   readonly changeSetting: (name: SettingName, value: boolean) => Promise<SettingChangeResult>
+  /**
+   * Logbook has just asked for the notification permission (D-113): marked
+   * at once in the snapshot, so the next Start knows without waiting, then
+   * saved in the meta store after the storage work queued so far. A save
+   * that fails is logged, and the mark stays in memory for this page.
+   */
+  readonly markNotificationsAsked: () => void
   /** Settles once the storage work queued so far, and any work it queued, is done. For tests. */
   readonly settled: () => Promise<void>
 }
@@ -421,6 +441,7 @@ export function createSessionLog({
     settings: null,
     lastReadSettings: null,
     settingsPending: true,
+    notificationsAsked: null,
   }
   const listeners = new Set<() => void>()
 
@@ -651,6 +672,12 @@ export function createSessionLog({
       pending.push(...received)
       update({ unsaved: unsavedNow() })
     }
+    const asked = target === null ? null : await readNotificationsAsked(target)
+    if (thisRun !== run || thisCharge !== charge) {
+      return
+    }
+    // Asked in this page already: true, even if the save of that hasn't happened or failed.
+    update({ notificationsAsked: snapshot.notificationsAsked === true ? true : asked })
     const presets = presetsToUse(storedPresets, handedOver?.presets ?? [], presetsUnread)
     savedPresets = presets.saved
     const changed = timer.load(saved, presets.presets)
@@ -662,6 +689,16 @@ export function createSessionLog({
     }
     // Today follows when this tab takes the timer over (D-82).
     await refreshToday()
+  }
+
+  /** Whether the notification permission was asked for on this device (D-113), or null if the meta store can't be read. */
+  async function readNotificationsAsked(target: LogbookStorage): Promise<boolean | null> {
+    try {
+      return (await target.notificationsAskedAt()) !== null
+    } catch {
+      console.warn("Couldn't read when notifications were asked for.")
+      return null
+    }
   }
 
   /**
@@ -1153,6 +1190,20 @@ export function createSessionLog({
     deleteTag: (tagId) => changeTag((tags, at) => deleteTagRule(tags, tagId, at)),
     readSessionTag,
     changeSetting,
+    markNotificationsAsked: () => {
+      update({ notificationsAsked: true })
+      enqueue(async () => {
+        const target = storage
+        if (target === null) {
+          return
+        }
+        try {
+          await target.setNotificationsAskedAt(now())
+        } catch {
+          console.warn("Couldn't save when notifications were asked for.")
+        }
+      })
+    },
     settled: async () => {
       let current: Promise<void>
       do {

@@ -517,7 +517,8 @@ describe('restoreTimer: replayed at the current time (D-64, D-86)', () => {
     state = ok(startTimer(state, ctx(at)))
     const restored = reload(state, at, at + HOUR)
 
-    expect(restored.ended).toEqual({ type: 'break_ended', mode: 'long_break', outcome: 'completed' })
+    // The long break reached zero 15 minutes after it started, though the reload came an hour later (D-64).
+    expect(restored.ended).toEqual({ type: 'break_ended', mode: 'long_break', outcome: 'completed', endedAt: at + 15 * MINUTE })
     expect(viewTimer(restored.state, ctx(at + HOUR))).toMatchObject({ mode: 'focus', status: 'idle', dots: 0 })
   })
 
