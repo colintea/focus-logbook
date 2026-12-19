@@ -123,6 +123,20 @@ export function NotSavingIcon({ className }: IconProps) {
 }
 
 /**
+ * The pop-out button on the Timer page (D-119): a window with a small,
+ * filled window in its lower right corner, the timer that floats above the
+ * other apps.
+ */
+export function PopOutIcon({ className }: IconProps) {
+  return (
+    <Icon className={className}>
+      <rect x="3" y="4.5" width="18" height="15" rx="2" />
+      <rect x="12" y="11.5" width="6" height="5" rx="1" fill="currentColor" />
+    </Icon>
+  )
+}
+
+/**
  * Solid, rounded shapes for the timer's buttons, in the button's text color.
  * The viewBox is in pixels, the same as the size, and each shape leaves 1 px
  * clear on every side.

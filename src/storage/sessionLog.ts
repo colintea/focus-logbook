@@ -101,6 +101,7 @@ import {
   timerIsElsewhere,
 } from '../tabs/tabCoordinator.ts'
 import { POMODORO_ID } from '../timer/defaults.ts'
+import type { PopOutTab } from '../timer/popOut.ts'
 import { checkStoredPresets, type Preset } from '../timer/presets.ts'
 import { type CheckedSavedTimer, checkSavedTimer, savedSessionTag, toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
@@ -337,6 +338,21 @@ export function timerPagePhase(log: Pick<SessionLogSnapshot, 'status' | 'tab'>, 
     return 'elsewhere'
   }
   return timerLoaded ? 'ready' : 'loading'
+}
+
+/**
+ * What decides whether the pop-out may be open in this tab and its button
+ * shown (D-119, D-120): this tab runs the timer (the Timer page shows it),
+ * and whether it is out of date (D-95). A tab running the timer that
+ * stepped aside for a newer version keeps its timer until Use here (D-85),
+ * but is out of date from then on, so its pop-out closes.
+ */
+export function popOutTabOf(log: Pick<SessionLogSnapshot, 'status' | 'tab'>, timerLoaded: boolean): PopOutTab {
+  return {
+    runsTimer: timerPagePhase(log, timerLoaded) === 'ready',
+    // Stepped aside is set only for a newer version: the connection closed for its upgrade, or a database too new to open.
+    outOfDate: log.tab === 'out_of_date' || log.status === 'stepped_aside',
+  }
 }
 
 /** Has this tab stopped saving for good (until it is reloaded)? */

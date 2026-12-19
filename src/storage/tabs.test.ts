@@ -22,7 +22,7 @@ import { toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import { createTimerState } from '../timer/timer.ts'
 import { DB_NAME, DB_VERSION, type LogbookStorage, openLogbook, TIMER_KEY } from './db.ts'
-import { type OpenEvents, timerPagePhase } from './sessionLog.ts'
+import { type OpenEvents, popOutTabOf, timerPagePhase } from './sessionLog.ts'
 
 /** Runs `action` on the database at the current version, opened directly around the code under test; creates it first if needed. */
 async function withDatabase<T>(action: (db: IDBPDatabase) => Promise<T>): Promise<T> {
@@ -179,6 +179,9 @@ describe('one tab runs the timer (D-81)', () => {
     expect(phaseOf(a)).toBe('ready')
     expect(b.log.getSnapshot()).toMatchObject({ tab: 'waiting', status: 'ready', todaySeconds: 0 })
     expect(phaseOf(b)).toBe('elsewhere')
+    // Only the tab running the timer may have the pop-out (D-119).
+    expect(popOutTabOf(a.log.getSnapshot(), a.timer.getSnapshot().loaded)).toEqual({ runsTimer: true, outOfDate: false })
+    expect(popOutTabOf(b.log.getSnapshot(), b.timer.getSnapshot().loaded)).toEqual({ runsTimer: false, outOfDate: false })
 
     // The shortcuts' actions, a press, an edit: nothing happens in B.
     const before = b.timer.getSnapshot()
@@ -238,6 +241,9 @@ describe('one tab runs the timer (D-81)', () => {
     b.log.askForTimer()
     await settle(a, b)
     a.timer.act('stop') // The prompt's Discard, too late: nothing happens.
+    // Use here: A's pop-out closes, and B may open one (D-120).
+    expect(popOutTabOf(a.log.getSnapshot(), a.timer.getSnapshot().loaded)).toEqual({ runsTimer: false, outOfDate: false })
+    expect(popOutTabOf(b.log.getSnapshot(), b.timer.getSnapshot().loaded)).toEqual({ runsTimer: true, outOfDate: false })
 
     expect(b.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'running', remainingSeconds: 20 * 60 })
     clock.now += 20 * MINUTE
@@ -646,6 +652,9 @@ describe('out-of-date tabs (D-95)', () => {
     // A runs the timer, so it keeps it (D-85) and carries on, not saving.
     expect(a.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', tab: 'in_charge' })
     expect(phaseOf(a)).toBe('ready')
+    // Both are out of date, so neither may have the pop-out open (D-119, D-120), though A still runs the timer.
+    expect(popOutTabOf(a.log.getSnapshot(), a.timer.getSnapshot().loaded)).toEqual({ runsTimer: true, outOfDate: true })
+    expect(popOutTabOf(b.log.getSnapshot(), b.timer.getSnapshot().loaded)).toEqual({ runsTimer: false, outOfDate: true })
     clock.now += 5 * MINUTE
     a.timer.tick()
     expect(a.timer.getSnapshot().view).toMatchObject({ status: 'running', remainingSeconds: 20 * 60 })
@@ -667,9 +676,11 @@ describe('out-of-date tabs (D-95)', () => {
     await settle(c)
     const a = tabNamed('A')
     await settle(a, c)
+    expect(popOutTabOf(c.log.getSnapshot(), true)).toEqual({ runsTimer: true, outOfDate: false })
 
     handle.stepAside()
     await settle(a, c)
+    expect(popOutTabOf(c.log.getSnapshot(), c.timer.getSnapshot().loaded)).toEqual({ runsTimer: true, outOfDate: true })
     expect(c.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', tab: 'in_charge' })
     expect(c.timer.getSnapshot()).toMatchObject({ loaded: true, view: { status: 'running' } })
     expect(locks.holder(TIMER_LOCK)).toBe('C')
@@ -682,6 +693,7 @@ describe('out-of-date tabs (D-95)', () => {
     expect(c.log.getSnapshot().tab).toBe('out_of_date')
     expect(phaseOf(c)).toBe('out_of_date')
     expect(locks.queued(TIMER_LOCK)).toEqual([])
+    expect(popOutTabOf(c.log.getSnapshot(), c.timer.getSnapshot().loaded)).toEqual({ runsTimer: false, outOfDate: true })
   })
 
   it('a fresh tab whose database is newer than it can open shows the reload message, not "can\'t be opened", and never takes the timer', async () => {

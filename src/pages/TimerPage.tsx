@@ -1,7 +1,8 @@
 import { type ComponentType, Fragment, type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { PauseIcon, PlayIcon, SkipIcon, StopIcon } from '../components/icons.tsx'
+import { PauseIcon, PlayIcon, PopOutIcon, SkipIcon, StopIcon } from '../components/icons.tsx'
 import { PopoverDialog } from '../components/PopoverDialog.tsx'
 import { useStatusRegion } from '../components/useStatusRegion.ts'
+import { type PopOutControls, usePopOut } from '../popout/usePopOut.ts'
 import { formatTotal, spokenTotal } from '../stats/today.ts'
 import { SPINNER_AFTER_MS, STORAGE_WORDS, type TimerPagePhase, timerPagePhase, unsavedMessage } from '../storage/sessionLog.ts'
 import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
@@ -30,6 +31,7 @@ import {
   presetStep,
   runPresetCommand,
 } from '../timer/presetScreen.ts'
+import { popOutButtonLabel } from '../timer/popOut.ts'
 import { settingsInEffect } from '../timer/settings.ts'
 import { keyTargetOf, shortcutFor, shortcutHints } from '../timer/shortcuts.ts'
 import {
@@ -65,6 +67,24 @@ import { useTimer } from '../timer/useTimer.ts'
 import { PresetRow, type PresetRowHandle } from './PresetRow.tsx'
 import { TagPicker, type TagPickerHandle } from './TagPicker.tsx'
 import './TimerPage.css'
+
+/**
+ * The pop-out button at the top right of the Timer page (D-119): "Pop out
+ * timer", or "Close pop-out" while it is open, as its name and tooltip. It
+ * isn't one of the timer's controls (D-77), so pressing it leaves focus
+ * where it was.
+ */
+function PopOutButton({ popOut }: { readonly popOut: PopOutControls }) {
+  const label = popOutButtonLabel(popOut.open)
+  return (
+    <button type="button" className="timer-popout has-tooltip" aria-label={label} data-open={popOut.open} onClick={popOut.toggle}>
+      <PopOutIcon />
+      <span className="tooltip tooltip-end tooltip-below" aria-hidden="true">
+        {label}
+      </span>
+    </button>
+  )
+}
 
 /** The icon beside each button label. */
 const ACTION_ICONS: { readonly [A in TimerAction]: ComponentType } = {
@@ -120,11 +140,16 @@ function ButtonFaces({ faces, current }: { faces: readonly TimerButtonFace[]; cu
  * The Keyboard shortcuts setting (D-115) is read from the session log at
  * each key press, so a change in another tab applies at once.
  *
- * Not here yet: Streak (phase 2), chime and notification (slice 10b).
+ * The pop-out button sits at the top right (D-119); the pop-out itself is
+ * drawn by PopOutProvider, above the pages, so it carries on while another
+ * page is open.
+ *
+ * Not here yet: Streak (phase 2).
  */
 function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<boolean> }) {
   const { snapshot, store } = useTimer()
   const { state, view } = snapshot
+  const popOut = usePopOut()
   const [storedScreen, setStoredScreen] = useState<ScreenState>(SCREEN_AT_REST)
   // The latest screen state, for a key or a timer change that comes before React re-renders.
   const latestScreen = useRef<ScreenState>(SCREEN_AT_REST)
@@ -422,13 +447,17 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
 
   return (
     <>
-      <PresetRow
-        ref={presetRowHandle}
-        row={presetRow(state)}
-        editor={presetEditor}
-        editorView={presetEditor === null ? null : presetEditorView(presetEditor, state)}
-        onEvent={dispatchPreset}
-      />
+      {/* The pop-out button sits beside the chip row, on the right; the row keeps to the middle (D-119). */}
+      <div className="timer-top" data-popout={popOut?.buttonShown === true}>
+        <PresetRow
+          ref={presetRowHandle}
+          row={presetRow(state)}
+          editor={presetEditor}
+          editorView={presetEditor === null ? null : presetEditorView(presetEditor, state)}
+          onEvent={dispatchPreset}
+        />
+        {popOut?.buttonShown === true && <PopOutButton popOut={popOut} />}
+      </div>
       <div className="timer-main">
         <div className="timer-status">
           {paused !== null && <p className="timer-paused">{paused}</p>}

@@ -1,0 +1,211 @@
+/*
+ * The pop-out mini timer's bar (spec 6.5; D-117): mockup option C on the
+ * design canvas, "Pop-out C · one slim bar". Sizes follow the mockup; colors
+ * come from tokens only. These rules reach the pop-out's window because it
+ * links the app's stylesheets (popOutWindow.ts, D-120).
+ */
+
+/* The pop-out window's page: the surface color, the bar at the top (D-117), however big the browser makes the window. */
+.popout-body {
+  min-height: 100vh;
+  background: var(--color-surface);
+}
+
+.popout {
+  position: relative;
+
+  --tone: var(--color-accent);
+  --on-tone: var(--color-on-accent);
+  --tone-tint: var(--color-accent-tint);
+  --time-color: var(--color-text);
+}
+
+/* The status region, hidden on screen, at the top: below the bar, its 1 px would make a 60 px window scroll. */
+.popout-status {
+  top: 0;
+  left: 0;
+}
+
+/* Breaks: the ring, Start/Pause and the time turn green, as on the main timer (D-33, D-70). */
+.popout[data-tone='break'] {
+  --tone: var(--color-break);
+  --on-tone: var(--color-on-break);
+  --tone-tint: var(--color-break-tint);
+  --time-color: var(--color-break);
+}
+
+/* One line, 60 px tall: the ring, the time, the mode, then two 44 px slots for the small buttons. */
+.popout-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 60px;
+  padding: var(--space-2) var(--space-1) var(--space-2) 10px;
+}
+
+/* Start/Pause: the whole 44 px ring is the press area, with the 32 px round button in its middle. */
+.popout-primary {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--size-hit);
+  height: var(--size-hit);
+  margin-right: 2px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  cursor: pointer;
+}
+
+.popout-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-width: 8;
+}
+
+.popout-ring-track {
+  stroke: var(--tone-tint);
+}
+
+/* Starts at 12 o'clock and fills clockwise. */
+.popout-ring-fill {
+  stroke: var(--tone);
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+}
+
+/* With nothing done yet, a round cap would still draw a dot. */
+.popout-ring-fill[data-empty='true'] {
+  stroke-linecap: butt;
+}
+
+.popout-primary-disc {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  background: var(--tone);
+  color: var(--on-tone);
+}
+
+.popout-primary-disc > svg,
+.popout-icon-button-face > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.popout-time {
+  flex: none;
+  color: var(--time-color);
+  font-size: 1.5rem; /* 24 px */
+  font-weight: var(--font-weight-light);
+  letter-spacing: -0.01em;
+  line-height: var(--line-height-tight);
+}
+
+/* "Short break · paused" wraps onto two lines rather than being cut off. */
+.popout-mode {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 1.3;
+}
+
+.popout-mode-run {
+  white-space: nowrap;
+}
+
+/* A 44 px press area; the second one stays empty until Show more arrives (slice 11b). */
+.popout-slot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--size-hit);
+  height: var(--size-hit);
+}
+
+/* Stop or Skip break: a quiet 32 px icon button inside a 44 px press area. */
+.popout-icon-button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.popout-icon-button-face {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  transition: background-color var(--duration-fast) ease;
+}
+
+@media (hover: hover) {
+  .popout-icon-button:hover > .popout-icon-button-face {
+    background: var(--color-line);
+  }
+}
+
+/*
+ * "Discard this session?" in place of the bar (D-74), on one line so it
+ * fits the bar's 60 px: the question, Keep going (outlined) and Discard
+ * (text). Each button looks 32 px tall in a 44 px press area.
+ */
+.popout-prompt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 60px;
+  padding: var(--space-2) var(--space-2) var(--space-2) 14px;
+}
+
+.popout-prompt-question {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem; /* 14 px */
+  font-weight: var(--font-weight-medium);
+  line-height: 1.3;
+}
+
+.popout-text-button {
+  position: relative;
+  flex: none;
+  min-height: var(--size-hit);
+  padding: 0 var(--space-3);
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+/* Keep going's outline: a 32 px box inside its 44 px press area. */
+.popout-keep-going::before {
+  position: absolute;
+  inset: 6px 0;
+  z-index: -1;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  content: '';
+}
+
+.popout-keep-going {
+  isolation: isolate;
+}

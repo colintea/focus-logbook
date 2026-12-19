@@ -82,6 +82,8 @@ export interface AlertInput {
   readonly permission: NotificationState
   /** The Logbook tab has focus (document.hasFocus()): you are looking at it. */
   readonly tabFocused: boolean
+  /** The pop-out mini timer is open (D-120): the timer is always in view. */
+  readonly popOutOpen: boolean
 }
 
 /** What the end of a run sets off: the chime, the notification, both or neither. */
@@ -97,7 +99,8 @@ export const NO_ALERT: Alert = Object.freeze({ chime: false, notify: false })
  * countdown that reached zero alerts, when the end was noticed live (not by
  * replaying a timer at load) at most 2 minutes after it really happened.
  * Then the chime plays unless the Chime setting is off, and the
- * notification shows if it is allowed and the tab doesn't have focus. Stop,
+ * notification shows if it is allowed, the tab doesn't have focus and the
+ * pop-out isn't open (D-120: the timer is always in view then). Stop,
  * Skip break, Discard and an auto-end never alert, nor does anything found
  * at load, nor an end noticed later than 2 minutes (a laptop waking up).
  */
@@ -110,7 +113,7 @@ export function alertFor(input: AlertInput): Alert {
   if (!due) {
     return NO_ALERT
   }
-  return { chime: input.chimeOn, notify: input.permission === 'granted' && !input.tabFocused }
+  return { chime: input.chimeOn, notify: input.permission === 'granted' && !input.tabFocused && !input.popOutOpen }
 }
 
 // --- The timer that catches the end (D-111) ---------------------------------
