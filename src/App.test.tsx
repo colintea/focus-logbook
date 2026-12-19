@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AlertsContext } from './alerts/useAlerts.ts'
 import App from './App.tsx'
 import { Sidebar } from './components/Sidebar.tsx'
+import { PopOutBar } from './popout/PopOutBar.tsx'
+import { type PopOutControls, PopOutContext } from './popout/usePopOut.ts'
 import { SettingsPage } from './pages/SettingsPage.tsx'
 import { TagsPage } from './pages/TagsPage.tsx'
 import { TimerPage } from './pages/TimerPage.tsx'
@@ -788,5 +790,108 @@ describe('App', () => {
 
     expect(html).toContain('Page not found')
     expect(html).toContain('Back to the timer')
+  })
+})
+
+/** Server-renders the timer page with a stand-in pop-out (D-119). */
+function renderTimerPageWithPopOut(store: TimerStore, popOut: Pick<PopOutControls, 'buttonShown' | 'open'>): string {
+  const controls: PopOutControls = { ...popOut, toggle: () => undefined, isOpen: () => popOut.open }
+  return renderToString(
+    <TimerStoreContext value={store}>
+      <SessionLogContext value={openingLog(store)}>
+        <PopOutContext value={controls}>
+          <TimerPage />
+        </PopOutContext>
+      </SessionLogContext>
+    </TimerStoreContext>,
+  )
+}
+
+/** Server-renders the pop-out's bar alone on the given timer store, as the main tab draws it into the pop-out (D-117). */
+function renderPopOutBar(store: TimerStore): string {
+  // The bar uses its window only in effects and handlers, which a server render never runs.
+  const popOutWindow = {} as Window
+  return renderToString(
+    <TimerStoreContext value={store}>
+      <SessionLogContext value={openingLog(store)}>
+        <PopOutBar window={popOutWindow} />
+      </SessionLogContext>
+    </TimerStoreContext>,
+  )
+}
+
+describe('the pop-out (spec 6.5; D-117, D-119)', () => {
+  it('the Timer page shows the pop-out button at the top right, named and with the tooltip "Pop out timer", outside the timer controls', () => {
+    const html = renderTimerPageWithPopOut(storeWithClock().store, { buttonShown: true, open: false })
+    expect(html).toContain('<div class="timer-top" data-popout="true"><div class="preset-row"')
+    const button = openingTag(html, 'button', 'timer-popout')
+    expect(button).toBe('<button type="button" class="timer-popout has-tooltip" aria-label="Pop out timer" data-open="false">')
+    // Not one of the timer's controls (D-77): pressing it leaves focus where it was.
+    expect(button).not.toContain('data-timer-control')
+    expect(html).toMatch(/class="timer-popout has-tooltip"[^>]*><svg[^>]*aria-hidden="true"[^]*?<\/svg><span class="tooltip tooltip-end tooltip-below" aria-hidden="true">Pop out timer<\/span><\/button>/)
+  })
+
+  it('reads "Close pop-out" while the pop-out is open', () => {
+    const html = renderTimerPageWithPopOut(storeWithClock().store, { buttonShown: true, open: true })
+    expect(openingTag(html, 'button', 'timer-popout')).toContain('aria-label="Close pop-out" data-open="true"')
+    expect(html).toContain('aria-hidden="true">Close pop-out</span>')
+  })
+
+  it('has no button where it isn’t shown, nor without a pop-out at all (the chip row keeps its place)', () => {
+    for (const html of [
+      renderTimerPageWithPopOut(storeWithClock().store, { buttonShown: false, open: false }),
+      renderTimerPage(storeWithClock().store),
+    ]) {
+      expect(html).not.toContain('timer-popout')
+      expect(html).toContain('<div class="timer-top" data-popout="false"><div class="preset-row"')
+    }
+  })
+
+  it('the bar, ready: Start focus named by what it does, the time, "Focus", no Stop, and the empty slot kept for Show more', () => {
+    const html = renderPopOutBar(storeWithClock().store)
+    expect(html).toContain('<div class="popout" data-tone="focus"><div class="popout-bar" role="group" aria-label="Timer">')
+    expect(html).toMatch(/<button type="button" class="popout-primary" aria-label="Start focus" title="Start focus"><svg class="popout-ring" viewBox="0 0 100 100" aria-hidden="true">/)
+    expect(html).toContain('<p class="popout-time tabular-nums" role="timer">25:00</p><p class="popout-mode">Focus</p>')
+    // No Stop before the session starts: a button that does nothing isn't drawn. The two slots are there.
+    expect(html).toContain('<div class="popout-slot"></div><div class="popout-slot"></div>')
+    expect(html).not.toContain('aria-label="Stop"')
+    // Every icon is hidden from screen readers; the status region is there from the start.
+    for (const svg of html.match(/<svg[^>]*>/g) ?? []) {
+      expect(svg).toContain('aria-hidden="true"')
+    }
+    expect(html).toContain('<p class="popout-status visually-hidden" role="status"></p>')
+  })
+
+  it('the bar, running then paused: Pause or Resume, a Stop icon button, the label still just "Focus", the ring filled to the share done', () => {
+    const { store, clock } = storeWithClock()
+    store.act('start')
+    clock.now += 5 * 60_000
+    store.tick()
+    let html = renderPopOutBar(store)
+    expect(html).toContain('aria-label="Pause" title="Pause"')
+    expect(html).toContain('<circle class="popout-ring-fill" cx="50" cy="50" r="45" pathLength="100" stroke-dasharray="20 100" data-empty="false"></circle>')
+    expect(html).toMatch(/<button type="button" class="popout-icon-button" aria-label="Stop" title="Stop"><span class="popout-icon-button-face"><svg[^>]*aria-hidden="true"/)
+    // The announcement is read out in the pop-out too (D-120).
+    expect(html).toContain('<p class="popout-status visually-hidden" role="status">Focus started.</p>')
+
+    store.act('pause')
+    clock.now += 10 * 60_000
+    store.tick()
+    html = renderPopOutBar(store)
+    expect(html).toContain('aria-label="Resume" title="Resume"')
+    expect(html).toContain('<p class="popout-time tabular-nums" role="timer">20:00</p><p class="popout-mode">Focus</p>')
+    expect(html).toContain('stroke-dasharray="20 100"')
+  })
+
+  it('the bar during a break: green (break tone), Start break and Skip break, "Short break"', () => {
+    const { store, clock } = storeWithClock()
+    store.act('start')
+    clock.now += 25 * 60_000
+    store.tick()
+    const html = renderPopOutBar(store)
+    expect(html).toContain('<div class="popout" data-tone="break">')
+    expect(html).toContain('aria-label="Start break" title="Start break"')
+    expect(html).toContain('<p class="popout-time tabular-nums" role="timer">05:00</p><p class="popout-mode">Short break</p>')
+    expect(html).toContain('aria-label="Skip break" title="Skip break"')
   })
 })

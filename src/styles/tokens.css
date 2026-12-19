@@ -59,6 +59,7 @@
   --font-size-2xl: 2rem; /* 32 px: page titles */
   --font-size-timer: 10.5rem; /* 168 px: timer digits */
   --font-weight-extralight: 200;
+  --font-weight-light: 300; /* the pop-out's time (D-117) */
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;

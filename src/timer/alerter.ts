@@ -4,8 +4,8 @@
  * drive it with a store on their own clock and fake devices.
  *
  * - Each run end the store reports is put to the alert rule (alertFor) once,
- *   with the Chime setting, the notification permission and whether the tab
- *   has focus at that moment; then the chime plays and the notification
+ *   with the Chime setting, the notification permission, whether the tab
+ *   has focus and whether the pop-out is open at that moment (D-120); then the chime plays and the notification
  *   shows as it says. Only the tab running the timer has run ends to report
  *   (D-81), so only it alerts.
  * - A Start or a Resume (runStartedBy) unlocks the audio, from inside that
@@ -40,6 +40,8 @@ export interface AlerterOptions {
   readonly notificationsAsked: () => boolean | null
   /** Records that it asked, at once in memory and then in the meta store (D-113). */
   readonly markNotificationsAsked: () => void
+  /** Is the pop-out mini timer open now (D-120)? While it is, no notification is shown; the chime still plays. */
+  readonly popOutOpen: () => boolean
   readonly player: ChimePlayer
   readonly notifier: Notifier
   readonly page: AlertPage
@@ -51,6 +53,7 @@ export function startAlerter({
   chimeOn,
   notificationsAsked,
   markNotificationsAsked,
+  popOutOpen,
   player,
   notifier,
   page,
@@ -70,6 +73,7 @@ export function startAlerter({
       chimeOn: chimeOn(),
       permission: notifier.permission(),
       tabFocused: page.hasFocus(),
+      popOutOpen: popOutOpen(),
     })
     if (alert.chime) {
       player.play(chimeTones(end.ended.type === 'break_ended' ? 'break_over' : 'focus_done'))

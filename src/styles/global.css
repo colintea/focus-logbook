@@ -108,6 +108,12 @@ button {
   left: auto;
 }
 
+/* Below the trigger, for one at the top of the page (the pop-out button, D-119). */
+.tooltip-below {
+  top: calc(100% + var(--space-2));
+  bottom: auto;
+}
+
 .has-tooltip:focus-visible > .tooltip {
   width: max-content;
   height: auto;

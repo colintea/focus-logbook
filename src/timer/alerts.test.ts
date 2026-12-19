@@ -121,22 +121,24 @@ describe('alertFor: the alert rule (D-111)', () => {
       LATENESS.flatMap((late) =>
         [true, false].flatMap((chimeOn) =>
           PERMISSIONS.flatMap((permission) =>
-            [true, false].map((tabFocused) => {
-              const countdownReachedZero = kind === 'focus_completed' || kind === 'break_completed'
-              const due = countdownReachedZero && !replayed && late <= 120_000
-              return {
-                input: { kind, endedAt: ENDED_AT, noticedAt: ENDED_AT + late, replayed, chimeOn, permission, tabFocused },
-                expected: { chime: due && chimeOn, notify: due && permission === 'granted' && !tabFocused },
-              }
-            }),
+            [true, false].flatMap((tabFocused) =>
+              [false, true].map((popOutOpen) => {
+                const countdownReachedZero = kind === 'focus_completed' || kind === 'break_completed'
+                const due = countdownReachedZero && !replayed && late <= 120_000
+                return {
+                  input: { kind, endedAt: ENDED_AT, noticedAt: ENDED_AT + late, replayed, chimeOn, permission, tabFocused, popOutOpen },
+                  expected: { chime: due && chimeOn, notify: due && permission === 'granted' && !tabFocused && !popOutOpen },
+                }
+              }),
+            ),
           ),
         ),
       ),
     ),
   )
 
-  it('covers every ending × live/replayed × 119 999 / 120 000 / 120 001 ms × Chime on/off × permission × focus', () => {
-    expect(cases).toHaveLength(6 * 2 * 3 * 2 * 4 * 2)
+  it('covers every ending × live/replayed × 119 999 / 120 000 / 120 001 ms × Chime on/off × permission × focus × pop-out', () => {
+    expect(cases).toHaveLength(6 * 2 * 3 * 2 * 4 * 2 * 2)
     for (const { input, expected } of cases) {
       expect({ input, alert: alertFor(input) }).toEqual({ input, alert: expected })
     }
@@ -144,7 +146,7 @@ describe('alertFor: the alert rule (D-111)', () => {
 
   it('alerts for a countdown that reached zero, noticed live up to exactly 2:00 late, and not 1 ms later', () => {
     expect(ALERT_WINDOW_MS).toBe(120_000)
-    const live = { endedAt: ENDED_AT, replayed: false, chimeOn: true, permission: 'granted', tabFocused: false } as const
+    const live = { endedAt: ENDED_AT, replayed: false, chimeOn: true, permission: 'granted', tabFocused: false, popOutOpen: false } as const
     for (const kind of ['focus_completed', 'break_completed'] as const) {
       expect(alertFor({ ...live, kind, noticedAt: ENDED_AT })).toEqual({ chime: true, notify: true })
       expect(alertFor({ ...live, kind, noticedAt: ENDED_AT + 120_000 })).toEqual({ chime: true, notify: true })
@@ -156,7 +158,7 @@ describe('alertFor: the alert rule (D-111)', () => {
 
   it('never alerts for Stop, Skip break, Discard or an auto-end, even noticed at once with everything allowed', () => {
     for (const kind of ['stopped', 'skipped', 'discarded', 'auto_ended'] as const) {
-      expect(alertFor({ kind, endedAt: ENDED_AT, noticedAt: ENDED_AT, replayed: false, chimeOn: true, permission: 'granted', tabFocused: false })).toEqual(
+      expect(alertFor({ kind, endedAt: ENDED_AT, noticedAt: ENDED_AT, replayed: false, chimeOn: true, permission: 'granted', tabFocused: false, popOutOpen: false })).toEqual(
         NO_ALERT,
       )
     }
@@ -164,22 +166,33 @@ describe('alertFor: the alert rule (D-111)', () => {
 
   it('never alerts for an end found while replaying a saved or handed-over timer (D-66), however recent', () => {
     expect(
-      alertFor({ kind: 'focus_completed', endedAt: ENDED_AT, noticedAt: ENDED_AT, replayed: true, chimeOn: true, permission: 'granted', tabFocused: false }),
+      alertFor({ kind: 'focus_completed', endedAt: ENDED_AT, noticedAt: ENDED_AT, replayed: true, chimeOn: true, permission: 'granted', tabFocused: false, popOutOpen: false }),
     ).toEqual(NO_ALERT)
   })
 
   it('Chime off silences the chime only; the notification needs the permission and another window in front', () => {
     const base = { kind: 'focus_completed', endedAt: ENDED_AT, noticedAt: ENDED_AT + SECOND, replayed: false } as const
-    expect(alertFor({ ...base, chimeOn: false, permission: 'granted', tabFocused: false })).toEqual({ chime: false, notify: true })
-    expect(alertFor({ ...base, chimeOn: true, permission: 'granted', tabFocused: true })).toEqual({ chime: true, notify: false })
+    expect(alertFor({ ...base, chimeOn: false, permission: 'granted', tabFocused: false, popOutOpen: false })).toEqual({ chime: false, notify: true })
+    expect(alertFor({ ...base, chimeOn: true, permission: 'granted', tabFocused: true, popOutOpen: false })).toEqual({ chime: true, notify: false })
     // Blocked or unsupported: the chime still plays (D-113).
-    expect(alertFor({ ...base, chimeOn: true, permission: 'denied', tabFocused: false })).toEqual({ chime: true, notify: false })
-    expect(alertFor({ ...base, chimeOn: true, permission: 'unsupported', tabFocused: false })).toEqual({ chime: true, notify: false })
-    expect(alertFor({ ...base, chimeOn: true, permission: 'default', tabFocused: false })).toEqual({ chime: true, notify: false })
+    expect(alertFor({ ...base, chimeOn: true, permission: 'denied', tabFocused: false, popOutOpen: false })).toEqual({ chime: true, notify: false })
+    expect(alertFor({ ...base, chimeOn: true, permission: 'unsupported', tabFocused: false, popOutOpen: false })).toEqual({ chime: true, notify: false })
+    expect(alertFor({ ...base, chimeOn: true, permission: 'default', tabFocused: false, popOutOpen: false })).toEqual({ chime: true, notify: false })
+  })
+
+  it('shows no notification while the pop-out is open, and the chime still plays (D-120)', () => {
+    const base = { endedAt: ENDED_AT, noticedAt: ENDED_AT + SECOND, replayed: false, permission: 'granted', tabFocused: false } as const
+    for (const kind of ['focus_completed', 'break_completed'] as const) {
+      expect(alertFor({ ...base, kind, chimeOn: true, popOutOpen: true })).toEqual({ chime: true, notify: false })
+      expect(alertFor({ ...base, kind, chimeOn: false, popOutOpen: true })).toEqual(NO_ALERT)
+      expect(alertFor({ ...base, kind, chimeOn: true, popOutOpen: false })).toEqual({ chime: true, notify: true })
+    }
+    // Closed again: the next end notifies as before.
+    expect(alertFor({ ...base, kind: 'focus_completed', chimeOn: true, popOutOpen: false, tabFocused: true })).toEqual({ chime: true, notify: false })
   })
 
   it('never alerts without the end time (a discarded session has none)', () => {
-    expect(alertFor({ kind: 'focus_completed', endedAt: null, noticedAt: ENDED_AT, replayed: false, chimeOn: true, permission: 'granted', tabFocused: false })).toEqual(
+    expect(alertFor({ kind: 'focus_completed', endedAt: null, noticedAt: ENDED_AT, replayed: false, chimeOn: true, permission: 'granted', tabFocused: false, popOutOpen: false })).toEqual(
       NO_ALERT,
     )
   })

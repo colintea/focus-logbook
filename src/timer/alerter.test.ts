@@ -26,6 +26,8 @@ interface Setup {
   readonly page: FakePage
   /** The Chime setting and whether Logbook has asked, as the session log holds them. */
   readonly log: { chime: boolean; asked: boolean | null; marks: number }
+  /** Whether the pop-out mini timer is open (D-120). */
+  readonly popOut: { open: boolean }
   readonly stop: () => void
 }
 
@@ -36,6 +38,7 @@ function setUp({ permission = 'granted' as NotificationState, asked = true as bo
   const notifier = new FakeNotifier(permission)
   const page = new FakePage()
   const log = { chime: true, asked, marks: 0 }
+  const popOut = { open: false }
   const stop = startAlerter({
     timer: store,
     chimeOn: () => log.chime,
@@ -44,6 +47,7 @@ function setUp({ permission = 'granted' as NotificationState, asked = true as bo
       log.asked = true
       log.marks += 1
     },
+    popOutOpen: () => popOut.open,
     player,
     notifier,
     page,
@@ -51,7 +55,7 @@ function setUp({ permission = 'granted' as NotificationState, asked = true as bo
   if (load) {
     store.load(null, ONLY_POMODORO)
   }
-  return { clock, store, player, notifier, page, log, stop }
+  return { clock, store, player, notifier, page, log, popOut, stop }
 }
 
 /** Runs the 25-minute focus session to zero, noticed `late` ms after the end, with the tab in front or not. */
@@ -92,6 +96,22 @@ describe('the alerter (D-111 to D-113)', () => {
     finishFocus(here, { focused: true })
     expect(here.notifier.shown).toEqual([])
     expect(here.player.played).toHaveLength(1)
+  })
+
+  it('while the pop-out is open, shows no notification and still plays the chime; closed again, it notifies (D-120)', () => {
+    const setup = setUp()
+    setup.popOut.open = true
+    finishFocus(setup, { focused: false })
+    expect(setup.player.played).toEqual([chimeTones('focus_done')])
+    expect(setup.notifier.shown).toEqual([])
+
+    // Read at the moment of the end: closing the pop-out before the break ends brings the notification back.
+    setup.popOut.open = false
+    setup.store.act('start')
+    setup.clock.now += 5 * MINUTE
+    setup.store.tick()
+    expect(setup.player.played).toHaveLength(2)
+    expect(setup.notifier.shown).toEqual([{ title: "Break's over", body: 'Up next: Focus · Session 2 · 25:00' }])
   })
 
   it('exactly 2:00 late still alerts; 2:00.001 doesn’t (a laptop waking up)', () => {
