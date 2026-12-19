@@ -195,3 +195,71 @@
     background-color: Canvas;
   }
 }
+
+/*
+ * Play the chime (D-116): a text button in the accent color under the Chime
+ * description, with a 10 px play icon. The press area is 44 px tall; the
+ * negative margins keep the row as compact as the mockup's "Play as a text
+ * link" artboard, and line the icon up with the description's text.
+ */
+.settings-play {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--size-hit);
+  margin: -6px 0 -12px -8px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-accent);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.settings-play > svg {
+  width: 10px;
+  height: 10px;
+}
+
+@media (hover: hover) {
+  .settings-play:hover {
+    text-decoration: underline;
+  }
+}
+
+/* Turn on (D-113, D-116): an outlined button like the Tags page's Add, with a 44 px press area. */
+.settings-turn-on {
+  flex: none;
+  min-height: var(--size-hit);
+  padding: 0 16px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.875rem; /* 14 px */
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .settings-turn-on:hover {
+    border-color: var(--color-text-secondary);
+  }
+}
+
+/* The permission in words (D-113): "On" with a check in primary text, "Blocked" in secondary text. */
+.settings-status {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--size-hit);
+  padding-right: 6px;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem; /* 14 px */
+}
+
+.settings-status[data-on='true'] {
+  color: var(--color-text);
+}

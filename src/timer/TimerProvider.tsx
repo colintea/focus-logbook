@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react'
 import { deviceContext } from './device.ts'
+import { watchRunEnd } from './endTimer.ts'
 import { createTimerStore, type TimerStore } from './timerStore.ts'
 import { TimerStoreContext } from './useTimer.ts'
 
@@ -51,6 +52,19 @@ export function TimerProvider({ children }: { children: ReactNode }) {
     schedule()
     return () => window.clearTimeout(timeout)
   }, [store, status])
+
+  // One more timer, for the exact moment a running countdown reaches zero, so
+  // the end is caught on time in a background tab, where the chain above is
+  // slowed to once a minute (D-111). It follows the store, not this chain.
+  useEffect(
+    () =>
+      watchRunEnd(store, {
+        now: () => Date.now(),
+        setTimeout: (callback, ms) => window.setTimeout(callback, ms),
+        clearTimeout: (handle) => window.clearTimeout(handle),
+      }),
+    [store],
+  )
 
   // Background tabs get their timers slowed down by the browser, so catch up
   // as soon as the tab is visible again.

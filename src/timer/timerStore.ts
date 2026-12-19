@@ -21,6 +21,7 @@
  * reads it with useSyncExternalStore, and tests drive it with their own clock.
  */
 
+import { type RunEnd, whenEnded } from './alerts.ts'
 import { announcement, type TimerAction } from './display.ts'
 import { type Preset, type PresetDraft, pomodoroPreset } from './presets.ts'
 import { type CheckedSavedTimer, restoreTimer, type RestoredTimer } from './savedTimer.ts'
@@ -70,6 +71,15 @@ export interface TimerSnapshot {
    * (D-81): the Timer page shows no timer, and input does nothing.
    */
   readonly loaded: boolean
+  /**
+   * How many run ends this store has reported: one for each focus session or
+   * break that ended, by a press or a tick (live) or while replaying a timer
+   * at load (D-66, D-81). It goes up by one with each, so the alerter
+   * handles each end once (D-111).
+   */
+  readonly endCount: number
+  /** The latest run end, with when it really ended and when it was noticed; null until the first. */
+  readonly lastEnd: RunEnd | null
 }
 
 export interface TimerStore {
@@ -77,7 +87,8 @@ export interface TimerStore {
   readonly subscribe: (listener: () => void) => () => void
   /**
    * Catches up with the clock. The app calls it about once a second while a
-   * timer has started, and as soon as the tab is visible again; a run that
+   * timer has started, at the moment a running countdown reaches zero (the
+   * end timer, endTimer.ts), and as soon as the tab is visible again; a run that
    * ended meanwhile is reported at the moment it really ended (D-64). Before
    * the timer is loaded it only moves the view's date along (D-82).
    */
@@ -131,7 +142,7 @@ export interface TimerStore {
    * timer for null. A focus session that ended while the app was closed joins
    * `records`. Returns whether the replay changed the saved state (a run
    * ended, or a deleted tag was dropped, say), in which case the record is
-   * saved again.
+   * saved again. Such an end is reported as replayed (lastEnd).
    */
   readonly load: (saved: CheckedSavedTimer | null, presets: readonly Preset[]) => boolean
   /**
@@ -171,6 +182,8 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     announcementCount: 0,
     records: [],
     loaded: false,
+    endCount: 0,
+    lastEnd: null,
   }
   const listeners = new Set<() => void>()
   /** The tags in use as of the last setTagsInUse, or null while they can't be read (or haven't been yet). */
@@ -183,6 +196,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       next.announcementCount === snapshot.announcementCount &&
       next.records === snapshot.records &&
       next.loaded === snapshot.loaded &&
+      next.endCount === snapshot.endCount &&
       sameView(next.view, snapshot.view)
     if (unchanged) {
       return // Keep the same snapshot, so nothing re-renders.
@@ -191,6 +205,25 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     for (const listener of listeners) {
       listener()
     }
+  }
+
+  /**
+   * The end fields for a step that ended a run at `noticedAt` (or none):
+   * counted, with what comes next, so the alerter can tell a live end from
+   * one found at load and how late it was noticed (D-111).
+   */
+  function endFields(
+    step: Pick<Step, 'state' | 'ended'>,
+    view: TimerView,
+    noticedAt: number,
+    replayed: boolean,
+  ): Pick<TimerSnapshot, 'endCount' | 'lastEnd'> {
+    const { ended } = step
+    if (ended === null) {
+      return { endCount: snapshot.endCount, lastEnd: snapshot.lastEnd }
+    }
+    const next = { mode: view.mode, focusSession: view.focusSession, plannedMinutes: view.plannedMinutes }
+    return { endCount: snapshot.endCount + 1, lastEnd: { ended, endedAt: whenEnded(ended), noticedAt, replayed, next } }
   }
 
   /** Runs one operation on the loaded timer; returns why it was refused, or null once applied. */
@@ -203,13 +236,15 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     const { ended } = step
     // Once per step that says something; a tick with nothing to say keeps the last words, not read again.
     const said = announcement(snapshot.state, step)
+    const view = viewTimer(step.state, context)
     publish({
       state: step.state,
-      view: viewTimer(step.state, context),
+      view,
       announcement: said ?? snapshot.announcement,
       announcementCount: said === null ? snapshot.announcementCount : snapshot.announcementCount + 1,
       records: ended?.type === 'focus_saved' ? [...snapshot.records, ended.record] : snapshot.records,
       loaded: true,
+      ...endFields(step, view, context.now, false),
     })
     return step.error
   }
@@ -264,13 +299,16 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       const { state, ended } = restored
       // A run that ended while the app was closed is announced with what comes next.
       const said = ended === null ? '' : (announcement(state, { state, ended, error: null }) ?? '')
+      const view = viewTimer(state, context)
       publish({
         state,
-        view: viewTimer(state, context),
+        view,
         announcement: said,
         announcementCount: said === '' ? snapshot.announcementCount : snapshot.announcementCount + 1,
         records: ended?.type === 'focus_saved' ? [...snapshot.records, ended.record] : snapshot.records,
         loaded: true,
+        // Found while replaying, so it never alerts (D-66, D-111), however recent.
+        ...endFields({ state, ended }, view, context.now, true),
       })
       return restored.changed
     },

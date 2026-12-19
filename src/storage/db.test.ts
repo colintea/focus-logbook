@@ -137,6 +137,29 @@ describe('the logbook database (D-85)', () => {
     db.close()
   })
 
+  it('keeps when the notification permission was asked for, next to it in the meta store, with no upgrade (D-113)', async () => {
+    const storage = await open()
+    expect(await storage.notificationsAskedAt()).toBeNull()
+    await storage.setPersistRequestedAt(Date.parse('2026-12-10T15:00:00Z'))
+
+    const at = Date.parse('2026-12-18T09:30:00Z')
+    await storage.setNotificationsAskedAt(at)
+    expect(await storage.notificationsAskedAt()).toBe(at)
+    // Each key keeps its own time.
+    expect(await storage.persistRequestedAt()).toBe(Date.parse('2026-12-10T15:00:00Z'))
+    storage.close()
+
+    const db = await openDB(DB_NAME)
+    expect(db.version).toBe(DB_VERSION)
+    expect(await db.get('meta', 'notificationsAskedAt')).toBe('2026-12-18T09:30:00.000Z')
+    // A value that isn't a time reads as never asked.
+    await db.put('meta', 'soon', 'notificationsAskedAt')
+    db.close()
+    const again = await open()
+    expect(await again.notificationsAskedAt()).toBeNull()
+    again.close()
+  })
+
   it('reopening a version 1 database keeps its sessions and meta, and adds an empty timer store and the presets store with Pomodoro (the check each new version repeats)', async () => {
     // A browser that last ran version 1 (slice 7a), with data in it: written directly, as 7a's saveSession did.
     const before = await open({ version: 1 })

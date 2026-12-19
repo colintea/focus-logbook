@@ -1,6 +1,7 @@
 import { renderToString } from 'react-dom/server'
 import { StaticRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AlertsContext } from './alerts/useAlerts.ts'
 import App from './App.tsx'
 import { Sidebar } from './components/Sidebar.tsx'
 import { SettingsPage } from './pages/SettingsPage.tsx'
@@ -11,12 +12,14 @@ import { type ClosedReason, DB_VERSION, type LogbookStorage } from './storage/db
 import { createSessionLog, type SessionLog, STORAGE_WORDS } from './storage/sessionLog.ts'
 import { SessionLogContext } from './storage/useSessionLog.ts'
 import { ANSWER_TIMEOUT_MS, TAB_WORDS, type TabDevice, TIMER_LOCK } from './tabs/tabCoordinator.ts'
+import { FakeNotifier, FakePlayer } from './testing/alerts.ts'
 import { FakeLocks, FakeTimeouts } from './testing/fakeTabs.ts'
 import { DEEP_WORK, ONLY_POMODORO, POMODORO_AND_DEEP_WORK } from './testing/presets.ts'
 import { AZ_104, tagRecord, WRITING } from './testing/tags.ts'
 import { presetStep, runPresetCommand } from './timer/presetScreen.ts'
 import { SETTINGS_WORDS } from './timer/settings.ts'
-import { SETTING_ROWS, SETTINGS_PAGE_WORDS } from './timer/settingsPage.ts'
+import type { NotificationState } from './timer/alerts.ts'
+import { NOTIFICATION_WORDS, SETTING_ROWS, SETTINGS_PAGE_WORDS } from './timer/settingsPage.ts'
 import { runTagChoice } from './timer/tagPicker.ts'
 import { MAX_TAGS } from './timer/tags.ts'
 import { TAGS_PAGE_WORDS } from './timer/tagsPage.ts'
@@ -103,6 +106,8 @@ async function startedLog(
     ],
     persistRequestedAt: async () => null,
     setPersistRequestedAt: async () => undefined,
+    notificationsAskedAt: async () => null,
+    setNotificationsAskedAt: async () => undefined,
     close: () => undefined,
   }
   let closeUnderTheApp: (reason: ClosedReason) => void = () => undefined
@@ -189,11 +194,13 @@ function renderTagsPage(store: TimerStore, log: SessionLog): string {
   )
 }
 
-/** Server-renders the Settings page alone, on the given session log. */
-function renderSettingsPage(log: SessionLog): string {
+/** Server-renders the Settings page alone, on the given session log, with the notification permission given (not asked yet by default). */
+function renderSettingsPage(log: SessionLog, permission: NotificationState = 'default'): string {
   return renderToString(
     <SessionLogContext value={log}>
-      <SettingsPage />
+      <AlertsContext value={{ player: new FakePlayer(), notifier: new FakeNotifier(permission) }}>
+        <SettingsPage />
+      </AlertsContext>
     </SessionLogContext>,
   )
 }
@@ -696,6 +703,37 @@ describe('App', () => {
     expect(html).toContain('<p class="visually-hidden" role="status"></p><p class="visually-hidden" role="status"></p>')
   })
 
+  it('shows Play the chime under the Chime description, as a text button whose name is its words; the right column has only the switch (D-116)', async () => {
+    const timer = storeWithClock()
+    const html = renderSettingsPage(await startedLog(timer))
+
+    const chimeRow = html.slice(html.indexOf('id="setting-chime-label"'), html.indexOf('role="switch"', html.indexOf('id="setting-chime-label"')))
+    expect(chimeRow).toMatch(
+      /<p id="setting-chime-description" class="settings-description">[^<]*<\/p><button type="button" class="settings-play"><svg [^>]*aria-hidden="true"[^>]*>.*?<\/svg>Play the chime<\/button>/,
+    )
+    expect(html.match(/class="settings-play"/g)).toHaveLength(1)
+  })
+
+  it.each([
+    ['default', NOTIFICATION_WORDS.ask],
+    ['granted', NOTIFICATION_WORDS.on],
+    ['denied', NOTIFICATION_WORDS.blocked],
+    ['unsupported', NOTIFICATION_WORDS.unsupported],
+  ] as const)('shows the Desktop notifications row with no switch, permission %s (D-113)', async (permission, description) => {
+    const timer = storeWithClock()
+    const html = renderSettingsPage(await startedLog(timer), permission)
+    const row = html.slice(html.indexOf('id="setting-notifications-label"'), html.indexOf('</li>', html.indexOf('id="setting-notifications-label"')))
+
+    expect(row).toContain('class="settings-label">Desktop notifications</span>')
+    expect(row).toContain(`<p id="setting-notifications-description" class="settings-description">${escaped(description)}</p>`)
+    expect(row).not.toContain('role="switch"')
+    const turnOn = '<button type="button" class="settings-turn-on" aria-label="Turn on notifications" aria-describedby="setting-notifications-description">Turn on</button>'
+    expect(row.includes(turnOn)).toBe(permission === 'default')
+    expect(row.includes('<span class="settings-status" data-on="true"><svg')).toBe(permission === 'granted')
+    expect(row.includes('On</span>')).toBe(permission === 'granted')
+    expect(row.includes('<span class="settings-status" data-on="false">Blocked</span>')).toBe(permission === 'denied')
+  })
+
   it('shows a switch off when its stored value is false', async () => {
     const timer = storeWithClock()
     const off = { name: 'keyboardShortcuts', value: false, updatedAt: '2026-12-08T13:00:00.000Z' }
@@ -727,6 +765,9 @@ describe('App', () => {
     expect(shortcuts).not.toMatch(/\sdisabled=/)
     expect(openingTag(html, 'button', 'setting-chime-label')).toContain('aria-checked="true"')
     expect(html.match(new RegExp(`<span class="tooltip tooltip-end" aria-hidden="true">${words}</span>`, 'g'))).toHaveLength(2)
+    // The notifications row doesn't depend on storage: as usual, with Turn on (D-113). Play the chime still works.
+    expect(html).toContain('class="settings-turn-on" aria-label="Turn on notifications"')
+    expect(html).toContain('class="settings-play"')
   })
 
   it('with no database at all, shows the defaults, greyed out, under the same message (D-114)', async () => {

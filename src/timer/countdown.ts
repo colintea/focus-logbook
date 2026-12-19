@@ -93,6 +93,15 @@ export function elapsedMs(countdown: Countdown, now: Instant): number {
 }
 
 /**
+ * When a running countdown reaches zero, if nothing pauses or stops it: the
+ * time it is resumed (or started) plus what was left of its planned length
+ * then. Pauses add nothing, since only running time counts (D-63).
+ */
+export function zeroAt(countdown: RunningCountdown): Instant {
+  return countdown.runningSince + plannedMs(countdown) - finishedMs(countdown.stretches)
+}
+
+/**
  * Brings a countdown up to `now`. A running countdown that has reached zero is
  * completed at the moment it reached zero; a countdown paused for 60 minutes
  * is auto-ended when the 60 minutes ran out. Both hold however late the call
@@ -100,14 +109,14 @@ export function elapsedMs(countdown: Countdown, now: Instant): number {
  */
 export function settle(countdown: Countdown, now: Instant): Countdown {
   if (countdown.status === 'running') {
-    const zeroAt = countdown.runningSince + plannedMs(countdown) - finishedMs(countdown.stretches)
-    if (stepTime(now, countdown.runningSince) >= zeroAt) {
+    const endsAt = zeroAt(countdown)
+    if (stepTime(now, countdown.runningSince) >= endsAt) {
       return {
         status: 'ended',
         plannedMinutes: countdown.plannedMinutes,
         startedAt: countdown.startedAt,
-        stretches: [...countdown.stretches, { start: countdown.runningSince, end: zeroAt }],
-        endedAt: zeroAt,
+        stretches: [...countdown.stretches, { start: countdown.runningSince, end: endsAt }],
+        endedAt: endsAt,
         endReason: 'completed',
       }
     }
