@@ -331,6 +331,17 @@ describe('keyTargetOf', () => {
     expect(keyTargetOf({ tagName: 'INPUT', type: 'text', ariaDisabled: 'true' })).toBe('field')
   })
 
+  it('a greyed-out select (the pop-out’s preset switcher) never opens or changes, so Space there is the shortcut (D-121)', () => {
+    const greyedSelect = keyTargetOf({ tagName: 'SELECT', ariaDisabled: 'true' })
+    expect(greyedSelect).toBe('other')
+    expect(shortcut('running', press(' '), { target: greyedSelect })).toEqual({ event: act('pause'), preventDefault: true })
+    expect(shortcut('ready', press(' '), { target: greyedSelect })).toEqual({ event: act('start'), preventDefault: true })
+    // aria-disabled="false", or none: a select that works keeps its keys.
+    expect(keyTargetOf({ tagName: 'SELECT', ariaDisabled: 'false' })).toBe('field')
+    expect(keyTargetOf({ tagName: 'select', ariaDisabled: null })).toBe('field')
+    expect(shortcut('running', press(' '), { target: keyTargetOf({ tagName: 'SELECT' }) })).toEqual({ event: null, preventDefault: false })
+  })
+
   it.each([
     { name: 'the page', element: { tagName: 'BODY' } },
     { name: 'a link', element: { tagName: 'A' } },

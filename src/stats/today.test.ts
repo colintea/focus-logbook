@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatTotal, spokenTotal, todayTotalSeconds } from './today.ts'
+import { formatTotal, spokenTotal, todaySessionCount, todayTotalSeconds } from './today.ts'
 
 const session = (localDate: string, focusedSeconds: number) => ({ localDate, focusedSeconds })
 
@@ -28,6 +28,29 @@ describe("today's total (spec 6.2, D-82)", () => {
     // It started on 2026-12-09, so that is its local date.
     expect(todayTotalSeconds([session('2026-12-09', 25 * 60)], '2026-12-10')).toBe(0)
     expect(todayTotalSeconds([session('2026-12-09', 25 * 60)], '2026-12-09')).toBe(25 * 60)
+  })
+})
+
+describe('Sessions today in the pop-out (D-121)', () => {
+  it("counts only the sessions with today's local date, whatever their length", () => {
+    const sessions = [
+      session('2026-12-09', 25 * 60),
+      session('2026-12-10', 15 * 60),
+      session('2026-12-10', 50 * 60),
+      session('2026-12-10', 25 * 60),
+      session('2026-12-11', 25 * 60),
+    ]
+
+    expect(todaySessionCount(sessions, '2026-12-10')).toBe(3)
+    expect(todaySessionCount(sessions, '2026-12-12')).toBe(0)
+    expect(todaySessionCount([], '2026-12-10')).toBe(0)
+  })
+
+  it("never counts yesterday's sessions, not even one that ended after midnight (D-11)", () => {
+    const yesterday = [session('2026-12-09', 25 * 60), session('2026-12-09', 25 * 60)]
+
+    expect(todaySessionCount(yesterday, '2026-12-10')).toBe(0)
+    expect(todaySessionCount(yesterday, '2026-12-09')).toBe(2)
   })
 })
 

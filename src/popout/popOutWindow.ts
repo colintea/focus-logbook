@@ -1,14 +1,15 @@
 /**
- * The browser side of the pop-out window (spec 6.5; D-117, D-120): finding
- * the Document Picture-in-Picture API, and dressing the window's empty
- * document like the main tab's: the same stylesheets, the same theme as it
- * changes, the page's language and a title.
+ * The browser side of the pop-out window (spec 6.5; D-117, D-120, D-121):
+ * finding the Document Picture-in-Picture API, dressing the window's empty
+ * document like the main tab's (the same stylesheets, the same theme as it
+ * changes, the page's language and a title), and resizing it for Show more
+ * and Show less.
  *
  * The rules (when it may open, what it shows) are in src/timer/popOut.ts;
  * this is only the browser's part, checked in a headless browser.
  */
 
-import { POP_OUT_WORDS, type PopOutSupport } from '../timer/popOut.ts'
+import { addedByShowMore, POP_OUT_WORDS, type PopOutResize, type PopOutSupport } from '../timer/popOut.ts'
 
 /** The part of the Document Picture-in-Picture API Logbook uses (Chrome and Edge 116+, Firefox 151+). */
 export interface DocumentPictureInPicture {
@@ -106,4 +107,65 @@ export function preparePopOutDocument(from: Document, to: Document, { copyStyleT
   to.body.className = 'popout-body'
   copyStylesheets(from, to, { copyStyleText })
   return followTheme(from, to, watchThemeAttribute(from))
+}
+
+/**
+ * How long after Show more's resize a change of the window's height still
+ * counts as its doing: the browser may apply the resize a little later. A
+ * size dragged after that is the user's, and Show less leaves it alone.
+ */
+export const RESIZE_SETTLE_MS = 1000
+
+/** The part of the pop-out's window a resize uses. A Window fits. */
+export interface ResizableWindow {
+  readonly innerHeight: number
+  /** Missing where the browser can't resize the window. */
+  readonly resizeBy?: (x: number, y: number) => void
+  readonly addEventListener: (type: 'resize', listener: () => void) => void
+  readonly removeEventListener: (type: 'resize', listener: () => void) => void
+  readonly setTimeout: (handler: () => void, timeout: number) => number
+  readonly clearTimeout: (id: number) => void
+}
+
+const NOTHING_TO_STOP = (): void => undefined
+
+/**
+ * Resizes the pop-out by `resize` (sectionResize, D-121), at once: call it
+ * inside the click or key press, with nothing awaited before it, because a
+ * page may resize this window only from one. Where the browser has no
+ * resizeBy, or refuses (throws), the window stays as it is and the section
+ * scrolls. Nothing is asked for a resize of zero.
+ *
+ * With `onGrown`, it reports what the window actually grew
+ * (addedByShowMore): at once, and again at each resize event for
+ * RESIZE_SETTLE_MS, since the browser may apply it later. Returns the
+ * function that stops listening.
+ */
+export function resizePopOut(window: ResizableWindow, resize: PopOutResize, onGrown?: (added: number) => void): () => void {
+  if (resize.width === 0 && resize.height === 0) {
+    return NOTHING_TO_STOP
+  }
+  const before = window.innerHeight
+  try {
+    if (typeof window.resizeBy !== 'function') {
+      return NOTHING_TO_STOP
+    }
+    window.resizeBy(resize.width, resize.height)
+  } catch (error) {
+    // The browser refused: the section opens or closes anyway, and the window scrolls (D-121).
+    console.warn('The pop-out window could not be resized.', error)
+    return NOTHING_TO_STOP
+  }
+  if (onGrown === undefined) {
+    return NOTHING_TO_STOP
+  }
+  const measure = (): void => onGrown(addedByShowMore(resize, before, window.innerHeight))
+  measure()
+  window.addEventListener('resize', measure)
+  const timeout = window.setTimeout(stop, RESIZE_SETTLE_MS)
+  function stop(): void {
+    window.removeEventListener('resize', measure)
+    window.clearTimeout(timeout)
+  }
+  return stop
 }

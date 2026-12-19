@@ -25,6 +25,15 @@ export function todayTotalSeconds(
     .reduce((sum, session) => sum + session.focusedSeconds, 0)
 }
 
+/**
+ * How many sessions are saved with today's local date (D-121): the pop-out's
+ * Sessions today. The same day rule as the total: a session belongs to the
+ * day it started, so one that crossed midnight isn't counted on the new day.
+ */
+export function todaySessionCount(sessions: readonly Pick<SessionRecord, 'localDate'>[], today: string): number {
+  return sessions.filter((session) => session.localDate === today).length
+}
+
 /** Whole hours and the minutes left over, with the seconds rounded down. */
 function hoursAndMinutes(seconds: number): { readonly hours: number; readonly minutes: number } {
   const minutes = Math.floor(seconds / 60)

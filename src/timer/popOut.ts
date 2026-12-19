@@ -1,7 +1,9 @@
 /**
- * The pop-out mini timer (spec 6.5; D-117, D-119, D-120): what its bar shows,
- * when the button that opens it shows, what a key press in it does, and where
- * keyboard focus goes in it after each step.
+ * The pop-out mini timer (spec 6.5; D-117 to D-121): what its bar shows,
+ * when the button that opens it shows, what a key press in it does, where
+ * keyboard focus goes in it after each step, and its expanded section (Show
+ * more): the preset switcher, the Chime toggle, the numbers, and how much
+ * the window grows and shrinks.
  *
  * Pure functions over the timer's view and the pop-out's own screen state, so
  * these rules are tested here and the pop-out stays thin (D-69), like the
@@ -15,10 +17,25 @@
  * review).
  */
 
-import { formatClock, modeName, type TimerAction, timerControls } from './display.ts'
+import { formatTotal, spokenTotal } from '../stats/today.ts'
+import { dotStates, formatClock, modeName, type TimerAction, timerControls } from './display.ts'
+import { type PresetEditor, presetRow, presetStep } from './presetScreen.ts'
+import { SETTINGS_WORDS } from './settings.ts'
+import {
+  type SettingChangeOutcome,
+  SETTING_ROWS,
+  type SettingsLog,
+  type SettingsPage,
+  settingsPageContext,
+  type SettingsPageStep,
+  settingsPageStep,
+  settingsPageView,
+  type Spoken,
+} from './settingsPage.ts'
 import { type KeyPress, type KeyTarget, shortcutFor, type ShortcutResult } from './shortcuts.ts'
+import type { TimerState, TimerView } from './timer.ts'
+import type { TimerStore } from './timerStore.ts'
 import { currentScreen, type FocusTarget, focusOnTimerChange, type ScreenEvent, type ScreenState, type ScreenStep, screenStep, type ScreenTimer } from './timerScreen.ts'
-import type { TimerView } from './timer.ts'
 
 /** The pop-out's words (D-117, D-119). */
 export const POP_OUT_WORDS = {
@@ -214,13 +231,29 @@ export function popOutStep(previous: ScreenState, event: Extract<ScreenEvent, { 
 }
 
 /**
- * Where focus goes in the pop-out when the timer changes without a press in
- * it (a run reaching zero, or a step taken in the main tab): to Start/Pause
- * when a run ends or the mode changes, since the button that had focus may
- * be gone (Skip break after the break is skipped); to Stop when the discard
- * question closes because focused time reached 15:00 (D-74).
+ * What changed the timer, for popOutFocusOnTimerChange: a switch made with
+ * the pop-out's own preset switcher, or anything else that isn't a press on
+ * the pop-out's timer buttons (a run reaching zero, a step or a chip in the
+ * main tab).
  */
-export function popOutFocusOnTimerChange(screen: ScreenState, before: ScreenTimer, after: ScreenTimer): FocusTarget | null {
+export type PopOutChangeSource = 'switcher' | 'elsewhere'
+
+/**
+ * Where focus goes in the pop-out when the timer changes without a press on
+ * its timer buttons (a run reaching zero, or a step taken in the main tab):
+ * to Start/Pause when a run ends or the mode changes, since the button that
+ * had focus may be gone (Skip break after the break is skipped); to Stop when
+ * the discard question closes because focused time reached 15:00 (D-74).
+ *
+ * A switch made with the pop-out's preset switcher leaves focus on the
+ * switcher, even when it turns the break on offer from short to long or back
+ * (D-121): on Windows the arrow keys change a closed select at each press, so
+ * moving focus away would let a keyboard user move only one preset at a time.
+ */
+export function popOutFocusOnTimerChange(screen: ScreenState, before: ScreenTimer, after: ScreenTimer, source: PopOutChangeSource): FocusTarget | null {
+  if (source === 'switcher') {
+    return null
+  }
   const target = focusOnTimerChange(screen, before, after)
   if (target === null && before.mode !== after.mode) {
     return 'primary'
@@ -239,4 +272,325 @@ export function popOutFocusToMove(target: FocusTarget | null, focusInPopOut: boo
     return target
   }
   return focusInPopOut ? target : null
+}
+
+// --- Show more and Show less (D-118, D-121) -----------------------------------
+
+/** The words of the expanded section (D-118, D-121). The Chime toggle's messages are SETTINGS_WORDS'. */
+export const POP_OUT_SECTION_WORDS = {
+  showMore: 'Show more',
+  showLess: 'Show less',
+  /** The preset switcher's name. */
+  preset: 'Preset',
+  /** The Chime toggle's name: the Settings page's Chime (D-114). */
+  chime: SETTING_ROWS.chime.label,
+  chimeOn: 'Chime on',
+  chimeOff: 'Chime off',
+  today: 'Today',
+  sessionsToday: 'Sessions today',
+  toLongBreak: 'To long break',
+} as const
+
+/** The ids that tie the section's controls to the words around them. */
+export const POP_OUT_IDS = {
+  section: 'popout-section',
+  /** The greyed switcher's reason, its tooltip and description (D-121). */
+  switcherReason: 'popout-switcher-reason',
+  /** The greyed Chime toggle's reason, its tooltip and description. */
+  chimeReason: 'popout-chime-reason',
+  /** A failed Chime save's message, in the numbers row's place. */
+  chimeMessage: 'popout-chime-message',
+} as const
+
+/** Show more or Show less: its name and tooltip, and which way its chevron points. */
+export interface ExpandButtonView {
+  readonly label: string
+  readonly icon: 'chevron_down' | 'chevron_up'
+}
+
+/** The button in the bar's second slot (D-118): Show more while the section is closed, Show less while it is open. */
+export function expandButton(expanded: boolean): ExpandButtonView {
+  return expanded ? { label: POP_OUT_SECTION_WORDS.showLess, icon: 'chevron_up' } : { label: POP_OUT_SECTION_WORDS.showMore, icon: 'chevron_down' }
+}
+
+// --- How much the window grows and shrinks (D-121) ---------------------------
+
+/** The heights a resize is worked out from, in CSS pixels, as measured with the section open. */
+export interface PopOutHeights {
+  /** The window's inner height now (innerHeight). */
+  readonly window: number
+  /** The bar, or the discard question in its place. */
+  readonly bar: number
+  /** The open section. */
+  readonly section: number
+}
+
+/** A change of the window's size for resizeBy, in CSS pixels. The width never changes (D-121). */
+export interface PopOutResize {
+  readonly width: number
+  readonly height: number
+}
+
+/**
+ * How much Show more and Show less resize the window (D-121). Show more grows
+ * it only by what the bar and the section need beyond its height now: by
+ * nothing if it is already big enough (dragged bigger, or Firefox's taller
+ * window). Show less gives back exactly what Show more actually added
+ * (`added`, as measured: addedByShowMore), so it never takes away size
+ * added by dragging, nor more than the browser gave. Neither changes the
+ * width. Whole pixels, rounded up when growing so the section fits.
+ */
+export function sectionResize(showing: boolean, heights: PopOutHeights, added: number): PopOutResize {
+  if (showing) {
+    return { width: 0, height: Math.max(0, Math.ceil(heights.bar + heights.section - heights.window)) }
+  }
+  const back = Math.max(0, Math.round(added))
+  return { width: 0, height: back === 0 ? 0 : -back }
+}
+
+/**
+ * What Show more actually added to the window's height, from its inner
+ * height before the resize and as measured after it: no more than was asked
+ * for (a size dragged meanwhile isn't Show more's), and nothing if the
+ * browser refused or shrank it.
+ */
+export function addedByShowMore(requested: PopOutResize, before: number, after: number): number {
+  return Math.min(Math.max(0, requested.height), Math.max(0, after - before))
+}
+
+// --- The preset switcher (D-121) -------------------------------------------
+
+/** One preset in the switcher's list: the chip's label, in the chips' order (D-94). */
+export interface PresetOption {
+  readonly id: string
+  readonly label: string
+}
+
+export interface PresetSwitcherView {
+  /** Its name: "Preset". */
+  readonly label: string
+  readonly options: readonly PresetOption[]
+  /** The selected preset's id: the select's value. */
+  readonly selected: string
+  /**
+   * Why it is greyed out, the chips' reason (D-90), shown as its tooltip and
+   * read as its description; null while presets can change.
+   */
+  readonly greyed: string | null
+}
+
+/** The switcher for the timer as it is now: the same presets, labels, order and reason as the chip row. */
+export function presetSwitcherView(state: TimerState): PresetSwitcherView {
+  const row = presetRow(state)
+  return {
+    label: POP_OUT_SECTION_WORDS.preset,
+    options: row.chips.map((chip) => ({ id: chip.id, label: chip.label })),
+    selected: row.chips.find((chip) => chip.selected)?.id ?? state.presetId,
+    greyed: row.greyed,
+  }
+}
+
+/**
+ * What a change of the switcher does (D-121): the preset to switch to, as a
+ * chip press would (presetStep's rules, D-90), or null: while presets can't
+ * change, for the preset already selected, or for one no longer in use. When
+ * it is null the select is put back to the selected preset.
+ */
+export function presetSwitcherChange(state: TimerState, chosenId: string): string | null {
+  const { command } = presetStep(null, { type: 'chip', presetId: chosenId }, state)
+  return command?.type === 'switch' ? command.presetId : null
+}
+
+/**
+ * Runs a switch from the pop-out on the store, with the same store call as a
+ * chip (D-90). Nothing is announced: the select reads out its own new value,
+ * and keyboard focus stays on it, so the chips' "Deep work selected" isn't
+ * made for it (D-121). Returns whether it was applied: the timer logic has
+ * the last word (D-90).
+ */
+export function runPresetSwitch(store: Pick<TimerStore, 'switchPreset'>, presetId: string | null): boolean {
+  return presetId !== null && store.switchPreset(presetId) === null
+}
+
+/** What is open in the main tab's Timer page that a switch from the pop-out closes. */
+export interface MainTabOpen {
+  readonly screen: ScreenState
+  readonly editor: PresetEditor | null
+}
+
+/**
+ * The main tab after a switch from the pop-out (D-121): its time edit
+ * popover and its preset editor close without applying, as Use here closes
+ * them (D-98), since what they were opened for has changed. Focus isn't
+ * moved in the main tab: the press was in the pop-out.
+ */
+export function mainTabAfterPopOutSwitch(open: MainTabOpen): MainTabOpen {
+  const screen = open.screen.edit === null ? open.screen : { ...open.screen, edit: null }
+  return screen === open.screen && open.editor === null ? open : { screen, editor: null }
+}
+
+/**
+ * Keys that would open or change a native select: the arrows (Alt+Down too),
+ * Home, End, Page Up and Page Down, Enter, Space and F4. Letters and digits
+ * jump to the option they start, and are checked apart.
+ */
+const SELECT_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Up', 'Down', 'Left', 'Right', 'Home', 'End', 'PageUp', 'PageDown', 'Enter', ' ', 'Spacebar', 'F4'])
+
+/**
+ * Whether the greyed switcher keeps a key from the browser (D-121). A native
+ * select ignores aria-disabled, so every key that would open or change it is
+ * stopped: the arrows, Home, End, Page Up, Page Down, Enter, Space, Alt+Down,
+ * F4, and a letter or digit typed to jump to a preset. Tab and Shift+Tab
+ * still move on, and so does every other key (Esc, Ctrl or Cmd shortcuts).
+ * Space is stopped here even with shortcuts off; with them on it still starts
+ * or pauses (popOutShortcutFor), as on a greyed chip (D-99, D-115).
+ */
+export function greyedSwitcherStops(press: Pick<KeyPress, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>): boolean {
+  if (SELECT_KEYS.has(press.key)) {
+    return true
+  }
+  // One character typed: type-ahead would select the preset it starts.
+  return [...press.key].length === 1 && !press.ctrlKey && !press.metaKey
+}
+
+// --- The Chime toggle (D-114, D-121) ----------------------------------------
+
+/**
+ * The Chime toggle's context: the Settings page's, from the session log
+ * (settingsPageContext). The notification permission is only for the Settings
+ * page's notifications row, which the pop-out doesn't show.
+ */
+function chimeContext(log: SettingsLog) {
+  return settingsPageContext(log, 'unsupported')
+}
+
+export interface ChimeToggleView {
+  /** "Chime". */
+  readonly name: string
+  /** aria-pressed: the value being saved, or the one in effect, as on the Settings page. */
+  readonly pressed: boolean
+  /** Settings can't be read: greyed out, still focusable, and a press does nothing (D-114). */
+  readonly greyed: boolean
+  /** "Chime on" or "Chime off", or while greyed, why it can't change. */
+  readonly tooltip: string
+  /** A failed save's message, in the numbers row's place until the next press, or null. */
+  readonly problem: string | null
+  /** Its aria-describedby: the reason while greyed, the message while it shows; else none. */
+  readonly describedBy: string | null
+}
+
+/**
+ * The Chime toggle (D-121): the Settings page's Chime switch (settingsPage.ts,
+ * the same reducer), drawn as a speaker button. It flips at once and shows
+ * the value being saved; presses are ignored while its save runs; a failed
+ * save puts it back with SETTINGS_WORDS.saveFailed; while settings can't be
+ * read it is greyed out with SETTINGS_WORDS.unreadable.
+ */
+export function chimeToggleView(page: SettingsPage, log: SettingsLog): ChimeToggleView {
+  const context = chimeContext(log)
+  const row = settingsPageView(page, context)
+    .sections.flatMap((section) => section.rows)
+    .find((candidate) => candidate.kind === 'switch' && candidate.name === 'chime')
+  // Until the first read settles the page shows no rows: the value in effect, presses ignored.
+  const pressed = row?.kind === 'switch' ? row.checked : context.inEffect.chime
+  const greyed = row?.kind === 'switch' && row.greyed
+  const problem = row?.kind === 'switch' ? row.problem : null
+  let describedBy: string | null = null
+  if (greyed) {
+    describedBy = POP_OUT_IDS.chimeReason
+  } else if (problem !== null) {
+    describedBy = POP_OUT_IDS.chimeMessage
+  }
+  return {
+    name: POP_OUT_SECTION_WORDS.chime,
+    pressed,
+    greyed,
+    tooltip: greyed ? SETTINGS_WORDS.unreadable : pressed ? POP_OUT_SECTION_WORDS.chimeOn : POP_OUT_SECTION_WORDS.chimeOff,
+    problem,
+    describedBy,
+  }
+}
+
+/** A press on the Chime toggle, or its save settling: the Settings page's events for the Chime row. */
+export type ChimeEvent = { readonly type: 'toggle' } | { readonly type: 'saved'; readonly result: SettingChangeOutcome }
+
+/** The Settings page's step for the Chime row (settingsPageStep): the same rules, the same save. */
+export function chimeToggleStep(page: SettingsPage, event: ChimeEvent, log: SettingsLog): SettingsPageStep {
+  const pageEvent = event.type === 'toggle' ? ({ type: 'toggle', name: 'chime' } as const) : ({ type: 'saved', name: 'chime', result: event.result } as const)
+  return settingsPageStep(page, pageEvent, chimeContext(log))
+}
+
+// --- The numbers (D-82, D-121) -----------------------------------------------
+
+export interface PopOutNumber {
+  readonly key: 'today' | 'sessions' | 'long_break'
+  readonly label: string
+  /** As shown: "1h 15m", "3", "2 of 4". */
+  readonly value: string
+  /** What screen readers hear, with its label: "Today, 1 hour 15 minutes". */
+  readonly spoken: string
+}
+
+/** What the numbers are made from: the session log's read of today (null while unreadable) and the timer's dots. */
+export interface PopOutNumbersSource {
+  readonly todaySeconds: number | null
+  readonly todaySessions: number | null
+  readonly view: Pick<TimerView, 'mode' | 'dots' | 'longBreakAfter'>
+}
+
+function popOutNumber(key: PopOutNumber['key'], label: string, value: string, spokenValue: string = value): PopOutNumber {
+  return { key, label, value, spoken: `${label}, ${spokenValue}` }
+}
+
+/**
+ * The section's numbers (D-121): Today as the footer shows it (D-82), Sessions
+ * today, and To long break, the session dots as the main timer shows them
+ * (dotStates: "2 of 4", frozen during a break, D-67). Today and Sessions today
+ * are left out while saved sessions can't be read (null); To long break
+ * always shows. Each is read out with its label, never announced.
+ */
+export function popOutNumbers(source: PopOutNumbersSource): readonly PopOutNumber[] {
+  const numbers: PopOutNumber[] = []
+  if (source.todaySeconds !== null) {
+    numbers.push(popOutNumber('today', POP_OUT_SECTION_WORDS.today, formatTotal(source.todaySeconds), spokenTotal(source.todaySeconds)))
+  }
+  if (source.todaySessions !== null) {
+    numbers.push(popOutNumber('sessions', POP_OUT_SECTION_WORDS.sessionsToday, String(source.todaySessions)))
+  }
+  const done = dotStates(source.view).filter((dot) => dot === 'done').length
+  numbers.push(popOutNumber('long_break', POP_OUT_SECTION_WORDS.toLongBreak, `${done} of ${source.view.longBreakAfter}`))
+  return numbers
+}
+
+// --- The pop-out's status region (D-109, D-121) ------------------------------
+
+/** What the pop-out's one status region reads out: the timer's announcements and the Chime toggle's messages, whichever came last. */
+export interface PopOutSpoken extends Spoken {
+  readonly timerCount: number
+  readonly chimeCount: number
+  readonly from: 'timer' | 'chime'
+}
+
+/**
+ * The pop-out's status region takes both the timer's announcements and the
+ * Chime toggle's failed-save message (D-121): the newest of the two, with a
+ * count that goes up with each, so a message that repeats is read out again
+ * (D-109). `previous` is null when the pop-out opens.
+ */
+export function popOutSpoken(previous: PopOutSpoken | null, timer: Spoken, chime: Spoken): PopOutSpoken {
+  const count = timer.count + chime.count
+  if (previous === null) {
+    return { text: timer.text, count, timerCount: timer.count, chimeCount: chime.count, from: 'timer' }
+  }
+  let from = previous.from
+  if (chime.count !== previous.chimeCount) {
+    from = 'chime'
+  } else if (timer.count !== previous.timerCount) {
+    from = 'timer'
+  }
+  const text = from === 'chime' ? chime.text : timer.text
+  if (text === previous.text && count === previous.count && from === previous.from) {
+    return previous
+  }
+  return { text, count, timerCount: timer.count, chimeCount: chime.count, from }
 }

@@ -137,6 +137,54 @@ export function PopOutIcon({ className }: IconProps) {
 }
 
 /**
+ * The pop-out's Show more and Show less (D-118): a chevron pointing down
+ * while the section is closed, up while it is open. 16 px, as in the mockup.
+ */
+export function ChevronIcon({ className, direction }: IconProps & { direction: 'down' | 'up' }) {
+  return (
+    <svg
+      className={className}
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={direction === 'down' ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6'} />
+    </svg>
+  )
+}
+
+/**
+ * The pop-out's Chime toggle (D-121): a speaker with sound waves while the
+ * chime is on, the same speaker with a cross while it is off. 17 px, as in
+ * the mockup.
+ */
+export function SpeakerIcon({ className, on }: IconProps & { on: boolean }) {
+  return (
+    <svg
+      className={className}
+      width="17"
+      height="17"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="none" />
+      <path d={on ? 'M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11' : 'M16 9.5l5 5M21 9.5l-5 5'} />
+    </svg>
+  )
+}
+
+/**
  * Solid, rounded shapes for the timer's buttons, in the button's text color.
  * The viewBox is in pixels, the same as the size, and each shape leaves 1 px
  * clear on every side.

@@ -219,6 +219,34 @@ describe("Today's total (D-82)", () => {
     expect(h.log.getSnapshot().todaySeconds).toBe(0)
   })
 
+  it("Sessions today (D-121) comes from the same read as the total: today's sessions only, after each save and at midnight", async () => {
+    await preload(sessionOn('yesterday', '2026-12-09', 3000), sessionOn('earlier-today', '2026-12-10', 1500))
+    const h = await openedTab({ at: toronto('2026-12-10', '21:00') })
+    expect(h.log.getSnapshot()).toMatchObject({ todaySeconds: 1500, todaySessions: 1 })
+
+    // Not while a session runs: only once it is saved.
+    h.timer.act('start')
+    h.clock.now += 24 * MINUTE
+    h.timer.tick()
+    await h.log.settled()
+    expect(h.log.getSnapshot()).toMatchObject({ todaySeconds: 1500, todaySessions: 1 })
+    h.clock.now += 1 * MINUTE
+    h.timer.tick()
+    await h.log.settled()
+    expect(h.log.getSnapshot()).toMatchObject({ todaySeconds: 3000, todaySessions: 2 })
+
+    // A short session counts like any saved session.
+    h.timer.act('skip')
+    focusThenStop(h, 15 * 60)
+    await h.log.settled()
+    expect(h.log.getSnapshot()).toMatchObject({ todaySeconds: 3900, todaySessions: 3 })
+
+    h.clock.now = toronto('2026-12-11', '00:00') + 30 * SECOND
+    h.timer.tick()
+    await h.log.settled()
+    expect(h.log.getSnapshot()).toMatchObject({ todaySeconds: 0, todaySessions: 0 })
+  })
+
   /** Puts the timer, which has a break on offer, into a state at 23:50 or later on 2026-12-10. */
   const STATES: readonly [string, (h: Tab) => void][] = [
     ['ready to start', (h) => h.timer.act('skip')],
@@ -446,6 +474,8 @@ describe('a database that cannot be opened (D-85, D-88)', () => {
     const h = await openedTab({ open, storageManager: manager })
 
     expect(storageOf(h)).toEqual({ status: 'unavailable', todaySeconds: null, unsaved: null })
+    // Sessions today hides with Today (D-121).
+    expect(h.log.getSnapshot().todaySessions).toBeNull()
     expect(h.log.getSnapshot().restoreFailed).toBe(false)
     expect(deviceStatus(h.log.getSnapshot().status)).toEqual({
       label: 'Not saving',
@@ -540,6 +570,7 @@ describe('an older tab steps aside for a newer version (D-85)', () => {
     expect(newer.blocked).toBe(false)
     expect(newer.db.version).toBe(DB_VERSION + 1)
     expect(storageOf(h)).toEqual({ status: 'stepped_aside', todaySeconds: null, unsaved: null })
+    expect(h.log.getSnapshot().todaySessions).toBeNull()
     expect(deviceStatus('stepped_aside')).toEqual({
       label: 'Not saving',
       tooltip: 'Logbook was updated in another tab. Reload this tab to keep saving sessions.',
@@ -610,6 +641,7 @@ describe('an older tab steps aside for a newer version (D-85)', () => {
     await h.log.settled()
 
     expect(storageOf(h)).toEqual({ status: 'closed_by_browser', todaySeconds: null, unsaved: null })
+    expect(h.log.getSnapshot().todaySessions).toBeNull()
     expect(deviceStatus('closed_by_browser')).toEqual({
       label: 'Not saving',
       tooltip: "This browser closed Logbook's storage. Reload this tab to keep saving sessions.",

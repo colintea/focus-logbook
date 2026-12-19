@@ -31,7 +31,7 @@ import {
   presetStep,
   runPresetCommand,
 } from '../timer/presetScreen.ts'
-import { popOutButtonLabel } from '../timer/popOut.ts'
+import { mainTabAfterPopOutSwitch, popOutButtonLabel } from '../timer/popOut.ts'
 import { settingsInEffect } from '../timer/settings.ts'
 import { keyTargetOf, shortcutFor, shortcutHints } from '../timer/shortcuts.ts'
 import {
@@ -142,7 +142,8 @@ function ButtonFaces({ faces, current }: { faces: readonly TimerButtonFace[]; cu
  *
  * The pop-out button sits at the top right (D-119); the pop-out itself is
  * drawn by PopOutProvider, above the pages, so it carries on while another
- * page is open.
+ * page is open. A preset switch made in the pop-out closes the edit popover
+ * and the preset editor here (D-121).
  *
  * Not here yet: Streak (phase 2).
  */
@@ -345,6 +346,23 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
     }
   })
   useEffect(() => store.subscribe(() => onTimerChange()), [store])
+
+  // A switch from the pop-out's preset switcher: the edit popover and the preset editor close
+  // without applying, as with Use here, since what they were opened for has changed (D-121).
+  // Focus isn't moved here: the press was in the pop-out.
+  const onPopOutSwitch = useEffectEvent(() => {
+    const open = mainTabAfterPopOutSwitch({ screen: latestScreen.current, editor: latestPresetEditor.current })
+    if (open.screen !== latestScreen.current) {
+      latestScreen.current = open.screen
+      setStoredScreen(open.screen)
+    }
+    if (open.editor !== latestPresetEditor.current) {
+      latestPresetEditor.current = open.editor
+      setStoredPresetEditor(open.editor)
+    }
+  })
+  const onPresetSwitch = popOut?.onPresetSwitch
+  useEffect(() => onPresetSwitch?.(() => onPopOutSwitch()), [onPresetSwitch])
 
   function moveFocus(target: FocusTarget): void {
     if (target === 'edit_field') {

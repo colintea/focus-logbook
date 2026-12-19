@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AlertsContext } from './alerts/useAlerts.ts'
 import App from './App.tsx'
 import { Sidebar } from './components/Sidebar.tsx'
-import { PopOutBar } from './popout/PopOutBar.tsx'
+import { PopOutBar, PopOutSection } from './popout/PopOutBar.tsx'
 import { type PopOutControls, PopOutContext } from './popout/usePopOut.ts'
 import { SettingsPage } from './pages/SettingsPage.tsx'
 import { TagsPage } from './pages/TagsPage.tsx'
@@ -18,10 +18,11 @@ import { FakeNotifier, FakePlayer } from './testing/alerts.ts'
 import { FakeLocks, FakeTimeouts } from './testing/fakeTabs.ts'
 import { DEEP_WORK, ONLY_POMODORO, POMODORO_AND_DEEP_WORK } from './testing/presets.ts'
 import { AZ_104, tagRecord, WRITING } from './testing/tags.ts'
+import { chimeToggleStep, chimeToggleView, popOutNumbers, presetSwitcherView } from './timer/popOut.ts'
 import { presetStep, runPresetCommand } from './timer/presetScreen.ts'
 import { SETTINGS_WORDS } from './timer/settings.ts'
 import type { NotificationState } from './timer/alerts.ts'
-import { NOTIFICATION_WORDS, SETTING_ROWS, SETTINGS_PAGE_WORDS } from './timer/settingsPage.ts'
+import { NOTIFICATION_WORDS, SETTING_ROWS, SETTINGS_PAGE_AT_REST, SETTINGS_PAGE_WORDS, type SettingsLog, type SettingsPage as SettingsPageState } from './timer/settingsPage.ts'
 import { runTagChoice } from './timer/tagPicker.ts'
 import { MAX_TAGS } from './timer/tags.ts'
 import { TAGS_PAGE_WORDS } from './timer/tagsPage.ts'
@@ -795,7 +796,7 @@ describe('App', () => {
 
 /** Server-renders the timer page with a stand-in pop-out (D-119). */
 function renderTimerPageWithPopOut(store: TimerStore, popOut: Pick<PopOutControls, 'buttonShown' | 'open'>): string {
-  const controls: PopOutControls = { ...popOut, toggle: () => undefined, isOpen: () => popOut.open }
+  const controls: PopOutControls = { ...popOut, toggle: () => undefined, isOpen: () => popOut.open, onPresetSwitch: () => () => undefined }
   return renderToString(
     <TimerStoreContext value={store}>
       <SessionLogContext value={openingLog(store)}>
@@ -814,7 +815,7 @@ function renderPopOutBar(store: TimerStore): string {
   return renderToString(
     <TimerStoreContext value={store}>
       <SessionLogContext value={openingLog(store)}>
-        <PopOutBar window={popOutWindow} />
+        <PopOutBar window={popOutWindow} onPresetSwitched={() => undefined} />
       </SessionLogContext>
     </TimerStoreContext>,
   )
@@ -847,13 +848,13 @@ describe('the pop-out (spec 6.5; D-117, D-119)', () => {
     }
   })
 
-  it('the bar, ready: Start focus named by what it does, the time, "Focus", no Stop, and the empty slot kept for Show more', () => {
+  it('the bar, ready: Start focus named by what it does, the time, "Focus", no Stop, and Show more in the second slot', () => {
     const html = renderPopOutBar(storeWithClock().store)
     expect(html).toContain('<div class="popout" data-tone="focus"><div class="popout-bar" role="group" aria-label="Timer">')
     expect(html).toMatch(/<button type="button" class="popout-primary" aria-label="Start focus" title="Start focus"><svg class="popout-ring" viewBox="0 0 100 100" aria-hidden="true">/)
     expect(html).toContain('<p class="popout-time tabular-nums" role="timer">25:00</p><p class="popout-mode">Focus</p>')
-    // No Stop before the session starts: a button that does nothing isn't drawn. The two slots are there.
-    expect(html).toContain('<div class="popout-slot"></div><div class="popout-slot"></div>')
+    // No Stop before the session starts: a button that does nothing isn't drawn. Show more keeps the second slot (D-118).
+    expect(html).toContain('<div class="popout-slot"></div><div class="popout-slot"><button type="button" class="popout-icon-button popout-expand"')
     expect(html).not.toContain('aria-label="Stop"')
     // Every icon is hidden from screen readers; the status region is there from the start.
     for (const svg of html.match(/<svg[^>]*>/g) ?? []) {
@@ -893,5 +894,112 @@ describe('the pop-out (spec 6.5; D-117, D-119)', () => {
     expect(html).toContain('aria-label="Start break" title="Start break"')
     expect(html).toContain('<p class="popout-time tabular-nums" role="timer">05:00</p><p class="popout-mode">Short break</p>')
     expect(html).toContain('aria-label="Skip break" title="Skip break"')
+  })
+})
+
+describe('the pop-out’s expanded section (spec 6.5; D-118, D-121)', () => {
+  const ready = { status: 'ready', settings: { chime: true, keyboardShortcuts: true }, lastReadSettings: { chime: true, keyboardShortcuts: true }, settingsPending: false }
+
+  /** Server-renders the section alone for a timer state, the Chime toggle's page state and log, and today's numbers. */
+  function renderSection(
+    store: TimerStore,
+    { page = SETTINGS_PAGE_AT_REST, log = ready, today = { todaySeconds: 75 * 60, todaySessions: 3 } }: { page?: SettingsPageState; log?: SettingsLog; today?: { todaySeconds: number | null; todaySessions: number | null } } = {},
+  ): string {
+    const { state, view } = store.getSnapshot()
+    return renderToString(
+      <PopOutSection
+        switcher={presetSwitcherView(state)}
+        chime={chimeToggleView(page, log)}
+        numbers={popOutNumbers({ ...today, view })}
+        onSwitcherChange={() => undefined}
+        onSwitcherKey={() => undefined}
+        onSwitcherPress={() => undefined}
+        onChimePress={() => undefined}
+      />,
+    )
+  }
+
+  /** A store with Pomodoro and Deep work, Pomodoro selected. */
+  function twoPresets() {
+    const { store, clock } = storeWithClock({ loaded: false })
+    store.load(null, POMODORO_AND_DEEP_WORK)
+    return { store, clock }
+  }
+
+  it('Show more is a 32 px-looking icon button that says whether the section is open, with that tooltip', () => {
+    const html = renderPopOutBar(storeWithClock().store)
+    const button = openingTag(html, 'button', 'popout-expand')
+    expect(button).toBe('<button type="button" class="popout-icon-button popout-expand" aria-label="Show more" title="Show more" aria-expanded="false">')
+    // A chevron pointing down, hidden from screen readers.
+    expect(html).toMatch(/popout-expand"[^>]*><span class="popout-icon-button-face"><svg[^>]*aria-hidden="true"><path d="M6 9l6 6 6-6"><\/path><\/svg>/)
+    // The pop-out always opens with the section closed (D-118).
+    expect(html).not.toContain('popout-section')
+  })
+
+  it('the switcher: a native select named "Preset", the chip labels in the chips’ order, the selected preset as its value; then the Chime toggle', () => {
+    const html = renderSection(twoPresets().store)
+    expect(html).toContain('<div id="popout-section" class="popout-section"><div class="popout-controls"><div class="popout-switcher has-tooltip" data-greyed="false"><select class="popout-switcher-select" aria-label="Preset">')
+    expect(html).toMatch(/<option value="[^"]+" selected="">Pomodoro · 25 \/ 5<\/option><option value="0b9d2f4e-6a1c-4c3e-9f57-2d8e1a7b3c40">Deep work · 50 \/ 10<\/option><\/select>/)
+    // The chevron lets presses through to the select (CSS) and is hidden from screen readers.
+    expect(html).toMatch(/<\/select><svg class="popout-switcher-chevron"[^>]*aria-hidden="true"/)
+    expect(html).not.toContain('aria-disabled')
+    expect(html).not.toContain('popout-switcher-reason')
+    expect(openingTag(html, 'button', 'popout-chime')).toBe('<button type="button" class="popout-chime has-tooltip" aria-label="Chime" aria-pressed="true" data-greyed="false">')
+    expect(html).toContain('<span class="tooltip tooltip-end" aria-hidden="true">Chime on</span>')
+  })
+
+  it('greyed during a run: aria-disabled, never disabled, the chips’ reason as its tooltip and description (D-90, D-121)', () => {
+    const { store } = twoPresets()
+    store.act('start')
+    const html = renderSection(store)
+    const select = openingTag(html, 'select', 'popout-switcher-select')
+    expect(select).toBe('<select class="popout-switcher-select" aria-label="Preset" aria-disabled="true" aria-describedby="popout-switcher-reason">')
+    expect(html).toContain('<div class="popout-switcher has-tooltip" data-greyed="true">')
+    expect(html).toContain('<span id="popout-switcher-reason" class="tooltip" aria-hidden="true">Stop or finish the session to change presets.</span>')
+    expect(html).not.toMatch(/<select[^>]*\sdisabled=/)
+  })
+
+  it('the numbers, each read out with its label: Today as the footer, Sessions today, To long break', () => {
+    const html = renderSection(storeWithClock().store)
+    expect(html).toContain(
+      '<p class="popout-number" data-number="today"><span class="popout-number-value tabular-nums" aria-hidden="true">1h 15m</span><span class="popout-number-label" aria-hidden="true">Today</span><span class="visually-hidden">Today, 1 hour 15 minutes</span></p>',
+    )
+    expect(html).toContain('<span class="visually-hidden">Sessions today, 3</span>')
+    expect(html).toContain('<span class="visually-hidden">To long break, 0 of 4</span>')
+    // None of them is a live region: they aren't announced when they change.
+    expect(html).not.toMatch(/popout-number[^>]*(role|aria-live)=/)
+  })
+
+  it('while saved sessions can’t be read: only To long break', () => {
+    const html = renderSection(storeWithClock().store, { today: { todaySeconds: null, todaySessions: null } })
+    expect(html).not.toContain('data-number="today"')
+    expect(html).not.toContain('data-number="sessions"')
+    expect(html).toContain('data-number="long_break"')
+  })
+
+  it('Chime off: not pressed, the crossed-out speaker, "Chime off"', () => {
+    const off = { ...ready, settings: { chime: false, keyboardShortcuts: true } }
+    const html = renderSection(storeWithClock().store, { log: off })
+    expect(openingTag(html, 'button', 'popout-chime')).toContain('aria-pressed="false"')
+    expect(html).toContain('aria-hidden="true">Chime off</span>')
+    expect(html).toContain('d="M16 9.5l5 5M21 9.5l-5 5"')
+  })
+
+  it('a failed Chime save: the message takes the numbers’ place, and describes the toggle', () => {
+    const toggled = chimeToggleStep(SETTINGS_PAGE_AT_REST, { type: 'toggle' }, ready).page
+    const failed = chimeToggleStep(toggled, { type: 'saved', result: { type: 'failed' } }, ready).page
+    const html = renderSection(storeWithClock().store, { page: failed })
+    expect(openingTag(html, 'button', 'popout-chime')).toContain('aria-pressed="true" aria-describedby="popout-chime-message"')
+    expect(html).toContain(`<p id="popout-chime-message" class="popout-message" aria-hidden="true">${escaped(SETTINGS_WORDS.saveFailed)}</p>`)
+    expect(html).not.toContain('popout-numbers')
+  })
+
+  it('while settings can’t be read: the toggle is greyed, still focusable, with the reason as its tooltip and description', () => {
+    const unreadable = { ...ready, settings: null }
+    const html = renderSection(storeWithClock().store, { log: unreadable })
+    expect(openingTag(html, 'button', 'popout-chime')).toBe(
+      '<button type="button" class="popout-chime has-tooltip" aria-label="Chime" aria-pressed="true" aria-disabled="true" aria-describedby="popout-chime-reason" data-greyed="true">',
+    )
+    expect(html).toContain(`<span id="popout-chime-reason" class="tooltip tooltip-end" aria-hidden="true">${escaped(SETTINGS_WORDS.unreadable)}</span>`)
   })
 })

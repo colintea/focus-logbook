@@ -92,7 +92,7 @@
  * read and a persistent storage request never overlap.
  */
 
-import { todayTotalSeconds } from '../stats/today.ts'
+import { todaySessionCount, todayTotalSeconds } from '../stats/today.ts'
 import {
   createTabCoordinator,
   type HandedOver,
@@ -149,6 +149,12 @@ export interface SessionLogSnapshot {
    * be wrong.
    */
   readonly todaySeconds: number | null
+  /**
+   * How many sessions are saved with today's date (D-121): the pop-out's
+   * Sessions today. From the same read as todaySeconds, refreshed at the same
+   * moments, and null whenever it is.
+   */
+  readonly todaySessions: number | null
   /** Why a counted session isn't saved, or null when there is none (or nothing tries to save). */
   readonly unsaved: Unsaved | null
   /** The saved timer couldn't be restored, so a fresh one was loaded; true until the next timer step (D-87). */
@@ -448,6 +454,7 @@ export function createSessionLog({
   let snapshot: SessionLogSnapshot = {
     status: 'opening',
     todaySeconds: null,
+    todaySessions: null,
     unsaved: null,
     restoreFailed: false,
     tab: 'starting',
@@ -541,6 +548,7 @@ export function createSessionLog({
     update({
       status: reason === 'newer_version' ? 'stepped_aside' : 'closed_by_browser',
       todaySeconds: null,
+      todaySessions: null,
       // Sessions still waiting for a retry will never be saved here now.
       unsaved: pending.length > 0 ? 'stopped' : null,
       tagsPending: false,
@@ -587,13 +595,13 @@ export function createSessionLog({
       }
       if (isNewerDatabase(error)) {
         // Like stepping aside: same status and tooltip, Today hidden, and the tab is out of date (D-95).
-        update({ status: 'stepped_aside', todaySeconds: null, unsaved: unsavedNow(), tagsPending: false, settingsPending: false })
+        update({ status: 'stepped_aside', todaySeconds: null, todaySessions: null, unsaved: unsavedNow(), tagsPending: false, settingsPending: false })
         becomeOutOfDate()
         return
       }
       // Nothing tries to save from now on, and today's total can't be read (D-82, D-85).
       pending = []
-      update({ status: 'unavailable', todaySeconds: null, unsaved: null, tagsPending: false, settingsPending: false })
+      update({ status: 'unavailable', todaySeconds: null, todaySessions: null, unsaved: null, tagsPending: false, settingsPending: false })
       return
     }
     if (thisRun !== run || hasStoppedSaving(snapshot.status)) {
@@ -1054,10 +1062,10 @@ export function createSessionLog({
       const sessions = await target.sessionsOn(today)
       // If the date moved on meanwhile, a read for the new date is already queued; if the tab stopped saving, Today stays hidden.
       if (storage === target && timer.getSnapshot().view.today === today) {
-        update({ todaySeconds: todayTotalSeconds(sessions, today) })
+        update({ todaySeconds: todayTotalSeconds(sessions, today), todaySessions: todaySessionCount(sessions, today) })
       }
     } catch {
-      // Keep the last total; it is read again after the next save or date change.
+      // Keep the last total and count; they are read again after the next save or date change.
     }
   }
 
