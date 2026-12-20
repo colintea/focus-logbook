@@ -56,6 +56,16 @@ export const POP_OUT_WORDS = {
  */
 export const POP_OUT_SIZE = { width: 320, height: 60 } as const
 
+/**
+ * What the pop-out asks for when it opens (D-117, D-118): POP_OUT_SIZE, and
+ * that size every time. Chrome and Edge otherwise reopen the window at the
+ * size and place it had when it last closed, so a pop-out closed with its
+ * section open would come back that tall with the section closed.
+ * `preferInitialWindowPlacement` (Chrome and Edge 130+) opens it at the
+ * size asked for, in the browser's default place; other browsers ignore it.
+ */
+export const POP_OUT_WINDOW_OPTIONS = { ...POP_OUT_SIZE, preferInitialWindowPlacement: true } as const
+
 /** Which icon a pop-out button shows. Icons are hidden from screen readers: the button's name says what it does. */
 export type PopOutIcon = 'play' | 'pause' | 'stop' | 'skip'
 

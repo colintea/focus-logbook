@@ -25,7 +25,12 @@ import {
 /** The part of the Document Picture-in-Picture API Logbook uses (Chrome and Edge 116+, Firefox 151+). */
 export interface DocumentPictureInPicture {
   /** Opens the always-on-top window; needs a click or key press. One per tab: a second call closes the first window. */
-  readonly requestWindow: (options?: { readonly width?: number; readonly height?: number }) => Promise<Window>
+  readonly requestWindow: (options?: {
+    readonly width?: number
+    readonly height?: number
+    /** Chrome and Edge 130+: open at the size asked for, not the one the last window closed at. */
+    readonly preferInitialWindowPlacement?: boolean
+  }) => Promise<Window>
 }
 
 /** The API, where the browser has it. */
