@@ -5,10 +5,12 @@ import {
   dateOf,
   dayNumber,
   daysBetween,
+  dayOfMonth,
   daysInMonth,
   isLeapYear,
   isWithin,
   monthEnd,
+  monthOf,
   monthStart,
   weekdayOf,
   weekEnd,
@@ -171,5 +173,12 @@ describe('months and years', () => {
     expect(isWithin('2026-12-19', '2026-12-13', '2026-12-19')).toBe(true)
     expect(isWithin('2026-12-20', '2026-12-13', '2026-12-19')).toBe(false)
     expect(isWithin('2026-12-12', '2026-12-13', '2026-12-19')).toBe(false)
+  })
+})
+
+describe('month and day of a date', () => {
+  it('reads them from the date, not from Date', () => {
+    expect([monthOf('2028-02-29'), dayOfMonth('2028-02-29')]).toEqual([2, 29])
+    expect([monthOf('2026-12-01'), dayOfMonth('2026-12-01')]).toEqual([12, 1])
   })
 })

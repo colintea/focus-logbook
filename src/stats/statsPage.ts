@@ -5,14 +5,15 @@
  * function, like the other page modules, so these rules are tested here and
  * the page only renders (D-69). Every word the page shows is in STATS_WORDS.
  *
- * The heat map (slice 15) reads the same day totals; it isn't built here.
+ * The heat map (slice 15) reads the same day totals, exposed as `dayTotals`;
+ * its view is built in heatMapView.ts.
  */
 
 import type { SessionRecord } from '../timer/session.ts'
 import type { Tag } from '../timer/tags.ts'
 import { completion } from './completion.ts'
 import { weekdayOf } from './dates.ts'
-import { dayTotals, lastSevenDays, periodTotals, type PeriodTotals } from './dayTotals.ts'
+import { type DayTotals, dayTotals, lastSevenDays, periodTotals, type PeriodTotals } from './dayTotals.ts'
 import { ALL_TAGS, filterSessions, resolveTagFilter, type TagFilter } from './filter.ts'
 import { type StreakState, streaks } from './streaks.ts'
 import { formatTotal, spokenTotal } from './today.ts'
@@ -74,6 +75,28 @@ export const STATS_WORDS = {
   /** A streak's length: "1 day", "12 days", "0 days". */
   day: 'day',
   daysUnit: 'days',
+  // The heat map (D-123, D-124, D-126, D-132, D-136).
+  months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  shortMonths: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  /** The weekday labels in a 54-week year, for the rows of Monday, Wednesday and Friday (D-136). */
+  weekdayLetters: ['S', 'M', 'T', 'W', 'T', 'F', 'S'],
+  /** The grid's name: "Focus per day in 2026". */
+  focusPerDayIn: 'Focus per day in',
+  /** The legend, read as one image (D-124 note). */
+  legendName: 'Shades: no focus, up to 30 minutes, 31 to 60 minutes, 61 to 120 minutes, over 120 minutes',
+  less: 'Less',
+  more: 'More',
+  /** A day's name ends "…, no focus" (D-126). */
+  noFocusSpoken: 'no focus',
+  /** A day's tooltip: "Sat, Dec 19 · No focus" (D-126 note). */
+  noFocusTooltip: 'No focus',
+  tooltipSeparator: ' · ',
+  // The year arrows (D-123, D-132).
+  previousYear: 'Previous year',
+  nextYear: 'Next year',
+  noEarlierYears: 'No earlier years',
+  thisIsTheCurrentYear: 'This is the current year',
+  noLaterYears: 'No later years',
 } as const
 
 // --- Loading (D-134) ---------------------------------------------------------
@@ -274,6 +297,8 @@ export interface StreakView {
 /** What the page shows once the sessions are read. */
 interface ShownStats {
   readonly filter: FilterView
+  /** Focused seconds per local date of the sessions the filter keeps (D-127): the heat map's days (slice 15). */
+  readonly dayTotals: DayTotals
   readonly totals: readonly TotalView[]
   readonly chart: ChartView
   readonly streak: StreakView
@@ -354,6 +379,7 @@ function shownStats(sessions: readonly SessionRecord[], today: string, filter: F
   const rate = ratePercent === null ? STATS_WORDS.noRate : `${ratePercent}%`
   return {
     filter,
+    dayTotals: totals,
     totals: (Object.keys(TOTAL_LABELS) as (keyof PeriodTotals)[]).map((key) => ({
       key,
       label: TOTAL_LABELS[key],

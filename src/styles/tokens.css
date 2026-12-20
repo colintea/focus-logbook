@@ -4,8 +4,9 @@
  *
  * Color tokens are literal hex values on purpose: src/styles/contrast.test.ts
  * parses them and fails CI if a text/background pair drops below 4.5:1, or a
- * progress bar fill/track pair, a greyed-out (inactive) pair or a part of a
- * Settings switch below 3:1, in either theme (D-58, D-70, D-96, D-116).
+ * progress bar fill/track pair, a greyed-out (inactive) pair, a part of a
+ * Settings switch or the heat map's darkest shade below 3:1, in either theme
+ * (D-58, D-70, D-96, D-116, D-124).
  *
  * public/theme-init.js sets data-theme on <html> before the first paint
  * (D-53). Light is the default; dark overrides the colors only.
@@ -37,6 +38,17 @@
    * needed to read the chart and WCAG 1.4.11 doesn't ask 3:1 of it.
    */
   --color-chart-bar: #AFC5ED;
+  /*
+   * The heat map's five shades (D-124, D-134): no focus, then up to 30,
+   * 31–60, 61–120 and over 120 minutes; the accent mixed into the background
+   * at 25, 48, 74 and 100%. Only the darkest is checked (3:1 on the
+   * background, contrast.test.ts): every day's time is also text (D-126).
+   */
+  --color-heat-0: #E4E5EA;
+  --color-heat-1: #BED0F0;
+  --color-heat-2: #8DADE8;
+  --color-heat-3: #5686DF;
+  --color-heat-4: #1F5FD6;
 
   /* Spacing: 4 px steps */
   --space-1: 0.25rem; /* 4 px */
@@ -103,4 +115,9 @@
   --color-text-inactive: #71747E;
   --color-chip-selected-inactive-bg: #7A7D87;
   --color-chart-bar: #3A4F70;
+  --color-heat-0: #262931;
+  --color-heat-1: #30405A;
+  --color-heat-2: #47608B;
+  --color-heat-3: #6085C3;
+  --color-heat-4: #79A9FA;
 }

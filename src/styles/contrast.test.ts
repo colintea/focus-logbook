@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest'
 // the WCAG minimum for non-text graphics. D-96: greyed-out (inactive) chips
 // must stay legible at 3:1: WCAG sets no minimum for inactive controls, but
 // they still say which preset is in use. D-116: each part of a Settings
-// switch (track, outline, knob) at 3:1 (WCAG 1.4.11). The colors are read
+// switch (track, outline, knob) at 3:1 (WCAG 1.4.11). D-124: the heat map's
+// darkest shade at 3:1 on the background. The colors are read
 // from tokens.css itself, so a later color change can't quietly make text,
 // the progress bar, the greyed chips or a switch hard to see.
 
@@ -32,6 +33,12 @@ const COLOR_TOKENS = [
   'chip-selected-inactive-bg',
   // In no pair (the Last 7 days bars, D-134): listed so it is checked to be defined in both themes.
   'chart-bar',
+  // The heat map's shades (D-124, D-134). Only heat-4 is in a pair (HEAT_PAIRS).
+  'heat-0',
+  'heat-1',
+  'heat-2',
+  'heat-3',
+  'heat-4',
 ] as const
 type ColorToken = (typeof COLOR_TOKENS)[number]
 
@@ -83,8 +90,17 @@ const SWITCH_PAIRS: ReadonlyArray<readonly [string, ColorToken, ColorToken]> = [
   ['switch greyed: knob on the track', 'surface', 'text-inactive'],
 ]
 
+/**
+ * The heat map (D-124, D-134): its darkest shade against the background, at
+ * the non-text 3:1. The lighter steps (heat-0 to heat-3) are left unchecked
+ * on purpose: every day's time is also available as text, its name and its
+ * tooltip (D-126), so a shade is never the only way to tell it (WCAG 1.4.1).
+ */
+const HEAT_PAIRS: ReadonlyArray<readonly [ColorToken, ColorToken]> = [['heat-4', 'bg']]
+
 const CHECKS = [
   ...TEXT_PAIRS.map(([fg, bg]) => ({ fg, bg, kind: 'text', min: TEXT_MIN_RATIO })),
+  ...HEAT_PAIRS.map(([fg, bg]) => ({ fg, bg, kind: 'heat map darkest shade', min: NON_TEXT_MIN_RATIO })),
   ...FILL_TRACK_PAIRS.map(([fg, bg]) => ({ fg, bg, kind: 'fill/track', min: NON_TEXT_MIN_RATIO })),
   ...INACTIVE_PAIRS.map(([fg, bg]) => ({ fg, bg, kind: 'inactive', min: NON_TEXT_MIN_RATIO })),
   ...SWITCH_PAIRS.map(([part, fg, bg]) => ({ fg, bg, kind: part, min: NON_TEXT_MIN_RATIO })),
@@ -123,7 +139,7 @@ function readColorTokens(css: string, selector: string): Map<string, string> {
   // The selector must start a rule: at the top of the file or after a closing brace.
   const rule = new RegExp(`(?:^|\\})\\s*${escaped}\\s*\\{([^}]*)\\}`).exec(css)
   const tokens = new Map<string, string>()
-  for (const [, name, hex] of (rule?.[1] ?? '').matchAll(/--color-([a-z-]+)\s*:\s*(#[0-9a-f]{6})\s*;/gi)) {
+  for (const [, name, hex] of (rule?.[1] ?? '').matchAll(/--color-([a-z0-9-]+)\s*:\s*(#[0-9a-f]{6})\s*;/gi)) {
     tokens.set(name, hex)
   }
   return tokens
