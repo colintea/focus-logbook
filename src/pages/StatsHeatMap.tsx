@@ -11,6 +11,7 @@ import {
   HOVER_SETTLE_MS,
   heatMapArrow,
   heatMapCell,
+  heatMapFocusedDay,
   heatMapGridDay,
   heatMapKey,
   heatTooltipDay,
@@ -216,6 +217,12 @@ export const StatsHeatMap = memo(function StatsHeatMap({ view, onYear }: StatsHe
   }
 
   function onFocus(event: FocusEvent<HTMLDivElement>): void {
+    // A day that gets focus becomes the grid's day (a Tab in, a key move), so a date change at midnight leaves it there.
+    const date = event.target instanceof HTMLElement ? event.target.dataset.date : undefined
+    const focused = date === undefined ? null : heatMapFocusedDay(view, date)
+    if (focused !== null) {
+      setKept((last) => (last !== null && last.year === focused.year && last.day === focused.day ? last : focused))
+    }
     dispatchTip({ type: 'focus', keyboard: event.target.matches(':focus-visible') })
   }
 

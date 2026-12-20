@@ -9,7 +9,7 @@
  */
 
 import type { SessionRecord } from '../timer/session.ts'
-import { dayNumber, dayOfMonth, monthOf, weekdayOf, yearEnd, yearOf } from './dates.ts'
+import { addDays, dayNumber, dayOfMonth, monthOf, weekdayOf, yearEnd, yearOf } from './dates.ts'
 import type { DayTotals } from './dayTotals.ts'
 import { type HeatLevel, heatMapGrid, heatMapYears } from './heatMap.ts'
 import { STATS_WORDS } from './statsPage.ts'
@@ -191,8 +191,10 @@ export function heatMapCell(view: HeatMapView, date: string): HeatCellView | nul
 
 /**
  * The grid's next day after a key (D-126), or null for no change. Up and
- * Down move a day, Left and Right a week. A move onto a blank day or off the
- * grid does nothing: it never skips ahead. Home and End go to the first and
+ * Down move a day, across a week's edge too (Down from a Saturday reaches
+ * the Sunday after, Up from a Sunday the Saturday before, PR #23 review);
+ * Left and Right move a week. A move onto a blank day or off the grid does
+ * nothing: it never skips ahead. Home and End go to the first and
  * last day that can be focused. Any other key does nothing.
  */
 export function heatMapKey(view: HeatMapView, day: string | null, key: string): string | null {
@@ -204,10 +206,13 @@ export function heatMapKey(view: HeatMapView, day: string | null, key: string): 
     next = view.firstDay
   } else if (key === 'End') {
     next = view.lastDay
+  } else if (key === 'ArrowUp' || key === 'ArrowDown') {
+    // The day before or after, wherever it sits: across a week's edge, Down from a Saturday reaches the Sunday after.
+    const target = heatMapCell(view, addDays(day, key === 'ArrowUp' ? -1 : 1))
+    next = target?.focusable === true ? target.date : null
   } else {
     const { row, column } = positionOf(view, day)
-    const [dRow, dColumn] = key === 'ArrowUp' ? [-1, 0] : key === 'ArrowDown' ? [1, 0] : key === 'ArrowLeft' ? [0, -1] : [0, 1]
-    const target = cellAt(view, row + dRow, column + dColumn)
+    const target = cellAt(view, row, column + (key === 'ArrowLeft' ? -1 : 1))
     next = target !== null && target.focusable ? target.date : null
   }
   return next === day ? null : next
@@ -352,6 +357,16 @@ export function heatMapArrow(view: HeatMapView, which: HeatArrow): HeatYearPick 
 export interface HeatGridDay {
   readonly year: number
   readonly day: string
+}
+
+/**
+ * The day to keep when keyboard focus lands on a day (D-126, PR #23 review):
+ * it becomes the grid's day, so a date change at midnight while the grid has
+ * focus leaves the Tab stop, the ring and the tooltip on the focused day.
+ * Null (keep what is kept) unless the date's cell can be focused.
+ */
+export function heatMapFocusedDay(view: HeatMapView, date: string): HeatGridDay | null {
+  return heatMapCell(view, date)?.focusable === true ? { year: view.year, day: date } : null
 }
 
 /**

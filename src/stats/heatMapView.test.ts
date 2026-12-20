@@ -14,6 +14,7 @@ import {
   heatDayTooltip,
   heatMapArrow,
   heatMapCell,
+  heatMapFocusedDay,
   heatMapGridDay,
   heatMapKey,
   heatMapView,
@@ -240,9 +241,44 @@ describe('keys (D-126)', () => {
     expect(heatMapKey(view, '2026-12-18', 'ArrowDown')).toBe('2026-12-19')
   })
 
-  it('the edges of the grid: nothing wraps', () => {
-    expect(heatMapKey(view, '2026-06-14', 'ArrowUp')).toBeNull() // a Sunday
-    expect(heatMapKey(view, '2026-06-20', 'ArrowDown')).toBeNull() // a Saturday
+  describe('Up and Down move one day across a week’s edge (PR #23 review)', () => {
+    /** Today is Sunday, December 20, 2026. */
+    const sunday = viewOf([], { today: '2026-12-20' })
+
+    it('Down from Saturday, December 19, 2026 reaches Sunday, December 20 (the next column, top row)', () => {
+      expect(heatMapKey(sunday, '2026-12-19', 'ArrowDown')).toBe('2026-12-20')
+    })
+
+    it('Up from Sunday, December 20 goes back to Saturday, December 19', () => {
+      expect(heatMapKey(sunday, '2026-12-20', 'ArrowUp')).toBe('2026-12-19')
+    })
+
+    it('Up from Sunday, January 4, 2026 reaches Saturday, January 3, in the first column', () => {
+      expect(heatMapKey(sunday, '2026-01-04', 'ArrowUp')).toBe('2026-01-03')
+    })
+
+    it('Up from Thursday, January 1, 2026 does nothing: December 31, 2025 is blank', () => {
+      expect(heatMapKey(sunday, '2026-01-01', 'ArrowUp')).toBeNull()
+    })
+
+    it('Down from Thursday, December 31, 2026, viewed as a past year, does nothing', () => {
+      const lastYear = viewOf([sessionOn('2026-05-01')], { today: '2027-03-01', yearShown: 2026 })
+      expect(lastYear.year).toBe(2026)
+      expect(heatMapKey(lastYear, '2026-12-31', 'ArrowDown')).toBeNull()
+    })
+
+    it('in 2028, Down from Sunday, December 31 does nothing', () => {
+      const leap = viewOf([], { today: '2028-12-31' })
+      expect(leap.rows[0].at(-1)?.date).toBe('2028-12-31')
+      expect(heatMapKey(leap, '2028-12-31', 'ArrowDown')).toBeNull()
+    })
+
+    it('Down from today does nothing when tomorrow is blank', () => {
+      expect(heatMapKey(sunday, '2026-12-20', 'ArrowDown')).toBeNull()
+    })
+  })
+
+  it('Left and Right stop at the grid’s edges', () => {
     expect(heatMapKey(view, '2026-01-03', 'ArrowLeft')).toBeNull() // the first column
     expect(heatMapKey(past, '2025-12-28', 'ArrowRight')).toBeNull() // the last column
   })
@@ -319,6 +355,31 @@ describe('the page’s state (D-123, D-126 notes)', () => {
     const tagged = viewOf(later, { yearShown: 2028, filter: { kind: 'tag', tagId: AZ_104.id } })
     expect(heatMapGridDay({ year: 2028, day: '2028-03-05' }, viewOf(later, { yearShown: 2028 }))).toBe('2028-03-05')
     expect(heatMapGridDay({ year: 2028, day: '2028-03-05' }, tagged)).toBe('2028-03-01')
+  })
+
+  describe('a day that gets keyboard focus becomes the grid’s day (PR #23 review)', () => {
+    it('focus on December 20 with nothing kept stays there when today becomes December 21', () => {
+      const before = viewOf([], { today: '2026-12-20' })
+      const after = viewOf([], { today: '2026-12-21' })
+      const kept = heatMapFocusedDay(before, '2026-12-20')
+      expect(kept).toEqual({ year: 2026, day: '2026-12-20' })
+      expect(heatMapGridDay(kept, after)).toBe('2026-12-20')
+      expect(heatMapGridDay(null, after)).toBe('2026-12-21') // without it, the Tab stop would move to the new today
+    })
+
+    it('focus on December 31 on a page following the current year: at New Year, the new year’s starting day', () => {
+      const december = viewOf([], { today: '2026-12-31' })
+      const january = viewOf([], { today: '2027-01-01' })
+      expect(january.year).toBe(2027)
+      expect(heatMapGridDay(heatMapFocusedDay(december, '2026-12-31'), january)).toBe('2027-01-01')
+    })
+
+    it('only a day that can be focused is kept', () => {
+      const view = viewOf([], { today: '2026-12-20' })
+      expect(heatMapFocusedDay(view, '2026-12-21')).toBeNull() // after today, blank
+      expect(heatMapFocusedDay(view, '2025-12-31')).toBeNull() // the year before, blank
+      expect(heatMapFocusedDay(view, '2030-01-01')).toBeNull() // not in the grid
+    })
   })
 
   it('a new session keeps the year and the day', () => {
