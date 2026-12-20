@@ -136,11 +136,14 @@ export function PopOutIcon({ className }: IconProps) {
   )
 }
 
+const CHEVRON_PATHS = { down: 'M6 9l6 6 6-6', up: 'M6 15l6-6 6 6', left: 'M15 6l-6 6 6 6', right: 'M9 6l6 6-6 6' } as const
+
 /**
  * The pop-out's Show more and Show less (D-118): a chevron pointing down
  * while the section is closed, up while it is open. 16 px, as in the mockup.
+ * Left and right: the heat map's year arrows (D-132).
  */
-export function ChevronIcon({ className, direction }: IconProps & { direction: 'down' | 'up' }) {
+export function ChevronIcon({ className, direction }: IconProps & { direction: keyof typeof CHEVRON_PATHS }) {
   return (
     <svg
       className={className}
@@ -154,7 +157,7 @@ export function ChevronIcon({ className, direction }: IconProps & { direction: '
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d={direction === 'down' ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6'} />
+      <path d={CHEVRON_PATHS[direction]} />
     </svg>
   )
 }

@@ -7,6 +7,8 @@ import { minutes, sessionOn } from '../testing/sessions.ts'
 import { AZ_104, WRITING } from '../testing/tags.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import type { Tag } from '../timer/tags.ts'
+import { heatMapView } from '../stats/heatMapView.ts'
+import { StatsHeatMap } from './StatsHeatMap.tsx'
 import { CHART_BAR_MAX_PX, FilterControl, StatsChart, StatsPageContent, StatsStreaks, StatsTotals } from './StatsPage.tsx'
 
 // The Stats page's parts as they render (D-128, D-130, D-131, D-134). These
@@ -258,8 +260,9 @@ describe('the tag filter’s pill (D-108, D-130)', () => {
 
 describe('the page in each state (D-128, D-134)', () => {
   const FILTER = <span className="the-filter">filter</span>
+  const HEAT_MAP = <span className="the-heat-map">heat map</span>
   function render(loading: boolean, view: StatsPageView, spoken = ''): string {
-    return renderToString(<StatsPageContent loading={loading} view={view} filter={FILTER} spoken={spoken} />)
+    return renderToString(<StatsPageContent loading={loading} view={view} filter={FILTER} heatMap={HEAT_MAP} spoken={spoken} />)
   }
   const unreadable = statsPageView({ sessions: null, today: TODAY, filter: ALL_TAGS, tags: TAGS, lastReadTags: TAGS })
 
@@ -267,6 +270,7 @@ describe('the page in each state (D-128, D-134)', () => {
     const html = render(true, unreadable)
     expect(visible(html)).toEqual(['Stats'])
     expect(html).not.toContain('the-filter')
+    expect(html).not.toContain('the-heat-map')
     expect(html).not.toContain('page-notice')
     expect(html.match(/<p class="visually-hidden" role="status"><\/p>/g)).toHaveLength(2)
   })
@@ -284,12 +288,14 @@ describe('the page in each state (D-128, D-134)', () => {
     expect(readable(html)).toEqual(['Stats', STATS_WORDS.unreadable])
     expect(html).not.toContain('the-filter')
     expect(html).not.toContain('stats-totals')
+    expect(html).not.toContain('the-heat-map')
   })
 
   it('empty: the line under the title, the filter, zeros and "—"', () => {
     const html = render(false, shownView([]))
     expect(html).toContain('<p class="stats-empty">Your stats fill in as you finish focus sessions of 15 minutes or more.</p>')
     expect(html).toContain('the-filter')
+    expect(html).toContain('the-heat-map')
     expect(visible(html)).toEqual(expect.arrayContaining(['0m', '0 days', '—', '0']))
   })
 
@@ -299,7 +305,104 @@ describe('the page in each state (D-128, D-134)', () => {
     expect(html).toContain('stats-totals')
     expect(html).toContain('stats-chart')
     expect(html).toContain('stats-streaks')
+    expect(html.indexOf('stats-streaks')).toBeLessThan(html.indexOf('the-heat-map'))
     expect(html).not.toContain('stats-empty')
     expect(html).toContain('<p class="visually-hidden" role="status">Showing all tags</p>')
+  })
+})
+
+describe('the heat map (D-123, D-124, D-126, D-132, D-136)', () => {
+  function heat(sessions: readonly SessionRecord[], today = TODAY, yearShown: number | null = null) {
+    const page = statsPageView({ sessions, today, filter: ALL_TAGS, tags: TAGS, lastReadTags: TAGS })
+    if (page.state === 'unreadable') {
+      throw new Error('Expected readable sessions.')
+    }
+    return heatMapView({ sessions, totals: page.dayTotals, today, yearShown })
+  }
+  const render = (view: ReturnType<typeof heat>): string => renderToString(<StatsHeatMap view={view} onYear={() => undefined} />)
+  /** The opening tag of the first element whose class list starts with `className`. */
+  const tagOf = (html: string, className: string): string => new RegExp(`<[a-z]+ [^>]*class="${className}[^"]*"[^>]*>`).exec(html)?.[0] ?? ''
+
+  const view = heat(WEEK)
+  const html = render(view)
+
+  it('one ARIA grid named for its year, read-only, with 7 rows of a cell per week', () => {
+    expect(html.match(/role="grid"/g)).toHaveLength(1)
+    expect(tagOf(html, 'heat-grid')).toContain('aria-label="Focus per day in 2026"')
+    expect(tagOf(html, 'heat-grid')).toContain('aria-readonly="true"')
+    expect(html.match(/role="row"/g)).toHaveLength(7)
+    expect(html.match(/role="gridcell"/g)).toHaveLength(7 * 53)
+  })
+
+  it("each day is named by its spoken name; only today's is a Tab stop", () => {
+    expect(html).toContain('aria-label="Saturday, December 19, 2026, 25 minutes" tabindex="0"')
+    expect(html).toContain('aria-label="Sunday, December 13, 2026, 1 hour 35 minutes" tabindex="-1"')
+    expect(html).toContain('aria-label="Tuesday, December 15, 2026, no focus" tabindex="-1"')
+    expect(html.match(/tabindex="0"/g)).toHaveLength(1)
+    expect(html.match(/class="heat-day"/g)).toHaveLength(353) // January 1 to December 19
+  })
+
+  it('blank cells have no name and can’t be focused', () => {
+    const blanks = html.match(/<div role="gridcell" class="heat-blank"[^>]*>/g) ?? []
+    expect(blanks).toHaveLength(7 * 53 - 353)
+    expect(blanks.every((tag) => !tag.includes('aria-label') && !tag.includes('tabindex'))).toBe(true)
+  })
+
+  it('the shades are levels of the heat tokens', () => {
+    expect(html).toContain('data-date="2026-12-13" data-level="3"')
+    expect(html).toContain('data-date="2026-12-15" data-level="0"')
+    expect(html).toContain('data-date="2026-12-18" data-level="1"')
+  })
+
+  it('month and weekday labels are hidden from screen readers; so is the tooltip', () => {
+    expect(tagOf(html, 'heat-months')).toContain('aria-hidden="true"')
+    expect(tagOf(html, 'heat-weekdays')).toContain('aria-hidden="true"')
+    expect(tagOf(html, 'heat-tooltip')).toContain('aria-hidden="true"')
+    expect(tagOf(html, 'heat-tooltip')).toContain('popover="manual"')
+    // Read: the year, and nothing else in text; the grid's days are read through their names.
+    expect(readable(html)).toEqual(['2026'])
+  })
+
+  it('the legend is one image with its name, and no tooltips on its squares', () => {
+    expect(tagOf(html, 'heat-legend')).toContain('role="img"')
+    expect(tagOf(html, 'heat-legend')).toContain('aria-label="Shades: no focus, up to 30 minutes, 31 to 60 minutes, 61 to 120 minutes, over 120 minutes"')
+    expect(html.match(/class="heat-legend-square"/g)).toHaveLength(5)
+    expect(html).not.toContain('title=')
+  })
+
+  it('the section is labelled by the year, an h2', () => {
+    expect(html).toContain('<section class="heat-section" aria-labelledby="stats-heat-year">')
+    expect(html).toContain('<h2 id="stats-heat-year" class="stats-section-title heat-year">2026</h2>')
+  })
+
+  it('greyed arrows use aria-disabled, never disabled, and are described by their reason', () => {
+    const previous = tagOf(html, 'heat-arrow')
+    expect(previous).toContain('aria-label="Previous year"')
+    expect(previous).toContain('aria-disabled="true"')
+    expect(previous).toContain('aria-describedby="stats-heat-previous-tooltip"')
+    expect(html).toContain('<span id="stats-heat-previous-tooltip" class="tooltip" aria-hidden="true">No earlier years</span>')
+    expect(html).toContain('aria-describedby="stats-heat-next-tooltip"')
+    expect(html).toContain('<span id="stats-heat-next-tooltip" class="tooltip" aria-hidden="true">This is the current year</span>')
+    expect(html).not.toMatch(/\sdisabled=""/)
+  })
+
+  it('an arrow that can act is neither greyed nor described; its tooltip is its name', () => {
+    const middle = render(heat([sessionOn('2024-05-01'), ...WEEK], TODAY, 2025))
+    expect(middle).not.toContain('aria-disabled')
+    expect(middle).not.toContain('aria-describedby')
+    expect(middle).toContain('<span id="stats-heat-previous-tooltip" class="tooltip" aria-hidden="true">Previous year</span>')
+  })
+
+  it('2028: one-letter weekday labels and 54 columns (D-136)', () => {
+    const leap = render(heat([sessionOn('2028-03-01')], '2028-06-01'))
+    expect(tagOf(leap, 'heat-map')).toContain('data-weekdays="letters"')
+    expect(tagOf(leap, 'heat-map')).toContain('--heat-weeks:54')
+    expect(/<div class="heat-weekdays" aria-hidden="true">(.*?)<\/div>/.exec(leap)?.[1]).toBe('<span></span><span>M</span><span></span><span>W</span><span></span><span>F</span><span></span>')
+    expect(/<div class="heat-weekdays" aria-hidden="true">(.*?)<\/div>/.exec(html)?.[1]).toBe('<span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span>')
+  })
+
+  it('a later year with nothing to focus has no Tab stop', () => {
+    const later = render(heat([...WEEK, sessionOn('2028-03-01', { tagId: AZ_104.id })], TODAY, 2027))
+    expect(later).not.toContain('tabindex="0"')
   })
 })

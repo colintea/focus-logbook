@@ -32,6 +32,16 @@ export function yearOf(date: string): number {
   return parts(date).year
 }
 
+/** The month of a date, 1–12. */
+export function monthOf(date: string): number {
+  return parts(date).month
+}
+
+/** The day of the month of a date, 1–31. */
+export function dayOfMonth(date: string): number {
+  return parts(date).day
+}
+
 /** Days since 1970-01-01 (negative before it). */
 export function dayNumber(date: string): number {
   const { year, month, day } = parts(date)

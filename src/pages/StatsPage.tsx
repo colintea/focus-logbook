@@ -1,6 +1,7 @@
-import { type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, type Ref, type RefObject, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { ALL_TAGS, type TagFilter } from '../stats/filter.ts'
+import { type HeatYearPick, heatMapView } from '../stats/heatMapView.ts'
 import { currentFilterPicker, type FilterPicker, type FilterPickerEvent, type FilterPickerFocus, filterPickerStep, filterPickerView, type FilterPickerView } from '../stats/filterPicker.ts'
 import {
   type ChartView,
@@ -17,6 +18,7 @@ import {
 import { useSessionLog, useSessionLogSource } from '../storage/useSessionLog.ts'
 import type { PickerListEvent } from '../timer/pickerList.ts'
 import { useTimer } from '../timer/useTimer.ts'
+import { StatsHeatMap } from './StatsHeatMap.tsx'
 import { type PickerIds, PickerPanel, PickerPill, type PickerWords } from './TagPicker.tsx'
 import { usePageTitle } from './usePageTitle.ts'
 import './StatsPage.css'
@@ -242,7 +244,9 @@ export interface StatsPageContentProps {
   readonly view: StatsPageView
   /** The tag filter, shown with the numbers. */
   readonly filter: ReactNode
-  /** What the page's status region reads out: each pick of the filter (D-130). */
+  /** The heat map, under the chart and the streak list (slice 15). */
+  readonly heatMap: ReactNode
+  /** What the page's status region reads out: each pick of the filter (D-130) and each year shown (D-123). */
   readonly spoken: string
 }
 
@@ -251,9 +255,10 @@ export interface StatsPageContentProps {
  * loading; the title and the boxed notice while the sessions can't be read,
  * the notice's words read from a status region that is always in the page,
  * as on the Tags page; otherwise the title with the filter, the empty line
- * when there are no sessions, the totals, Last 7 days and the streak list.
+ * when there are no sessions, the totals, Last 7 days, the streak list and
+ * the heat map.
  */
-export function StatsPageContent({ loading, view, filter, spoken }: StatsPageContentProps) {
+export function StatsPageContent({ loading, view, filter, heatMap, spoken }: StatsPageContentProps) {
   const shown = loading || view.state === 'unreadable' ? null : view
   return (
     <div className="stats-page">
@@ -284,6 +289,7 @@ export function StatsPageContent({ loading, view, filter, spoken }: StatsPageCon
               countedSessions={shown.countedSessions}
             />
           </div>
+          {heatMap}
         </>
       )}
 
@@ -320,9 +326,21 @@ export function StatsPage() {
   const view = useMemo(() => statsPageView({ sessions, today, filter, tags, lastReadTags }), [sessions, today, filter, tags, lastReadTags])
   const loading = statsPageLoading(log)
 
-  // Each pick, read out even when it repeats the last (D-109, D-130).
+  // Each pick and each year shown, read out even when it repeats the last (D-109, D-123, D-130).
   const [announced, setAnnounced] = useState({ text: '', count: 0 })
   const spoken = useStatusRegion(announced.text, announced.count)
+
+  // The heat map's year: null follows the current year; a year picked with an arrow stays (D-123).
+  // Its view changes only with the page's view (the same inputs) or the year, never at a timer tick or a key move.
+  const [heatYear, setHeatYear] = useState<number | null>(null)
+  const heatMap = useMemo(
+    () => (sessions === null || view.state === 'unreadable' ? null : heatMapView({ sessions, totals: view.dayTotals, today, yearShown: heatYear })),
+    [view, sessions, today, heatYear],
+  )
+  const onHeatYear = useCallback((pick: HeatYearPick) => {
+    setHeatYear(pick.yearShown)
+    setAnnounced((last) => ({ text: pick.announcement, count: last.count + 1 }))
+  }, [])
 
   const [storedPicker, setStoredPicker] = useState<FilterPicker | null>(null)
   // The latest picker and filter, for an event or a change that comes before React re-renders.
@@ -394,6 +412,7 @@ export function StatsPage() {
       loading={loading}
       view={view}
       spoken={spoken}
+      heatMap={heatMap === null ? null : <StatsHeatMap view={heatMap} onYear={onHeatYear} />}
       filter={
         view.state === 'unreadable' ? null : (
           <FilterControl
