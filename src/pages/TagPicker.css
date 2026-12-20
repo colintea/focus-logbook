@@ -237,6 +237,19 @@
   background-color: var(--color-accent-tint);
 }
 
+/*
+ * "No tags match" in place of the list (the Stats tag filter, D-130): one
+ * quiet line where the first row would be. Not an option.
+ */
+.tag-picker-no-match {
+  display: flex;
+  align-items: center;
+  min-height: var(--size-hit);
+  margin: var(--space-1);
+  padding: 0 10px;
+  color: var(--color-text-secondary);
+}
+
 /* While the tags can't be read: this line alone (D-106). */
 .tag-picker-message {
   padding: var(--space-3);

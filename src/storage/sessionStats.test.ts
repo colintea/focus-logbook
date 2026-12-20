@@ -2,6 +2,8 @@ import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { type IDBPDatabase, openDB } from 'idb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ALL_TAGS } from '../stats/filter.ts'
+import { statsPageLoading, statsPageView } from '../stats/statsPage.ts'
 import { formatTotal } from '../stats/today.ts'
 import { FakeChannels, FakeLocks, FakeTimeouts } from '../testing/fakeTabs.ts'
 import { type Clock, completeFocus, iso, openTab, SECOND, type Tab, type TabOptions, TORONTO, toronto } from '../testing/logHarness.ts'
@@ -493,5 +495,144 @@ describe('a read of the sessions that fails (D-135, refined in the PR #21 review
     for (const field of [saved.id, saved.startedAt, saved.endedAt, saved.localDate, String(saved.focusedSeconds)]) {
       expect(said).not.toContain(field)
     }
+  })
+})
+
+describe('sessionsPending: the Stats page waits for the first read of the sessions (D-134, slice 14b)', () => {
+  /**
+   * Every value sessionsPending takes in the tab, in order, from its first
+   * snapshot on: a run of the same value counts once.
+   */
+  function pendingTrail(tab: Tab): boolean[] {
+    const trail = [tab.log.getSnapshot().sessionsPending]
+    tab.log.subscribe(() => {
+      const now = tab.log.getSnapshot().sessionsPending
+      if (now !== trail.at(-1)) {
+        trail.push(now)
+      }
+    })
+    return trail
+  }
+
+  /** The real database, with its reads of the sessions held until `release`; `stepAside` as in countedStorage. */
+  function gatedStorage() {
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let events: OpenEvents | undefined
+    let real: LogbookStorage | undefined
+    return {
+      release: () => release(),
+      open: async (opened: OpenEvents): Promise<LogbookStorage> => {
+        events = opened
+        const storage = await openLogbook(opened)
+        real = storage
+        return { ...storage, readSessions: () => gate.then(() => storage.readSessions()) }
+      },
+      stepAside: () => {
+        real?.close()
+        events?.onClosed('newer_version')
+      },
+    }
+  }
+
+  const readAgain = async (tab: Tab): Promise<void> => {
+    channels.forTab('X')().postMessage({ type: 'session_saved' })
+    await settle(tab)
+  }
+
+  it('is true while the database opens, false once the first read has worked, and never true again through saves and later reads', async () => {
+    await preload(sessionAt('2026-12-10', '07:00', 25 * 60))
+    const tab = tabNamed('A')
+    const trail = pendingTrail(tab)
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'opening', sessions: null, sessionsPending: true })
+    expect(statsPageLoading(tab.log.getSnapshot())).toBe(true)
+
+    await settle(tab)
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'ready', sessionsPending: false })
+    expect(tab.log.getSnapshot().sessions).toHaveLength(1)
+    expect(statsPageLoading(tab.log.getSnapshot())).toBe(false)
+
+    completeFocus(tab)
+    await settle(tab)
+    await readAgain(tab)
+    expect(tab.log.getSnapshot().sessions).toHaveLength(2)
+    expect(trail).toEqual([true, false])
+  })
+
+  it('stays true while the database is open and the first read is under way, so the page shows only its title', async () => {
+    const storage = gatedStorage()
+    const tab = tabNamed('A', { open: storage.open })
+    const trail = pendingTrail(tab)
+
+    await vi.waitFor(() => expect(tab.log.getSnapshot().status).toBe('ready'))
+    expect(tab.log.getSnapshot()).toMatchObject({ sessions: null, sessionsPending: true })
+    expect(statsPageLoading(tab.log.getSnapshot())).toBe(true)
+
+    storage.release()
+    await settle(tab)
+    expect(tab.log.getSnapshot()).toMatchObject({ sessions: [], sessionsPending: false })
+    expect(trail).toEqual([true, false])
+  })
+
+  it("a first read that fails settles it too: the page says the sessions can't be read; a read that works later doesn't make it pending again", async () => {
+    watchWarnings()
+    const storage = countedStorage()
+    storage.failing = new DOMException('The read failed.', 'UnknownError')
+    const tab = tabNamed('A', { open: storage.open })
+    const trail = pendingTrail(tab)
+
+    await settle(tab)
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'ready', sessions: null, sessionsPending: false })
+    expect(statsPageLoading(tab.log.getSnapshot())).toBe(false)
+    expect(statsPageView({ sessions: tab.log.getSnapshot().sessions, today: '2026-12-10', filter: ALL_TAGS, tags: [], lastReadTags: [] }).state).toBe('unreadable')
+
+    storage.failing = null
+    await readAgain(tab)
+    expect(tab.log.getSnapshot()).toMatchObject({ sessions: [], sessionsPending: false })
+    expect(trail).toEqual([true, false])
+  })
+
+  it("is false once the database can't be opened", async () => {
+    const tab = tabNamed('A', {
+      open: async () => {
+        throw new DOMException('IndexedDB is not available.', 'InvalidStateError')
+      },
+    })
+    const trail = pendingTrail(tab)
+    await settle(tab)
+
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'unavailable', sessions: null, sessionsPending: false })
+    expect(statsPageLoading(tab.log.getSnapshot())).toBe(false)
+    expect(trail).toEqual([true, false])
+  })
+
+  it('is false once the tab steps aside during the first read, and stays false when that read ends', async () => {
+    const storage = gatedStorage()
+    const tab = tabNamed('A', { open: storage.open })
+    const trail = pendingTrail(tab)
+    await vi.waitFor(() => expect(tab.log.getSnapshot().status).toBe('ready'))
+
+    storage.stepAside()
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', sessions: null, sessionsPending: false })
+    expect(statsPageLoading(tab.log.getSnapshot())).toBe(false)
+
+    storage.release()
+    await settle(tab)
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', sessions: null, sessionsPending: false })
+    expect(trail).toEqual([true, false])
+  })
+
+  it('is false in a tab that is out of date: the database is already newer than it can open (D-95)', async () => {
+    ;(await openDB(DB_NAME, DB_VERSION + 1)).close()
+
+    const tab = tabNamed('A')
+    const trail = pendingTrail(tab)
+    await settle(tab)
+
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', tab: 'out_of_date', sessions: null, sessionsPending: false })
+    expect(statsPageLoading(tab.log.getSnapshot())).toBe(false)
+    expect(trail).toEqual([true, false])
   })
 })

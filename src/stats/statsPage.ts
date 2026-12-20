@@ -37,6 +37,8 @@ export const STATS_WORDS = {
   list: 'Tags',
   /** All the picker shows while the tags can't be read (D-106, D-130). */
   tagsUnreadable: "Tags can't be read in this tab right now.",
+  /** In place of the list when the typed text matches no tag; not an option, so Enter does nothing (D-130). */
+  noMatch: 'No tags match',
   /** Read after the current choice's name: "AZ-104 study, current" (the eye gets it from the check). */
   current: 'current',
   /** A pick, announced politely: "Showing AZ-104 study". */
@@ -73,6 +75,28 @@ export const STATS_WORDS = {
   day: 'day',
   daysUnit: 'days',
 } as const
+
+// --- Loading (D-134) ---------------------------------------------------------
+
+/** What the page reads from the session log to know whether it can say anything yet. */
+export interface StatsLog {
+  /** The session log's status: 'opening', 'ready', 'unavailable', 'stepped_aside', and so on. */
+  readonly status: string
+  readonly sessions: readonly SessionRecord[] | null
+  /** True until the first read of the sessions has settled. */
+  readonly sessionsPending: boolean
+}
+
+/**
+ * Nothing to show yet but the title (D-134): the sessions aren't read and
+ * the database is still opening, or it is open and the first read is under
+ * way. "Stats can't be shown in this tab right now." shows only once the
+ * database didn't open, the first read failed or the tab stepped aside, so
+ * it never flashes at a normal load. As the Tags and Settings pages wait.
+ */
+export function statsPageLoading(log: StatsLog): boolean {
+  return log.sessions === null && (log.status === 'opening' || (log.status === 'ready' && log.sessionsPending))
+}
 
 /** "1 day", "12 days", "0 days". */
 export function daysText(days: number): string {

@@ -30,6 +30,8 @@ const COLOR_TOKENS = [
   'chip-selected-text',
   'text-inactive',
   'chip-selected-inactive-bg',
+  // In no pair (the Last 7 days bars, D-134): listed so it is checked to be defined in both themes.
+  'chart-bar',
 ] as const
 type ColorToken = (typeof COLOR_TOKENS)[number]
 

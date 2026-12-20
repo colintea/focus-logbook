@@ -341,6 +341,15 @@ export function CheckIcon({ className }: IconProps) {
   )
 }
 
+/** 12 px, pointing down after the name on the Stats tag filter's pill (D-130), with the tag icon's line weight. */
+export function SmallChevronIcon({ className }: IconProps) {
+  return (
+    <SmallIcon className={className} size={12} strokeWidth={2.2}>
+      <path d="M6 9l6 6 6-6" />
+    </SmallIcon>
+  )
+}
+
 /** 16 px, the bin on a Tags page row (D-110), with the pencil's line weight. */
 export function BinIcon({ className }: IconProps) {
   return (

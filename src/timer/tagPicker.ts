@@ -16,7 +16,8 @@
  * the session log on a new tag (checked inside the database, D-103).
  */
 
-import { NAME_MAX_CHARACTERS, nameIncludes, nameLength, sameName, trimName } from './names.ts'
+import { NAME_MAX_CHARACTERS, nameLength, trimName } from './names.ts'
+import { highlightIn, movedHighlight, type PickerListEvent, pickerRows } from './pickerList.ts'
 import { MAX_TAGS, type Tag, TAG_WORDS, tagInUse } from './tags.ts'
 import type { TimerView } from './timer.ts'
 import type { TimerStore } from './timerStore.ts'
@@ -202,49 +203,39 @@ function createRow(typed: string, tags: readonly Tag[], problem: string | null):
 /**
  * The rows, before the highlight (D-101): with nothing typed, "No tag" and
  * the tags A–Z; while typing, the tags whose name contains the text, ignoring
- * case (names.ts), then the Create row if no tag has exactly that name. None
- * while the tags can't be read (D-106).
+ * case (names.ts), then the Create row if no tag has exactly that name
+ * (pickerList.ts, shared with the Stats filter). None while the tags can't be
+ * read (D-106).
  */
 function rowsOf(text: string, problem: string | null, context: TagPickerContext): Omit<TagPickerRow, 'highlighted'>[] {
   const { tags, chosen } = context
   if (tags === null) {
     return []
   }
-  const typed = trimName(text)
-  const tagRow = (tag: Tag): Omit<TagPickerRow, 'highlighted'> => ({
-    key: tag.id,
-    kind: 'tag',
-    label: tag.name,
-    tagId: tag.id,
-    current: tag.id === chosen,
+  const noTag = {
+    key: NO_TAG_KEY,
+    kind: 'none',
+    label: TAG_PICKER_WORDS.noTag,
+    tagId: null,
+    current: chosen === null,
     message: false,
     inert: false,
-  })
-  if (typed === '') {
-    const noTag = {
-      key: NO_TAG_KEY,
-      kind: 'none',
-      label: TAG_PICKER_WORDS.noTag,
-      tagId: null,
-      current: chosen === null,
+  } as const
+  return pickerRows<Tag, Omit<TagPickerRow, 'highlighted'>>(text, tags, {
+    nameOf: (tag) => tag.name,
+    row: (tag) => ({
+      key: tag.id,
+      kind: 'tag',
+      label: tag.name,
+      tagId: tag.id,
+      current: tag.id === chosen,
       message: false,
       inert: false,
-    } as const
-    return [noTag, ...tags.map(tagRow)]
-  }
-  const rows = tags.filter((tag) => nameIncludes(tag.name, typed)).map(tagRow)
-  if (!tags.some((tag) => sameName(tag.name, typed))) {
-    rows.push(createRow(typed, tags, problem))
-  }
-  return rows
-}
-
-/** The highlight as it stands with these rows: the stored one, or the first row if that row has gone (D-107). */
-function highlightIn(rows: readonly { readonly key: string }[], highlight: string): string | null {
-  if (rows.some((row) => row.key === highlight)) {
-    return highlight
-  }
-  return rows.at(0)?.key ?? null
+    }),
+    first: [noTag],
+    last: [],
+    createRow: (typed) => createRow(typed, tags, problem),
+  })
 }
 
 /** What the open picker shows for the tags and the timer as they are now. */
@@ -304,14 +295,8 @@ export type TagCreateResult =
 export type TagPickerEvent =
   /** A press on the pill, or T. `session` numbers this opening. */
   | { readonly type: 'open'; readonly session: number }
-  | { readonly type: 'text'; readonly text: string }
-  /** Down (1) or Up (-1). */
-  | { readonly type: 'move'; readonly by: 1 | -1 }
-  | { readonly type: 'enter' }
-  /** A press on a row. */
-  | { readonly type: 'pick'; readonly key: string }
-  /** Esc, Tab or Shift+Tab, or a press outside the picker (whose click it swallows, so it does nothing else). */
-  | { readonly type: 'close'; readonly how: 'escape' | 'tab' | 'outside' }
+  /** The field and the list: typing, Up and Down, Enter, a press on a row, Esc, Tab and a press outside (pickerList.ts). */
+  | PickerListEvent
   /** A create the picker asked for has settled. */
   | { readonly type: 'created'; readonly session: number; readonly result: TagCreateResult }
 
@@ -403,9 +388,8 @@ export function tagPickerStep(previous: TagPicker | null, event: TagPickerEvent,
       return step({ ...edited, highlight: highlightIn(rows, highlight) ?? highlight })
     }
     case 'move': {
-      const index = view.rows.findIndex((row) => row.highlighted)
-      const next = view.rows.at(Math.min(Math.max(index + event.by, 0), view.rows.length - 1))
-      return next === undefined ? step(picker) : step({ ...picker, highlight: next.key })
+      const next = movedHighlight(view.rows, event.by)
+      return next === null ? step(picker) : step({ ...picker, highlight: next })
     }
     case 'enter': {
       const row = view.rows.find((item) => item.highlighted)
@@ -454,8 +438,9 @@ export interface PickerKeyPress {
  * picker has a single stop, so Tab doesn't stay inside it, unlike the other
  * popovers, D-78). Null for every other key, which the field takes. The
  * screen prevents the browser's own handling of the keys that mean something.
+ * The Stats tag filter's picker reads its keys the same way (D-130).
  */
-export function tagPickerKey(press: PickerKeyPress): TagPickerEvent | null {
+export function tagPickerKey(press: PickerKeyPress): PickerListEvent | null {
   if (press.isComposing) {
     return null
   }

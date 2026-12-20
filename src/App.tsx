@@ -2,9 +2,9 @@ import { Route, Routes } from 'react-router'
 import { AlertsProvider } from './alerts/AlertsProvider.tsx'
 import { Sidebar } from './components/Sidebar.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
-import { PlaceholderPage } from './pages/PlaceholderPage.tsx'
 import { PopOutProvider } from './popout/PopOutProvider.tsx'
 import { SettingsPage } from './pages/SettingsPage.tsx'
+import { StatsPage } from './pages/StatsPage.tsx'
 import { TagsPage } from './pages/TagsPage.tsx'
 import { TimerPage } from './pages/TimerPage.tsx'
 import { SessionLogProvider } from './storage/SessionLogProvider.tsx'
@@ -34,7 +34,7 @@ function App() {
               <main className="app-main">
                 <Routes>
                   <Route path="/" element={<TimerPage />} />
-                  <Route path="/stats" element={<PlaceholderPage title="Stats" message="Stats arrive in phase 2." />} />
+                  <Route path="/stats" element={<StatsPage />} />
                   <Route path="/tags" element={<TagsPage />} />
                   <Route path="/settings" element={<SettingsPage />} />
                   <Route path="*" element={<NotFoundPage />} />

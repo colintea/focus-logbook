@@ -1,7 +1,8 @@
 import { type KeyboardEvent, type PointerEvent, type Ref, type RefObject, useEffect, useImperativeHandle, useRef } from 'react'
-import { CheckIcon, PlusIcon, SearchIcon, TagIcon } from '../components/icons.tsx'
+import { CheckIcon, PlusIcon, SearchIcon, SmallChevronIcon, TagIcon } from '../components/icons.tsx'
 import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { useTopLayerPopover } from '../components/useTopLayerPopover.ts'
+import type { PickerListEvent } from '../timer/pickerList.ts'
 import {
   currentRowName,
   TAG_PICKER_WORDS,
@@ -13,56 +14,96 @@ import {
 } from '../timer/tagPicker.ts'
 import './TagPicker.css'
 
-/** The picker's id, for the pill's aria-controls. */
-export const TAG_PICKER_ID = 'tag-picker'
-const LIST_ID = 'tag-picker-list'
-const MESSAGE_ID = 'tag-picker-message'
+// --- What the timer's tag picker and the Stats tag filter share (D-101, D-130) ---
 
-/** A row's id, for the field's aria-activedescendant. */
-const optionId = (key: string): string => `tag-picker-option-${key}`
-
-/** What the Timer page asks of the pill and the picker: to move keyboard focus to one of them (D-101, D-107). */
-export interface TagPickerHandle {
-  readonly focus: (target: Exclude<TagPickerFocus, 'primary'>) => void
+/** The ids of one picker's parts. */
+export interface PickerIds {
+  /** The picker, for the pill's aria-controls. */
+  readonly panel: string
+  readonly list: string
+  /** The D-106 message, which describes the picker while it shows alone. */
+  readonly message: string
+  /** A row's id, for the field's aria-activedescendant. */
+  readonly option: (key: string) => string
 }
 
-export interface TagPickerProps {
-  readonly ref: Ref<TagPickerHandle>
-  readonly pill: TagPillView
-  /** What the open picker shows, or null while it is closed. */
-  readonly picker: TagPickerView | null
-  /** A press on the pill. */
-  readonly onOpen: () => void
-  /** Everything else, as the picker's events. */
-  readonly onEvent: (event: TagPickerEvent) => void
+/** The words of one picker. */
+export interface PickerWords {
+  /** The picker's accessible name. */
+  readonly dialog: string
+  /** The field's placeholder and accessible name. */
+  readonly field: string
+  /** The list's accessible name. */
+  readonly list: string
+  /** All the picker shows while the tags can't be read (D-106). */
+  readonly unreadable: string
+  /** The current choice's accessible name: "AZ-104 study, current" (the eye gets it from the check). */
+  readonly currentRowName: (label: string) => string
+}
+
+/** One row as the picker draws it. */
+export interface PickerPanelRow {
+  readonly key: string
+  /** Its data-kind, for its color: 'none' (No tag), 'tag', 'create', 'all'. */
+  readonly kind: string
+  readonly label: string
+  readonly current: boolean
+  readonly highlighted: boolean
+  /** The timer's Create row shows a message instead of Create tag “…”. */
+  readonly message?: boolean
+  /** Enter or a press does nothing. */
+  readonly inert?: boolean
+}
+
+/** What the open picker shows. */
+export interface PickerPanelView {
+  /** The tags can't be read: only the D-106 message, no field and no list. */
+  readonly unreadable: boolean
+  readonly text: string
+  readonly rows: readonly PickerPanelRow[]
+  /** The highlighted row's key, or null with no rows. */
+  readonly highlight: string | null
+  /** A line in place of the list ("No tags match", D-130), or null (the list shows). */
+  readonly noMatch?: string | null
+  /** What the picker's polite status region reads out, and how many times it has said it (D-109). */
+  readonly status: string
+  readonly statusCount: number
 }
 
 interface PickerPanelProps {
-  readonly picker: TagPickerView
-  readonly onEvent: (event: TagPickerEvent) => void
+  readonly ids: PickerIds
+  readonly words: PickerWords
+  /** A class besides tag-picker, for where it opens: the Stats filter's opens right-aligned under its own pill. */
+  readonly className?: string
+  /** Focus in the timer's picker counts as on the timer's controls (data-timer-control, D-77, D-101). */
+  readonly timerControl: boolean
+  readonly view: PickerPanelView
+  readonly onEvent: (event: PickerListEvent) => void
   readonly root: RefObject<HTMLDivElement | null>
   readonly field: Ref<HTMLInputElement>
 }
 
 /**
- * The open picker (D-101, D-107), in the browser's top layer, just below the
- * pill: a field without a box over a list of rows, or only the D-106 message.
- * It follows the WAI-ARIA combobox pattern: the field is a combobox that
- * controls the listbox, and the highlighted row is its active descendant, so
- * focus never leaves the field. The current choice says so in its name
- * ("AZ-104 study, current") as well as with the check.
+ * The open picker (D-101, D-107, D-130), in the browser's top layer, just
+ * below its pill: a field without a box over a list of rows, or only the
+ * D-106 message. It follows the WAI-ARIA combobox pattern: the field is a
+ * combobox that controls the listbox, and the highlighted row is its active
+ * descendant, so focus never leaves the field. The current choice says so in
+ * its name ("AZ-104 study, current") as well as with the check. Keys mean
+ * what tagPickerKey says, in both pickers.
  */
-function PickerPanel({ picker, onEvent, root, field }: PickerPanelProps) {
+export function PickerPanel({ ids, words, className, timerControl, view, onEvent, root, field }: PickerPanelProps) {
   useTopLayerPopover(root, () => onEvent({ type: 'close', how: 'outside' }))
-  // Why a create didn't happen, read out each time, even in the same words as the last (D-109).
-  const spoken = useStatusRegion(picker.status, picker.statusCount)
+  // What the status region reads out, each time, even in the same words as the last (D-109).
+  const spoken = useStatusRegion(view.status, view.statusCount)
+  const noMatch = view.noMatch ?? null
 
   // The highlighted row stays in sight when Up and Down move it through a list that scrolls.
   useEffect(() => {
-    if (picker.highlight !== null) {
-      document.getElementById(optionId(picker.highlight))?.scrollIntoView({ block: 'nearest' })
+    if (view.highlight !== null) {
+      document.getElementById(ids.option(view.highlight))?.scrollIntoView({ block: 'nearest' })
     }
-  }, [picker.highlight])
+  }, [ids, view.highlight])
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
     const meant = tagPickerKey({ key: event.key, isComposing: event.nativeEvent.isComposing })
@@ -85,22 +126,22 @@ function PickerPanel({ picker, onEvent, root, field }: PickerPanelProps) {
   return (
     <div
       ref={root}
-      id={TAG_PICKER_ID}
-      className="tag-picker"
+      id={ids.panel}
+      className={className === undefined ? 'tag-picker' : `tag-picker ${className}`}
       popover="manual"
       role="dialog"
       aria-modal="true"
-      aria-label={TAG_PICKER_WORDS.dialog}
-      aria-describedby={picker.unreadable ? MESSAGE_ID : undefined}
+      aria-label={words.dialog}
+      aria-describedby={view.unreadable ? ids.message : undefined}
       // With only the message, focus rests on the picker itself.
       tabIndex={-1}
-      data-timer-control=""
+      data-timer-control={timerControl ? '' : undefined}
       onKeyDown={onKeyDown}
       onPointerDown={keepFocus}
     >
-      {picker.unreadable ? (
-        <p id={MESSAGE_ID} className="tag-picker-message">
-          {TAG_PICKER_WORDS.unreadable}
+      {view.unreadable ? (
+        <p id={ids.message} className="tag-picker-message">
+          {words.unreadable}
         </p>
       ) : (
         <>
@@ -111,42 +152,50 @@ function PickerPanel({ picker, onEvent, root, field }: PickerPanelProps) {
               className="tag-picker-field"
               type="text"
               role="combobox"
-              aria-label={TAG_PICKER_WORDS.field}
-              aria-expanded="true"
-              aria-controls={LIST_ID}
+              aria-label={words.field}
+              // With no tag matching, there is no list to show: the line below says so.
+              aria-expanded={noMatch === null ? 'true' : 'false'}
+              aria-controls={noMatch === null ? ids.list : undefined}
               aria-autocomplete="list"
-              aria-activedescendant={picker.highlight === null ? undefined : optionId(picker.highlight)}
-              placeholder={TAG_PICKER_WORDS.field}
+              aria-activedescendant={view.highlight === null ? undefined : ids.option(view.highlight)}
+              placeholder={words.field}
               autoComplete="off"
               spellCheck={false}
               enterKeyHint="done"
-              value={picker.text}
+              value={view.text}
               onChange={(event) => onEvent({ type: 'text', text: event.target.value })}
             />
           </label>
-          <ul id={LIST_ID} className="tag-picker-list" role="listbox" aria-label={TAG_PICKER_WORDS.list}>
-            {picker.rows.map((row) => (
-              <li
-                key={row.key}
-                id={optionId(row.key)}
-                className="tag-picker-option"
-                role="option"
-                // The current choice says so in its name, which the eye gets from the check. A name
-                // rather than hidden text, which Chrome would join with a space: "AZ-104 study , current".
-                aria-label={row.current ? currentRowName(row.label) : undefined}
-                aria-selected={row.highlighted ? true : undefined}
-                aria-disabled={row.inert ? true : undefined}
-                data-kind={row.kind}
-                data-message={row.message}
-                onClick={() => onEvent({ type: 'pick', key: row.key })}
-              >
-                {row.kind === 'create' && !row.message && <PlusIcon />}
-                <span className="tag-picker-label">{row.label}</span>
-                {row.current && <CheckIcon className="tag-picker-check" />}
-              </li>
-            ))}
-          </ul>
-          {/* Why a create didn't happen (D-105), read out politely each time, a retry that fails again included (D-109). */}
+          {noMatch === null ? (
+            <ul id={ids.list} className="tag-picker-list" role="listbox" aria-label={words.list}>
+              {view.rows.map((row) => (
+                <li
+                  key={row.key}
+                  id={ids.option(row.key)}
+                  className="tag-picker-option"
+                  role="option"
+                  // The current choice says so in its name, which the eye gets from the check. A name
+                  // rather than hidden text, which Chrome would join with a space: "AZ-104 study , current".
+                  aria-label={row.current ? words.currentRowName(row.label) : undefined}
+                  aria-selected={row.highlighted ? true : undefined}
+                  aria-disabled={row.inert ? true : undefined}
+                  data-kind={row.kind}
+                  data-message={row.message}
+                  onClick={() => onEvent({ type: 'pick', key: row.key })}
+                >
+                  {row.kind === 'create' && !row.message && <PlusIcon />}
+                  <span className="tag-picker-label">{row.label}</span>
+                  {row.current && <CheckIcon className="tag-picker-check" />}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            // Not an option, so Enter does nothing (D-130). Read out from the status region below.
+            <p className="tag-picker-no-match" aria-hidden="true">
+              {noMatch}
+            </p>
+          )}
+          {/* Read out politely each time: why a create didn't happen (D-105, D-109), or that no tag matches (D-130). */}
           <p className="visually-hidden" role="status">
             {spoken}
           </p>
@@ -154,6 +203,89 @@ function PickerPanel({ picker, onEvent, root, field }: PickerPanelProps) {
       )}
     </div>
   )
+}
+
+interface PickerPillProps {
+  readonly ref: Ref<HTMLButtonElement>
+  /** A class besides tag-pill: the Stats filter's pill has its own anchor name. */
+  readonly className?: string
+  /** A choice is made: the soft filled pill. Otherwise quiet text with no fill ("Add tag", "All tags"). */
+  readonly chosen: boolean
+  readonly text: string
+  /** Its accessible name, which contains `text` (D-108). */
+  readonly name: string
+  /** Its picker is open. */
+  readonly open: boolean
+  /** The picker's id. */
+  readonly controls: string
+  /** Focus on the timer's pill counts as on the timer's controls (data-timer-control, D-77, D-101). */
+  readonly timerControl: boolean
+  /** A 12 px chevron after the name: the Stats filter's (D-130). */
+  readonly chevron: boolean
+  readonly onOpen: () => void
+}
+
+/**
+ * The tag pill (D-101, D-107, D-130): the tag icon and the name, a 44 px
+ * press area, the hand cursor; a darker fill, or the surface color for the
+ * quiet form, on hover and while its picker is open.
+ */
+export function PickerPill({ ref, className, chosen, text, name, open, controls, timerControl, chevron, onOpen }: PickerPillProps) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={className === undefined ? 'tag-pill' : `tag-pill ${className}`}
+      data-chosen={chosen}
+      aria-label={name}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      aria-controls={open ? controls : undefined}
+      data-timer-control={timerControl ? '' : undefined}
+      onClick={onOpen}
+    >
+      <TagIcon size={chosen ? 12 : 14} />
+      {/* Its own element, so a name wider than the line can break inside (D-109). */}
+      <span className="tag-pill-text">{text}</span>
+      {chevron && <SmallChevronIcon className="tag-pill-chevron" />}
+    </button>
+  )
+}
+
+// --- The timer's tag pill and picker ---------------------------------------------
+
+/** The picker's id, for the pill's aria-controls. */
+export const TAG_PICKER_ID = 'tag-picker'
+
+const TIMER_PICKER_IDS: PickerIds = {
+  panel: TAG_PICKER_ID,
+  list: 'tag-picker-list',
+  message: 'tag-picker-message',
+  option: (key) => `tag-picker-option-${key}`,
+}
+
+const TIMER_PICKER_WORDS: PickerWords = {
+  dialog: TAG_PICKER_WORDS.dialog,
+  field: TAG_PICKER_WORDS.field,
+  list: TAG_PICKER_WORDS.list,
+  unreadable: TAG_PICKER_WORDS.unreadable,
+  currentRowName,
+}
+
+/** What the Timer page asks of the pill and the picker: to move keyboard focus to one of them (D-101, D-107). */
+export interface TagPickerHandle {
+  readonly focus: (target: Exclude<TagPickerFocus, 'primary'>) => void
+}
+
+export interface TagPickerProps {
+  readonly ref: Ref<TagPickerHandle>
+  readonly pill: TagPillView
+  /** What the open picker shows, or null while it is closed. */
+  readonly picker: TagPickerView | null
+  /** A press on the pill. */
+  readonly onOpen: () => void
+  /** Everything else, as the picker's events. */
+  readonly onEvent: (event: TagPickerEvent) => void
 }
 
 /**
@@ -183,26 +315,22 @@ export function TagPicker({ ref, pill, picker, onOpen, onEvent }: TagPickerProps
     },
   }))
 
-  const open = picker !== null
   return (
     <>
-      <button
+      <PickerPill
         ref={pillButton}
-        type="button"
-        className="tag-pill"
-        data-chosen={pill.chosen}
-        aria-label={pill.name}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? TAG_PICKER_ID : undefined}
-        data-timer-control=""
-        onClick={onOpen}
-      >
-        <TagIcon size={pill.chosen ? 12 : 14} />
-        {/* Its own element, so a name wider than the line can break inside (D-109). */}
-        <span className="tag-pill-text">{pill.text}</span>
-      </button>
-      {picker !== null && <PickerPanel picker={picker} onEvent={onEvent} root={panel} field={field} />}
+        chosen={pill.chosen}
+        text={pill.text}
+        name={pill.name}
+        open={picker !== null}
+        controls={TAG_PICKER_ID}
+        timerControl
+        chevron={false}
+        onOpen={onOpen}
+      />
+      {picker !== null && (
+        <PickerPanel ids={TIMER_PICKER_IDS} words={TIMER_PICKER_WORDS} timerControl view={picker} onEvent={onEvent} root={panel} field={field} />
+      )}
     </>
   )
 }
