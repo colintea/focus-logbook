@@ -46,11 +46,16 @@ export function keyTargetOf(element: FocusedElement | null): KeyTarget {
   }
   const tag = element.tagName.toLowerCase()
   const role = element.role ?? ''
-  if (element.isContentEditable === true || tag === 'textarea' || tag === 'select' || FIELD_ROLES.has(role)) {
-    return 'field'
-  }
   // A greyed-out control's press does nothing, so Space there is the shortcut instead (D-99).
   const pressable = element.ariaDisabled !== 'true'
+  if (tag === 'select') {
+    // A select takes Space and the arrow keys to open and change; greyed out (the pop-out's preset
+    // switcher while presets can't change), it never opens or changes, so Space starts or pauses (D-121).
+    return pressable ? 'field' : 'other'
+  }
+  if (element.isContentEditable === true || tag === 'textarea' || FIELD_ROLES.has(role)) {
+    return 'field'
+  }
   if (tag === 'input') {
     return SPACE_INPUT_TYPES.has((element.type ?? 'text').toLowerCase()) ? (pressable ? 'space_control' : 'other') : 'field'
   }

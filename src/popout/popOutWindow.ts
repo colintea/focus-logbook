@@ -1,14 +1,26 @@
 /**
- * The browser side of the pop-out window (spec 6.5; D-117, D-120): finding
- * the Document Picture-in-Picture API, and dressing the window's empty
- * document like the main tab's: the same stylesheets, the same theme as it
- * changes, the page's language and a title.
+ * The browser side of the pop-out window (spec 6.5; D-117, D-120, D-121):
+ * finding the Document Picture-in-Picture API, dressing the window's empty
+ * document like the main tab's (the same stylesheets, the same theme as it
+ * changes, the page's language and a title), and resizing it for Show more
+ * and Show less.
  *
  * The rules (when it may open, what it shows) are in src/timer/popOut.ts;
  * this is only the browser's part, checked in a headless browser.
  */
 
-import { POP_OUT_WORDS, type PopOutSupport } from '../timer/popOut.ts'
+import {
+  addedByShowMore,
+  homeAtShowMore,
+  POP_OUT_WORDS,
+  type PopOutHeights,
+  type PopOutSize,
+  type PopOutSupport,
+  type PopOutTarget,
+  showLessPlan,
+  showMoreGrowth,
+  showMoreTarget,
+} from '../timer/popOut.ts'
 
 /** The part of the Document Picture-in-Picture API Logbook uses (Chrome and Edge 116+, Firefox 151+). */
 export interface DocumentPictureInPicture {
@@ -106,4 +118,148 @@ export function preparePopOutDocument(from: Document, to: Document, { copyStyleT
   to.body.className = 'popout-body'
   copyStylesheets(from, to, { copyStyleText })
   return followTheme(from, to, watchThemeAttribute(from))
+}
+
+/**
+ * How long after Logbook's own resizeTo a resize event still counts as its
+ * doing: the browser may apply the resize a little later. A resize event
+ * after that is a drag (D-121).
+ */
+export const RESIZE_SETTLE_MS = 1000
+
+/** The part of the pop-out's window resizing uses. A Window fits. */
+export interface ResizableWindow {
+  readonly outerWidth: number
+  readonly outerHeight: number
+  readonly innerHeight: number
+  /** Missing where the browser can't resize the window. Logbook never uses resizeBy (D-121). */
+  readonly resizeTo?: (width: number, height: number) => void
+  readonly addEventListener: (type: 'resize', listener: () => void) => void
+  readonly removeEventListener: (type: 'resize', listener: () => void) => void
+  readonly setTimeout: (handler: () => void, timeout: number) => number
+  readonly clearTimeout: (id: number) => void
+}
+
+/** Show more's and Show less's resizing of one pop-out window. */
+export interface PopOutResizer {
+  /** Show more, with the section just drawn and measured: grows the window to its size from the home size. */
+  readonly showMore: (heights: PopOutHeights) => void
+  /** Show less: back to the home size, or, after a drag while open, gives back what Show more added. */
+  readonly showLess: () => void
+  /** Stops listening (the pop-out closing). */
+  readonly stop: () => void
+}
+
+const NOTHING_TO_STOP = (): void => undefined
+
+/**
+ * Resizes the pop-out for Show more and Show less (D-121, refined in the
+ * PR #18 review). Call showMore and showLess inside the click or key press,
+ * with nothing awaited before them: a page may resize this window only from
+ * one.
+ *
+ * Every size is absolute (resizeTo, outer sizes), worked out in popOut.ts
+ * from a remembered home size, never a change added to the current size
+ * (resizeBy): Chrome on Windows lands each resize a pixel or two off, and
+ * changes would add those errors up.
+ *
+ * This part tells a drag from Logbook's own resizes: a resize event within
+ * RESIZE_SETTLE_MS of its resizeTo is Logbook's; any other is a drag. It
+ * measures what Show more actually added (at once, and at each resize event
+ * for RESIZE_SETTLE_MS, since the browser may apply it later). Where the
+ * browser has no resizeTo, or refuses (throws), the window stays as it is
+ * and the section scrolls.
+ */
+export function popOutResizer(window: ResizableWindow): PopOutResizer {
+  let home: PopOutSize | null = null
+  let dragged = false
+  let settling = false
+  let settleTimeout: number | null = null
+  let added = 0
+  let stopMeasuring = NOTHING_TO_STOP
+
+  const sizeNow = (): PopOutSize => ({ outerWidth: window.outerWidth, outerHeight: window.outerHeight, innerHeight: window.innerHeight })
+
+  function onResize(): void {
+    if (!settling) {
+      dragged = true
+    }
+  }
+  window.addEventListener('resize', onResize)
+
+  function endSettling(): void {
+    if (settleTimeout !== null) {
+      window.clearTimeout(settleTimeout)
+      settleTimeout = null
+    }
+    settling = false
+  }
+
+  /** Resizes the window to `target`; false where the browser can't or won't. */
+  function resizeTo(target: PopOutTarget): boolean {
+    if (typeof window.resizeTo !== 'function') {
+      return false
+    }
+    endSettling()
+    settling = true
+    settleTimeout = window.setTimeout(endSettling, RESIZE_SETTLE_MS)
+    try {
+      window.resizeTo(target.width, target.height)
+    } catch (error) {
+      // The browser refused: the section opens or closes anyway, and the window scrolls (D-121).
+      console.warn('The pop-out window could not be resized.', error)
+      endSettling()
+      return false
+    }
+    return true
+  }
+
+  function measureAdded(asked: number, before: number): () => void {
+    const measure = (): void => {
+      added = addedByShowMore(asked, before, window.innerHeight)
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    const timeout = window.setTimeout(stop, RESIZE_SETTLE_MS)
+    function stop(): void {
+      window.removeEventListener('resize', measure)
+      window.clearTimeout(timeout)
+    }
+    return stop
+  }
+
+  return {
+    showMore(heights) {
+      stopMeasuring()
+      stopMeasuring = NOTHING_TO_STOP
+      const now = sizeNow()
+      home = homeAtShowMore(home, dragged, now)
+      dragged = false
+      added = 0
+      const target = showMoreTarget(home, heights)
+      if (target !== null && resizeTo(target)) {
+        stopMeasuring = measureAdded(showMoreGrowth(home, heights), now.innerHeight)
+      }
+    },
+    showLess() {
+      stopMeasuring()
+      stopMeasuring = NOTHING_TO_STOP
+      if (home === null) {
+        return // Show more never ran: nothing to give back.
+      }
+      const plan = showLessPlan(home, dragged, sizeNow(), added)
+      home = plan.home
+      dragged = false
+      added = 0
+      if (plan.target !== null) {
+        resizeTo(plan.target)
+      }
+    },
+    stop() {
+      stopMeasuring()
+      stopMeasuring = NOTHING_TO_STOP
+      endSettling()
+      window.removeEventListener('resize', onResize)
+    },
+  }
 }

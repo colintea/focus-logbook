@@ -15,7 +15,7 @@ interface OpenPopOut {
 }
 
 /**
- * The pop-out mini timer for the whole app (spec 6.5; D-117, D-119, D-120).
+ * The pop-out mini timer for the whole app (spec 6.5; D-117 to D-121).
  * It sits above the pages, so the pop-out keeps working while another page
  * is open. It holds the Picture-in-Picture window and draws the bar into the
  * window's document from this page, with a React portal: the pop-out reads
@@ -26,6 +26,8 @@ interface OpenPopOut {
  * another tab, D-81) or goes out of date (D-95); the browser closes it when
  * the main tab is closed or reloaded. Sits inside SessionLogProvider, and
  * around AlertsProvider, which asks it whether the pop-out is open (D-120).
+ * A preset switch made in the pop-out is passed on to the Timer page, which
+ * closes its edit popover and preset editor (D-121).
  */
 export function PopOutProvider({ children }: { children: ReactNode }) {
   const { snapshot } = useTimer()
@@ -97,20 +99,37 @@ export function PopOutProvider({ children }: { children: ReactNode }) {
   useEffect(() => close, [close])
 
   const isOpen = useCallback(() => current.current !== null, [])
+
+  // A switch from the pop-out's preset switcher closes the Timer page's edit popover and preset editor (D-121).
+  const switchListeners = useRef(new Set<() => void>())
+  const onPresetSwitch = useCallback((listener: () => void) => {
+    const listeners = switchListeners.current
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+    }
+  }, [])
+  const presetSwitched = useCallback(() => {
+    for (const listener of switchListeners.current) {
+      listener()
+    }
+  }, [])
+
   const controls = useMemo<PopOutControls>(
     () => ({
       buttonShown,
       open: popOut !== null,
       toggle: () => (current.current === null ? open() : close()),
       isOpen,
+      onPresetSwitch,
     }),
-    [buttonShown, popOut, open, close, isOpen],
+    [buttonShown, popOut, open, close, isOpen, onPresetSwitch],
   )
 
   return (
     <PopOutContext value={controls}>
       {children}
-      {popOut !== null && allowed && createPortal(<PopOutBar window={popOut.window} />, popOut.window.document.body)}
+      {popOut !== null && allowed && createPortal(<PopOutBar window={popOut.window} onPresetSwitched={presetSwitched} />, popOut.window.document.body)}
     </PopOutContext>
   )
 }
