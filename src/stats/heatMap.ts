@@ -42,7 +42,10 @@ export function heatLevel(wholeMinutes: number): HeatLevel {
  * The years the arrows move between (D-123), oldest first: from the earliest
  * session's year to the later of this year and the latest session's year (a
  * session can be dated in a later year, D-127). Always includes this year,
- * where the heat map opens.
+ * where the heat map opens. The caller passes every usable session's date,
+ * whatever the tag filter (D-123), so the range and the year shown don't
+ * change with the filter; a year with no sessions for the chosen tag shows
+ * empty.
  */
 export function heatMapYears(dates: Iterable<string>, today: string): readonly number[] {
   const thisYear = yearOf(today)

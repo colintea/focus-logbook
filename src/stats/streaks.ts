@@ -29,16 +29,30 @@ function runEndingAt(days: ReadonlySet<number>, last: number): number {
 }
 
 /**
+ * How many days after today a streak day can be dated and still count as
+ * today for the current streak (D-127). Time zones run from UTC+14 to
+ * UTC−12, 26 hours apart, so a session saved before flying west can be dated
+ * at most 2 days after the device's current local date. A date further ahead
+ * can only come from a wrong clock: counted as today, it would fill "today"
+ * every day until its date, and the streak could never break.
+ */
+const MAX_DAYS_AHEAD_AS_TODAY = 2
+
+/**
  * The current streak: consecutive streak days counted back from today, if
  * today is one (going), or from yesterday (at risk); otherwise 0. A streak
- * day dated after today (a session saved before flying west, or with a wrong
- * clock) counts as today (spec 4, D-127), so it keeps the streak going.
+ * day dated 1 or 2 days after today counts as today (spec 4, D-127), so it
+ * keeps the streak going; one dated further ahead is left out of the current
+ * streak (it still counts on its own date everywhere else).
  */
 export function currentStreak(dates: Iterable<string>, today: string): CurrentStreak {
   const todayNumber = dayNumber(today)
   const days = new Set<number>()
   for (const date of dates) {
-    days.add(Math.min(dayNumber(date), todayNumber))
+    const day = dayNumber(date)
+    if (day - todayNumber <= MAX_DAYS_AHEAD_AS_TODAY) {
+      days.add(Math.min(day, todayNumber))
+    }
   }
   if (days.has(todayNumber)) {
     return { days: runEndingAt(days, todayNumber), state: 'going' }

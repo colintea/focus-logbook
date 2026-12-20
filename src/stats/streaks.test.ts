@@ -41,7 +41,29 @@ describe('current streak (spec 4; D-12, D-127)', () => {
     // A session saved in Tokyo on December 20 while it is still the 19th in Toronto.
     expect(currentStreak([...run('2026-12-18', 3), '2026-12-20'], '2026-12-19')).toEqual({ days: 4, state: 'going' })
     expect(currentStreak([...run('2026-12-19', 3), '2026-12-20'], '2026-12-19')).toEqual({ days: 3, state: 'going' })
-    expect(currentStreak(['2026-12-25'], '2026-12-19')).toEqual({ days: 1, state: 'going' })
+  })
+
+  it('counts a streak day up to 2 days ahead as today, and leaves out one 3 or more days ahead (D-127)', () => {
+    // UTC+14 to UTC−12 is 26 hours: a local date can be at most 2 days ahead of today's.
+    expect(currentStreak(['2026-12-21'], '2026-12-19')).toEqual({ days: 1, state: 'going' })
+    expect(currentStreak(['2026-12-22'], '2026-12-19')).toEqual({ days: 0, state: 'none' })
+    expect(currentStreak([...run('2026-12-18', 2), '2026-12-21'], '2026-12-19')).toEqual({ days: 3, state: 'going' })
+    expect(currentStreak([...run('2026-12-18', 2), '2026-12-22'], '2026-12-19')).toEqual({ days: 2, state: 'at_risk' })
+    // Across a year end: December 31 + 2 is January 2.
+    expect(currentStreak(['2027-01-02'], '2026-12-31')).toEqual({ days: 1, state: 'going' })
+    expect(currentStreak(['2027-01-03'], '2026-12-31')).toEqual({ days: 0, state: 'none' })
+  })
+
+  it('never lets a day 3 weeks ahead (a wrong clock) keep a broken streak going or turn at risk into going', () => {
+    const farAhead = '2027-01-09'
+
+    // Nothing today or yesterday: the streak is over, whatever is dated in January.
+    expect(currentStreak([...run('2026-12-16', 5), farAhead], '2026-12-19')).toEqual({ days: 0, state: 'none' })
+    expect(currentStreak([farAhead], '2026-12-19')).toEqual({ days: 0, state: 'none' })
+    // Last streak day yesterday: still at risk, not going.
+    expect(currentStreak([...run('2026-12-18', 4), farAhead], '2026-12-19')).toEqual({ days: 4, state: 'at_risk' })
+    // Once its date arrives, it is today's streak day like any other.
+    expect(currentStreak([farAhead], farAhead)).toEqual({ days: 1, state: 'going' })
   })
 
   it('is broken by a gap of two days, even with a streak day after today', () => {
@@ -81,6 +103,14 @@ describe('longest streak (spec 4, D-127)', () => {
     // The 20th counts as today for the current streak (17th to 19th, plus the 20th as the 19th: 3 days),
     // but on its own date it is two days after the 18th: the longest run of stored dates is 2.
     expect(streaks(['2026-12-17', '2026-12-18', '2026-12-20'], '2026-12-19')).toEqual({ current: { days: 3, state: 'going' }, longest: 3 })
+  })
+
+  it('still counts a day 3 or more days ahead on its own date', () => {
+    expect(streaks(['2027-01-09'], '2026-12-19')).toEqual({ current: { days: 0, state: 'none' }, longest: 1 })
+    // Two days up to yesterday, then a run of three in January: the January run is the longest.
+    expect(streaks([...run('2026-12-18', 2), ...run('2027-01-11', 3)], '2026-12-19')).toEqual({ current: { days: 2, state: 'at_risk' }, longest: 3 })
+    // December 22 is 3 days ahead: left out of the current streak, but on its own date it joins the 21st.
+    expect(streaks(['2026-12-21', '2026-12-22'], '2026-12-19')).toEqual({ current: { days: 1, state: 'going' }, longest: 2 })
   })
 
   it('is 0 with no streak days, and counts a date with several sessions once', () => {
