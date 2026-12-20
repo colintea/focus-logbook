@@ -70,6 +70,28 @@ describe('formatTotal: whole minutes, rounded down (D-82)', () => {
   })
 })
 
+describe('number format from 100 hours: hours only (spec 5, D-127)', () => {
+  it.each([
+    [99 * 3600 + 59 * 60, '99h 59m', '99 hours 59 minutes'],
+    [99 * 3600 + 59 * 60 + 59, '99h 59m', '99 hours 59 minutes'],
+    [100 * 3600, '100h', '100 hours'],
+    [100 * 3600 + 59 * 60 + 59, '100h', '100 hours'],
+    [101 * 3600 + 1 * 60, '101h', '101 hours'],
+    [312 * 3600 + 30 * 60, '312h', '312 hours'],
+    [10_000 * 3600 + 15 * 60, '10000h', '10000 hours'],
+  ])('%i seconds → %s, spoken "%s"', (seconds, shown, spoken) => {
+    expect(formatTotal(seconds)).toBe(shown)
+    expect(spokenTotal(seconds)).toBe(spoken)
+  })
+
+  it('leaves everything under 100 hours as it was: "1h 15m", "1 hour 15 minutes"', () => {
+    expect(formatTotal(75 * 60)).toBe('1h 15m')
+    expect(spokenTotal(75 * 60)).toBe('1 hour 15 minutes')
+    expect(formatTotal(99 * 3600)).toBe('99h')
+    expect(spokenTotal(99 * 3600 + 60)).toBe('99 hours 1 minute')
+  })
+})
+
 describe('spokenTotal: the same total in words for screen readers, singular and plural', () => {
   it.each([
     [0, '0 minutes'],
@@ -85,6 +107,13 @@ describe('spokenTotal: the same total in words for screen readers, singular and 
     [121 * 60, '2 hours 1 minute'],
   ])('%i seconds → %s', (seconds, spoken) => {
     expect(spokenTotal(seconds)).toBe(spoken)
+  })
+
+  it('rounds down exactly as the shown total does, up to 99 hours 59 minutes', () => {
+    for (const seconds of [99 * 3600 + 59 * 60 + 59, 99 * 3600 + 60, 99 * 3600]) {
+      const shown = formatTotal(seconds).replace('h', ' hour').replace('m', ' minute')
+      expect(spokenTotal(seconds).replace(/s\b/g, '')).toBe(shown)
+    }
   })
 
   it('rounds down exactly as the shown total does', () => {

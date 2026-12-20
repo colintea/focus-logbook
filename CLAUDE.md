@@ -18,6 +18,8 @@ Read [docs/spec.md](docs/spec.md) and [docs/decisions-log.md](docs/decisions-log
 - Never commit secrets, `.env` files, Terraform state or real `.tfvars` files.
 - Don't add dependencies without asking.
 - Scripted browser checks close every browser they start and confirm none are left running.
+- End every session with a clean `git status`. If anything is left uncommitted, say what and why.
+- Build only what the brief asks for. If something outside it looks needed, stop and ask first; a change that needs a new decision gets its number from the project chat before any code is written (next free: D-130).
 
 ## Before saying a slice is done
 

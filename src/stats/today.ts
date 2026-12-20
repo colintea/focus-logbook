@@ -40,25 +40,33 @@ function hoursAndMinutes(seconds: number): { readonly hours: number; readonly mi
   return { hours: Math.floor(minutes / 60), minutes: minutes % 60 }
 }
 
-/** A total as shown in the footer: whole minutes, rounded down. `0m`, `59m`, `1h`, `1h 5m`, `1h 15m` (D-82). */
+/** From this many whole hours, a total shows hours only, so the Stats totals row fits (D-127). */
+const HOURS_ONLY_FROM = 100
+
+/**
+ * A total as shown in the footer and on Stats: whole minutes, rounded down.
+ * `0m`, `59m`, `1h`, `1h 5m`, `1h 15m` (D-82), up to `99h 59m`; from 100
+ * hours, hours only: `100h`, `312h` (D-127).
+ */
 export function formatTotal(seconds: number): string {
   const { hours, minutes } = hoursAndMinutes(seconds)
   if (hours === 0) {
     return `${minutes}m`
   }
-  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`
+  return minutes === 0 || hours >= HOURS_ONLY_FROM ? `${hours}h` : `${hours}h ${minutes}m`
 }
 
 const count = (value: number, unit: string): string => `${value} ${unit}${value === 1 ? '' : 's'}`
 
 /**
  * The same total in words, for screen readers, which would read `1h 15m` as
- * letters: `0 minutes`, `1 minute`, `1 hour 15 minutes`, `2 hours`.
+ * letters: `0 minutes`, `1 minute`, `1 hour 15 minutes`, `2 hours`; from
+ * 100 hours, hours only: `312 hours` (D-127).
  */
 export function spokenTotal(seconds: number): string {
   const { hours, minutes } = hoursAndMinutes(seconds)
   if (hours === 0) {
     return count(minutes, 'minute')
   }
-  return minutes === 0 ? count(hours, 'hour') : `${count(hours, 'hour')} ${count(minutes, 'minute')}`
+  return minutes === 0 || hours >= HOURS_ONLY_FROM ? count(hours, 'hour') : `${count(hours, 'hour')} ${count(minutes, 'minute')}`
 }
