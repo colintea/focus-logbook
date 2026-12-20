@@ -4,31 +4,36 @@
  * today's date are passed in, so tests pick both.
  *
  * Stats are calculated from stored sessions, never kept as running counters
- * (spec 5), so this is a sum over saved records each time.
+ * (spec 5), so this is worked out from the saved records each time: the
+ * checked sessions the Stats page uses too (D-135).
  */
 
 import type { SessionRecord } from '../timer/session.ts'
+import { dayTotals, secondsOn } from './dayTotals.ts'
 
 /**
- * The focused seconds of the sessions whose local date is `today`, the
- * device's current local date (D-10, D-11). A session belongs to the day it
- * started, so one that crossed midnight isn't in the new day's total. Seconds
- * are summed first; rounding happens only when the total is shown, so no
- * session loses part of a minute (two 15:30 sessions make 31:00).
+ * Today's focused seconds (D-82, D-135): the day total for `today`, the
+ * device's current local date (D-10, D-11), from the shared day totals
+ * (dayTotals), so time from sessions that overlap counts once, as on the
+ * Stats page (D-127). A session belongs to the day it started, so one that
+ * crossed midnight isn't in the new day's total. Seconds are summed first;
+ * rounding happens only when the total is shown, so no session loses part of
+ * a minute (two 15:30 sessions make 31:00).
+ *
+ * The sessions are assumed checked (usableSessions), as dayTotals assumes.
  */
-export function todayTotalSeconds(
-  sessions: readonly Pick<SessionRecord, 'localDate' | 'focusedSeconds'>[],
-  today: string,
-): number {
-  return sessions
-    .filter((session) => session.localDate === today)
-    .reduce((sum, session) => sum + session.focusedSeconds, 0)
+export function todayTotalSeconds(sessions: readonly Pick<SessionRecord, 'localDate' | 'stretches'>[], today: string): number {
+  return secondsOn(
+    dayTotals(sessions.filter((session) => session.localDate === today)),
+    today,
+  )
 }
 
 /**
  * How many sessions are saved with today's local date (D-121): the pop-out's
  * Sessions today. The same day rule as the total: a session belongs to the
  * day it started, so one that crossed midnight isn't counted on the new day.
+ * Overlap doesn't change it: each saved session counts once (D-127).
  */
 export function todaySessionCount(sessions: readonly Pick<SessionRecord, 'localDate'>[], today: string): number {
   return sessions.filter((session) => session.localDate === today).length

@@ -25,7 +25,11 @@ export type MetaKey =
 export const TIMER_KEY = 'current'
 
 interface LogbookSchema extends DBSchema {
-  /** Counted sessions in the spec 10.1 shape, keyed by their UUID (D-16), with an index on the local date. */
+  /**
+   * Counted sessions in the spec 10.1 shape, keyed by their UUID (D-16), with
+   * an index on the local date. Nothing reads through the index since slice
+   * 14a reads them all (D-135); it stays, since removing it needs an upgrade.
+   */
   sessions: { key: string; value: SessionRecord; indexes: { localDate: string } }
   meta: { key: MetaKey; value: string }
   /**
@@ -160,8 +164,11 @@ export interface LogbookStorage {
   readonly saveSetting: (record: SettingRecord) => Promise<void>
   /** Deletes the saved timer record (one that failed its checks, D-87). */
   readonly deleteTimer: () => Promise<void>
-  /** The saved sessions whose local date (D-10) is `localDate`, through the index. */
-  readonly sessionsOn: (localDate: string) => Promise<SessionRecord[]>
+  /**
+   * Every saved session record exactly as stored, unchecked (D-135): the
+   * session log checks them (usableSessions, D-127), as for presets and tags.
+   */
+  readonly readSessions: () => Promise<unknown[]>
   /** When persistent storage was last requested, in milliseconds since the epoch, or null if never (D-83). */
   readonly persistRequestedAt: () => Promise<number | null>
   readonly setPersistRequestedAt: (at: number) => Promise<void>
@@ -316,7 +323,8 @@ export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked, n
     deleteTimer: async () => {
       await db.delete('timer', TIMER_KEY)
     },
-    sessionsOn: (localDate) => db.getAllFromIndex('sessions', 'localDate', localDate),
+    // Typed as SessionRecord by the schema, but untrusted until checked.
+    readSessions: async (): Promise<unknown[]> => db.getAll('sessions'),
     persistRequestedAt: () => readTime('persistRequestedAt'),
     setPersistRequestedAt: (at) => saveTime('persistRequestedAt', at),
     notificationsAskedAt: () => readTime('notificationsAskedAt'),

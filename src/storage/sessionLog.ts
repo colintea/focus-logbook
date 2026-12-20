@@ -48,11 +48,22 @@
  *   One running the timer keeps it until Use here; any other, including one
  *   whose timer hasn't been loaded yet, stops waiting for it, and the Timer
  *   page asks for a reload.
- * - Today's total is read from the saved sessions when the database opens,
- *   after each save, when this tab takes the timer over, when the tab in
- *   charge saves a session (a channel message), and when the timer's view
- *   moves to a new local date (the timer ticks at least once a minute, in
- *   every state). While the sessions can't be read, it is null, and Today is
+ * - Every saved session is read in one go (D-135), in every tab, since the
+ *   Stats page works in every tab (D-81): when the database opens, after this
+ *   tab saves a session, when another tab says it saved one (the data-free
+ *   session_saved message, D-82), and when this tab takes the timer over (a
+ *   frozen page may have missed messages). The records are checked
+ *   (usableSessions, D-127): one that fails stays stored and is left out of
+ *   every number, and the console says how many and which checks, once per
+ *   page load and again only when that changes, never a record. A read that
+ *   fails keeps the last list and numbers, and the console says "Couldn't
+ *   read the saved sessions." once, until a read works. The checked list is
+ *   kept in the snapshot, and Today's total and Sessions today are worked
+ *   out from it, with overlapping time counted once (D-82, D-121). When the
+ *   timer's view moves to a new local date (the timer store ticks at least
+ *   once a minute in every tab, whether it runs the timer or not), they are
+ *   worked out again from the list in memory, with no new read. While the
+ *   sessions can't be read, the list and both numbers are null, and Today is
  *   hidden (D-82).
  * - Right after a session is saved, it may ask the browser for persistent
  *   storage (D-83).
@@ -88,10 +99,11 @@
  *   timer loads, so whether Start should ask is known at once, in memory,
  *   when Start is pressed. Asking marks it in memory at once, then saves it.
  *
- * Storage work runs one task at a time, in order, so a save, a load, a total
- * read and a persistent storage request never overlap.
+ * Storage work runs one task at a time, in order, so a save, a load, a read
+ * of the sessions and a persistent storage request never overlap.
  */
 
+import { leftOutWarning, usableSessions } from '../stats/sessions.ts'
 import { todaySessionCount, todayTotalSeconds } from '../stats/today.ts'
 import {
   createTabCoordinator,
@@ -143,16 +155,23 @@ export type Unsaved =
 export interface SessionLogSnapshot {
   readonly status: StorageStatus
   /**
-   * Today's total in seconds (D-82), or null while the saved sessions can't
+   * Every saved session that passes the session checks (usableSessions,
+   * D-127), as last read, in every tab (D-135): what every number is built
+   * from (Today here, the Stats page, and from slice 16 the footer streak and
+   * the pop-out's This week and Streak). Null while the saved sessions can't
    * be read: the database is opening, can't be opened, or this tab has
-   * stopped saving. Null hides Today, rather than showing a total that could
-   * be wrong.
+   * stopped saving or is out of date. Null hides every number built from it.
+   */
+  readonly sessions: readonly SessionRecord[] | null
+  /**
+   * Today's total in seconds (D-82, D-135): the day total for today's local
+   * date from `sessions`, overlap counted once; null whenever `sessions` is.
+   * Null hides Today, rather than showing a total that could be wrong.
    */
   readonly todaySeconds: number | null
   /**
-   * How many sessions are saved with today's date (D-121): the pop-out's
-   * Sessions today. From the same read as todaySeconds, refreshed at the same
-   * moments, and null whenever it is.
+   * How many of `sessions` have today's local date (D-121): the pop-out's
+   * Sessions today. Refreshed with todaySeconds, and null whenever it is.
    */
   readonly todaySessions: number | null
   /** Why a counted session isn't saved, or null when there is none (or nothing tries to save). */
@@ -400,6 +419,17 @@ export function deviceStatus(status: StorageStatus): {
   }
 }
 
+/**
+ * The saved sessions can't be read here (D-82, D-135): the list and every
+ * number built from it are null, so they are hidden rather than wrong.
+ */
+const SESSIONS_UNREAD = { sessions: null, todaySeconds: null, todaySessions: null } as const satisfies Partial<SessionLogSnapshot>
+
+/** Today's total and Sessions today (D-82, D-121), from the checked sessions in memory (D-135), for `today`'s local date. */
+function todayFrom(sessions: readonly SessionRecord[], today: string): Pick<SessionLogSnapshot, 'todaySeconds' | 'todaySessions'> {
+  return { todaySeconds: todayTotalSeconds(sessions, today), todaySessions: todaySessionCount(sessions, today) }
+}
+
 /** No other tabs: no locks, so this tab runs the timer uncoordinated and never sends its database version. */
 const NO_TABS: TabDevice = { locks: undefined, openChannel: () => undefined, databaseVersion: 0 }
 
@@ -453,6 +483,7 @@ export function createSessionLog({
 }: SessionLogOptions): SessionLog {
   let snapshot: SessionLogSnapshot = {
     status: 'opening',
+    sessions: null,
     todaySeconds: null,
     todaySessions: null,
     unsaved: null,
@@ -486,6 +517,14 @@ export function createSessionLog({
   let tagReadFailed = false
   /** The same, for the settings. */
   let settingsReadFailed = false
+  /** The last read of the sessions failed: the console said so, and says it again only after a read that works (D-135). */
+  let sessionReadFailed = false
+  /**
+   * The failures of the last read of the sessions that worked, as the
+   * console warning words them (null for none): a read with the same count
+   * and check names doesn't warn again (D-135).
+   */
+  let lastLeftOut: string | null = null
   /** Timer steps so far, and how many of them are saved. Ticks are not steps. */
   let steps = 0
   let savedSteps = 0
@@ -532,14 +571,15 @@ export function createSessionLog({
       enqueue(() => loadTimer(thisRun, thisCharge, handedOver))
     },
     handOver: () => handOver(),
-    sessionSavedElsewhere: () => enqueue(refreshToday),
+    // The message carries nothing: every tab, whether it runs the timer or not, reads the sessions itself (D-82, D-135).
+    sessionSavedElsewhere: () => enqueue(refreshSessions),
     // The message carries nothing: the tags are read from the database (D-103).
     tagsChangedElsewhere: () => enqueue(refreshTags),
     settingsChangedElsewhere: () => enqueue(refreshSettings),
     onRole: (tab) => update({ tab }),
   })
 
-  /** The connection closed under this tab (D-85): stop saving, hide Today, and say why. The timer carries on. */
+  /** The connection closed under this tab (D-85): stop saving, hide the sessions and Today, and say why. The timer carries on. */
   function onClosed(thisRun: number, reason: ClosedReason): void {
     if (thisRun !== run) {
       return
@@ -547,8 +587,7 @@ export function createSessionLog({
     storage = null
     update({
       status: reason === 'newer_version' ? 'stepped_aside' : 'closed_by_browser',
-      todaySeconds: null,
-      todaySessions: null,
+      ...SESSIONS_UNREAD,
       // Sessions still waiting for a retry will never be saved here now.
       unsaved: pending.length > 0 ? 'stopped' : null,
       tagsPending: false,
@@ -595,13 +634,13 @@ export function createSessionLog({
       }
       if (isNewerDatabase(error)) {
         // Like stepping aside: same status and tooltip, Today hidden, and the tab is out of date (D-95).
-        update({ status: 'stepped_aside', todaySeconds: null, todaySessions: null, unsaved: unsavedNow(), tagsPending: false, settingsPending: false })
+        update({ status: 'stepped_aside', ...SESSIONS_UNREAD, unsaved: unsavedNow(), tagsPending: false, settingsPending: false })
         becomeOutOfDate()
         return
       }
       // Nothing tries to save from now on, and today's total can't be read (D-82, D-85).
       pending = []
-      update({ status: 'unavailable', todaySeconds: null, todaySessions: null, unsaved: null, tagsPending: false, settingsPending: false })
+      update({ status: 'unavailable', ...SESSIONS_UNREAD, unsaved: null, tagsPending: false, settingsPending: false })
       return
     }
     if (thisRun !== run || hasStoppedSaving(snapshot.status)) {
@@ -610,7 +649,7 @@ export function createSessionLog({
     }
     storage = opened
     update({ status: 'ready' })
-    await refreshToday()
+    await refreshSessions()
     await refreshTags()
     // Before the timer loads (queued after this), so the shortcuts setting is known when it shows.
     await refreshSettings()
@@ -709,10 +748,12 @@ export function createSessionLog({
     // A handed-over timer is newer than the stored record, so it is saved even if the replay changed nothing; so are presets not stored yet.
     if (changed || handedOver !== null || presets.presets.some((preset) => !presets.saved.includes(preset))) {
       steps += 1
+      // A session this saves (a run that ended while the app was closed, or one handed over) is read back with the rest.
       await saveStep()
     }
-    // Today follows when this tab takes the timer over (D-82).
-    await refreshToday()
+    // Read again when this tab takes the timer over (D-82, as since slice 7b): a tab whose page was frozen
+    // missed the session_saved messages meanwhile. At start-up this is a second read, right after the open's.
+    await refreshSessions()
   }
 
   /** Whether the notification permission was asked for on this device (D-113), or null if the meta store can't be read. */
@@ -1046,27 +1087,59 @@ export function createSessionLog({
     update({ unsaved: unsavedNow() })
     if (sessions.length > 0) {
       tabCoordinator.sessionSaved()
-      await refreshToday()
+      await refreshSessions()
       await requestPersistence()
     }
   }
 
-  /** Reads today's total from the saved sessions, for the date the timer shows now. */
-  async function refreshToday(): Promise<void> {
+  /**
+   * Reads every saved session again (D-135), keeps those that pass the
+   * session checks (usableSessions, D-127), and works Today's total and
+   * Sessions today out from them for the date the timer shows now. Records
+   * that fail stay stored and are left out of every number; the console says
+   * how many and which checks, never a record (warnLeftOut). If the read
+   * fails, the last list and numbers stay; the next save, message or take-over
+   * reads them again. The console says so once, not at each try, and again
+   * only after a read that works (D-135, as for the tags).
+   */
+  async function refreshSessions(): Promise<void> {
     const target = storage
     if (target === null) {
       return
     }
-    const today = timer.getSnapshot().view.today
+    let records: unknown[]
     try {
-      const sessions = await target.sessionsOn(today)
-      // If the date moved on meanwhile, a read for the new date is already queued; if the tab stopped saving, Today stays hidden.
-      if (storage === target && timer.getSnapshot().view.today === today) {
-        update({ todaySeconds: todayTotalSeconds(sessions, today), todaySessions: todaySessionCount(sessions, today) })
-      }
+      records = await target.readSessions()
     } catch {
-      // Keep the last total and count; they are read again after the next save or date change.
+      if (storage === target) {
+        if (!sessionReadFailed) {
+          console.warn("Couldn't read the saved sessions.")
+        }
+        sessionReadFailed = true
+      }
+      return
     }
+    if (storage !== target) {
+      return // This tab stopped saving meanwhile, so the sessions stay hidden.
+    }
+    sessionReadFailed = false
+    const { sessions, failedChecks } = usableSessions(records)
+    warnLeftOut(leftOutWarning(failedChecks))
+    // Today as of now: a date change while the read ran is already in the view.
+    update({ sessions, ...todayFrom(sessions, timer.getSnapshot().view.today) })
+  }
+
+  /**
+   * One console warning per page load for the records a read left out
+   * (D-135), and another only when their count or check names change, so a
+   * broken record doesn't warn at every save. The words come from the check
+   * names alone, never a record.
+   */
+  function warnLeftOut(warning: string | null): void {
+    if (warning !== null && warning !== lastLeftOut) {
+      console.warn(warning)
+    }
+    lastLeftOut = warning
   }
 
   /**
@@ -1102,7 +1175,7 @@ export function createSessionLog({
     update({ unsaved: unsavedNow() })
     if (sessions.length > 0) {
       tabCoordinator.sessionSaved()
-      await refreshToday()
+      await refreshSessions()
       await requestPersistence()
     }
     return true
@@ -1170,8 +1243,10 @@ export function createSessionLog({
     if (snapshot.status !== 'ready') {
       return // The timer loads only once the database is open, so nothing has run yet.
     }
-    if (newDay) {
-      enqueue(refreshToday)
+    const { sessions } = snapshot
+    if (newDay && sessions !== null) {
+      // From the list in memory, with no new read (D-135): nothing was saved, only the date moved on.
+      update(todayFrom(sessions, view.today))
     }
     if (stepped) {
       enqueue(async () => {
