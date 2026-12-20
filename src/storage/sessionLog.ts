@@ -55,13 +55,16 @@
  *   frozen page may have missed messages). The records are checked
  *   (usableSessions, D-127): one that fails stays stored and is left out of
  *   every number, and the console says how many and which checks, once per
- *   page load and again only when that changes, never a record. The checked list is kept in the snapshot, and
- *   Today's total and Sessions today are worked out from it, with
- *   overlapping time counted once (D-82, D-121). When the timer's view moves
- *   to a new local date (the timer store ticks at least once a minute in
- *   every tab, whether it runs the timer or not), they are worked out again
- *   from the list in memory, with no new read. While the sessions can't be
- *   read, the list and both numbers are null, and Today is hidden (D-82).
+ *   page load and again only when that changes, never a record. A read that
+ *   fails keeps the last list and numbers, and the console says "Couldn't
+ *   read the saved sessions." once, until a read works. The checked list is
+ *   kept in the snapshot, and Today's total and Sessions today are worked
+ *   out from it, with overlapping time counted once (D-82, D-121). When the
+ *   timer's view moves to a new local date (the timer store ticks at least
+ *   once a minute in every tab, whether it runs the timer or not), they are
+ *   worked out again from the list in memory, with no new read. While the
+ *   sessions can't be read, the list and both numbers are null, and Today is
+ *   hidden (D-82).
  * - Right after a session is saved, it may ask the browser for persistent
  *   storage (D-83).
  * - Tags (D-102, D-103) are read in every tab, since the Tags page works in
@@ -514,6 +517,8 @@ export function createSessionLog({
   let tagReadFailed = false
   /** The same, for the settings. */
   let settingsReadFailed = false
+  /** The last read of the sessions failed: the console said so, and says it again only after a read that works (D-135). */
+  let sessionReadFailed = false
   /**
    * The failures of the last read of the sessions that worked, as the
    * console warning words them (null for none): a read with the same count
@@ -1094,7 +1099,8 @@ export function createSessionLog({
    * that fail stay stored and are left out of every number; the console says
    * how many and which checks, never a record (warnLeftOut). If the read
    * fails, the last list and numbers stay; the next save, message or take-over
-   * reads them again.
+   * reads them again. The console says so once, not at each try, and again
+   * only after a read that works (D-135, as for the tags).
    */
   async function refreshSessions(): Promise<void> {
     const target = storage
@@ -1105,11 +1111,18 @@ export function createSessionLog({
     try {
       records = await target.readSessions()
     } catch {
+      if (storage === target) {
+        if (!sessionReadFailed) {
+          console.warn("Couldn't read the saved sessions.")
+        }
+        sessionReadFailed = true
+      }
       return
     }
     if (storage !== target) {
       return // This tab stopped saving meanwhile, so the sessions stay hidden.
     }
+    sessionReadFailed = false
     const { sessions, failedChecks } = usableSessions(records)
     warnLeftOut(leftOutWarning(failedChecks))
     // Today as of now: a date change while the read ran is already in the view.

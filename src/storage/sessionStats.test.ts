@@ -79,18 +79,22 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** Opens the real database, counting the reads of every session; `stepAside` makes the tab step aside for a newer version (D-85). */
+/**
+ * Opens the real database, counting the reads of every session; while `failing` holds an error, those
+ * reads fail with it. `stepAside` makes the tab step aside for a newer version (D-85).
+ */
 function countedStorage() {
   const readSessions = vi.fn<() => Promise<unknown[]>>()
   let events: OpenEvents | undefined
   let real: LogbookStorage | undefined
-  return {
+  const control = {
+    failing: null as Error | null,
     readSessions,
     open: async (opened: OpenEvents): Promise<LogbookStorage> => {
       events = opened
       const storage = await openLogbook(opened)
       real = storage
-      readSessions.mockImplementation(() => storage.readSessions())
+      readSessions.mockImplementation(() => (control.failing === null ? storage.readSessions() : Promise.reject(control.failing)))
       return { ...storage, readSessions }
     },
     stepAside: () => {
@@ -98,6 +102,7 @@ function countedStorage() {
       events?.onClosed('newer_version')
     },
   }
+  return control
 }
 
 /** A Logbook tab on the shared fake locks and channel. */
@@ -403,5 +408,90 @@ describe('the console warning for records left out (D-135)', () => {
 
     expect(warn).not.toHaveBeenCalled()
     expect(tab.log.getSnapshot().sessions).toHaveLength(2)
+  })
+})
+
+describe('a read of the sessions that fails (D-135, refined in the PR #21 review)', () => {
+  /** Tab A with one session of 25 minutes today, read; its reads of the sessions go through `storage`. */
+  async function readOnce(storage: ReturnType<typeof countedStorage>): Promise<{ tab: Tab; saved: SessionRecord }> {
+    const saved = sessionAt('2026-12-10', '07:00', 25 * 60)
+    await preload(saved)
+    const tab = tabNamed('A', { open: storage.open })
+    await settle(tab)
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'ready', todaySeconds: 25 * 60, todaySessions: 1 })
+    return { tab, saved }
+  }
+
+  /** Another tab says it saved a session, so this one reads them all again. */
+  async function readAgain(tab: Tab): Promise<void> {
+    channels.forTab('X')().postMessage({ type: 'session_saved' })
+    await settle(tab)
+  }
+
+  it('keeps the last list and Today', async () => {
+    watchWarnings()
+    const storage = countedStorage()
+    const { tab, saved } = await readOnce(storage)
+    await preload(sessionAt('2026-12-10', '08:00', 30 * 60))
+    const reads = storage.readSessions.mock.calls.length
+
+    storage.failing = new DOMException('The read failed.', 'UnknownError')
+    await readAgain(tab)
+
+    expect(storage.readSessions.mock.calls.length).toBe(reads + 1)
+    expect(idsOf(tab)).toEqual(sorted(saved))
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'ready', todaySeconds: 25 * 60, todaySessions: 1 })
+  })
+
+  it('warns once for two failed reads in a row: "Couldn\'t read the saved sessions."', async () => {
+    const warn = watchWarnings()
+    const storage = countedStorage()
+    const { tab } = await readOnce(storage)
+    expect(warn).not.toHaveBeenCalled()
+
+    storage.failing = new DOMException('The read failed.', 'UnknownError')
+    await readAgain(tab)
+    await readAgain(tab)
+
+    expect(storage.readSessions).toHaveBeenCalledTimes(4) // The open's, the take-over's, then the two that failed.
+    expect(warn.mock.calls).toEqual([["Couldn't read the saved sessions."]])
+  })
+
+  it('warns again at a failure after a read that worked, and not at the read that worked', async () => {
+    const warn = watchWarnings()
+    const storage = countedStorage()
+    const { tab } = await readOnce(storage)
+    const failure = new DOMException('The read failed.', 'UnknownError')
+
+    storage.failing = failure
+    await readAgain(tab)
+    expect(warn).toHaveBeenCalledTimes(1)
+
+    storage.failing = null
+    await preload(sessionAt('2026-12-10', '08:00', 30 * 60))
+    await readAgain(tab)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 55 * 60, todaySessions: 2 })
+
+    storage.failing = failure
+    await readAgain(tab)
+    await readAgain(tab)
+    expect(warn.mock.calls).toEqual([["Couldn't read the saved sessions."], ["Couldn't read the saved sessions."]])
+  })
+
+  it('the warning holds no record data, not even what the error carried', async () => {
+    const warn = watchWarnings()
+    const storage = countedStorage()
+    const { tab, saved } = await readOnce(storage)
+
+    // An error whose message quotes a record: the console gets the fixed words only.
+    storage.failing = new DOMException(`Couldn't read ${JSON.stringify(saved)}.`, 'DataError')
+    await readAgain(tab)
+
+    expect(warn.mock.calls).toEqual([["Couldn't read the saved sessions."]])
+    const said = JSON.stringify(warn.mock.calls)
+    for (const field of [saved.id, saved.startedAt, saved.endedAt, saved.localDate, String(saved.focusedSeconds)]) {
+      expect(said).not.toContain(field)
+    }
   })
 })
