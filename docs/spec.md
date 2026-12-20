@@ -1,7 +1,7 @@
 # Logbook — Specification
 
 **App name:** Logbook ("A logbook for your focus.") · **Repo:** `focus-logbook` (public, GitHub) [D-38]
-**Version:** 1.42
+**Version:** 1.43
 **Last updated:** 2026-12-19
 **Status:** Phases 0 and 1 complete (2026-12-08 and 2026-12-19). Phase 2 in progress; phase status is tracked in section 13.
 **Design canvas:** https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw ("Focus Timer Design Directions"; row A = light, the row above it = dark; rows B and C are rejected directions kept for reference)
@@ -434,7 +434,7 @@ Platform notes:
 - Heat map: a year's grid runs from the Sunday on or before January 1 to the Saturday on or after December 31, with neighboring-year days blank, and days after today blank unless a session is dated on one; shading boundaries at 0, 30, 31, 60, 61, 120 and 121 minutes, from whole minutes rounded down (30 min 59 s is the first step); years run from the earliest session's year to the current one (or a later session's year), from all sessions whatever the tag filter; changing the year changes nothing else; the darkest shade passes 3:1 on the background in both themes. [D-123, D-124]
 - Heat map keyboard: one Tab stop; arrows move a day or a week and stop at the ends; Home and End reach the first and last day shown; blank days can't be focused; each day's name gives the date and the time (or "no focus"); the tooltip shows on hover and keyboard focus and closes with Esc. [D-126]
 - Tag filter: every stat follows it; No tag counts sessions with no tag, a deleted tag or an unknown tag ID; deleting the chosen tag returns the filter to All tags; each visit starts at All tags. [D-125]
-- Stored sessions: one that fails the session checks is left out of every stat, stays stored and is never logged. [D-127]
+- Stored sessions: one that fails the session checks is left out of every stat, stays stored and is never logged; a read that fails keeps the last list and numbers and warns once, "Couldn't read the saved sessions.", until a read works again; a tab reads them again when it takes the timer. [D-127, D-135]
 - Stats page updates: a session saved in another tab shows without a reload; a date change refreshes today, this week, Last 7 days and the streak; while sessions can't be read the numbers are hidden; at 320 px only the chart and the heat map scroll sideways, inside their own box. [D-128]
 - Number format: 99h 59m, then 100h; spoken forms ("1 hour 15 minutes", "312 hours"). [D-127]
 - Stats tag filter: the pill opens the picker; typing filters the tags (All tags and No tag hide while typing); Enter picks the highlighted row; Esc, Tab, Shift+Tab and a click outside change nothing; a pick is announced and focus returns to the pill; the pill's name contains its visible words; a tag change in another tab refreshes the open list; while tags can't be read, the pill keeps its choice and the picker shows only its message. [D-130]
