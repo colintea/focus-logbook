@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from 'react-dom'
 import { popOutTabOf } from '../storage/sessionLog.ts'
 import { useSessionLog } from '../storage/useSessionLog.ts'
-import { POP_OUT_SIZE, popOutAllowed, popOutButtonShown } from '../timer/popOut.ts'
+import { POP_OUT_WINDOW_OPTIONS, popOutAllowed, popOutButtonShown } from '../timer/popOut.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { PopOutBar } from './PopOutBar.tsx'
 import { pictureInPicture, popOutSupport, preparePopOutDocument } from './popOutWindow.ts'
@@ -57,7 +57,7 @@ export function PopOutProvider({ children }: { children: ReactNode }) {
     requesting.current = true
     // Called inside the click or key press: the browser opens the window only from one.
     api
-      .requestWindow({ width: POP_OUT_SIZE.width, height: POP_OUT_SIZE.height })
+      .requestWindow(POP_OUT_WINDOW_OPTIONS)
       .then((pip) => {
         const stopTheme = preparePopOutDocument(document, pip.document, { copyStyleText: import.meta.env.DEV })
         const opened: OpenPopOut = { window: pip, stopTheme }

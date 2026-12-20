@@ -9,6 +9,7 @@ import {
   greyedSwitcherStops,
   mainTabAfterPopOutSwitch,
   POP_OUT_SIZE,
+  POP_OUT_WINDOW_OPTIONS,
   POP_OUT_WORDS,
   popOutNumbers,
   popOutSpoken,
@@ -254,6 +255,10 @@ describe('popOutView: the bar in every timer state (D-117)', () => {
 
   it('asks for a window the size of the bar, about 320 px wide (D-117)', () => {
     expect(POP_OUT_SIZE).toEqual({ width: 320, height: 60 })
+  })
+
+  it('opens at that size every time, not at the size the last window closed at (a section left open would come back that tall)', () => {
+    expect(POP_OUT_WINDOW_OPTIONS).toEqual({ width: 320, height: 60, preferInitialWindowPlacement: true })
   })
 })
 
