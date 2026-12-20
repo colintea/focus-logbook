@@ -52,3 +52,26 @@ describe('storage boundary (D-84)', () => {
     expect(offenders).toEqual([])
   })
 })
+
+describe('stats boundary (D-127)', () => {
+  const statsFiles = (): string[] => sourceFiles().filter((path) => path.startsWith('stats/'))
+  const appStatsFiles = (): string[] => statsFiles().filter((path) => !/\.test\.tsx?$/.test(path))
+
+  it('nothing in src/stats/ imports src/storage/, idb or react: sessions, dates and filters are passed in', () => {
+    const offenders = statsFiles().filter((path) =>
+      importsOf(path).some(
+        (specifier) => specifier === 'idb' || specifier.startsWith('idb/') || specifier.includes('/storage/') || specifier === 'react' || specifier.startsWith('react/') || specifier.startsWith('react-'),
+      ),
+    )
+
+    expect(statsFiles()).toEqual(expect.arrayContaining(['stats/dates.ts', 'stats/dayTotals.ts', 'stats/streaks.ts', 'stats/heatMap.ts', 'stats/today.ts']))
+    expect(offenders).toEqual([])
+  })
+
+  it("the stats code never reads the clock or the machine's time zone, and never logs", () => {
+    const forbidden = /\bDate\.now\b|\bnew Date\b|\bperformance\.now\b|getTimezoneOffset|\bIntl\.|toLocale|\.get(?:FullYear|Month|Date|Day|Hours)\(|\bconsole\./
+    const offenders = appStatsFiles().filter((path) => forbidden.test(readFileSync(new URL(path, SRC), 'utf8')))
+
+    expect(offenders).toEqual([])
+  })
+})
