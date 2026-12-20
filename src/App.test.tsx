@@ -61,7 +61,7 @@ function storeWithClock({ loaded = true } = {}) {
 
 /**
  * A started session log on a stand-in database that holds `todaySeconds` of
- * sessions for any day asked, whose saves fail if `failSaves`, and whose
+ * sessions on the date the timer shows, whose saves fail if `failSaves`, and whose
  * saved timer is `savedTimer`, and whose tags and setting records are `tags` and `settings`; with `failOpen`, the database can't be opened
  * at all; with `closeWith`, the connection then closes under the app for that
  * reason. With `tabs`, it runs on those tab fakes; otherwise uncoordinated.
@@ -92,21 +92,29 @@ async function startedLog(
     readSettings: async () => [...settings],
     saveSetting: async () => undefined,
     deleteTimer: async () => undefined,
-    sessionsOn: async (localDate) => [
-      {
-        id: 'saved',
-        tagId: null,
-        startedAt: '2026-12-08T13:00:00.000Z',
-        endedAt: new Date(Date.parse('2026-12-08T13:00:00Z') + todaySeconds * 1000).toISOString(),
-        localDate,
-        timeZone: 'America/Toronto',
-        utcOffsetMinutes: -300,
-        plannedMinutes: 180,
-        focusedSeconds: todaySeconds,
-        stretches: [],
-        outcome: 'completed',
-      },
-    ],
+    // One session that passes the session checks (D-135), on the date the timer shows; none for 0.
+    readSessions: async () => {
+      if (todaySeconds === 0) {
+        return []
+      }
+      const startedAt = '2026-12-08T13:00:00.000Z'
+      const endedAt = new Date(Date.parse(startedAt) + todaySeconds * 1000).toISOString()
+      return [
+        {
+          id: '00000000-0000-4000-8000-0000000005ed',
+          tagId: null,
+          startedAt,
+          endedAt,
+          localDate: store.getSnapshot().view.today,
+          timeZone: 'America/Toronto',
+          utcOffsetMinutes: -300,
+          plannedMinutes: 180,
+          focusedSeconds: todaySeconds,
+          stretches: [{ start: startedAt, end: endedAt }],
+          outcome: 'completed',
+        },
+      ]
+    },
     persistRequestedAt: async () => null,
     setPersistRequestedAt: async () => undefined,
     notificationsAskedAt: async () => null,

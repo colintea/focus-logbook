@@ -1,33 +1,55 @@
 import { describe, expect, it } from 'vitest'
+import { minutes, sessionOn } from '../testing/sessions.ts'
 import { formatTotal, spokenTotal, todaySessionCount, todayTotalSeconds } from './today.ts'
 
-const session = (localDate: string, focusedSeconds: number) => ({ localDate, focusedSeconds })
+/** A valid session on `localDate`, focused for `focusedSeconds` in one stretch from `start` (UTC). */
+const session = (localDate: string, focusedSeconds: number, start?: string) => sessionOn(localDate, { focusedSeconds, start })
 
-describe("today's total (spec 6.2, D-82)", () => {
+describe("today's total (spec 6.2, D-82, D-135)", () => {
   it("counts only the sessions with today's local date", () => {
     const sessions = [
-      session('2026-12-09', 25 * 60),
-      session('2026-12-10', 25 * 60),
-      session('2026-12-10', 50 * 60),
-      session('2026-12-11', 25 * 60),
+      session('2026-12-09', minutes(25)),
+      session('2026-12-10', minutes(25), '2026-12-10T14:00:00.000Z'),
+      session('2026-12-10', minutes(50), '2026-12-10T15:00:00.000Z'),
+      session('2026-12-11', minutes(25)),
     ]
 
-    expect(todayTotalSeconds(sessions, '2026-12-10')).toBe(75 * 60)
+    expect(todayTotalSeconds(sessions, '2026-12-10')).toBe(minutes(75))
     expect(todayTotalSeconds(sessions, '2026-12-12')).toBe(0)
     expect(todayTotalSeconds([], '2026-12-10')).toBe(0)
   })
 
   it('sums seconds before rounding: two 15:30 sessions make 31m, not 30m', () => {
-    const total = todayTotalSeconds([session('2026-12-10', 15 * 60 + 30), session('2026-12-10', 15 * 60 + 30)], '2026-12-10')
+    const total = todayTotalSeconds(
+      [session('2026-12-10', minutes(15, 30), '2026-12-10T14:00:00.000Z'), session('2026-12-10', minutes(15, 30), '2026-12-10T15:00:00.000Z')],
+      '2026-12-10',
+    )
 
-    expect(total).toBe(31 * 60)
+    expect(total).toBe(minutes(31))
     expect(formatTotal(total)).toBe('31m')
   })
 
   it('leaves out a session that started at 23:55 the day before, though it ended after midnight (D-11)', () => {
-    // It started on 2026-12-09, so that is its local date.
-    expect(todayTotalSeconds([session('2026-12-09', 25 * 60)], '2026-12-10')).toBe(0)
-    expect(todayTotalSeconds([session('2026-12-09', 25 * 60)], '2026-12-09')).toBe(25 * 60)
+    // It started at 23:55 on 2026-12-09 in Toronto (04:55 UTC on the 10th), so that is its local date.
+    const lateNight = session('2026-12-09', minutes(25), '2026-12-10T04:55:00.000Z')
+    expect(todayTotalSeconds([lateNight], '2026-12-10')).toBe(0)
+    expect(todayTotalSeconds([lateNight], '2026-12-09')).toBe(minutes(25))
+  })
+
+  it('counts overlapping time once, as the Stats page does (D-15, D-127, D-135)', () => {
+    // Two devices at once: 14:00–14:25 and 14:10–14:40 cover 40 minutes, not 55.
+    const sessions = [session('2026-12-10', minutes(25), '2026-12-10T14:00:00.000Z'), session('2026-12-10', minutes(30), '2026-12-10T14:10:00.000Z')]
+
+    expect(todayTotalSeconds(sessions, '2026-12-10')).toBe(minutes(40))
+    // Sessions today ignores overlap: both count (D-127).
+    expect(todaySessionCount(sessions, '2026-12-10')).toBe(2)
+  })
+
+  it("never merges today's time with another date's, even when the times overlap (D-127)", () => {
+    // Saved on another device with a different local date, over the same UTC minutes: today keeps its own 25 minutes.
+    const sessions = [session('2026-12-10', minutes(25), '2026-12-10T14:00:00.000Z'), session('2026-12-09', minutes(25), '2026-12-10T14:00:00.000Z')]
+
+    expect(todayTotalSeconds(sessions, '2026-12-10')).toBe(minutes(25))
   })
 })
 

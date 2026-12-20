@@ -100,7 +100,12 @@ export function focusThenStop({ timer, clock }: Pick<Tab, 'timer' | 'clock'>, se
   timer.act('stop')
 }
 
-/** A counted session on `localDate`, started at 08:00 Toronto time. */
+/**
+ * A counted session on `localDate`, started at 08:00 Toronto time. It passes
+ * the session checks if `id` is a UUID and `focusedSeconds` is at least 15
+ * minutes: the session log leaves out every other one (D-135). Planned for
+ * 25 minutes, or for longer when focused longer.
+ */
 export function sessionOn(id: string, localDate: string, focusedSeconds = 1500): SessionRecord {
   const start = toronto(localDate, '08:00')
   return {
@@ -111,7 +116,7 @@ export function sessionOn(id: string, localDate: string, focusedSeconds = 1500):
     localDate,
     timeZone: TORONTO,
     utcOffsetMinutes: -300,
-    plannedMinutes: 25,
+    plannedMinutes: Math.max(25, Math.ceil(focusedSeconds / 60)),
     focusedSeconds,
     stretches: [{ start: iso(start), end: iso(start + focusedSeconds * SECOND) }],
     outcome: 'completed',

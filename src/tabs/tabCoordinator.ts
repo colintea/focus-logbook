@@ -163,7 +163,7 @@ export interface TabHandlers {
    * this settles; if it fails, the message carries nothing.
    */
   readonly handOver: () => Promise<HandedOver | null>
-  /** The tab in charge saved a session. */
+  /** Another tab saved a session: read the saved sessions again (D-82, D-135). Nothing comes with it. */
   readonly sessionSavedElsewhere: () => void
   /** Another tab changed a tag: read the tags from the database again (D-103). Nothing comes with it. */
   readonly tagsChangedElsewhere: () => void
@@ -179,7 +179,7 @@ export interface TabCoordinator {
   readonly start: () => () => void
   /** Use here: asks the tab in charge to hand the timer over (D-81). Only while waiting. */
   readonly askForTimer: () => void
-  /** Tells the other tabs a session was saved, so they read Today's total again. */
+  /** Tells the other tabs a session was saved, so they read the saved sessions again (D-82, D-135). The notice carries no data. */
   readonly sessionSaved: () => void
   /** Tells the other tabs a tag changed, so they read their tags again (D-103). The notice carries no tag data. */
   readonly tagsChanged: () => void

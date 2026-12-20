@@ -3,7 +3,7 @@ import { minutes, sessionOn } from '../testing/sessions.ts'
 import { completion } from './completion.ts'
 import { dayTotals, lastSevenDays, periodTotals } from './dayTotals.ts'
 import { heatMapGrid } from './heatMap.ts'
-import { usableSessions } from './sessions.ts'
+import { leftOutWarning, usableSessions } from './sessions.ts'
 import { streaks } from './streaks.ts'
 
 afterEach(() => {
@@ -69,5 +69,24 @@ describe('stored sessions (spec 9, D-127)', () => {
     expect(streaks(sessions.map((session) => session.localDate), TODAY)).toEqual({ current: { days: 1, state: 'going' }, longest: 1 })
     const cell = heatMapGrid(2026, totals, TODAY).weeks.flat().find((day) => day.date === TODAY)
     expect(cell).toMatchObject({ kind: 'day', minutes: 25, level: 1 })
+  })
+})
+
+describe('the warning for records left out (D-135)', () => {
+  it('says nothing when none was', () => {
+    expect(leftOutWarning([])).toBeNull()
+  })
+
+  it.each([
+    [['stretch_sum'], '1 saved session was left out of the stats: it failed the "stretch_sum" check.'],
+    [['timestamps', 'stretch_sum'], '2 saved sessions were left out of the stats: they failed the "stretch_sum" and "timestamps" checks.'],
+    [['id', 'id', 'id'], '3 saved sessions were left out of the stats: they failed the "id" check.'],
+    [['timestamps', 'fields', 'id', 'fields'], '4 saved sessions were left out of the stats: they failed the "fields", "id" and "timestamps" checks.'],
+  ] as const)('%j → %s', (checks, warning) => {
+    expect(leftOutWarning(checks)).toBe(warning)
+  })
+
+  it('is the same for the same failures in any order, so a later read with them is recognised', () => {
+    expect(leftOutWarning(['timestamps', 'stretch_sum', 'timestamps'])).toBe(leftOutWarning(['stretch_sum', 'timestamps', 'timestamps']))
   })
 })

@@ -434,7 +434,7 @@ describe("a saved timer that fails a check isn't restored (D-87)", () => {
   })
 
   it.each(BAD_RECORDS)('"%s": deleted; a fresh focus timer, the notice until the next step, sessions untouched, the record never logged', async (check, changes) => {
-    const kept = sessionOn('kept', '2026-12-10')
+    const kept = sessionOn(crypto.randomUUID(), '2026-12-10')
     await preload(kept)
     await writeTimerRecord(broken(goodRecord(), changes))
     const logged = watchConsole()
@@ -532,7 +532,7 @@ describe('start-up order (D-88)', () => {
     // Version 1 with a session, and a tab whose connection doesn't close for a newer version (frozen).
     ;(await openLogbook({ version: 1 })).close()
     const stuck = await openDB(DB_NAME, 1)
-    await stuck.put('sessions', sessionOn('kept', '2026-12-10'))
+    await stuck.put('sessions', sessionOn(crypto.randomUUID(), '2026-12-10'))
 
     const tab = openTab()
     await vi.waitFor(() => expect(tab.log.getSnapshot().status).toBe('upgrade_blocked'))

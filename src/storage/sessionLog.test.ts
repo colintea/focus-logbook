@@ -161,7 +161,7 @@ describe('saving counted sessions (D-85, D-86)', () => {
 
 describe("Today's total (D-82)", () => {
   it('starts from what is saved for today and changes after each save, never while a session runs', async () => {
-    await preload(sessionOn('yesterday', '2026-12-09', 3000), sessionOn('earlier-today', '2026-12-10', 1500))
+    await preload(sessionOn(crypto.randomUUID(), '2026-12-09', 3000), sessionOn(crypto.randomUUID(), '2026-12-10', 1500))
     const h = await openedTab()
     expect(storageOf(h)).toEqual({ status: 'ready', todaySeconds: 1500, unsaved: null })
 
@@ -220,7 +220,7 @@ describe("Today's total (D-82)", () => {
   })
 
   it("Sessions today (D-121) comes from the same read as the total: today's sessions only, after each save and at midnight", async () => {
-    await preload(sessionOn('yesterday', '2026-12-09', 3000), sessionOn('earlier-today', '2026-12-10', 1500))
+    await preload(sessionOn(crypto.randomUUID(), '2026-12-09', 3000), sessionOn(crypto.randomUUID(), '2026-12-10', 1500))
     const h = await openedTab({ at: toronto('2026-12-10', '21:00') })
     expect(h.log.getSnapshot()).toMatchObject({ todaySeconds: 1500, todaySessions: 1 })
 
@@ -292,7 +292,7 @@ describe("Today's total (D-82)", () => {
 
 describe('persistent storage (D-83)', () => {
   it('is never requested on page load', async () => {
-    await preload(sessionOn('earlier', '2026-12-10'))
+    await preload(sessionOn(crypto.randomUUID(), '2026-12-10'))
     const manager = spiedManager()
     const h = await openedTab({ storageManager: manager })
 

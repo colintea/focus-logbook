@@ -44,6 +44,11 @@ function record(id: string, localDate = '2026-12-10', focusedSeconds = 1500): Se
   }
 }
 
+/** The saved sessions with this local date, from readSessions (the tests' stand-in for the old by-date read). */
+async function sessionsOn(storage: LogbookStorage, localDate: string): Promise<SessionRecord[]> {
+  return ((await storage.readSessions()) as SessionRecord[]).filter((session) => session.localDate === localDate)
+}
+
 /** Reads a store directly, around the module under test. */
 async function rawAll(store: 'sessions' | 'presets' | 'timer' | 'tags' | 'meta' | 'settings'): Promise<unknown[]> {
   const db = await openDB(DB_NAME)
@@ -109,17 +114,19 @@ describe('the logbook database (D-85)', () => {
     expect(await rawAll('sessions')).toEqual([session])
   })
 
-  it("reads back a day's sessions through the local-date index", async () => {
+  it('reads back every saved session, every date, exactly as stored and unchecked (D-135)', async () => {
     const storage = await open()
-    await storage.saveStep({
-      timer: timerRecord(),
-      sessions: [record('a', '2026-12-09'), record('b', '2026-12-10'), record('c', '2026-12-10', 3000), record('d', '2026-12-11')],
-      presets: [],
-    })
+    expect(await storage.readSessions()).toEqual([])
+    const sessions = [record('a', '2026-12-09'), record('b', '2026-12-10'), record('c', '2026-12-10', 3000), record('d', '2026-12-11')]
+    await storage.saveStep({ timer: timerRecord(), sessions, presets: [] })
+    // One that would fail the session checks is handed back as it is: the session log checks it (D-127).
+    const broken = { ...record('e'), stretches: 'not a list', extra: 'kept' }
+    const raw = await openDB(DB_NAME)
+    await raw.put('sessions', broken)
+    raw.close()
 
-    const today = await storage.sessionsOn('2026-12-10')
-    expect(today.map((session) => session.id).sort()).toEqual(['b', 'c'])
-    expect(await storage.sessionsOn('2026-12-12')).toEqual([])
+    const read = await storage.readSessions()
+    expect([...read].sort((x, y) => String((x as SessionRecord).id).localeCompare(String((y as SessionRecord).id)))).toEqual([...sessions, broken])
     storage.close()
   })
 
@@ -173,8 +180,8 @@ describe('the logbook database (D-85)', () => {
 
     // The app opens the current version, running only the upgrade steps it is missing.
     const after = await open()
-    expect((await after.sessionsOn('2026-12-09')).map((session) => session.id)).toEqual(['kept-1'])
-    expect((await after.sessionsOn('2026-12-10')).map((session) => session.id)).toEqual(['kept-2'])
+    expect((await sessionsOn(after, '2026-12-09')).map((session) => session.id)).toEqual(['kept-1'])
+    expect((await sessionsOn(after, '2026-12-10')).map((session) => session.id)).toEqual(['kept-2'])
     expect(await after.persistRequestedAt()).toBe(Date.parse('2026-12-01T12:00:00Z'))
     expect(await after.readTimer()).toBeUndefined()
     after.close()
@@ -286,7 +293,7 @@ describe('upgrading from version 1 to 2 (D-85, D-88)', () => {
 
     expect(onClosed).toHaveBeenCalledExactlyOnceWith('newer_version')
     expect(onBlocked).not.toHaveBeenCalled()
-    expect((await upgraded.sessionsOn('2026-12-10')).map((session) => session.id)).toEqual(['kept'])
+    expect((await sessionsOn(upgraded, '2026-12-10')).map((session) => session.id)).toEqual(['kept'])
     upgraded.close()
   })
 
@@ -309,7 +316,7 @@ describe('upgrading from version 1 to 2 (D-85, D-88)', () => {
     stuck.close()
     const upgraded = await within(opening, 'Opening the current version once the old connection closed')
     expect(onBlocked).toHaveBeenCalledTimes(1)
-    expect((await upgraded.sessionsOn('2026-12-10')).map((session) => session.id)).toEqual(['kept'])
+    expect((await sessionsOn(upgraded, '2026-12-10')).map((session) => session.id)).toEqual(['kept'])
     expect(await upgraded.readTimer()).toBeUndefined()
     upgraded.close()
   })
@@ -329,7 +336,7 @@ describe('upgrading from version 2 to 3 (D-85, D-91, D-93)', () => {
     v2.close()
 
     const after = await open()
-    expect((await after.sessionsOn('2026-12-09')).map((session) => session.id)).toEqual(['kept-1'])
+    expect((await sessionsOn(after, '2026-12-09')).map((session) => session.id)).toEqual(['kept-1'])
     expect(await after.persistRequestedAt()).toBe(Date.parse('2026-12-01T12:00:00Z'))
     expect(await after.readTimer()).toEqual(running)
     expect(await after.readPresets()).toEqual([pomodoroPreset(OPENED_AT)])
@@ -376,7 +383,7 @@ describe('upgrading from version 2 to 3 (D-85, D-91, D-93)', () => {
 
     expect(onClosed).toHaveBeenCalledExactlyOnceWith('newer_version')
     expect(onBlocked).not.toHaveBeenCalled()
-    expect((await upgraded.sessionsOn('2026-12-10')).map((session) => session.id)).toEqual(['kept'])
+    expect((await sessionsOn(upgraded, '2026-12-10')).map((session) => session.id)).toEqual(['kept'])
     expect(await upgraded.readPresets()).toEqual([pomodoroPreset(OPENED_AT)])
     upgraded.close()
   })
@@ -445,7 +452,7 @@ describe('upgrading from version 3 to 4 (D-85, D-104)', () => {
 
     expect(onClosed).toHaveBeenCalledExactlyOnceWith('newer_version')
     expect(onBlocked).not.toHaveBeenCalled()
-    expect((await upgraded.sessionsOn('2026-12-10')).map((session) => session.id)).toEqual(['kept'])
+    expect((await sessionsOn(upgraded, '2026-12-10')).map((session) => session.id)).toEqual(['kept'])
     expect(await upgraded.readTags()).toEqual([])
     upgraded.close()
   })
@@ -516,7 +523,7 @@ describe('upgrading from version 4 to 5 (D-85, D-114)', () => {
 
     expect(onClosed).toHaveBeenCalledExactlyOnceWith('newer_version')
     expect(onBlocked).not.toHaveBeenCalled()
-    expect((await upgraded.sessionsOn('2026-12-10')).map((session) => session.id)).toEqual(['kept'])
+    expect((await sessionsOn(upgraded, '2026-12-10')).map((session) => session.id)).toEqual(['kept'])
     expect(await upgraded.readSettings()).toEqual([])
     upgraded.close()
   })
@@ -711,7 +718,7 @@ describe('an open tab steps aside for a newer version (D-85)', () => {
     expect(blocked).toBe(false)
     expect(newer.version).toBe(DB_VERSION + 1)
     expect(onClosed).toHaveBeenCalledExactlyOnceWith('newer_version')
-    await expect(storage.sessionsOn('2026-12-10')).rejects.toThrow()
+    await expect(sessionsOn(storage, '2026-12-10')).rejects.toThrow()
     newer.close()
   })
 
