@@ -313,49 +313,99 @@ export function expandButton(expanded: boolean): ExpandButtonView {
   return expanded ? { label: POP_OUT_SECTION_WORDS.showLess, icon: 'chevron_up' } : { label: POP_OUT_SECTION_WORDS.showMore, icon: 'chevron_down' }
 }
 
-// --- How much the window grows and shrinks (D-121) ---------------------------
+// --- How big the window is made (D-121) --------------------------------------
 
-/** The heights a resize is worked out from, in CSS pixels, as measured with the section open. */
+/** The heights Show more works out the window's size from, in CSS pixels, as measured with the section open. */
 export interface PopOutHeights {
-  /** The window's inner height now (innerHeight). */
-  readonly window: number
   /** The bar, or the discard question in its place. */
   readonly bar: number
   /** The open section. */
   readonly section: number
 }
 
-/** A change of the window's size for resizeBy, in CSS pixels. The width never changes (D-121). */
-export interface PopOutResize {
+/**
+ * The window's size as Logbook reads it, in CSS pixels: its outer width and
+ * height (what resizeTo takes, frame included) and its inner height (what
+ * the page has to draw in).
+ */
+export interface PopOutSize {
+  readonly outerWidth: number
+  readonly outerHeight: number
+  readonly innerHeight: number
+}
+
+/** A size to resize the window to (resizeTo): outer width and height, in CSS pixels. */
+export interface PopOutTarget {
   readonly width: number
   readonly height: number
 }
 
 /**
- * How much Show more and Show less resize the window (D-121). Show more grows
- * it only by what the bar and the section need beyond its height now: by
- * nothing if it is already big enough (dragged bigger, or Firefox's taller
- * window). Show less gives back exactly what Show more actually added
- * (`added`, as measured: addedByShowMore), so it never takes away size
- * added by dragging, nor more than the browser gave. Neither changes the
- * width. Whole pixels, rounded up when growing so the section fits.
+ * The home size Show more works from (D-121, refined in the PR #18 review):
+ * the window's size with the section closed. It is read from the window
+ * (`now`) when there is none yet, or when the window was dragged since
+ * Logbook last resized it; otherwise the remembered one is kept, so a
+ * browser that lands each resize a pixel or two off (Chrome on Windows)
+ * never feeds that error into the next size.
  */
-export function sectionResize(showing: boolean, heights: PopOutHeights, added: number): PopOutResize {
-  if (showing) {
-    return { width: 0, height: Math.max(0, Math.ceil(heights.bar + heights.section - heights.window)) }
-  }
+export function homeAtShowMore(home: PopOutSize | null, dragged: boolean, now: PopOutSize): PopOutSize {
+  return home === null || dragged ? now : home
+}
+
+/**
+ * How much Show more grows the window (D-121): only what the bar and the
+ * section need beyond the home's inner height, rounded up so the section
+ * fits; nothing if it is already big enough (dragged bigger, or Firefox's
+ * taller window).
+ */
+export function showMoreGrowth(home: PopOutSize, heights: PopOutHeights): number {
+  return Math.max(0, Math.ceil(heights.bar + heights.section - home.innerHeight))
+}
+
+/**
+ * The size Show more resizes the window to (D-121): the home size, taller by
+ * showMoreGrowth, and never a change added to the window's current size.
+ * The width is the home's. Null when it needn't grow.
+ */
+export function showMoreTarget(home: PopOutSize, heights: PopOutHeights): PopOutTarget | null {
+  const grow = showMoreGrowth(home, heights)
+  return grow === 0 ? null : { width: home.outerWidth, height: home.outerHeight + grow }
+}
+
+/** What Show less does: the size to resize to (null for none) and the home size from then on. */
+export interface ShowLessPlan {
+  readonly target: PopOutTarget | null
+  readonly home: PopOutSize
+}
+
+/**
+ * What Show less does (D-121), from the home size, whether the window was
+ * dragged while the section was open, its size `now` and what Show more
+ * actually added (`added`, as measured: addedByShowMore).
+ *
+ * Not dragged: back to the home size, exactly; nothing if Show more added
+ * nothing. Dragged: it gives back only what Show more added, from the size
+ * you left it at, so your extra size stays; the result becomes the new
+ * home. The width is the home's, or the dragged one.
+ */
+export function showLessPlan(home: PopOutSize, dragged: boolean, now: PopOutSize, added: number): ShowLessPlan {
   const back = Math.max(0, Math.round(added))
-  return { width: 0, height: back === 0 ? 0 : -back }
+  if (!dragged) {
+    return { target: back === 0 ? null : { width: home.outerWidth, height: home.outerHeight }, home }
+  }
+  const newHome: PopOutSize = { outerWidth: now.outerWidth, outerHeight: now.outerHeight - back, innerHeight: now.innerHeight - back }
+  return { target: back === 0 ? null : { width: newHome.outerWidth, height: newHome.outerHeight }, home: newHome }
 }
 
 /**
  * What Show more actually added to the window's height, from its inner
- * height before the resize and as measured after it: no more than was asked
- * for (a size dragged meanwhile isn't Show more's), and nothing if the
- * browser refused or shrank it.
+ * height before the resize and as measured after it: no more than it asked
+ * for (`asked`, showMoreGrowth; a size dragged meanwhile, or a browser's
+ * pixel of landing error, isn't Show more's), and nothing if the browser
+ * refused or shrank it.
  */
-export function addedByShowMore(requested: PopOutResize, before: number, after: number): number {
-  return Math.min(Math.max(0, requested.height), Math.max(0, after - before))
+export function addedByShowMore(asked: number, before: number, after: number): number {
+  return Math.min(Math.max(0, asked), Math.max(0, after - before))
 }
 
 // --- The preset switcher (D-121) -------------------------------------------

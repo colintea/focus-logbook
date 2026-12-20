@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DEEP_WORK, ONLY_POMODORO, POMODORO_AND_DEEP_WORK, POMODORO_PRESET } from '../testing/presets.ts'
 import {
   addedByShowMore,
+  homeAtShowMore,
   chimeToggleStep,
   chimeToggleView,
   expandButton,
@@ -14,7 +15,9 @@ import {
   presetSwitcherChange,
   presetSwitcherView,
   runPresetSwitch,
-  sectionResize,
+  showLessPlan,
+  showMoreGrowth,
+  showMoreTarget,
   popOutAllowed,
   popOutButtonLabel,
   popOutButtonShown,
@@ -470,7 +473,9 @@ describe('the discard question and focus in the pop-out (D-74, D-120)', () => {
 // Spec 14, "Pop-out", the parts built in slice 11b (D-118, D-121): it opens
 // collapsed; Show more grows it only by what the section needs (nothing if it
 // is already big enough) and Show less gives back exactly what Show more
-// added, never changing the width; its numbers match the main tab (Today,
+// added, never changing the width; opening and closing the section ten times
+// leaves the window the same size, even when the browser lands each resize a
+// pixel or two off (refined in the PR #18 review); its numbers match the main tab (Today,
 // Sessions today, To long break, frozen during a break), and Today and
 // Sessions today hide while sessions can't be read; its Chime toggle and
 // preset switcher change the same setting and preset as the main tab; a switch
@@ -489,67 +494,129 @@ describe('Show more and Show less (D-118)', () => {
   })
 })
 
-describe('how much the window grows and shrinks (D-121)', () => {
-  /** Chrome and Edge's 60 px window, the 60 px bar and a 121.5 px section. */
-  const CHROME = { window: 60, bar: 60, section: 121.5 }
+describe('how big the window is made (D-121, refined in the PR #18 review)', () => {
+  /** The 60 px bar and a 121.5 px section. */
+  const HEIGHTS = { bar: 60, section: 121.5 }
+  /** Chrome and Edge's window: 60 px inside, a 30 px frame, 320 px wide. */
+  const HOME = { outerWidth: 320, outerHeight: 90, innerHeight: 60 }
 
-  it('Show more grows the window by what the bar and the section need beyond its height, rounded up so the section fits', () => {
-    expect(sectionResize(true, CHROME, 0)).toEqual({ width: 0, height: 122 })
+  it('Show more grows the home size by what the bar and the section need beyond its inner height, rounded up so the section fits', () => {
+    expect(showMoreGrowth(HOME, HEIGHTS)).toBe(122)
+    expect(showMoreTarget(HOME, HEIGHTS)).toEqual({ width: 320, height: 212 })
     // A window a little taller than the bar: only what is missing.
-    expect(sectionResize(true, { ...CHROME, window: 100 }, 0)).toEqual({ width: 0, height: 82 })
+    expect(showMoreTarget({ ...HOME, outerHeight: 130, innerHeight: 100 }, HEIGHTS)).toEqual({ width: 320, height: 212 })
   })
 
   it('Show more grows it by nothing when it is already big enough: dragged bigger, or Firefox’s taller window', () => {
-    expect(sectionResize(true, { ...CHROME, window: 182 }, 0)).toEqual({ width: 0, height: 0 })
-    expect(sectionResize(true, { ...CHROME, window: 181.5 }, 0)).toEqual({ width: 0, height: 0 })
-    expect(sectionResize(true, { ...CHROME, window: 446 }, 0)).toEqual({ width: 0, height: 0 })
+    for (const innerHeight of [181.5, 182, 300, 446]) {
+      const home = { ...HOME, outerHeight: innerHeight + 30, innerHeight }
+      expect(showMoreGrowth(home, HEIGHTS)).toBe(0)
+      expect(showMoreTarget(home, HEIGHTS)).toBeNull()
+    }
   })
 
-  it('Show less gives back what Show more actually added, not the section’s height', () => {
-    expect(sectionResize(false, { ...CHROME, window: 182 }, 122)).toEqual({ width: 0, height: -122 })
-    // The browser gave only 90 of the 122 asked for: 90 back, and the bar stays whole.
-    expect(sectionResize(false, { ...CHROME, window: 150 }, 90)).toEqual({ width: 0, height: -90 })
-    // Show more added nothing (the window was big enough, or the browser refused): nothing back.
-    expect(sectionResize(false, { ...CHROME, window: 446 }, 0)).toEqual({ width: 0, height: 0 })
+  it('the home size: read from the window at the first Show more, kept while the window isn’t dragged, read again after a drag', () => {
+    const now = { outerWidth: 322, outerHeight: 92, innerHeight: 62 }
+    expect(homeAtShowMore(null, false, now)).toBe(now)
+    // Not dragged: the remembered home, not the window's size a pixel or two off.
+    expect(homeAtShowMore(HOME, false, now)).toBe(HOME)
+    // Dragged while the section was closed: the dragged size is the new home.
+    const dragged = { outerWidth: 400, outerHeight: 150, innerHeight: 120 }
+    expect(homeAtShowMore(HOME, true, dragged)).toBe(dragged)
+  })
+
+  it('Show less, not dragged: back to the home size exactly, whatever the window’s size now; nothing if Show more added nothing', () => {
+    const now = { outerWidth: 322, outerHeight: 214, innerHeight: 184 }
+    expect(showLessPlan(HOME, false, now, 122)).toEqual({ target: { width: 320, height: 90 }, home: HOME })
+    // The browser capped it, and gave only 90: still back to the home size.
+    expect(showLessPlan(HOME, false, { ...now, outerHeight: 180, innerHeight: 150 }, 90)).toEqual({ target: { width: 320, height: 90 }, home: HOME })
+    // Show more added nothing (big enough, or the browser refused): no resize.
+    expect(showLessPlan(HOME, false, now, 0)).toEqual({ target: null, home: HOME })
+  })
+
+  it('Show less after a drag while the section was open gives back what Show more added from the dragged size, which becomes the new home', () => {
+    // Opened to 320 × 212, then dragged to 400 × 300.
+    const now = { outerWidth: 400, outerHeight: 300, innerHeight: 270 }
+    const newHome = { outerWidth: 400, outerHeight: 178, innerHeight: 148 }
+    expect(showLessPlan(HOME, true, now, 122)).toEqual({ target: { width: 400, height: 178 }, home: newHome })
+    // A browser that gave only 90 of the 122 asked for: 90 back.
+    expect(showLessPlan(HOME, true, now, 90).target).toEqual({ width: 400, height: 210 })
+    // Show more added nothing: the dragged size stays, and is the new home.
+    expect(showLessPlan(HOME, true, now, 0)).toEqual({ target: null, home: now })
   })
 
   it('what Show more added is measured: what the window grew, no more than asked for, nothing if refused', () => {
-    const asked = sectionResize(true, CHROME, 0)
-    expect(addedByShowMore(asked, 60, 182)).toBe(122)
+    expect(addedByShowMore(122, 60, 182)).toBe(122)
     // A browser that caps the window: what it gave.
-    expect(addedByShowMore(asked, 60, 150)).toBe(90)
+    expect(addedByShowMore(122, 60, 150)).toBe(90)
     // Refused, or not applied yet.
-    expect(addedByShowMore(asked, 60, 60)).toBe(0)
-    // Dragged bigger as well before the measurement: the drag isn't Show more’s to give back.
-    expect(addedByShowMore(asked, 60, 300)).toBe(122)
+    expect(addedByShowMore(122, 60, 60)).toBe(0)
+    // Chrome's 2 px of landing error, or a drag before the measurement: not Show more’s to give back.
+    expect(addedByShowMore(122, 60, 184)).toBe(122)
+    expect(addedByShowMore(122, 60, 300)).toBe(122)
     // Shrunk meanwhile: nothing.
-    expect(addedByShowMore(asked, 60, 40)).toBe(0)
-    expect(addedByShowMore({ width: 0, height: 0 }, 446, 446)).toBe(0)
+    expect(addedByShowMore(122, 60, 40)).toBe(0)
+    expect(addedByShowMore(0, 446, 446)).toBe(0)
   })
 
-  it('never changes the width: Show more, Show less, whatever the sizes', () => {
-    for (const window of [0, 60, 100, 181.5, 182, 446, 1000]) {
-      for (const added of [0, 50, 122]) {
-        expect(sectionResize(true, { ...CHROME, window }, added).width).toBe(0)
-        expect(sectionResize(false, { ...CHROME, window }, added).width).toBe(0)
+  it('the width is never changed by Logbook: always the home’s, or the dragged one', () => {
+    for (const outerWidth of [200, 320, 333, 640]) {
+      for (const innerHeight of [0, 60, 100, 181.5, 446]) {
+        const home = { outerWidth, outerHeight: innerHeight + 30, innerHeight }
+        expect(showMoreTarget(home, HEIGHTS)?.width ?? outerWidth).toBe(outerWidth)
+        for (const added of [0, 50, 122]) {
+          const now = { outerWidth: outerWidth + 2, outerHeight: home.outerHeight + added + 2, innerHeight: innerHeight + added + 2 }
+          expect(showLessPlan(home, false, now, added).target?.width ?? outerWidth).toBe(outerWidth)
+          const dragged = { outerWidth: outerWidth + 80, outerHeight: now.outerHeight + 50, innerHeight: now.innerHeight + 50 }
+          expect(showLessPlan(home, true, dragged, added).target?.width ?? dragged.outerWidth).toBe(dragged.outerWidth)
+        }
       }
     }
   })
 
-  it('a round trip leaves the window as it was when the browser grants it, and keeps what was dragged when it doesn’t need to grow', () => {
-    let height = 60
-    const grow = sectionResize(true, { ...CHROME, window: height }, 0)
-    const before = height
-    height += grow.height
-    const added = addedByShowMore(grow, before, height)
-    height += sectionResize(false, { ...CHROME, window: height }, added).height
-    expect(height).toBe(60)
+  /**
+   * A stand-in window like Chrome 159 on Windows at pixel ratio 1.2: each
+   * resizeTo lands 2 px larger than asked, in both directions.
+   */
+  function chromeLikeWindow(start: { outerWidth: number; outerHeight: number; innerHeight: number }) {
+    const frame = start.outerHeight - start.innerHeight
+    let size = start
+    return {
+      size: () => size,
+      resizeTo: (width: number, height: number) => {
+        size = { outerWidth: width + 2, outerHeight: height + 2, innerHeight: height + 2 - frame }
+      },
+    }
+  }
 
-    // Dragged to 300 first: Show more adds nothing, Show less takes nothing.
-    height = 300
-    const none = sectionResize(true, { ...CHROME, window: height }, 0)
-    height += sectionResize(false, { ...CHROME, window: height + none.height }, addedByShowMore(none, height, height + none.height)).height
-    expect(height).toBe(300)
+  it('ten rounds of Show more and Show less against a window that lands each resize 2 px off: the same two sizes asked every round, and the window stays within 2 px of home', () => {
+    const window = chromeLikeWindow(HOME)
+    let home: typeof HOME | null = null
+    const asked: { width: number; height: number }[] = []
+    for (let round = 0; round < 10; round++) {
+      const before = window.size()
+      home = homeAtShowMore(home, false, before)
+      const grow = showMoreGrowth(home, HEIGHTS)
+      const more = showMoreTarget(home, HEIGHTS)
+      expect(more).not.toBeNull()
+      if (more === null) {
+        return
+      }
+      window.resizeTo(more.width, more.height)
+      asked.push(more)
+      const plan = showLessPlan(home, false, window.size(), addedByShowMore(grow, before.innerHeight, window.size().innerHeight))
+      home = plan.home
+      expect(plan.target).not.toBeNull()
+      if (plan.target === null) {
+        return
+      }
+      window.resizeTo(plan.target.width, plan.target.height)
+      asked.push(plan.target)
+      expect(Math.abs(window.size().outerWidth - HOME.outerWidth)).toBeLessThanOrEqual(2)
+      expect(Math.abs(window.size().outerHeight - HOME.outerHeight)).toBeLessThanOrEqual(2)
+    }
+    expect(new Set(asked.map(({ width, height }) => `${width} × ${height}`))).toEqual(new Set(['320 × 212', '320 × 90']))
+    expect(asked).toHaveLength(20)
   })
 })
 

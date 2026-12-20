@@ -26,14 +26,13 @@ import {
   type PresetSwitcherView,
   presetSwitcherView,
   runPresetSwitch,
-  sectionResize,
 } from '../timer/popOut.ts'
 import { settingsInEffect } from '../timer/settings.ts'
 import { runSettingsPageCommand, SETTINGS_PAGE_AT_REST, type SettingsPage } from '../timer/settingsPage.ts'
 import { type FocusedElement, keyTargetOf } from '../timer/shortcuts.ts'
 import { currentScreen, DISCARD_PROMPT, type FocusTarget, runScreenCommand, SCREEN_AT_REST, type ScreenEvent, type ScreenState } from '../timer/timerScreen.ts'
 import { useTimer } from '../timer/useTimer.ts'
-import { resizePopOut } from './popOutWindow.ts'
+import { popOutResizer, type PopOutResizer } from './popOutWindow.ts'
 import './PopOutBar.css'
 
 const ICONS: { readonly [I in PopOutIcon]: ComponentType } = {
@@ -201,9 +200,8 @@ export function PopOutBar({ window: popOut, onPresetSwitched }: PopOutBarProps) 
 
   const [expanded, setExpanded] = useState(false)
   const latestExpanded = useRef(false)
-  /** What Show more actually added to the window's height, as measured (D-121). */
-  const added = useRef(0)
-  const stopMeasuring = useRef(NOTHING_TO_STOP)
+  /** Show more's and Show less's resizing of this window, with its remembered home size (D-121). */
+  const resizer = useRef<PopOutResizer | null>(null)
 
   const [chimePage, setChimePage] = useState<SettingsPage>(SETTINGS_PAGE_AT_REST)
   const latestChimePage = useRef<SettingsPage>(SETTINGS_PAGE_AT_REST)
@@ -317,31 +315,30 @@ export function PopOutBar({ window: popOut, onPresetSwitched }: PopOutBarProps) 
     return () => popOut.removeEventListener('keydown', listener)
   }, [popOut])
 
-  // Closing the pop-out ends a measurement still under way.
-  useEffect(() => () => stopMeasuring.current(), [])
+  // One resizer per window; closing the pop-out stops it.
+  useEffect(() => {
+    const windowResizer = popOutResizer(popOut)
+    resizer.current = windowResizer
+    return () => {
+      windowResizer.stop()
+      resizer.current = null
+    }
+  }, [popOut])
 
   /**
    * Show more or Show less (D-118, D-121). The resize is asked for inside
    * this press, with nothing awaited first: browsers allow it only from one.
    * Show more draws the section at once, so its height can be measured, and
-   * then grows the window by what is missing; Show less gives back what Show
-   * more actually added. Focus stays on the button.
+   * then sizes the window from its home size; Show less goes back to it
+   * (popOutResizer). Focus stays on the button.
    */
   function toggleSection(): void {
-    stopMeasuring.current()
-    stopMeasuring.current = NOTHING_TO_STOP
     if (!latestExpanded.current) {
       latestExpanded.current = true
       flushSync(() => setExpanded(true))
-      const resize = sectionResize(true, { window: popOut.innerHeight, bar: heightOf(barRow.current), section: heightOf(section.current) }, 0)
-      added.current = 0
-      stopMeasuring.current = resizePopOut(popOut, resize, (grown) => {
-        added.current = grown
-      })
+      resizer.current?.showMore({ bar: heightOf(barRow.current), section: heightOf(section.current) })
     } else {
-      const resize = sectionResize(false, { window: popOut.innerHeight, bar: heightOf(barRow.current), section: heightOf(section.current) }, added.current)
-      added.current = 0
-      resizePopOut(popOut, resize)
+      resizer.current?.showLess()
       latestExpanded.current = false
       setExpanded(false)
     }

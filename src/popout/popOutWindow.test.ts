@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { copyStylesheets, followTheme, RESIZE_SETTLE_MS, type ResizableWindow, resizePopOut, type ThemedDocument } from './popOutWindow.ts'
+import { copyStylesheets, followTheme, popOutResizer, RESIZE_SETTLE_MS, type ResizableWindow, type ThemedDocument } from './popOutWindow.ts'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -127,18 +127,47 @@ describe('copyStylesheets (D-120)', () => {
 })
 
 /**
- * A stand-in pop-out window: resizeBy changes its height (up to `maxHeight`,
- * as a browser may cap it), at once or only at the next `apply()`, which
- * fires a resize event; timeouts run when the test says.
+ * A stand-in pop-out window. resizeTo sets its outer size, `landsOff` px
+ * larger than asked in both directions (Chrome 159 on Windows at pixel ratio
+ * 1.2 lands 1 to 2 px off), its height capped at `maxHeight` (inner) as a
+ * browser may; at once, or only at `applyLate()`. Each change fires a resize
+ * event. It also has a resizeBy, only to see that Logbook never calls it.
+ * Timeouts run when the test says.
  */
-function fakeWindow({ height = 60, maxHeight = Infinity, late = false, resizeBy = true, throws = false } = {}) {
-  const calls: [number, number][] = []
+function fakeWindow({
+  width = 320,
+  height = 60,
+  frame = 30,
+  landsOff = 0,
+  maxHeight = Infinity,
+  late = false,
+  resizeTo = true,
+  throws = false,
+} = {}) {
+  const resizeToCalls: [number, number][] = []
+  const resizeByCalls: [number, number][] = []
   const listeners = new Set<() => void>()
   const timeouts = new Map<number, () => void>()
   let nextTimeout = 1
-  let pending = 0
-  const fake = {
-    innerHeight: height,
+  let pending: [number, number] | null = null
+  let size = { outerWidth: width, outerHeight: height + frame, innerHeight: height }
+  const set = (outerWidth: number, outerHeight: number): void => {
+    const innerHeight = Math.min(maxHeight, outerHeight - frame)
+    size = { outerWidth, outerHeight: innerHeight + frame, innerHeight }
+    for (const listener of [...listeners]) {
+      listener()
+    }
+  }
+  const window: ResizableWindow & { resizeBy: (x: number, y: number) => void } = {
+    get outerWidth() {
+      return size.outerWidth
+    },
+    get outerHeight() {
+      return size.outerHeight
+    },
+    get innerHeight() {
+      return size.innerHeight
+    },
     addEventListener: (_type: 'resize', listener: () => void) => listeners.add(listener),
     removeEventListener: (_type: 'resize', listener: () => void) => listeners.delete(listener),
     setTimeout: (handler: () => void) => {
@@ -146,29 +175,21 @@ function fakeWindow({ height = 60, maxHeight = Infinity, late = false, resizeBy 
       return nextTimeout++
     },
     clearTimeout: (id: number) => timeouts.delete(id),
-  }
-  const apply = (by: number): void => {
-    fake.innerHeight = Math.min(maxHeight, fake.innerHeight + by)
-    for (const listener of [...listeners]) {
-      listener()
-    }
-  }
-  const window: ResizableWindow = {
-    ...fake,
-    get innerHeight() {
-      return fake.innerHeight
+    resizeBy: (x: number, y: number) => {
+      resizeByCalls.push([x, y])
+      set(size.outerWidth + x + landsOff, size.outerHeight + y + landsOff)
     },
-    ...(resizeBy
+    ...(resizeTo
       ? {
-          resizeBy: (x: number, y: number) => {
-            calls.push([x, y])
+          resizeTo: (w: number, h: number) => {
+            resizeToCalls.push([w, h])
             if (throws) {
               throw new DOMException('Not allowed.', 'NotAllowedError')
             }
             if (late) {
-              pending += y
+              pending = [w + landsOff, h + landsOff]
             } else {
-              apply(y)
+              set(w + landsOff, h + landsOff)
             }
           },
         }
@@ -176,17 +197,21 @@ function fakeWindow({ height = 60, maxHeight = Infinity, late = false, resizeBy 
   }
   return {
     window,
-    calls,
+    resizeToCalls,
+    resizeByCalls,
     listeners,
-    height: () => fake.innerHeight,
+    size: () => size,
     /** The browser applies a resize it was asked for earlier. */
     applyLate: () => {
-      const by = pending
-      pending = 0
-      apply(by)
+      if (pending !== null) {
+        const [w, h] = pending
+        pending = null
+        set(w, h)
+      }
     },
-    /** The user drags the window by `by`. */
-    drag: (by: number) => apply(by),
+    /** The user drags the window to a new outer size. */
+    drag: (outerWidth: number, outerHeight: number) => set(outerWidth, outerHeight),
+    /** Time passes: every pending timeout runs (RESIZE_SETTLE_MS and the like). */
     runTimeouts: () => {
       for (const [id, handler] of [...timeouts]) {
         timeouts.delete(id)
@@ -196,76 +221,185 @@ function fakeWindow({ height = 60, maxHeight = Infinity, late = false, resizeBy 
   }
 }
 
-describe('resizePopOut (D-121)', () => {
-  it('asks the window for the resize at once, height only, and reports what it grew', () => {
+/** The 60 px bar and a 121.5 px section: Show more needs 182 px inside. */
+const HEIGHTS = { bar: 60, section: 121.5 }
+
+describe('popOutResizer (D-121, refined in the PR #18 review)', () => {
+  it('Show more resizes to the home size, taller by what is missing; Show less back to the home size; never resizeBy', () => {
     const fake = fakeWindow()
-    const grown: number[] = []
-    resizePopOut(fake.window, { width: 0, height: 122 }, (added) => grown.push(added))
-    expect(fake.calls).toEqual([[0, 122]])
-    expect(fake.height()).toBe(182)
-    expect(grown.at(-1)).toBe(122)
-  })
-
-  it('asks nothing for a resize of zero (the window is already big enough)', () => {
-    const fake = fakeWindow({ height: 446 })
-    const grown: number[] = []
-    resizePopOut(fake.window, { width: 0, height: 0 }, (added) => grown.push(added))
-    expect(fake.calls).toEqual([])
-    expect(grown).toEqual([])
-  })
-
-  it('measures a resize the browser applies a little later, and only what it gave when it caps the window', () => {
-    const fake = fakeWindow({ late: true, maxHeight: 150 })
-    const grown: number[] = []
-    resizePopOut(fake.window, { width: 0, height: 122 }, (added) => grown.push(added))
-    expect(grown).toEqual([0])
-    fake.applyLate()
-    expect(grown.at(-1)).toBe(90)
-  })
-
-  it('stops measuring after RESIZE_SETTLE_MS, so a later drag isn’t counted as Show more’s', () => {
-    expect(RESIZE_SETTLE_MS).toBe(1000)
-    const fake = fakeWindow({ late: true })
-    const grown: number[] = []
-    resizePopOut(fake.window, { width: 0, height: 122 }, (added) => grown.push(added))
+    const resizer = popOutResizer(fake.window)
+    resizer.showMore(HEIGHTS)
+    expect(fake.size()).toEqual({ outerWidth: 320, outerHeight: 212, innerHeight: 182 })
     fake.runTimeouts()
-    expect(fake.listeners.size).toBe(0)
-    fake.applyLate()
-    fake.drag(100)
-    expect(grown).toEqual([0])
+    resizer.showLess()
+    expect(fake.size()).toEqual({ outerWidth: 320, outerHeight: 90, innerHeight: 60 })
+    expect(fake.resizeToCalls).toEqual([
+      [320, 212],
+      [320, 90],
+    ])
+    expect(fake.resizeByCalls).toEqual([])
   })
 
-  it('stops measuring when told to (Show less, or the pop-out closing)', () => {
-    const fake = fakeWindow({ late: true })
-    const grown: number[] = []
-    const stop = resizePopOut(fake.window, { width: 0, height: 122 }, (added) => grown.push(added))
-    stop()
-    expect(fake.listeners.size).toBe(0)
-    fake.applyLate()
-    expect(grown).toEqual([0])
+  it('ten rounds against a window that lands each resize 2 px larger, like Chrome: the same two sizes every round, and within 2 px of home', () => {
+    const fake = fakeWindow({ landsOff: 2 })
+    const resizer = popOutResizer(fake.window)
+    for (let round = 0; round < 10; round++) {
+      resizer.showMore(HEIGHTS)
+      fake.runTimeouts()
+      resizer.showLess()
+      fake.runTimeouts()
+      expect(Math.abs(fake.size().outerWidth - 320)).toBeLessThanOrEqual(2)
+      expect(Math.abs(fake.size().outerHeight - 90)).toBeLessThanOrEqual(2)
+    }
+    expect(fake.resizeToCalls).toHaveLength(20)
+    expect(new Set(fake.resizeToCalls.map(([w, h]) => `${w} × ${h}`))).toEqual(new Set(['320 × 212', '320 × 90']))
+    expect(fake.resizeByCalls).toEqual([])
   })
 
-  it('carries on where the browser has no resizeBy, or refuses: nothing grew, and the section scrolls', () => {
-    const missing = fakeWindow({ resizeBy: false })
-    const grown: number[] = []
-    expect(() => resizePopOut(missing.window, { width: 0, height: 122 }, (added) => grown.push(added))).not.toThrow()
-    expect(missing.height()).toBe(60)
+  it('Logbook’s own resizes, even applied late, aren’t drags: the home size stays', () => {
+    const fake = fakeWindow({ landsOff: 2, late: true })
+    const resizer = popOutResizer(fake.window)
+    resizer.showMore(HEIGHTS)
+    fake.applyLate()
+    resizer.showLess()
+    fake.applyLate()
+    fake.runTimeouts()
+    resizer.showMore(HEIGHTS)
+    fake.applyLate()
+    expect(fake.resizeToCalls).toEqual([
+      [320, 212],
+      [320, 90],
+      [320, 212],
+    ])
+  })
+
+  it('a drag while the section is closed gives a new home at the next Show more', () => {
+    const fake = fakeWindow({ landsOff: 2 })
+    const resizer = popOutResizer(fake.window)
+    resizer.showMore(HEIGHTS)
+    fake.runTimeouts()
+    resizer.showLess()
+    fake.runTimeouts()
+    fake.drag(400, 130) // 100 px inside
+    resizer.showMore(HEIGHTS)
+    fake.runTimeouts()
+    resizer.showLess()
+    expect(fake.resizeToCalls.slice(2)).toEqual([
+      [400, 212],
+      [400, 130],
+    ])
+  })
+
+  it('a drag while the section is open is kept by Show less: it gives back only what Show more added, and that is the new home', () => {
+    const fake = fakeWindow({ landsOff: 2 })
+    const resizer = popOutResizer(fake.window)
+    resizer.showMore(HEIGHTS) // asks 320 × 212, lands 322 × 214
+    fake.runTimeouts()
+    fake.drag(400, 300)
+    resizer.showLess()
+    expect(fake.resizeToCalls.at(-1)).toEqual([400, 178])
+    fake.runTimeouts()
+    // 400 × 178 (148 px inside) is the new home: Show more grows it by the 34 px still missing, Show less goes back to it.
+    resizer.showMore(HEIGHTS)
+    fake.runTimeouts()
+    resizer.showLess()
+    expect(fake.resizeToCalls.slice(2)).toEqual([
+      [400, 212],
+      [400, 178],
+    ])
+  })
+
+  it('grows nothing, and gives nothing back, when the window is already big enough', () => {
+    const fake = fakeWindow({ height: 300 })
+    const resizer = popOutResizer(fake.window)
+    resizer.showMore(HEIGHTS)
+    fake.runTimeouts()
+    resizer.showLess()
+    expect(fake.resizeToCalls).toEqual([])
+    expect(fake.size()).toEqual({ outerWidth: 320, outerHeight: 330, innerHeight: 300 })
+  })
+
+  it('the width is never changed by Logbook: the home’s, or the one dragged', () => {
+    for (const width of [300, 320, 333, 500]) {
+      const fake = fakeWindow({ width, landsOff: 2 })
+      const resizer = popOutResizer(fake.window)
+      for (let round = 0; round < 3; round++) {
+        resizer.showMore(HEIGHTS)
+        fake.runTimeouts()
+        resizer.showLess()
+        fake.runTimeouts()
+      }
+      expect(fake.resizeToCalls.every(([w]) => w === width)).toBe(true)
+      fake.drag(width + 77, 100)
+      resizer.showMore(HEIGHTS)
+      fake.runTimeouts()
+      fake.drag(width + 99, 400)
+      resizer.showLess()
+      expect(fake.resizeToCalls.slice(6).map(([w]) => w)).toEqual([width + 77, width + 99])
+    }
+  })
+
+  it('a browser that caps the window: Show less still goes back to the home size', () => {
+    const fake = fakeWindow({ maxHeight: 150 })
+    const resizer = popOutResizer(fake.window)
+    resizer.showMore(HEIGHTS)
+    expect(fake.size().innerHeight).toBe(150)
+    fake.runTimeouts()
+    resizer.showLess()
+    expect(fake.resizeToCalls).toEqual([
+      [320, 212],
+      [320, 90],
+    ])
+  })
+
+  it('a capped window dragged while open gives back only what Show more added, from the size you left it at', () => {
+    const fake = fakeWindow({ maxHeight: 150, late: true })
+    const resizer = popOutResizer(fake.window)
+    resizer.showMore(HEIGHTS)
+    fake.applyLate() // 60 → 150 inside: 90 added
+    fake.runTimeouts()
+    fake.drag(320, 170) // 140 inside
+    resizer.showLess()
+    expect(fake.resizeToCalls.at(-1)).toEqual([320, 80])
+  })
+
+  it('carries on where the browser has no resizeTo, or refuses: the window stays, Show less asks nothing, the section scrolls', () => {
+    const missing = fakeWindow({ resizeTo: false })
+    const resizer = popOutResizer(missing.window)
+    expect(() => resizer.showMore(HEIGHTS)).not.toThrow()
+    expect(() => resizer.showLess()).not.toThrow()
+    expect(missing.size().innerHeight).toBe(60)
+    expect(missing.resizeByCalls).toEqual([])
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const refusing = fakeWindow({ throws: true })
-    expect(() => resizePopOut(refusing.window, { width: 0, height: 122 }, (added) => grown.push(added))).not.toThrow()
-    expect(refusing.calls).toEqual([[0, 122]])
-    expect(refusing.height()).toBe(60)
-    expect(grown).toEqual([])
-    expect(refusing.listeners.size).toBe(0)
+    const refused = popOutResizer(refusing.window)
+    expect(() => refused.showMore(HEIGHTS)).not.toThrow()
+    expect(() => refused.showLess()).not.toThrow()
+    expect(refusing.resizeToCalls).toEqual([[320, 212]])
+    expect(refusing.size().innerHeight).toBe(60)
+    expect(refusing.resizeByCalls).toEqual([])
     expect(warn).toHaveBeenCalledTimes(1)
   })
 
-  it('Show less: shrinks by what it is given, with nothing to measure', () => {
-    const fake = fakeWindow({ height: 182 })
-    resizePopOut(fake.window, { width: 0, height: -122 })
-    expect(fake.calls).toEqual([[0, -122]])
-    expect(fake.height()).toBe(60)
+  it('stops measuring after RESIZE_SETTLE_MS: a resize after that is a drag, not Show more’s', () => {
+    expect(RESIZE_SETTLE_MS).toBe(1000)
+    const fake = fakeWindow({ late: true })
+    const resizer = popOutResizer(fake.window)
+    resizer.showMore(HEIGHTS)
+    fake.runTimeouts()
+    // Applied only after the settle time: a drag, and nothing Show more added.
+    fake.applyLate()
+    resizer.showLess()
+    expect(fake.resizeToCalls).toEqual([[320, 212]])
+    expect(fake.size().innerHeight).toBe(182)
+  })
+
+  it('stop() stops listening (the pop-out closing)', () => {
+    const fake = fakeWindow({ late: true })
+    const resizer = popOutResizer(fake.window)
+    resizer.showMore(HEIGHTS)
+    resizer.stop()
     expect(fake.listeners.size).toBe(0)
   })
 })
