@@ -329,7 +329,7 @@ export function TagsPage() {
         <div className="tags-body">
           {/* Read out from the status region below when it appears. */}
           {view.readOnly && (
-            <p className="tags-unreadable" aria-hidden="true">
+            <p className="page-notice" aria-hidden="true">
               {TAGS_PAGE_WORDS.unreadable}
             </p>
           )}

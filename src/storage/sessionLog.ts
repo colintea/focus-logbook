@@ -164,6 +164,15 @@ export interface SessionLogSnapshot {
    */
   readonly sessions: readonly SessionRecord[] | null
   /**
+   * True until the first read of the sessions has settled, whether it worked
+   * or failed, or the database is known not to open (unavailable, stepped
+   * aside, out of date, a newer database); never true again after that, as
+   * tagsPending. While the database opens and that read is under way, the
+   * Stats page shows only its title, so "Stats can't be shown" never flashes
+   * at a normal load (D-134).
+   */
+  readonly sessionsPending: boolean
+  /**
    * Today's total in seconds (D-82, D-135): the day total for today's local
    * date from `sessions`, overlap counted once; null whenever `sessions` is.
    * Null hides Today, rather than showing a total that could be wrong.
@@ -484,6 +493,7 @@ export function createSessionLog({
   let snapshot: SessionLogSnapshot = {
     status: 'opening',
     sessions: null,
+    sessionsPending: true,
     todaySeconds: null,
     todaySessions: null,
     unsaved: null,
@@ -590,6 +600,7 @@ export function createSessionLog({
       ...SESSIONS_UNREAD,
       // Sessions still waiting for a retry will never be saved here now.
       unsaved: pending.length > 0 ? 'stopped' : null,
+      sessionsPending: false,
       tagsPending: false,
       // The last values read stay in effect (D-114).
       settings: null,
@@ -634,13 +645,13 @@ export function createSessionLog({
       }
       if (isNewerDatabase(error)) {
         // Like stepping aside: same status and tooltip, Today hidden, and the tab is out of date (D-95).
-        update({ status: 'stepped_aside', ...SESSIONS_UNREAD, unsaved: unsavedNow(), tagsPending: false, settingsPending: false })
+        update({ status: 'stepped_aside', ...SESSIONS_UNREAD, unsaved: unsavedNow(), sessionsPending: false, tagsPending: false, settingsPending: false })
         becomeOutOfDate()
         return
       }
       // Nothing tries to save from now on, and today's total can't be read (D-82, D-85).
       pending = []
-      update({ status: 'unavailable', ...SESSIONS_UNREAD, unsaved: null, tagsPending: false, settingsPending: false })
+      update({ status: 'unavailable', ...SESSIONS_UNREAD, unsaved: null, sessionsPending: false, tagsPending: false, settingsPending: false })
       return
     }
     if (thisRun !== run || hasStoppedSaving(snapshot.status)) {
@@ -1116,6 +1127,8 @@ export function createSessionLog({
           console.warn("Couldn't read the saved sessions.")
         }
         sessionReadFailed = true
+        // A first read that failed has settled: the Stats page says the sessions can't be read (D-134).
+        update({ sessionsPending: false })
       }
       return
     }
@@ -1126,7 +1139,7 @@ export function createSessionLog({
     const { sessions, failedChecks } = usableSessions(records)
     warnLeftOut(leftOutWarning(failedChecks))
     // Today as of now: a date change while the read ran is already in the view.
-    update({ sessions, ...todayFrom(sessions, timer.getSnapshot().view.today) })
+    update({ sessions, sessionsPending: false, ...todayFrom(sessions, timer.getSnapshot().view.today) })
   }
 
   /**

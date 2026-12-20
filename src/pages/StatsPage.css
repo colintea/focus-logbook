@@ -1,0 +1,280 @@
+/*
+ * The Stats page (spec 5; D-37, D-128, D-130, D-131, D-134). Layout and sizes
+ * follow the approved mockup C on the design canvas (row "Stats page options
+ * (phase 2)"): the plain style of the Tags and Settings pages, one 826 px
+ * column for the title and filter, the totals and the chart beside the
+ * streak list. Colors come from tokens only.
+ *
+ * Nothing scrolls the page sideways at 320 px (D-128, WCAG 1.4.10): the
+ * totals and the streak list shrink and wrap, and only the chart scrolls,
+ * inside its own box.
+ */
+
+.stats-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-7); /* 32 px between sections */
+  width: 100%;
+  max-width: 51.625rem; /* 826 px (D-37, D-134) */
+}
+
+/* --- The title and the tag filter ----------------------------------------- */
+
+/* The title at the left, the filter at the right, top-aligned; in a narrow window the filter wraps below, still at the right. */
+.stats-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.stats-heading {
+  min-width: 0;
+}
+
+/* With no sessions yet: one line under the title (D-134). */
+.stats-empty {
+  margin-top: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: 0.875rem; /* 14 px */
+}
+
+/* A long name wraps inside the pill (D-109) rather than push the page sideways. */
+.stats-filter {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+}
+
+/* The timer's tag pill (TagPicker.css) under its own anchor name, so its picker opens under it. */
+.tag-pill.stats-filter-pill {
+  anchor-name: --stats-filter-pill;
+}
+
+.tag-pill-chevron {
+  margin-left: -2px;
+}
+
+/*
+ * The timer's 248 px picker, right-aligned under the pill (D-130). Its left
+ * margin keeps the window-edge rule (global.css, D-109); the pill always
+ * sits at least 20 px inside the window's right edge (the main area's
+ * padding), so the right margin goes, and the picker's right edge meets the
+ * pill's.
+ */
+.tag-picker.stats-filter-picker {
+  position-anchor: --stats-filter-pill;
+}
+
+@supports (position-area: bottom) {
+  .tag-picker.stats-filter-picker {
+    margin-inline-end: 0;
+    position-area: bottom span-left;
+  }
+}
+
+/* --- The totals row ---------------------------------------------------------- */
+
+/* Five totals between two lines; each at least 150 px, so they wrap in a narrow window. */
+.stats-totals {
+  display: flex;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.stats-total {
+  flex: 1 1 150px;
+  min-width: 0;
+  padding: 22px 0;
+}
+
+.stats-total-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm); /* 13 px */
+}
+
+.stats-total-value {
+  margin-top: 6px;
+  font-size: 2.125rem; /* 34 px */
+  font-weight: var(--font-weight-light);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: var(--line-height-tight);
+}
+
+/* --- The chart beside the streak list ------------------------------------- */
+
+/* 436 + 48 + 342 = 826 px; in a narrow window the streak list wraps below the chart. */
+.stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-7) var(--space-9); /* 32 px between rows, 48 px between the two */
+}
+
+.stats-chart-section {
+  flex: none;
+  width: 27.25rem; /* 436 px */
+  max-width: 100%;
+}
+
+/* The heading with the week's total at the right, 12 px above the chart. */
+.stats-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.stats-section-title {
+  font-size: 1.0625rem; /* 17 px */
+  font-weight: var(--font-weight-semibold);
+}
+
+.stats-chart-total {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem; /* 14 px */
+}
+
+/*
+ * Below 436 px only this box scrolls (D-128); while it does, it is a Tab
+ * stop with the focus ring from global.css. Positioned, so it is the
+ * containing block of the days' visually hidden text (position: absolute):
+ * otherwise that text escapes the box and widens the page at 320 px.
+ */
+.stats-chart-box {
+  position: relative;
+  overflow-x: auto;
+}
+
+/*
+ * Seven 52 px columns with 12 px gaps: 436 px, a fixed size (D-37). The
+ * 1 px baseline in the Lines color runs under the 150 px plot, gaps
+ * included.
+ */
+.stats-chart {
+  display: grid;
+  grid-template-columns: repeat(7, 3.25rem);
+  column-gap: var(--space-3);
+  width: 27.25rem; /* 436 px */
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: linear-gradient(var(--color-line), var(--color-line)) 0 9.375rem / 100% 1px no-repeat;
+}
+
+.stats-chart-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* The bar stands on the baseline, its time 6 px above it. */
+.stats-chart-plot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  height: 9.375rem; /* 150 px */
+}
+
+.stats-chart-time {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs); /* 12 px */
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 36 px wide, 6 px top corners; its height is the day's ratio of 118 px (StatsPage.tsx). */
+.stats-chart-bar {
+  display: block;
+  width: 2.25rem; /* 36 px */
+  border-radius: 6px 6px 0 0;
+  background-color: var(--color-chart-bar);
+}
+
+/* 8 px below the 1 px baseline. */
+.stats-chart-label {
+  margin-top: 9px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs); /* 12 px */
+}
+
+/* Today: the bar and its time in the accent, the label in primary text, both semibold (D-134). */
+.stats-chart-day[data-today='true'] .stats-chart-bar {
+  background-color: var(--color-accent);
+}
+
+.stats-chart-day[data-today='true'] .stats-chart-time {
+  color: var(--color-accent);
+  font-weight: var(--font-weight-semibold);
+}
+
+.stats-chart-day[data-today='true'] .stats-chart-label {
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* The streak list: up to 342 px, shrinking in a narrow window (no minimum, so nothing scrolls at 320 px). */
+.stats-streaks {
+  flex: 1 1 15rem;
+  min-width: 0;
+  max-width: 21.375rem; /* 342 px */
+}
+
+/* Rows with a line between them, none under the last. */
+.stats-streak-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 14px 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.stats-streak-row:last-child {
+  border-bottom: none;
+}
+
+.stats-streak-label {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem; /* 14 px */
+}
+
+.stats-streak-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-xl); /* 20 px */
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+  text-align: end;
+}
+
+/* The current streak: semibold, in the accent while going or at risk, in primary text at 0 (D-134). */
+.stats-streak-current {
+  font-weight: var(--font-weight-semibold);
+}
+
+.stats-streak-current[data-state='going'],
+.stats-streak-current[data-state='at_risk'] {
+  color: var(--color-accent);
+}
+
+/* Only while the streak is at risk (D-131). */
+.stats-at-risk {
+  margin-top: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm); /* 13 px */
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-normal);
+}

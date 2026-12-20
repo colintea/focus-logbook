@@ -578,7 +578,7 @@ describe('App', () => {
   it('marks only the current page in the sidebar', () => {
     const html = renderAt('/stats')
 
-    expect(html).toContain('Stats arrive in phase 2.')
+    expect(html).toContain('<h1 class="page-title">Stats</h1>')
     expect(linkTo(html, '/stats')).toContain('aria-current="page"')
     expect(linkTo(html, '/')).not.toContain('aria-current')
   })
@@ -655,7 +655,7 @@ describe('App', () => {
     const html = renderTagsPage(timer.store, log)
     const words = escaped(TAGS_PAGE_WORDS.unreadable)
 
-    expect(html).toContain(`<p class="tags-unreadable" aria-hidden="true">${words}</p>`)
+    expect(html).toContain(`<p class="page-notice" aria-hidden="true">${words}</p>`)
     expect(html).toContain(`<p class="visually-hidden" role="status">${words}</p>`)
     expect(html).toContain('<p class="tags-count">2 of 30 tags</p>')
     expect(tagNames(html)).toEqual(['AZ-104 study', 'Writing'])

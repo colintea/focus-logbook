@@ -34,6 +34,20 @@
   color: var(--color-text-secondary);
 }
 
+/*
+ * A page's boxed notice that it can't do its work in this tab right now:
+ * the Tags page above its last list read (D-106, D-110), and the Stats page
+ * in place of its numbers (D-128, D-134).
+ */
+.page-notice {
+  padding: var(--space-3) 14px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 0.875rem; /* 14 px */
+}
+
 /* Icon rail below 720 px (D-56). Keep the breakpoint in step with Sidebar.css. */
 @media (width < 720px) {
   .app {

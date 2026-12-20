@@ -4,7 +4,17 @@ import { AZ_104, tagId, WRITING } from '../testing/tags.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import type { Tag } from '../timer/tags.ts'
 import { ALL_TAGS, type TagFilter } from './filter.ts'
-import { CHART_FLOOR_SECONDS, daysText, filterView, STATS_WORDS, type StatsPageInput, type StatsPageView, statsPageView } from './statsPage.ts'
+import {
+  CHART_FLOOR_SECONDS,
+  daysText,
+  filterView,
+  STATS_WORDS,
+  type StatsLog,
+  type StatsPageInput,
+  type StatsPageView,
+  statsPageLoading,
+  statsPageView,
+} from './statsPage.ts'
 
 /** Saturday, December 19, 2026, as in the mockup. */
 const TODAY = '2026-12-19'
@@ -339,5 +349,37 @@ describe('the words (D-69)', () => {
   it("names a tag from the list it is given, so a renamed tag's new name shows at once", () => {
     const renamed = { ...AZ_104, name: 'AZ-104 exam' }
     expect(filterView(azFilter, [renamed, WRITING], [renamed, WRITING]).label).toBe('AZ-104 exam')
+  })
+})
+
+describe('the page’s state from the session log (D-134, slice 14b note)', () => {
+  const SESSION = on('2026-12-18', 25 * 60)
+  /** Loading (only the title), or the view's state. */
+  function stateOf(log: StatsLog): string {
+    return statsPageLoading(log) ? 'loading' : view({ sessions: log.sessions }).state
+  }
+
+  it('loading, only the title: while the database opens, and once it is open while the first read is under way', () => {
+    expect(stateOf({ status: 'opening', sessions: null, sessionsPending: true })).toBe('loading')
+    expect(stateOf({ status: 'ready', sessions: null, sessionsPending: true })).toBe('loading')
+  })
+
+  it('unreadable, the notice: once the first read failed, the tab stepped aside, or the database didn’t open', () => {
+    expect(stateOf({ status: 'ready', sessions: null, sessionsPending: false })).toBe('unreadable')
+    expect(stateOf({ status: 'stepped_aside', sessions: null, sessionsPending: false })).toBe('unreadable')
+    expect(stateOf({ status: 'closed_by_browser', sessions: null, sessionsPending: false })).toBe('unreadable')
+    expect(stateOf({ status: 'unavailable', sessions: null, sessionsPending: false })).toBe('unreadable')
+    // As the Tags page: an upgrade waiting for an older tab says so rather than wait in silence.
+    expect(stateOf({ status: 'upgrade_blocked', sessions: null, sessionsPending: true })).toBe('unreadable')
+  })
+
+  it('empty with no sessions, ready with some', () => {
+    expect(stateOf({ status: 'ready', sessions: [], sessionsPending: false })).toBe('empty')
+    expect(stateOf({ status: 'ready', sessions: [SESSION], sessionsPending: false })).toBe('ready')
+  })
+
+  it('never loading once a list is read, whatever the status says', () => {
+    expect(statsPageLoading({ status: 'ready', sessions: [SESSION], sessionsPending: true })).toBe(false)
+    expect(statsPageLoading({ status: 'opening', sessions: [], sessionsPending: true })).toBe(false)
   })
 })

@@ -31,6 +31,12 @@
   --color-chip-selected-text: #F7F7F9;
   --color-text-inactive: #80838C; /* greyed-out chips and + Preset while presets can't change (D-96) */
   --color-chip-selected-inactive-bg: #7A7D86; /* the selected chip greyed out, under chip-selected-text (D-96) */
+  /*
+   * The Last 7 days bars other than today's (D-134). Not text, so it has no
+   * contrast pair: each bar's time is printed above it, so the bar isn't
+   * needed to read the chart and WCAG 1.4.11 doesn't ask 3:1 of it.
+   */
+  --color-chart-bar: #AFC5ED;
 
   /* Spacing: 4 px steps */
   --space-1: 0.25rem; /* 4 px */
@@ -96,4 +102,5 @@
   --color-chip-selected-text: #15161A;
   --color-text-inactive: #71747E;
   --color-chip-selected-inactive-bg: #7A7D87;
+  --color-chart-bar: #3A4F70;
 }
