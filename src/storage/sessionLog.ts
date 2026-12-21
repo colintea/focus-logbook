@@ -58,13 +58,14 @@
  *   page load and again only when that changes, never a record. A read that
  *   fails keeps the last list and numbers, and the console says "Couldn't
  *   read the saved sessions." once, until a read works. The checked list is
- *   kept in the snapshot, and Today's total and Sessions today are worked
- *   out from it, with overlapping time counted once (D-82, D-121). When the
+ *   kept in the snapshot, and Today's total, Sessions today, This week and
+ *   the current streak are worked out from it (timerNumbers), with
+ *   overlapping time counted once (D-82, D-121, D-137). When the
  *   timer's view moves to a new local date (the timer store ticks at least
  *   once a minute in every tab, whether it runs the timer or not), they are
  *   worked out again from the list in memory, with no new read. While the
- *   sessions can't be read, the list and both numbers are null, and Today is
- *   hidden (D-82).
+ *   sessions can't be read, the list and all four numbers are null, and they
+ *   are hidden (D-82, D-137).
  * - Right after a session is saved, it may ask the browser for persistent
  *   storage (D-83).
  * - Tags (D-102, D-103) are read in every tab, since the Tags page works in
@@ -104,7 +105,8 @@
  */
 
 import { leftOutWarning, usableSessions } from '../stats/sessions.ts'
-import { todaySessionCount, todayTotalSeconds } from '../stats/today.ts'
+import type { CurrentStreak } from '../stats/streaks.ts'
+import { type TimerNumbers, timerNumbers } from '../stats/timerNumbers.ts'
 import {
   createTabCoordinator,
   type HandedOver,
@@ -157,10 +159,10 @@ export interface SessionLogSnapshot {
   /**
    * Every saved session that passes the session checks (usableSessions,
    * D-127), as last read, in every tab (D-135): what every number is built
-   * from (Today here, the Stats page, and from slice 16 the footer streak and
-   * the pop-out's This week and Streak). Null while the saved sessions can't
-   * be read: the database is opening, can't be opened, or this tab has
-   * stopped saving or is out of date. Null hides every number built from it.
+   * from (the timer's numbers here, and the Stats page). Null while the
+   * saved sessions can't be read: the database is opening, can't be opened,
+   * or this tab has stopped saving or is out of date. Null hides every number
+   * built from it.
    */
   readonly sessions: readonly SessionRecord[] | null
   /**
@@ -183,6 +185,17 @@ export interface SessionLogSnapshot {
    * Sessions today. Refreshed with todaySeconds, and null whenever it is.
    */
   readonly todaySessions: number | null
+  /**
+   * This week's seconds, Sunday to Saturday, all tags (D-133, D-137): the
+   * pop-out's This week. Refreshed with todaySeconds, and null whenever it is.
+   */
+  readonly weekSeconds: number | null
+  /**
+   * The current streak, all tags (D-131, D-137): the footer's and the
+   * pop-out's Streak. Refreshed with todaySeconds, and null whenever it is,
+   * so "0 days" never shows while the sessions can't be read.
+   */
+  readonly streak: CurrentStreak | null
   /** Why a counted session isn't saved, or null when there is none (or nothing tries to save). */
   readonly unsaved: Unsaved | null
   /** The saved timer couldn't be restored, so a fresh one was loaded; true until the next timer step (D-87). */
@@ -432,11 +445,15 @@ export function deviceStatus(status: StorageStatus): {
  * The saved sessions can't be read here (D-82, D-135): the list and every
  * number built from it are null, so they are hidden rather than wrong.
  */
-const SESSIONS_UNREAD = { sessions: null, todaySeconds: null, todaySessions: null } as const satisfies Partial<SessionLogSnapshot>
+const SESSIONS_UNREAD = { sessions: null, todaySeconds: null, todaySessions: null, weekSeconds: null, streak: null } as const satisfies Partial<SessionLogSnapshot>
 
-/** Today's total and Sessions today (D-82, D-121), from the checked sessions in memory (D-135), for `today`'s local date. */
-function todayFrom(sessions: readonly SessionRecord[], today: string): Pick<SessionLogSnapshot, 'todaySeconds' | 'todaySessions'> {
-  return { todaySeconds: todayTotalSeconds(sessions, today), todaySessions: todaySessionCount(sessions, today) }
+/**
+ * Today's total, Sessions today, This week and the current streak (D-82,
+ * D-121, D-137), from the checked sessions in memory (D-135), for `today`'s
+ * local date. Called after each read and at a date change, never at a tick.
+ */
+function todayFrom(sessions: readonly SessionRecord[], today: string): TimerNumbers {
+  return timerNumbers(sessions, today)
 }
 
 /** No other tabs: no locks, so this tab runs the timer uncoordinated and never sends its database version. */
@@ -492,10 +509,8 @@ export function createSessionLog({
 }: SessionLogOptions): SessionLog {
   let snapshot: SessionLogSnapshot = {
     status: 'opening',
-    sessions: null,
+    ...SESSIONS_UNREAD,
     sessionsPending: true,
-    todaySeconds: null,
-    todaySessions: null,
     unsaved: null,
     restoreFailed: false,
     tab: 'starting',
@@ -1105,8 +1120,8 @@ export function createSessionLog({
 
   /**
    * Reads every saved session again (D-135), keeps those that pass the
-   * session checks (usableSessions, D-127), and works Today's total and
-   * Sessions today out from them for the date the timer shows now. Records
+   * session checks (usableSessions, D-127), and works the timer's numbers
+   * out from them (todayFrom) for the date the timer shows now. Records
    * that fail stay stored and are left out of every number; the console says
    * how many and which checks, never a record (warnLeftOut). If the read
    * fails, the last list and numbers stay; the next save, message or take-over

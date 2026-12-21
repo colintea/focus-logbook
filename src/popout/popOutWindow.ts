@@ -126,6 +126,24 @@ export function preparePopOutDocument(from: Document, to: Document, { copyStyleT
 }
 
 /**
+ * Runs `measure` with the pop-out page's scrollbar out of the layout, then
+ * puts it back, all before anything is drawn. Show more measures the section
+ * while the window is still the bar's 60 px, so the page scrolls, and on
+ * Windows the scrollbar takes 15 px of the 320: a label that fits on one line
+ * in the open window would wrap here, and the window would open too tall
+ * (D-121, D-137).
+ */
+export function measuredWithoutScrollbar<T>(root: { readonly style: Pick<CSSStyleDeclaration, 'overflow'> }, measure: () => T): T {
+  const before = root.style.overflow
+  root.style.overflow = 'hidden'
+  try {
+    return measure()
+  } finally {
+    root.style.overflow = before
+  }
+}
+
+/**
  * How long after Logbook's own resizeTo a resize event still counts as its
  * doing: the browser may apply the resize a little later. A resize event
  * after that is a drag (D-121).

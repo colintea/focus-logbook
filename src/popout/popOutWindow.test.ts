@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { copyStylesheets, followTheme, popOutResizer, RESIZE_SETTLE_MS, type ResizableWindow, type ThemedDocument } from './popOutWindow.ts'
+import { copyStylesheets, followTheme, measuredWithoutScrollbar, popOutResizer, RESIZE_SETTLE_MS, type ResizableWindow, type ThemedDocument } from './popOutWindow.ts'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -123,6 +123,28 @@ describe('copyStylesheets (D-120)', () => {
       { tagName: 'LINK', rel: 'stylesheet', href: 'http://localhost:4173/assets/index-abc.css' },
       { tagName: 'STYLE', textContent: '.popout { color: red }' },
     ])
+  })
+})
+
+describe('measuredWithoutScrollbar (D-121, D-137)', () => {
+  it('hides the page’s overflow while it measures, returns what was measured, and puts the page back', () => {
+    const root = { style: { overflow: '' } }
+    const seen: string[] = []
+    const height = measuredWithoutScrollbar(root, () => {
+      seen.push(root.style.overflow)
+      return 165
+    })
+    expect([height, seen, root.style.overflow]).toEqual([165, ['hidden'], ''])
+  })
+
+  it('puts the page back even if measuring fails', () => {
+    const root = { style: { overflow: 'auto' } }
+    expect(() =>
+      measuredWithoutScrollbar(root, () => {
+        throw new Error('no layout')
+      }),
+    ).toThrow('no layout')
+    expect(root.style.overflow).toBe('auto')
   })
 })
 

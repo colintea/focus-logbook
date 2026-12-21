@@ -3,6 +3,7 @@ import { PauseIcon, PlayIcon, PopOutIcon, SkipIcon, StopIcon } from '../componen
 import { PopoverDialog } from '../components/PopoverDialog.tsx'
 import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { type PopOutControls, usePopOut } from '../popout/usePopOut.ts'
+import { TIMER_STREAK_WORDS, timerStreakView } from '../stats/timerNumbers.ts'
 import { formatTotal, spokenTotal } from '../stats/today.ts'
 import { SPINNER_AFTER_MS, STORAGE_WORDS, type TimerPagePhase, timerPagePhase, unsavedMessage } from '../storage/sessionLog.ts'
 import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
@@ -744,6 +745,8 @@ export function TimerPage() {
       break
   }
 
+  const streak = storage.streak === null ? null : timerStreakView(storage.streak)
+
   return (
     <section className="timer" data-mode={ready ? view.mode : 'focus'} aria-labelledby="timer-heading">
       <h1 id="timer-heading" className="visually-hidden">
@@ -765,7 +768,7 @@ export function TimerPage() {
             {saveMessage}
           </p>
         )}
-        {/* Only where the shortcuts work: with the timer shown here (D-75, D-81), and while they are on (D-115). Today stays on the right. */}
+        {/* Only where the shortcuts work: with the timer shown here (D-75, D-81), and while they are on (D-115). Today and Streak stay on the right. */}
         {ready && settingsInEffect(storage).keyboardShortcuts && (
           <ul className="timer-shortcuts" aria-label="Keyboard shortcuts">
             {shortcutHints(view).map((hint) => (
@@ -776,16 +779,35 @@ export function TimerPage() {
           </ul>
         )}
         {/*
-          Shown only while the saved sessions can be read, so a wrong total
-          never shows (D-82). Screen readers get the total in words, not "1h 15m".
+          Today and the current streak, all tags (D-137). Shown only while the
+          saved sessions can be read, so a wrong number never shows (D-82).
+          Screen readers get the total in words, not "1h 15m", and the streak
+          as one sentence, never a "·". Neither is announced when it changes.
         */}
         {storage.todaySeconds !== null && (
-          <p className="timer-today">
-            Today <strong className="timer-today-value">
-              <span aria-hidden="true">{formatTotal(storage.todaySeconds)}</span>
-              <span className="visually-hidden">{spokenTotal(storage.todaySeconds)}</span>
-            </strong>
-          </p>
+          <div className="timer-numbers">
+            <p className="timer-today">
+              Today <strong className="timer-today-value">
+                <span aria-hidden="true">{formatTotal(storage.todaySeconds)}</span>
+                <span className="visually-hidden">{spokenTotal(storage.todaySeconds)}</span>
+              </strong>
+            </p>
+            {streak !== null && (
+              <p className="timer-streak">
+                <span className="timer-separator" aria-hidden="true">
+                  {TIMER_STREAK_WORDS.separator}
+                </span>
+                <span aria-hidden="true">
+                  {`${streak.label} `}
+                  <strong className="timer-streak-value" data-accent={streak.accent}>
+                    {streak.value}
+                  </strong>
+                  {streak.atRiskWords !== null && <span className="timer-streak-at-risk">{` ${streak.atRiskWords}`}</span>}
+                </span>
+                <span className="visually-hidden">{streak.spoken}</span>
+              </p>
+            )}
+          </div>
         )}
       </footer>
 

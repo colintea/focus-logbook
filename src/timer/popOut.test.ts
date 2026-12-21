@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { CurrentStreak } from '../stats/streaks.ts'
 import { DEEP_WORK, ONLY_POMODORO, POMODORO_AND_DEEP_WORK, POMODORO_PRESET } from '../testing/presets.ts'
 import {
   addedByShowMore,
@@ -871,26 +872,53 @@ describe('the pop-out’s status region (D-109, D-121)', () => {
   })
 })
 
-describe('the numbers (D-82, D-121)', () => {
-  const today = { todaySeconds: 75 * 60, todaySessions: 3 }
+describe('the numbers (D-82, D-121, D-133, D-137)', () => {
+  const today = { todaySeconds: 75 * 60, todaySessions: 3, weekSeconds: 10 * 3600 + 30 * 60, streak: { days: 12, state: 'going' } } as const
 
-  it('Today as the footer shows it, Sessions today, To long break as the dots; each read out with its label', () => {
+  it('five, in order: Today, This week, Streak, Sessions today, To long break as the dots; each read out with its label', () => {
     const t = timer()
     t.completeFocus()
     t.store.act('skip')
     t.completeFocus()
     t.store.act('skip')
     expect(popOutNumbers({ ...today, view: t.view() })).toEqual([
-      { key: 'today', label: 'Today', value: '1h 15m', spoken: 'Today, 1 hour 15 minutes' },
-      { key: 'sessions', label: 'Sessions today', value: '3', spoken: 'Sessions today, 3' },
-      { key: 'long_break', label: 'To long break', value: '2 of 4', spoken: 'To long break, 2 of 4' },
+      { key: 'today', label: 'Today', value: '1h 15m', accent: true, spoken: 'Today, 1 hour 15 minutes' },
+      { key: 'week', label: 'This week', value: '10h 30m', accent: true, spoken: 'This week, 10 hours 30 minutes' },
+      { key: 'streak', label: 'Streak', value: '12 days', accent: true, spoken: 'Streak, 12 days' },
+      { key: 'sessions', label: 'Sessions today', value: '3', accent: true, spoken: 'Sessions today, 3' },
+      { key: 'long_break', label: 'To long break', value: '2 of 4', accent: false, spoken: 'To long break, 2 of 4' },
     ])
   })
 
-  it('Today and Sessions today hide while saved sessions can’t be read; To long break always shows', () => {
+  const streakOf = (streak: CurrentStreak) => popOutNumbers({ ...today, streak, view: timer().view() }).find((number) => number.key === 'streak')
+
+  it('at risk, the streak’s label is "Streak · focus today", still in the accent, and the sentence is spoken, never the "·" (D-131)', () => {
+    expect(streakOf({ days: 11, state: 'at_risk' })).toEqual({
+      key: 'streak',
+      label: 'Streak · focus today',
+      value: '11 days',
+      accent: true,
+      spoken: 'Streak, 11 days, at risk. Focus today to keep it going.',
+    })
+  })
+
+  it('a streak of 0 is "0 days" in primary text, with the plain label (D-137)', () => {
+    expect(streakOf({ days: 0, state: 'none' })).toEqual({ key: 'streak', label: 'Streak', value: '0 days', accent: false, spoken: 'Streak, 0 days' })
+  })
+
+  it('This week shows and speaks hours only from 100 hours (D-127)', () => {
+    const week = (weekSeconds: number) => popOutNumbers({ ...today, weekSeconds, view: timer().view() }).find((number) => number.key === 'week')
+    expect(week(100 * 3600 - 1)).toMatchObject({ value: '99h 59m', spoken: 'This week, 99 hours 59 minutes' })
+    expect(week(100 * 3600 + 30 * 60)).toMatchObject({ value: '100h', spoken: 'This week, 100 hours' })
+  })
+
+  it('all but To long break hide while saved sessions can’t be read, so it comes first', () => {
     const t = timer()
-    expect(popOutNumbers({ todaySeconds: null, todaySessions: null, view: t.view() }).map((number) => number.key)).toEqual(['long_break'])
-    expect(popOutNumbers({ todaySeconds: 0, todaySessions: 0, view: t.view() }).map((number) => number.value)).toEqual(['0m', '0', '0 of 4'])
+    const unread = { todaySeconds: null, todaySessions: null, weekSeconds: null, streak: null }
+    expect(popOutNumbers({ ...unread, view: t.view() }).map((number) => number.key)).toEqual(['long_break'])
+    expect(
+      popOutNumbers({ todaySeconds: 0, todaySessions: 0, weekSeconds: 0, streak: { days: 0, state: 'none' }, view: t.view() }).map((number) => number.value),
+    ).toEqual(['0m', '0m', '0 days', '0', '0 of 4'])
   })
 
   it('To long break counts up to the selected preset’s "long break after"', () => {
