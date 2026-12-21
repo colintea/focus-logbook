@@ -352,17 +352,24 @@ function chartView(totals: ReturnType<typeof dayTotals>, today: string): ChartVi
   }
 }
 
+/**
+ * A streak as screen readers hear it, after `label`: "Current streak, 12
+ * days", or while it is at risk "Current streak, 11 days, at risk. Focus today
+ * to keep it going." (D-131). The timer's footer and pop-out say the same with
+ * the label "Streak" (timerNumbers.ts, D-137).
+ */
+export function spokenStreak(label: string, days: number, state: StreakState): string {
+  const spoken = `${label}, ${daysText(days)}`
+  return state === 'at_risk' ? `${spoken}, ${STATS_WORDS.atRisk}. ${STATS_WORDS.keepItGoing}` : spoken
+}
+
 function streakView(days: number, state: StreakState): StreakView {
-  const text = daysText(days)
-  const atRisk = state === 'at_risk'
   return {
     days,
     state,
-    text,
-    atRiskLine: atRisk ? STATS_WORDS.keepItGoing : null,
-    spoken: atRisk
-      ? `${STATS_WORDS.currentStreak}, ${text}, ${STATS_WORDS.atRisk}. ${STATS_WORDS.keepItGoing}`
-      : `${STATS_WORDS.currentStreak}, ${text}`,
+    text: daysText(days),
+    atRiskLine: state === 'at_risk' ? STATS_WORDS.keepItGoing : null,
+    spoken: spokenStreak(STATS_WORDS.currentStreak, days, state),
   }
 }
 

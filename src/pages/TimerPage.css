@@ -416,7 +416,7 @@
   }
 }
 
-/* Footer: the keyboard shortcuts on the left, Today's total on the right (Streak joins it in phase 2). */
+/* Footer: the keyboard shortcuts on the left, Today's total and the streak on the right. */
 .timer-footer {
   display: flex;
   flex-wrap: wrap;
@@ -428,7 +428,7 @@
 /*
  * A message about storage: a session that couldn't be saved yet (D-85), or a
  * saved timer that couldn't be restored (D-87). A line of its own above the
- * shortcuts and the total.
+ * shortcuts and the numbers.
  */
 .timer-message {
   flex: 1 0 100%;
@@ -437,20 +437,56 @@
 }
 
 /*
- * Today's total (spec 6.2, D-82), as in the mockup: the label in secondary
- * text and the value in the accent, both slightly larger than the shortcut
- * hints (15 px against 13 px). It stays on the right when the row wraps.
+ * Today's total and the streak (spec 6.2; D-82, D-137), as in the mockup: the
+ * labels in secondary text and the values in the accent, both slightly larger
+ * than the shortcut hints (15 px against 13 px). They stay on the right when
+ * the row wraps, and move under the shortcuts as a pair. In a window too narrow
+ * for the pair on one line, the streak goes under Today, each kept whole.
+ *
+ * The "·" between them sits in the gap to the left of the streak. When the
+ * streak starts a line of its own, that gap is outside the group's left edge,
+ * where the clip hides it, so it never starts or ends a line. Only that side is
+ * clipped: very large text is never cut off.
  */
-.timer-today {
+.timer-numbers {
+  --separator-gap: 1.25rem;
+
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--separator-gap);
   margin-left: auto;
   color: var(--color-text-secondary);
   font-size: var(--font-size-md);
+  clip-path: inset(0 -100vw 0 0);
+}
+
+.timer-today,
+.timer-streak {
+  position: relative;
   white-space: nowrap;
 }
 
-.timer-today-value {
+.timer-separator {
+  position: absolute;
+  right: 100%;
+  width: var(--separator-gap);
+  text-align: center;
+}
+
+.timer-today-value,
+.timer-streak-value {
   color: var(--color-accent);
   font-weight: var(--font-weight-semibold);
+}
+
+/* A streak of 0 is calm: in primary text, as on the Stats page (D-134, D-137). */
+.timer-streak-value[data-accent='false'] {
+  color: var(--color-text);
+}
+
+/* "· focus today", only while the streak is at risk (D-131). */
+.timer-streak-at-risk {
+  font-size: var(--font-size-sm); /* 13 px */
 }
 
 .timer-shortcuts {

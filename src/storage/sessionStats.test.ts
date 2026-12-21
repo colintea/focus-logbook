@@ -321,6 +321,117 @@ describe("null while the sessions can't be read (D-82, D-135)", () => {
   })
 })
 
+describe("the timer's This week and Streak in the snapshot (D-137, slice 16)", () => {
+  it("come from the same checked read as Today, whatever the sessions' tags: a deleted tag, an unknown one, none", async () => {
+    const deleted = { id: crypto.randomUUID(), name: 'Reading', deleted: true, updatedAt: iso(toronto('2026-12-01', '09:00')) }
+    await withDatabase((db) => db.put('tags', deleted))
+    await preload(
+      { ...sessionAt('2026-12-08', '08:00', 25 * 60), tagId: deleted.id },
+      { ...sessionAt('2026-12-09', '08:00', 25 * 60), tagId: crypto.randomUUID() },
+      sessionAt('2026-12-10', '08:00', 25 * 60),
+      // Fails a session check, so it makes no streak day.
+      stretchesDontAddUp('2026-12-07', '08:00'),
+    )
+    watchWarnings()
+
+    const tab = tabNamed('A')
+    await settle(tab)
+
+    expect(tab.log.getSnapshot().tags).toEqual([])
+    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 25 * 60, weekSeconds: 75 * 60, streak: { days: 3, state: 'going' } })
+  })
+
+  it('at a date change, a streak that was going turns at risk and a new week starts from the list in memory, with no new read', async () => {
+    // December 12, 2026 is a Saturday.
+    await preload(sessionAt('2026-12-11', '08:00', 50 * 60), sessionAt('2026-12-12', '08:00', 25 * 60))
+    clock.now = toronto('2026-12-12', '23:59')
+    const storage = countedStorage()
+    const tab = tabNamed('A', { open: storage.open })
+    await settle(tab)
+    expect(tab.log.getSnapshot()).toMatchObject({ weekSeconds: 75 * 60, streak: { days: 2, state: 'going' } })
+    const reads = storage.readSessions.mock.calls.length
+
+    clock.now = toronto('2026-12-13', '00:00') + 30 * SECOND
+    tab.timer.tick()
+
+    // At once, before any storage work runs: nothing is read.
+    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 0, weekSeconds: 0, streak: { days: 2, state: 'at_risk' } })
+    await settle(tab)
+    expect(storage.readSessions.mock.calls.length).toBe(reads)
+  })
+
+  it('a session saved in another tab turns an at-risk streak back to going; a tick in between works nothing out again', async () => {
+    await preload(sessionAt('2026-12-09', '08:00', 25 * 60))
+    const a = tabNamed('A')
+    await settle(a)
+    const b = tabNamed('B')
+    await settle(a, b)
+    const before = b.log.getSnapshot().streak
+    expect(before).toEqual({ days: 1, state: 'at_risk' })
+
+    // Same object: a tick on the same day doesn't work the numbers out again.
+    a.timer.act('start')
+    clock.now += 60 * SECOND
+    a.timer.tick()
+    b.timer.tick()
+    expect(b.log.getSnapshot().streak).toBe(before)
+
+    clock.now += 24 * 60 * SECOND
+    a.timer.tick()
+    await settle(a, b)
+    expect(a.log.getSnapshot()).toMatchObject({ weekSeconds: 50 * 60, streak: { days: 2, state: 'going' } })
+    expect(b.log.getSnapshot()).toMatchObject({ weekSeconds: 50 * 60, streak: { days: 2, state: 'going' } })
+  })
+
+  /** Which of the timer's four numbers are null, for every snapshot from the first one on. */
+  function nullsSeen(tab: Tab): () => string[] {
+    const seen = new Set<string>()
+    const look = (): void => {
+      const { sessions, todaySeconds, todaySessions, weekSeconds, streak } = tab.log.getSnapshot()
+      seen.add([sessions, todaySeconds, todaySessions, weekSeconds, streak].map((value) => (value === null ? 'null' : 'read')).join(' '))
+    }
+    look()
+    tab.log.subscribe(look)
+    return () => [...seen]
+  }
+  const ALL_NULL = 'null null null null null'
+  const ALL_READ = 'read read read read read'
+
+  it('are null exactly when Today is: while the database opens, and once the tab steps aside or the browser closes it', async () => {
+    await preload(sessionAt('2026-12-10', '08:00', 25 * 60))
+    const storage = countedStorage()
+    const tab = tabNamed('A', { open: storage.open })
+    const seen = nullsSeen(tab)
+    expect(seen()).toEqual([ALL_NULL])
+    await settle(tab)
+    expect(seen()).toEqual([ALL_NULL, ALL_READ])
+
+    storage.stepAside()
+
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', weekSeconds: null, streak: null })
+    expect(seen()).toEqual([ALL_NULL, ALL_READ])
+  })
+
+  it("are null when the database can't be opened, or is newer than this tab can open", async () => {
+    const unavailable = tabNamed('A', {
+      open: async () => {
+        throw new DOMException('IndexedDB is not available.', 'InvalidStateError')
+      },
+    })
+    const seenUnavailable = nullsSeen(unavailable)
+    await settle(unavailable)
+    expect(unavailable.log.getSnapshot().status).toBe('unavailable')
+    expect(seenUnavailable()).toEqual([ALL_NULL])
+
+    ;(await openDB(DB_NAME, DB_VERSION + 1)).close()
+    const outOfDate = tabNamed('B')
+    const seenOutOfDate = nullsSeen(outOfDate)
+    await settle(outOfDate)
+    expect(outOfDate.log.getSnapshot().tab).toBe('out_of_date')
+    expect(seenOutOfDate()).toEqual([ALL_NULL])
+  })
+})
+
 describe('the console warning for records left out (D-135)', () => {
   it('says once per page load how many and which checks, never a record or any field of one', async () => {
     const broken = stretchesDontAddUp('2026-12-10', '08:00')

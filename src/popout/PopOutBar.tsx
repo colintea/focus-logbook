@@ -32,7 +32,7 @@ import { runSettingsPageCommand, SETTINGS_PAGE_AT_REST, type SettingsPage } from
 import { type FocusedElement, keyTargetOf } from '../timer/shortcuts.ts'
 import { currentScreen, DISCARD_PROMPT, type FocusTarget, runScreenCommand, SCREEN_AT_REST, type ScreenEvent, type ScreenState } from '../timer/timerScreen.ts'
 import { useTimer } from '../timer/useTimer.ts'
-import { popOutResizer, type PopOutResizer } from './popOutWindow.ts'
+import { measuredWithoutScrollbar, popOutResizer, type PopOutResizer } from './popOutWindow.ts'
 import './PopOutBar.css'
 
 const ICONS: { readonly [I in PopOutIcon]: ComponentType } = {
@@ -143,7 +143,7 @@ export function PopOutSection({ ref, switcher, chime, numbers, onSwitcherChange,
         <div className="popout-numbers">
           {numbers.map((number) => (
             // Read out with its label, never announced when it changes (D-121).
-            <p key={number.key} className="popout-number" data-number={number.key}>
+            <p key={number.key} className="popout-number" data-number={number.key} data-accent={number.accent}>
               <span className="popout-number-value tabular-nums" aria-hidden="true">
                 {number.value}
               </span>
@@ -328,15 +328,17 @@ export function PopOutBar({ window: popOut, onPresetSwitched }: PopOutBarProps) 
   /**
    * Show more or Show less (D-118, D-121). The resize is asked for inside
    * this press, with nothing awaited first: browsers allow it only from one.
-   * Show more draws the section at once, so its height can be measured, and
-   * then sizes the window from its home size; Show less goes back to it
+   * Show more draws the section at once, so its height can be measured (at
+   * the open window's width, with no scrollbar), and then sizes the window
+   * from its home size; Show less goes back to it
    * (popOutResizer). Focus stays on the button.
    */
   function toggleSection(): void {
     if (!latestExpanded.current) {
       latestExpanded.current = true
       flushSync(() => setExpanded(true))
-      resizer.current?.showMore({ bar: heightOf(barRow.current), section: heightOf(section.current) })
+      const heights = measuredWithoutScrollbar(popOut.document.documentElement, () => ({ bar: heightOf(barRow.current), section: heightOf(section.current) }))
+      resizer.current?.showMore(heights)
     } else {
       resizer.current?.showLess()
       latestExpanded.current = false
@@ -493,7 +495,7 @@ export function PopOutBar({ window: popOut, onPresetSwitched }: PopOutBarProps) 
           ref={section}
           switcher={switcher}
           chime={chime}
-          numbers={popOutNumbers({ todaySeconds: log.todaySeconds, todaySessions: log.todaySessions, view })}
+          numbers={popOutNumbers({ todaySeconds: log.todaySeconds, todaySessions: log.todaySessions, weekSeconds: log.weekSeconds, streak: log.streak, view })}
           onSwitcherChange={onSwitcherChange}
           onSwitcherKey={(event) => {
             if (switcherGreyed() && greyedSwitcherStops(event)) {

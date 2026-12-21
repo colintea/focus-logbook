@@ -17,6 +17,9 @@
  * review).
  */
 
+import { STATS_WORDS } from '../stats/statsPage.ts'
+import type { CurrentStreak } from '../stats/streaks.ts'
+import { timerStreakView } from '../stats/timerNumbers.ts'
 import { formatTotal, spokenTotal } from '../stats/today.ts'
 import { dotStates, formatClock, modeName, type TimerAction, timerControls } from './display.ts'
 import { type PresetEditor, presetRow, presetStep } from './presetScreen.ts'
@@ -297,6 +300,8 @@ export const POP_OUT_SECTION_WORDS = {
   chimeOn: 'Chime on',
   chimeOff: 'Chime off',
   today: 'Today',
+  /** The Stats page's own label (D-133). The streak's words are TIMER_STREAK_WORDS. */
+  thisWeek: STATS_WORDS.thisWeek,
   sessionsToday: 'Sessions today',
   toLongBreak: 'To long break',
 } as const
@@ -580,45 +585,67 @@ export function chimeToggleStep(page: SettingsPage, event: ChimeEvent, log: Sett
   return settingsPageStep(page, pageEvent, chimeContext(log))
 }
 
-// --- The numbers (D-82, D-121) -----------------------------------------------
+// --- The numbers (D-82, D-121, D-133, D-137) ----------------------------------
 
 export interface PopOutNumber {
-  readonly key: 'today' | 'sessions' | 'long_break'
+  readonly key: 'today' | 'week' | 'streak' | 'sessions' | 'long_break'
+  /** The streak's is "Streak · focus today" while it is at risk (D-131). */
   readonly label: string
-  /** As shown: "1h 15m", "3", "2 of 4". */
+  /** As shown: "1h 15m", "12 days", "3", "2 of 4". */
   readonly value: string
+  /** The value is in the accent (focus time, a streak worth keeping); false: in primary text (To long break, a streak of 0). */
+  readonly accent: boolean
   /** What screen readers hear, with its label: "Today, 1 hour 15 minutes". */
   readonly spoken: string
 }
 
-/** What the numbers are made from: the session log's read of today (null while unreadable) and the timer's dots. */
+/** What the numbers are made from: the session log's numbers (null while unreadable) and the timer's dots. */
 export interface PopOutNumbersSource {
   readonly todaySeconds: number | null
   readonly todaySessions: number | null
+  readonly weekSeconds: number | null
+  readonly streak: CurrentStreak | null
   readonly view: Pick<TimerView, 'mode' | 'dots' | 'longBreakAfter'>
 }
 
-function popOutNumber(key: PopOutNumber['key'], label: string, value: string, spokenValue: string = value): PopOutNumber {
-  return { key, label, value, spoken: `${label}, ${spokenValue}` }
+function popOutTotal(key: PopOutNumber['key'], label: string, seconds: number): PopOutNumber {
+  return { key, label, value: formatTotal(seconds), accent: true, spoken: `${label}, ${spokenTotal(seconds)}` }
+}
+
+function popOutCount(key: PopOutNumber['key'], label: string, value: string, accent: boolean): PopOutNumber {
+  return { key, label, value, accent, spoken: `${label}, ${value}` }
+}
+
+function popOutStreak(streak: CurrentStreak): PopOutNumber {
+  const { label, value, accent, atRiskWords, spoken } = timerStreakView(streak)
+  return { key: 'streak', label: atRiskWords === null ? label : `${label} ${atRiskWords}`, value, accent, spoken }
 }
 
 /**
- * The section's numbers (D-121): Today as the footer shows it (D-82), Sessions
- * today, and To long break, the session dots as the main timer shows them
- * (dotStates: "2 of 4", frozen during a break, D-67). Today and Sessions today
- * are left out while saved sessions can't be read (null); To long break
- * always shows. Each is read out with its label, never announced.
+ * The section's numbers, in the order they fill its two rows of three
+ * (D-133): Today and the streak as the footer shows them (D-82, D-137), This
+ * week between them, Sessions today, and To long break, the session dots as
+ * the main timer shows them (dotStates: "2 of 4", frozen during a break,
+ * D-67). All but To long break are left out while saved sessions can't be
+ * read (null), so it then takes the first spot. Each is read out with its
+ * label, never announced.
  */
 export function popOutNumbers(source: PopOutNumbersSource): readonly PopOutNumber[] {
   const numbers: PopOutNumber[] = []
   if (source.todaySeconds !== null) {
-    numbers.push(popOutNumber('today', POP_OUT_SECTION_WORDS.today, formatTotal(source.todaySeconds), spokenTotal(source.todaySeconds)))
+    numbers.push(popOutTotal('today', POP_OUT_SECTION_WORDS.today, source.todaySeconds))
+  }
+  if (source.weekSeconds !== null) {
+    numbers.push(popOutTotal('week', POP_OUT_SECTION_WORDS.thisWeek, source.weekSeconds))
+  }
+  if (source.streak !== null) {
+    numbers.push(popOutStreak(source.streak))
   }
   if (source.todaySessions !== null) {
-    numbers.push(popOutNumber('sessions', POP_OUT_SECTION_WORDS.sessionsToday, String(source.todaySessions)))
+    numbers.push(popOutCount('sessions', POP_OUT_SECTION_WORDS.sessionsToday, String(source.todaySessions), true))
   }
   const done = dotStates(source.view).filter((dot) => dot === 'done').length
-  numbers.push(popOutNumber('long_break', POP_OUT_SECTION_WORDS.toLongBreak, `${done} of ${source.view.longBreakAfter}`))
+  numbers.push(popOutCount('long_break', POP_OUT_SECTION_WORDS.toLongBreak, `${done} of ${source.view.longBreakAfter}`, false))
   return numbers
 }
 

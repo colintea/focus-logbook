@@ -219,8 +219,8 @@
 
 /*
  * The expanded section (D-118, D-121), under the bar and a line: the preset
- * switcher and the Chime toggle side by side, then the numbers. About 120 px
- * tall. It stays while the discard question takes the bar's place.
+ * switcher and the Chime toggle side by side, then the numbers in two rows
+ * (D-133). It stays while the discard question takes the bar's place.
  */
 .popout-section {
   display: flex;
@@ -323,10 +323,17 @@
   cursor: default;
 }
 
-/* Three columns: Today, Sessions today, To long break (D-121). */
+/*
+ * Two rows (D-133): Today, This week and Streak, then Sessions today and To
+ * long break in the first two columns; To long break takes the first spot when
+ * it is alone. The third column is wider: at 320 px the columns are 83, 83 and
+ * 110 px, for "Sessions today" (79 px) and "Streak · focus today" (104 px) on
+ * one line each. The shares are fixed, never sized to the content, so nothing
+ * moves and the section keeps its height when the label changes (D-137).
+ */
 .popout-numbers {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) minmax(0, 4fr);
   gap: var(--space-2);
 }
 
@@ -343,8 +350,8 @@
   line-height: 1.3;
 }
 
-/* To long break is a count, not a total: in the text color, as in the mockup. */
-.popout-number[data-number='long_break'] > .popout-number-value {
+/* In the text color: To long break, a count rather than a total, and a streak of 0 (D-121, D-137). */
+.popout-number[data-accent='false'] > .popout-number-value {
   color: var(--color-text);
 }
 

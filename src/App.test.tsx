@@ -14,9 +14,11 @@ import { type ClosedReason, DB_VERSION, type LogbookStorage } from './storage/db
 import { createSessionLog, type SessionLog, STORAGE_WORDS } from './storage/sessionLog.ts'
 import { SessionLogContext } from './storage/useSessionLog.ts'
 import { ANSWER_TIMEOUT_MS, TAB_WORDS, type TabDevice, TIMER_LOCK } from './tabs/tabCoordinator.ts'
+import type { CurrentStreak } from './stats/streaks.ts'
 import { FakeNotifier, FakePlayer } from './testing/alerts.ts'
 import { FakeLocks, FakeTimeouts } from './testing/fakeTabs.ts'
 import { DEEP_WORK, ONLY_POMODORO, POMODORO_AND_DEEP_WORK } from './testing/presets.ts'
+import { sessionOn } from './testing/sessions.ts'
 import { AZ_104, tagRecord, WRITING } from './testing/tags.ts'
 import { chimeToggleStep, chimeToggleView, popOutNumbers, presetSwitcherView } from './timer/popOut.ts'
 import { presetStep, runPresetCommand } from './timer/presetScreen.ts'
@@ -65,6 +67,7 @@ function storeWithClock({ loaded = true } = {}) {
  * saved timer is `savedTimer`, and whose tags and setting records are `tags` and `settings`; with `failOpen`, the database can't be opened
  * at all; with `closeWith`, the connection then closes under the app for that
  * reason. With `tabs`, it runs on those tab fakes; otherwise uncoordinated.
+ * With `sessions`, the database holds those instead of `todaySeconds`.
  */
 async function startedLog(
   { store, clock }: { store: TimerStore; clock: { now: number } },
@@ -76,6 +79,7 @@ async function startedLog(
     savedTimer = undefined as unknown,
     tags = [] as unknown[],
     settings = [] as unknown[],
+    sessions = undefined as unknown[] | undefined,
     tabs = undefined as TabDevice | undefined,
   } = {},
 ): Promise<SessionLog> {
@@ -94,6 +98,9 @@ async function startedLog(
     deleteTimer: async () => undefined,
     // One session that passes the session checks (D-135), on the date the timer shows; none for 0.
     readSessions: async () => {
+      if (sessions !== undefined) {
+        return [...sessions]
+      }
       if (todaySeconds === 0) {
         return []
       }
@@ -405,16 +412,65 @@ describe('App', () => {
     expect(html).not.toContain('Not saving')
   })
 
-  it("shows Today's total on the right of the footer, the value in its own element for the accent color (D-82)", async () => {
+  it("shows Today's total and the streak on the right of the footer, each value in its own element for its color (D-82, D-137)", async () => {
     const timer = storeWithClock({ loaded: false })
     const html = renderTimerPage(timer.store, await startedLog(timer, { todaySeconds: 75 * 60 }))
     const footer = html.match(/<footer class="timer-footer">.*?<\/footer>/)?.[0]
 
-    // After the shortcuts, so it sits on the right. "1h 15m" is for the eye; screen readers get it in words.
+    // After the shortcuts, so they sit on the right. "1h 15m" is for the eye; screen readers get it in words.
     expect(footer).toMatch(
-      /<\/ul><p class="timer-today">Today <strong class="timer-today-value"><span aria-hidden="true">1h 15m<\/span><span class="visually-hidden">1 hour 15 minutes<\/span><\/strong><\/p><\/footer>$/,
+      /<\/ul><div class="timer-numbers"><p class="timer-today">Today <strong class="timer-today-value"><span aria-hidden="true">1h 15m<\/span><span class="visually-hidden">1 hour 15 minutes<\/span><\/strong><\/p><p class="timer-streak">.*?<\/p><\/div><\/footer>$/,
     )
     expect(html).not.toContain(escaped(STORAGE_WORDS.saveFailed))
+  })
+
+  describe('the streak in the footer (D-131, D-137)', () => {
+    /** The footer's streak with sessions on these dates; the timer shows Tuesday, December 8, 2026. */
+    async function footerStreak(...dates: string[]): Promise<string | undefined> {
+      const timer = storeWithClock({ loaded: false })
+      const html = renderTimerPage(timer.store, await startedLog(timer, { sessions: dates.map((date) => sessionOn(date, { start: `${date}T10:00:00.000Z` })) }))
+      return html.match(/<p class="timer-streak">.*?<\/p>/)?.[0]
+    }
+    const SEPARATOR = '<span class="timer-separator" aria-hidden="true">·</span>'
+
+    it('going: "Streak 2 days" in the accent, nothing after it; the "·" before it is hidden from screen readers, who hear "Streak, 2 days"', async () => {
+      expect(await footerStreak('2026-12-07', '2026-12-08')).toBe(
+        `<p class="timer-streak">${SEPARATOR}<span aria-hidden="true">Streak <strong class="timer-streak-value" data-accent="true">2 days</strong></span><span class="visually-hidden">Streak, 2 days</span></p>`,
+      )
+    })
+
+    it('at risk: "· focus today" follows the value, still in the accent, and screen readers hear the whole sentence', async () => {
+      expect(await footerStreak('2026-12-06', '2026-12-07')).toBe(
+        `<p class="timer-streak">${SEPARATOR}<span aria-hidden="true">Streak <strong class="timer-streak-value" data-accent="true">2 days</strong><span class="timer-streak-at-risk"> · focus today</span></span><span class="visually-hidden">Streak, 2 days, at risk. Focus today to keep it going.</span></p>`,
+      )
+    })
+
+    it('0: "0 days", marked for primary text, with no "focus today"', async () => {
+      expect(await footerStreak('2026-12-01')).toBe(
+        `<p class="timer-streak">${SEPARATOR}<span aria-hidden="true">Streak <strong class="timer-streak-value" data-accent="false">0 days</strong></span><span class="visually-hidden">Streak, 0 days</span></p>`,
+      )
+    })
+
+    it('counts sessions whatever their tag, and says "1 day" (D-125)', async () => {
+      const timer = storeWithClock({ loaded: false })
+      const log = await startedLog(timer, { sessions: [sessionOn('2026-12-08', { start: '2026-12-08T10:00:00.000Z', tagId: AZ_104.id })] })
+      expect(renderTimerPage(timer.store, log)).toContain('<strong class="timer-streak-value" data-accent="true">1 day</strong>')
+    })
+
+    it('is plain text, not a link, and no live region: a change is never announced', async () => {
+      const streak = await footerStreak('2026-12-07')
+      expect(streak).not.toMatch(/<a\b|<button|role=|aria-live/)
+    })
+
+    it('hides with Today while the saved sessions can’t be read, and never shows "0 days" then', async () => {
+      const dates = { sessions: [sessionOn('2026-12-07'), sessionOn('2026-12-08', { start: '2026-12-08T10:00:00.000Z' })] }
+      const opening = storeWithClock()
+      expect(renderTimerPage(opening.store)).not.toMatch(/timer-numbers|timer-streak|Streak/)
+      for (const why of [{ failOpen: true }, { closeWith: 'newer_version' }, { closeWith: 'closed_by_browser' }] as const) {
+        const timer = storeWithClock({ loaded: false })
+        expect(renderTimerPage(timer.store, await startedLog(timer, { ...dates, ...why }))).not.toMatch(/timer-numbers|timer-streak|Streak/)
+      }
+    })
   })
 
   it('says in words, near the footer, that a session could not be saved (D-85)', async () => {
@@ -908,10 +964,18 @@ describe('the pop-out (spec 6.5; D-117, D-119)', () => {
 describe('the pop-out’s expanded section (spec 6.5; D-118, D-121)', () => {
   const ready = { status: 'ready', settings: { chime: true, keyboardShortcuts: true }, lastReadSettings: { chime: true, keyboardShortcuts: true }, settingsPending: false }
 
+  interface TodayNumbers {
+    todaySeconds: number | null
+    todaySessions: number | null
+    weekSeconds: number | null
+    streak: CurrentStreak | null
+  }
+  const TODAY_READ: TodayNumbers = { todaySeconds: 75 * 60, todaySessions: 3, weekSeconds: 10 * 3600 + 30 * 60, streak: { days: 12, state: 'going' } }
+
   /** Server-renders the section alone for a timer state, the Chime toggle's page state and log, and today's numbers. */
   function renderSection(
     store: TimerStore,
-    { page = SETTINGS_PAGE_AT_REST, log = ready, today = { todaySeconds: 75 * 60, todaySessions: 3 } }: { page?: SettingsPageState; log?: SettingsLog; today?: { todaySeconds: number | null; todaySessions: number | null } } = {},
+    { page = SETTINGS_PAGE_AT_REST, log = ready, today = TODAY_READ }: { page?: SettingsPageState; log?: SettingsLog; today?: TodayNumbers } = {},
   ): string {
     const { state, view } = store.getSnapshot()
     return renderToString(
@@ -967,10 +1031,39 @@ describe('the pop-out’s expanded section (spec 6.5; D-118, D-121)', () => {
     expect(html).not.toMatch(/<select[^>]*\sdisabled=/)
   })
 
-  it('the numbers, each read out with its label: Today as the footer, Sessions today, To long break', () => {
+  /** The numbers in the section, in order: key, whether in the accent, value, label, spoken text. */
+  function numbersIn(html: string): string[][] {
+    return [
+      ...html.matchAll(
+        /<p class="popout-number" data-number="([^"]*)" data-accent="([^"]*)"><span class="popout-number-value tabular-nums" aria-hidden="true">([^<]*)<\/span><span class="popout-number-label" aria-hidden="true">([^<]*)<\/span><span class="visually-hidden">([^<]*)<\/span><\/p>/g,
+      ),
+    ].map((match) => match.slice(1))
+  }
+
+  it('the five numbers in order, each read out with its label (D-133, D-137)', () => {
+    expect(numbersIn(renderSection(storeWithClock().store))).toEqual([
+      ['today', 'true', '1h 15m', 'Today', 'Today, 1 hour 15 minutes'],
+      ['week', 'true', '10h 30m', 'This week', 'This week, 10 hours 30 minutes'],
+      ['streak', 'true', '12 days', 'Streak', 'Streak, 12 days'],
+      ['sessions', 'true', '3', 'Sessions today', 'Sessions today, 3'],
+      ['long_break', 'false', '0 of 4', 'To long break', 'To long break, 0 of 4'],
+    ])
+  })
+
+  it('the streak at risk: "Streak · focus today", in the accent, with the whole sentence for screen readers (D-131)', () => {
+    const html = renderSection(storeWithClock().store, { today: { ...TODAY_READ, streak: { days: 11, state: 'at_risk' } } })
+    expect(numbersIn(html)[2]).toEqual(['streak', 'true', '11 days', 'Streak · focus today', 'Streak, 11 days, at risk. Focus today to keep it going.'])
+  })
+
+  it('a streak of 0 is marked for primary text, as To long break is (D-137)', () => {
+    const html = renderSection(storeWithClock().store, { today: { ...TODAY_READ, streak: { days: 0, state: 'none' } } })
+    expect(numbersIn(html)[2]).toEqual(['streak', 'false', '0 days', 'Streak', 'Streak, 0 days'])
+  })
+
+  it('the numbers as marked up: Today as the footer', () => {
     const html = renderSection(storeWithClock().store)
     expect(html).toContain(
-      '<p class="popout-number" data-number="today"><span class="popout-number-value tabular-nums" aria-hidden="true">1h 15m</span><span class="popout-number-label" aria-hidden="true">Today</span><span class="visually-hidden">Today, 1 hour 15 minutes</span></p>',
+      '<p class="popout-number" data-number="today" data-accent="true"><span class="popout-number-value tabular-nums" aria-hidden="true">1h 15m</span><span class="popout-number-label" aria-hidden="true">Today</span><span class="visually-hidden">Today, 1 hour 15 minutes</span></p>',
     )
     expect(html).toContain('<span class="visually-hidden">Sessions today, 3</span>')
     expect(html).toContain('<span class="visually-hidden">To long break, 0 of 4</span>')
@@ -978,11 +1071,10 @@ describe('the pop-out’s expanded section (spec 6.5; D-118, D-121)', () => {
     expect(html).not.toMatch(/popout-number[^>]*(role|aria-live)=/)
   })
 
-  it('while saved sessions can’t be read: only To long break', () => {
-    const html = renderSection(storeWithClock().store, { today: { todaySeconds: null, todaySessions: null } })
-    expect(html).not.toContain('data-number="today"')
-    expect(html).not.toContain('data-number="sessions"')
-    expect(html).toContain('data-number="long_break"')
+  it('while saved sessions can’t be read: only To long break, first in the grid, with no empty cells (D-137)', () => {
+    const html = renderSection(storeWithClock().store, { today: { todaySeconds: null, todaySessions: null, weekSeconds: null, streak: null } })
+    expect(html).toMatch(/<div class="popout-numbers"><p class="popout-number" data-number="long_break"[^>]*>(?:(?!<p).)*<\/p><\/div>/)
+    expect(numbersIn(html).map(([key]) => key)).toEqual(['long_break'])
   })
 
   it('Chime off: not pressed, the crossed-out speaker, "Chime off"', () => {
