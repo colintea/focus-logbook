@@ -572,6 +572,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **As built (PR #9 review):** the tab in charge always sends a hand-over message, then lets go of the lock; the message carries the timer and unsaved sessions only when its save failed. Each Use here has its own ID, repeated in the message, so no other tab uses it. The tab that pressed Use here, once it has the lock, waits up to about 3 seconds for that message before reading the stored record; only a tab that closed or crashed before sending makes it wait that long. So closing a frozen tab after the "close that tab" notice takes up to 3 seconds longer to hand over. With no database at all, Use here now carries the timer over too, since the save fails. Chosen over a confirm-receipt handshake, which needs one more message and still has to wait whenever the lock arrives before the message.
 - **Found by:** project review of the slice 7b prompt and PR #9, before merge.
 - **Changed by D-147 and D-148 (redesign):** the message also carries the task name, the note and any edits the tab couldn't save, checked the same way.
+- **Changed by D-172 (redesign):** a tab sends its timer only if something there is unsaved, and a tab that never read the saved timer no longer puts its own over it.
 
 ---
 
@@ -1011,6 +1012,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Refined in the PR #21 review (2026-12-20):** **the take-over read** is kept: Claude Code first removed it, and an existing test showed that a tab that was frozen misses `session_saved` messages and catches up only when it takes the timer; the cost is a second read at start-up in the tab running the timer. **A tab that a Use here turned away (D-95)** keeps its list while its connection is open, as Today has since 8b: sessions are append-only, so what it shows stays true. **A read that fails** keeps the last list and numbers and gives one console warning, "Couldn't read the saved sessions.", until a read works again, as for tags (D-103); as first built it said nothing, which would leave stale numbers with no clue in the console. **Known limitation:** if every stored record fails its checks, the Stats page shows the empty state ("Your stats fill in as you finish…"); only hand-editing or a future bug in the checks can do that, and the console warning names how many records and which checks. Alternative: a separate state saying saved sessions couldn't be used (one more state and wording for a case normal use never reaches).
 - **Changed by D-148 and D-163 (redesign):** editing or deleting a session sends the same message, so every tab reads again. An out-of-date tab hides its sessions: what it shows could now be old, because sessions can change.
 - **Changed by D-170 (redesign):** in the tab running the timer, once it's out of date, Today still lists the sessions finished there since.
+- **Changed by D-171 (redesign):** a read that fails hides the list and the numbers instead of keeping the last ones.
 
 ---
 
@@ -1109,6 +1111,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Alternatives:** B, Stage: a centered clock with the room changing around it. C, Day: sessions land on a timeline of the day, colored by tag.
 - **Not drawn yet** (to be designed before the slice that needs it): the tab running the timer goes out of date (D-85, D-95); the tag pill and its list while tags can't be read (D-106); Settings while settings can't be read (D-114); a tag's streak at risk (D-131); a session dated after today (D-127); entering a new address for Change email (D-05, phase 3).
 - **Drawn since:** the first two of these, the tab running the timer going out of date and the tag and its list while tags can't be read (D-170).
+- **Also changes the handoff:** when "Start a session" and "Work on this again" are hidden (D-172).
 
 ### D-146 The name becomes Wellspent
 - **What:** Wellspent, as in time well spent. Only words on screen change. The repo (`focus-logbook`), the database (`logbook`) and the names of storage keys, locks and channels stay, because a renamed database would leave everyone's sessions behind. The name is kept in one place in the code. The sign-in tenant's name and domain count as words on screen (D-141).
@@ -1124,6 +1127,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Why:** A list of tags can't tell you what you did. Your note is there when you pick the task up again, and History stays true to the day. The two changes stop lost text: in the prototype, a note without a task name never reached its session, and typing "Reply to emails from Dana" passed through an earlier task, "Reply to emails", which switched the tag and dropped the note already written.
 - **Alternatives:** A notes box that's always open on the card; notes that disappear with the session; showing every note in History instead of an icon.
 - **Found by:** checking the design against this log, by running the prototype's own rules.
+- **Extended by D-172:** what happens to the name, tag and note in a tab that can't read its sessions, and when one task ends up with two notes.
 
 ### D-148 What happened stays fixed; what you called it can change
 - **What:** A session's times, length, day, running stretches and ending never change. Its task name, tag and note can change at any time, and a session can be deleted (kept as a tombstone). There's still no adding sessions by hand and no changing times. [4.5]
@@ -1162,6 +1166,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **What:** The sidebar lists your tags with their time today, and New tag is at the bottom. Clicking one opens its page: this week, its streak, its total, the last 7 days and its sessions. You rename it in its title. Tags unused for a month tuck under "Show more". Tags stay in A to Z order (D-102): the pictures show them in the order they were added, but tags store nothing to sort that by. [4.7]
 - **Why:** One less page to visit, and a tag's numbers and sessions are one click away.
 - **Alternatives:** Keep the Tags page; keep a tag filter on History. With the filter go the "No tag" view and a tag's month, year, longest streak and grid.
+- **Extended by D-169 and D-171:** when a tag counts as unused for a month.
 
 ### D-155 Settings is one short page, and the theme moves there
 - **What:** Alerts, Appearance, Keyboard and Your data on one page, behind an icon at the bottom of the sidebar. The theme is Light, Dark or Auto. Auto follows the device and is the default. It's still saved per device and applied before the page draws (D-53). What Your data shows before accounts is in D-168. [4.8]
@@ -1246,6 +1251,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
   - **Free text:** task names and notes are always shown as plain text, never as HTML. The API lets an edit change only a session's name, tag, note and deleted flag, and refuses anything else (D-148).
 - **Why:** Neither the design nor the spec covered these. Without them, someone on a keyboard or a screen reader loses their place after a delete, a tag vanishes the moment it's added, a note is lost with a stopped session, and a note could carry a script. The API can't trust that a changed session came from our own app.
 - **Alternatives:** Settle each one in the slice that meets it (they'd be decided while coding).
+- **Changed by D-171:** a tag that was changed in the last 30 days doesn't tuck away either, whatever its sessions.
 
 ### D-170 The tab with the timer goes out of date, and tags that can't be read
 - **What:** The last two screens slice R4 was waiting for. [4.7, 4.13, 4.15]
@@ -1264,3 +1270,29 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
   - Both buttons only help if the page they load is the new version, so phase 4 has to serve `index.html` in a way that makes the browser check for a newer one every time.
   - A tab waiting for an update has never read the tags, so its sidebar shows none. The `updating` picture shows them.
 - **Found by:** listing what the spec lets a person see that the design didn't show (D-145).
+- **Refined by D-172:** which line shows when Try again finds a newer database, and what counts as unsaved.
+
+### D-171 Two small rules: a read that fails later, and when a tag tucks away
+- **What:** Two places where the documents disagreed.
+  - **Sessions that can't be read later on:** when a read fails after the sessions have already shown, the tab looks as it does when they can't be loaded at all. The list and every number go, and the line says "Your sessions can't be loaded right now." with Try again. The next read that works brings everything back. Nothing saved is lost, and the timer isn't affected. [4.13]
+  - **Tucked-away tags (D-154, D-169):** a tag moves under "Show more" when it has no session in the last 30 days and hasn't been changed in the last 30 days either. So a new tag stays in view for its first 30 days, even when its only session is an old one. [4.7]
+- **Why:** Keeping the last list (D-135) relied on sessions never changing. Now they can (D-148), so an old list could show a deleted session or an old name. The design says a new tag stays in view for 30 days; tags don't store when they were added, so the last change stands in for it.
+- **Alternatives:** Keep the last list and numbers beside the line (nothing disappears, but they could be wrong with no sign of it). For tags: store when each one was added (exact, but one more field to add and sync); count only sessions, as in D-169 (a tag you've just made vanishes at once if you put it on an old session).
+- **Side effect:** renaming a tag, or undoing its deletion, keeps it in view for another 30 days.
+- **Found by:** Claude Code, PR #25.
+
+### D-172 What a tab hands over, and what it can't know while it can't read
+- **What:** The answers to three questions from PR #26.
+  - **Only something unsaved is handed over (D-89, D-170).** At Use here, a tab sends its timer only if something there is unsaved. Otherwise the tab taking over reads the saved timer itself. The line in an out-of-date tab goes by the same rule, also when Try again finds a newer database.
+    - **A tab that never read the saved timer** (its database couldn't be opened): if no session was started there, the saved timer is used. If one was, it carries on, and the saved one ends at the moment the new one started, saved if it had 15 minutes. The same goes for Try again when the database opens after all.
+    - **If the browser closed or cleared the database,** the timer in that tab counts as unsaved.
+    - **A one-off length set before Start** doesn't count as unsaved, because neither a reload nor Use here keeps it.
+  - **Buttons that can't work are hidden.** "Start a session" on a tag's page is hidden while tags can't be read. In a tab that doesn't have the timer, it and "Work on this again" are both hidden. This changes the handoff. [4.5, 4.7]
+  - **Task names in a tab that can't read its sessions:** nothing is looked up. The name stays as typed, and the tag and the note on the card don't change. The lookup, and the rules for a living note when a session is renamed or deleted (D-148), run once the timer is in a tab that can read them, or once this one can. Then the task's last tag and its note come onto the card as usual (D-147).
+  - **Two notes for one task are both kept.** If something was written in the note after the name was entered, and the task already has another note, the earlier one comes first and the new one under it, after an empty line. The same goes for a note that was changed in two tabs. A handed-over note replaces the stored one only if the stored one is still the version that tab started from.
+- **Why:** "I couldn't read it" and "there is nothing" are different answers, and only the second may be written over what is saved. In today's code, a tab whose database never opened hands over an empty timer, and Use here saves it over a session that is still running. Notes follow D-147: a change of name never replaces or drops a note.
+- **Alternatives:** For the timer: always hand it over (as built since slice 7b; loses a running session), or drop the saved one when a session was started in the other tab (loses real focus time). For the buttons: leave them, and do nothing when pressed. For notes: the later one wins, as between devices (D-148; simpler, but text is lost on one device with no sign of it).
+- **To settle in R6:** two notes that are over 5,000 characters together (D-147).
+- **Known limitation:** without the tab lock (plain HTTP during development, D-88), a new tab has no Use here, so "Open a new tab" doesn't help there.
+- **Found by:** Claude Code, trying to prove D-170 wrong (PR #26). It reproduced the lost session.
+- **Built in:** the hand-over fix in R1; the line and the buttons in R4 and R8; the notes in R6.
