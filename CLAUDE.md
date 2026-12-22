@@ -1,12 +1,23 @@
 # CLAUDE.md
 
+## The design
+
+The redesign in wellspent-design-handoff.md (design/ in the repo) is settled. For anything on screen, and how it behaves, it wins over the spec, the decisions log and the current app. Don't blend old and new, and don't bring back anything it leaves out.
+
+The spec still decides what you can't see: how time is kept, which sessions count, streaks, saving, accessibility and tests.
+
+If neither covers something, ask me. Don't fill the gap yourself.
+
+- `design/prototype` shows the look and behavior. Match it, but don't copy its code, and don't read `runtime.js`.
+- The app is called Wellspent on screen. The repo (`focus-logbook`), the database (`logbook`), storage keys, and lock and channel names keep their names (D-146).
+
 ## Project
 
-Logbook ("A logbook for your focus.") is a multi-user focus tracker: a Pomodoro timer records focus sessions, and stats show focus time over days, weeks and years. It is also a portfolio project for cloud administration, IAM and IT operations, so how it is built, secured and operated matters as much as its features. Web front end: React + TypeScript + Vite. The Azure backend comes in later phases.
+Wellspent ("Time well spent.") is a multi-user focus tracker: a Pomodoro timer records focus sessions, and stats show focus time over days, weeks and years. It is also a portfolio project for cloud administration, IAM and IT operations, so how it is built, secured and operated matters as much as its features. Web front end: React + TypeScript + Vite. The Azure backend comes in later phases.
 
 ## Before any work
 
-Read [docs/spec.md](docs/spec.md) and [docs/decisions-log.md](docs/decisions-log.md). The spec is the source of truth. A change to any rule in it must be recorded in the decisions log.
+Read [docs/spec.md](docs/spec.md) and [docs/decisions-log.md](docs/decisions-log.md). The spec is the source of truth for what you can't see; the design decides the rest (see the top of this file). A change to any rule in the spec must be recorded in the decisions log.
 
 ## How changes reach main
 
@@ -19,7 +30,7 @@ Read [docs/spec.md](docs/spec.md) and [docs/decisions-log.md](docs/decisions-log
 - Don't add dependencies without asking.
 - Scripted browser checks close every browser they start and confirm none are left running.
 - End every session with a clean `git status`. If anything is left uncommitted, say what and why.
-- Build only what the brief asks for. If something outside it looks needed, stop and ask first; a change that needs a new decision gets its number from the project chat before any code is written (next free: D-130).
+- Build only what the brief asks for. If something outside it looks needed, stop and ask first; a change that needs a new decision gets its number from the project chat before any code is written. The next free number always comes from the project chat.
 
 ## Before saying a slice is done
 
