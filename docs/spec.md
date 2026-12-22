@@ -1,7 +1,7 @@
 # Wellspent — Specification
 
 **App name:** Wellspent ("Time well spent.") · **Repo:** `focus-logbook` (public, GitHub) [D-38, D-146]
-**Version:** 1.51
+**Version:** 1.52
 **Last updated:** 2026-12-22
 **Status:** Phases 0, 1 and 2 complete (2026-12-08, 2026-12-19 and 2026-12-20). The redesign (slices R1 to R12) comes before phase 3; phase status is tracked in section 13.
 **Design:** `design/` in the repo: `wellspent-design-handoff.md` (called "the handoff" here), a working prototype and pictures of every screen. The same screens to click through: https://claude.ai/artifact/9GcZgvhuqmdRLCGAvpJvSp#page-final. The old canvas (https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw) is kept as history.
@@ -77,8 +77,12 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
   - The card shows a timer only after the saved one has been read. If a database upgrade is waiting on an older tab, the card says "Close other Wellspent tabs to finish updating". [D-88, D-163]
 - **One tab runs the timer** [D-81, D-163]: with the app open in several tabs on one device, only one tab runs the timer. In the others, a message takes the timer's place on the card, the pop-out and distraction-free buttons are hidden and the keys do nothing; everything else on the page works. [handoff 4.15]
   - **Use here** gives the timer to the tab where it was pressed. When the tab in charge closes, a waiting tab takes over. The lock is never taken by force: if the tab in charge doesn't answer within about 3 seconds, the card asks you to close it.
-  - If the tab in charge can't save its timer at Use here (for example, it stepped aside for a newer database version), it sends the timer, any sessions it couldn't save, and any unsaved names, notes and other edits in the hand-over message instead. The tab taking over checks them before use. [D-89]
-  - A tab that is **out of date** (it stepped aside for a newer database version, or its database is newer than it can open) never takes the timer: it stops waiting, hides Use here and offers **Reload tab**. If it is running the timer, it keeps it until Use here is pressed in another tab; what it shows meanwhile isn't designed yet (section 15). Use here requests carry the asking tab's database version, and the tab running the timer refuses to hand over to an older version. [D-95]
+  - If the tab in charge can't save its timer at Use here (for example, it stepped aside for a newer database version), it sends the timer, any sessions and presets it couldn't save, and every unsaved name, note and other edit in the hand-over message instead. The tab taking over checks them before use. [D-89, D-93]
+  - A tab that is **out of date** (it stepped aside for a newer database version, or its database is newer than it can open) never takes the timer: it stops waiting, hides Use here and offers **Reload tab**. Use here requests carry the asking tab's database version, and the tab running the timer refuses to hand over to an older version. [D-95]
+  - **The tab running the timer goes out of date:** it keeps the timer until Use here is pressed in another tab, and one line says what to do. [handoff 4.15; D-170]
+    - **Nothing there is waiting to be saved:** Reload tab. The timer carries on from its saved record, in this tab or in one that was waiting for it.
+    - **Something couldn't be saved** (a timer step, a finished session, or a change to a name, note or preset): Open a new tab, where Use here takes the timer and everything unsaved. Until then, closing or reloading this tab asks first, with the browser's own message. The browser asks only if you've clicked or typed in the tab since it loaded; without that, the only thing that can be unsaved is a run that ended by itself, and the next tab records it at its real moment from the saved timer.
+    - Changes to names, notes and presets, and to the sessions finished there since, are kept in memory for Use here instead of going back (6.10).
   - Where the browser has no tab lock (plain HTTP during development), tabs aren't coordinated. [D-88]
 - **What comes next:** after a counted session that was completed or stopped early, the app offers the next break (short or long, started manually). After a counted session that was **auto-ended**, no break is offered: the 60-minute pause counts as the break that was due, and a fresh focus timer starts. After a discarded session, it goes straight back to a fresh focus timer. [D-61, D-65]
 
@@ -178,7 +182,7 @@ What each page shows, in what order and in which words: handoff 4.5 to 4.7. This
 - **Days:** every number goes by each session's stored local date, compared with the device's current local date, using calendar arithmetic (DST days and February 29 are one day each). A session dated after today counts on its own date; how it shows isn't designed yet (section 15). [D-10, D-127]
 - All numbers are **calculated from stored sessions**, never stored as running counters, so rule changes can be applied to existing history. Sessions read from storage are checked first (section 9); one that fails is left out of every number, and one marked deleted counts nowhere. [D-127, D-148]
 - **One source:** every tab reads the sessions once and works out every number from that checked list, so Today, the sidebar, History and tag pages can't disagree. A session saved, edited or deleted in any tab shows everywhere without a reload, and everything refreshes when the local date changes. [D-135]
-- **An out-of-date tab** hides its sessions instead of keeping the last list, because sessions can now change. [D-135, D-163]
+- **An out-of-date tab** hides its sessions instead of keeping the last list, because sessions can now change. If it is the tab running the timer, Today still lists the ones finished there since, without a total. [D-135, D-163, D-170]
 - Bars, grid and strips are drawn with the app's own HTML and SVG (no chart library). [D-128]
 
 ---
@@ -230,7 +234,7 @@ Colors, type, sizes, motion and icons are in handoff 3.1 to 3.5. Colors are desi
 - **No flash of the wrong theme:** a small script **file** (not an inline script) runs before the app loads and sets the theme, so a reload never shows the wrong theme first. [D-53]
 
 ### 6.5 Pop-out window [handoff 4.12; D-71, D-119, D-120, D-122, D-157]
-- The card on its own in a small **always-on-top window**, using the browser's Document Picture-in-Picture feature. Opened and closed by the button at the top right of every page. **Supported:** Chrome and Edge 116+, Firefox 151+. It needs a secure context (HTTPS, or `localhost` during development). The button is hidden where the window can't open and in a tab that doesn't have the timer.
+- The card on its own in a small **always-on-top window**, using the browser's Document Picture-in-Picture feature. Opened and closed by the button at the top right of every page. **Supported:** Chrome and Edge 116+, Firefox 151+. It needs a secure context (HTTPS, or `localhost` during development). The button is hidden where the window can't open, in a tab that doesn't have the timer, and in one that is out of date. [D-170]
 - **One timer:** the main tab draws the window's content, so both show the same session at every moment, task name and note text included. What is open (notes, presets) is separate. [D-120]
 - **Size and place:** it opens at 380 by 110 px in the browser's default place every time, with nothing open. [D-122, D-157]
 - **Resizing:** a page can resize this window only from a click or key press in it, so only opening and closing notes or presets does. Each size is worked out from the size it had with nothing open (from when it opened or you last dragged it), never as an amount added to the current size, so it doesn't creep. Where the browser can't resize it, it scrolls. [D-121]
@@ -246,7 +250,8 @@ Colors, type, sizes, motion and icons are in handoff 3.1 to 3.5. Colors are desi
 - An emptied name goes back to the old one. So does a taken one, with a message; adding a name that exists goes to that tag instead.
 - A tag's page has its ID in the address, so renaming it doesn't break a bookmark. A deleted tag's address shows the "Nothing here" page. [D-164]
 - **The list on the card and in an open session:** your tags A–Z with a check on the current one, then "No tag". Tags unused for a month show only when you type. The highlight starts on the current choice; while typing it is on the first match, or on the row that adds the tag when nothing matches. Up and Down move it and Enter picks it; Esc, Tab or a click outside closes the list with no change. It is an ARIA combobox. A pick is read out, even when it changes nothing. A change made in another tab refreshes the open list. If the timer moves to a new step while it's open on the card, it closes with no change. [D-101, D-107]
-- While sessions can't be loaded, the sidebar leaves out the tags and New tag. What the pill and its list show while tags can't be read isn't designed yet (section 15). [D-106]
+- **The sidebar while sessions can't be loaded** leaves out the tags and New tag. A tab that went out of date keeps the tags it last read, listed as they were, without their times and without New tag. A tab waiting for an update has never read them, so it shows none (the `updating` picture does). [D-106, D-170]
+- **While tags can't be read:** the tag on the card stays, with the name it was last read with; it says "Tag" if its name was never read, and "Add a tag" with none chosen. The pill and T open a list of one line, "Tags can't be changed right now.", with no field and no tags, and it is read out. T again, Esc, Tab or a click outside closes it. The tag in a finished row works the same. A tag's page can't be renamed or deleted, and has no options button. The names last read are only shown, never used to check or change anything. [D-103, D-106, D-170]
 
 ### 6.7 Settings [handoff 4.8; D-114, D-116, D-155]
 - One page: Alerts, Appearance, Keyboard, Your data.
@@ -272,7 +277,7 @@ Colors, type, sizes, motion and icons are in handoff 3.1 to 3.5. Colors are desi
 ### 6.10 Messages, empty pages and trouble [handoff 4.11, 4.13; D-105, D-162]
 - One quiet line at a time, in the same place on each page. If two apply, trouble wins over the streak reminder.
 - **The timer works in every one of these states.** Sessions finished while the rest can't be loaded or saved are kept in memory and saved at the next timer step, or with **Try again**, which opens the database again. If the page closes first, they are lost. [D-85]
-- **A change that can't be saved** goes back to what it was, and the message says "Couldn't save that. Try again." In a text field, what was typed stays.
+- **A change that can't be saved** goes back to what it was, and the message says "Couldn't save that. Try again." In a text field, what was typed stays. The exception is the tab running the timer once it's out of date: its own line takes the place of every other, and changes to names, notes and presets are kept for Use here (3.2). [D-162, D-170]
 - Loading shows words only after half a second, so a normal load never flashes a line.
 
 ---
@@ -387,6 +392,7 @@ Exact server schema is designed in phase 3. The browser stores the same shapes i
 
 - **Cold starts accepted.** After idle periods the API scales to zero and the database auto-pauses; the first request can be slow. If the device already has something to show, the app opens right away and syncs behind it. Only when there is nothing to show yet does it say "Waking up the server". No always-on instance. [D-24, D-166]
 - **Single-page app fallback:** the web server must return `index.html` for unknown paths, so a reload or bookmark of `/history` works. Vite's dev server does this automatically; the phase 4 container configuration must do it too. [D-54]
+- **Always the newest version:** the web server tells the browser to check for a newer `index.html`, and any other file without a hash in its name, every time (`Cache-Control: no-cache`). Files with a hash in their name can be kept for good. Otherwise Reload tab and Open a new tab could load the old version again. Part of the phase 4 container configuration. [D-95, D-170]
 - Application Insights with a daily ingestion cap; Azure Monitor alerts (budget, error rate, details in phase 4).
 - **Post-deployment smoke test** (phase 4): after each deployment, a browser-level test opens the live URL and checks that Today loads and a timer can start. [D-69]
 - Practice incident and write-up in phase 5.
@@ -419,9 +425,9 @@ GitHub: public repo, GitHub Actions on standard hosted runners, rulesets, secret
 | 0 | Interview, spec, design mockups | **Done** (2026-12-08) |
 | 1 | Core timer and settings, running locally (both themes) | **Done** (2026-12-19; slices 1–11b, 2026-12-08 to 2026-12-19: repo, CI, protected `main`, app shell, timer logic, timer screen, time edit popover and keyboard shortcuts, blue palette, saving sessions and Today's total, resume after reload and one tab in charge, presets, tags with the picker and the Tags page, settings, alerts and the pop-out mini timer). Includes the pop-out mini timer (D-71). The README rewrite and screenshots moved to phase 5 (D-129, D-138). |
 | 2 | Streaks and heat map (Stats page) | **Done** (2026-12-20; slices 13–16, planned 2026-12-19, D-123 to D-137: stats logic, the Stats page, the heat map, the streak in the footer and the pop-out's numbers). The wrap-up slice was dropped: the README rewrite and the manual test checklist moved to phase 5 (D-138). |
-| Redesign | The new design from `design/`: Today, History, tag pages, task names and notes, and the new name (D-145 to D-165, D-168), in slices R1 to R12 | **Next** (planned 2026-12-22). Not live until phase 4, so the app can look half old and half new meanwhile |
+| Redesign | The new design from `design/`: Today, History, tag pages, task names and notes, and the new name (D-145 to D-165, D-168 to D-170), in slices R1 to R12 | **Next** (planned 2026-12-22). Not live until phase 4, so the app can look half old and half new meanwhile |
 | 3 | Accounts and database (sync), with the account screens from handoff 4.16 (D-166) | **Planned** (approved 2026-12-21), after the redesign. Runs locally against a SQL Server container (D-140); starts with the budget alert, then the external tenant and app registrations, set up by hand with a runbook (D-141) |
-| 4 | Azure deployment: Terraform, GitHub Actions, Key Vault, RBAC, monitoring | Budget alert first. Starts by looking again at how task names and notes are protected (D-167) |
+| 4 | Azure deployment: Terraform, GitHub Actions, Key Vault, RBAC, monitoring | Starts by looking again at how task names and notes are protected (D-167). The budget alert is already there from phase 3 (D-141) |
 | 5 | Ops polish: README with architecture diagram and screenshots, `docs/manual-test-checklist.md`, security write-up, practice incident | Includes the README work moved from phases 1 and 2 (D-129, D-138) |
 | 6 | Desktop app wrapping the web front end, with pinned always-on-top mini timer | **Windows first**, macOS later [D-26] |
 | 7 | Phone: installable web app (PWA) first, native only if needed | **iPhone** [D-27] |
@@ -478,6 +484,7 @@ Platform notes:
 - Tag on the card: kept after a break, Stop, a discarded session, an auto-end, a reload, Use here and a date change; a session is saved with the tag on the card when it ends; deleted in this tab or another, it is dropped at once, even during a session; Undo puts it back unless another was picked; if tags can't be read, it is kept. [D-100, D-103]
 - The list: T and the pill open it before and during a session, never on a break or in distraction-free; typing filters and finds tucked tags; the row that adds a tag shows only when none matches exactly, and at 30 says the limit; Enter picks the highlighted row; Esc, Tab and a click outside change nothing; a pick is read out, again when repeated; an add that can't be saved changes nothing. [D-101, D-107]
 - Sidebar and tag pages: A–Z; each tag's time today, blank if none; a tag unused for 30 days tucks away and comes back when used, and a new one stays; adding a name that exists goes to that tag; New tag is gone at 30; renaming keeps the ID and the address; deleting leaves its sessions in History without a tag. [D-154]
+- While tags can't be read: the tag on the card keeps its name, says "Tag" if the name was never read and "Add a tag" with none chosen; the pill and T open one line with no field and no tags, on the card and in a finished row, and nothing there changes a tag; T again, Esc, Tab and a click outside close it; a session that ends keeps its tag, and so does the timer at Use here; a tag's page can't be renamed or deleted; an out-of-date tab's sidebar keeps its tags, with no times and no New tag; a tab waiting for an update shows none. [D-103, D-106, D-170]
 
 **History and numbers**
 - Today's total: only saved sessions with today's local date; seconds summed before rounding down (two 15:30 sessions = 31m); a session started at 23:55 counts toward its start day; blank at zero; refreshes when the date changes; hidden while sessions can't be read; overlapping time counts once. [D-82, D-135]
@@ -516,6 +523,13 @@ Platform notes:
 - Two tabs: only one runs the timer; **Use here** hands it over cleanly; with three or more tabs, the timer goes to the tab where Use here was pressed; closing the tab in charge lets a waiting tab take over; the lock is never taken by force; the keys do nothing in a tab without the timer. [D-81, D-163]
 - Hand-over from a tab that can't save: a timer paused or stopped after the tab stopped saving arrives exactly as it was, with its task name; unsaved sessions, notes and edits are saved once; anything that fails a check isn't used; the stored record is never read before the hand-over message arrives. [D-89]
 - Out-of-date tabs: a tab that stepped aside, or whose database is newer than it can open, stops waiting for the timer and never takes it, even when the tab running the timer closes or reloads; a tab running the timer when it finds out keeps it, hands it over at Use here, then shows the reload message; a Use here request from an older database version (no version counts as 3) is refused with a reload reply, nothing is handed over, and the asking tab lets go of the handover lock; a request from the same or a newer version hands over as before; a request whose version isn't a whole number is ignored. [D-95]
+- The tab running the timer goes out of date [D-170]:
+  - Everything saved: it offers Reload tab, and the timer carries on after the reload, there or in a tab that was waiting for it. A save already under way when the tab steps aside still counts as saved.
+  - A start, pause, resume, stop or skip, a session that finishes or auto-ends, or a change to a name, note or preset changes the line to Open a new tab. So does Try again when it finds a newer database.
+  - Use here in the new tab brings the timer, the task name, every changed note, the changed presets, and the sessions finished there with their edits, each saved once; one deleted there stays deleted.
+  - Closing asks first only while something is unsaved, and not after the hand-over. In a tab nobody touched since it loaded, a session that reaches zero is still saved once, at its real end, by the next tab.
+  - Its line replaces every other: a session that auto-ends there never says it's saved. It is read out when it appears and when it changes, shows on History and tag pages too, and doesn't fade.
+  - Today lists only the sessions finished there since, with no total; the pop-out closes and its button goes; distraction-free and all the keys still work.
 - Saved timer record: a wrong version, a missing field, a value outside spec 3.3, a task name over 120 characters, an unparsable or impossible timestamp (a time more than 5 minutes in the future, focused time over the planned length, stretches outside the session or overlapping) → deleted, fresh focus timer, "Couldn't restore your last timer." until the next Start, saved sessions unchanged; the record itself is never logged. [D-87]
 - Start-up: no timer is shown before the saved one is read (a click can't start a duplicate); a blocked upgrade shows the close-other-tabs message and continues once the old tab closes; with no Web Locks the tab runs uncoordinated; with no database a fresh timer and the line under the card. [D-88, D-162]
 - Local storage: a counted session is saved once, keyed by its UUID (saving it twice leaves one record); a discarded session never reaches storage; a failed save leaves the timer running, says so and is retried at the next step and by Try again; each schema upgrade keeps existing data; an open older tab closes its connection when a newer version upgrades, and its timer keeps running. [D-85]
@@ -537,18 +551,16 @@ Platform notes:
 ## 15. Open questions
 
 **To be designed**, before the slice that needs it [D-145]:
-1. The tab running the timer goes out of date, because a newer version opened in another tab (3.2). Needed by R4.
-2. The tag pill and its list while tags can't be read (6.6). Needed by R4.
-3. A session dated after today (section 5). Needed by R7.
-4. A tag's own streak at risk (section 4). Needed by R8.
-5. Settings while settings can't be read (6.7). Needed by R9.
-6. Change email: where the new address is entered and confirmed (8.2). Needed in phase 3, with the choice about the extra Graph permission (section 9).
+1. A session dated after today (section 5). Needed by R7.
+2. A tag's own streak at risk (section 4). Needed by R8.
+3. Settings while settings can't be read (6.7). Needed by R9.
+4. Change email: where the new address is entered and confirmed (8.2). Needed in phase 3, with the choice about the extra Graph permission (section 9).
 
 **To be decided:**
-7. Should deleting a session also erase its task name and note from the database, once Undo is no longer possible? As written, the session is only hidden, so its name and note stay stored until the account is deleted. Needed by the session sync slice in phase 3.
-8. How task names and notes are protected in the cloud, again at the start of phase 4 [D-167].
+5. Should deleting a session also erase its task name and note from the database, once Undo is no longer possible? As written, the session is only hidden, so its name and note stay stored until the account is deleted. Needed by the session sync slice in phase 3.
+6. How task names and notes are protected in the cloud, again at the start of phase 4 [D-167].
 
-Resolved: the API language is TypeScript on Node.js (D-139, 2026-12-20). The grid uses fixed shading steps (D-124, 2026-12-19). The name is Wellspent (D-146, 2026-12-22).
+Resolved: the API language is TypeScript on Node.js (D-139, 2026-12-20). The grid uses fixed shading steps (D-124, 2026-12-19). The name is Wellspent (D-146, 2026-12-22). The tab running the timer going out of date, and tags that can't be read, are drawn (D-170, 2026-12-22).
 
 ---
 

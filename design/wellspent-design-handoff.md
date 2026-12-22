@@ -24,6 +24,7 @@ If the prototype and this file ever differ, the prototype is right about looks a
 
 These parts of it are stand-ins:
 
+- Open a new tab (4.15) shows the new tab in place of the old one.
 - Export and Change email don't do anything real, and Microsoft's sign-in page is skipped.
 - Its Import and Export buttons in Settings, and the words "so keep a copy", aren't built (4.8, D-168).
 - The chime is a placeholder. Keep yours (D-112).
@@ -103,6 +104,7 @@ The reasons, the alternatives and what each one replaces are in `decisions-log-a
 | D-167 | Task names and notes are stored as typed, for now | Settled for now, looked at again at the start of phase 4 |
 | D-168 | Export waits for phase 3, and there's no Import | Settled |
 | D-169 | Small rules: focus after a delete, tucked tags, short sessions without a name, plain text | Settled |
+| D-170 | What the tab with the timer shows when it goes out of date, and what the tag list shows while tags can't be read | Settled |
 
 ---
 
@@ -218,6 +220,8 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 | `not-loading` | Sessions can't be loaded. Try again works |
 | `not-saving`, `not-saved-yet`, `not-restored`, `ended-by-itself` | The other lines that can show under the card |
 | `other-tab`, `other-tab-stuck`, `old-tab`, `updating` | Another tab has the timer, it isn't answering, this tab is out of date, an update is waiting |
+| `timer-tab-old`, `timer-tab-old-done` | The tab with the timer goes out of date: before and after something there needs saving |
+| `tags-fixed`, `tags-not-loading` | The tag list while tags can't be read: with the tag's name known, and not known |
 | `no-page` | A page that doesn't exist |
 | `sidebar` | The sidebar open in a narrow window. Make the window narrower than 796 px |
 | `tag` | A tag's page |
@@ -234,7 +238,7 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 
 - From the top: Wellspent, Today with today's total (blank until you finish something), History, the tags with their time today (blank if none), then New tag and the Settings icon at the bottom.
 - While a session or break is under way and you're on another page, Today shows the clock instead of the total.
-- Pop-out and distraction-free are two icon buttons at the top right of every page, unless this tab doesn't have the timer (4.15).
+- Pop-out and distraction-free are two icon buttons at the top right of every page, unless this tab doesn't have the timer. The pop-out icon also goes when the tab with the timer is out of date (4.15).
 - For narrow windows, see 4.14.
 
 ### 4.2 The card
@@ -323,6 +327,9 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 - Tags unused for a month (30 days) move under "Show 8 more". Using one brings it back. A new tag doesn't tuck away before its first 30 days are over (D-169).
 - On the card, the pill or T opens "Find or add a tag". It lists your tags with a check on the current one, then "No tag". Typing also finds the tucked ones, and offers to add what you typed if there's no such tag. Enter takes the first in the list.
 - 30 tags at most. At 30, New tag goes away, and the list on the card says "You can have up to 30 tags."
+- **While tags can't be read**, the tag on the card stays, and the list is one line: "Tags can't be changed right now." No search field and no tags. It opens and closes as usual, and works the same in a finished row.
+- The tag keeps the name it was last read with. If its name was never read, it says "Tag". With no tag chosen it still says "Add a tag".
+- In that case a tag's own page can't be renamed or deleted, and its options button goes.
 
 ### 4.8 Settings
 
@@ -399,6 +406,7 @@ One quiet line, in the same place each time: under the card on Today, under the 
 | Nothing finished yet today, no streak | Only the card | As usual |
 | Loading takes more than half a second | "Loading your sessions" | The same |
 | Sessions can't be loaded | "Your sessions can't be loaded right now." and Try again | The same |
+| The tab with the timer is out of date | See 4.15 | The same line as Today |
 | Nothing can be saved on this device | "Your sessions aren't being saved right now." and Try again | The same |
 | The last session couldn't be saved | "Your last session isn't saved yet. Keep this tab open." and Try again | The same |
 | The saved timer couldn't be read | "Couldn't restore your last timer." | Nothing |
@@ -412,7 +420,7 @@ One quiet line, in the same place each time: under the card on Today, under the 
 - Until something is finished, Today has no Finished heading and no total, in the header or the sidebar.
 - Someone new has no tags, so the sidebar shows only Today, History, New tag and Settings.
 - The timer works in every one of these. Sessions finished while the rest can't be loaded or saved are kept, and join them once that works again.
-- While sessions can't be loaded, the sidebar leaves out the tags and New tag.
+- While sessions can't be loaded, the sidebar leaves out the tags and New tag. In a tab that went out of date it keeps the tags it last read, without their times.
 
 ### 4.14 Narrow windows
 
@@ -439,6 +447,19 @@ One tab has the timer. In any other, this takes the timer's place on the card:
 - In the last two, sessions can't be read. Today hides its list, and History says "Reload this tab to see your sessions." or "Close other Wellspent tabs to see your sessions."
 - The pop-out and distraction-free icons are hidden, and the keys do nothing.
 - How tabs hand over the timer doesn't change (D-81, D-88, D-89, D-95).
+
+**When the tab with the timer goes out of date**, it keeps the timer and the card stays as it is. One line shows under the card, and under the title on History and tag pages:
+
+| When | Line | Button |
+|---|---|---|
+| Nothing here is waiting to be saved | "Wellspent was updated. Reload this tab and your timer carries on." | Reload tab |
+| Something here couldn't be saved: a start, pause, stop or finished session, or a change to a name, note or preset | "This tab can't save your time. Press Use here in a new one." | Open a new tab |
+
+- **Reload tab** loses nothing, because everything is saved up to that point. If another tab was waiting, it takes the timer, and this one offers Use here.
+- **Open a new tab** opens Wellspent in a new tab, which offers Use here. That moves the timer and everything unsaved (D-89). This tab then says "Reload this tab to use the timer here."
+- While the second line shows, closing or reloading this tab asks first, with the browser's own message.
+- The line doesn't fade while the clock runs.
+- Today hides its total and its list, except for sessions finished in this tab since. The pop-out closes and its icon goes. Distraction-free and all the keys still work.
 
 ### 4.16 Accounts, for phase 3
 
@@ -533,8 +554,6 @@ The spec has these and the design doesn't. Don't make them up: each gets designe
 
 | What | Before |
 |---|---|
-| The tab with the timer goes out of date, because a newer version opened in another tab | R4 |
-| The tag pill and its list while tags can't be read | R4 |
 | A session dated after today (you flew west) | R7 |
 | A tag's own streak when today doesn't count yet | R8 |
 | Settings while settings can't be read | R9 |
@@ -551,7 +570,7 @@ Each slice is one pull request into `main`, like the ones before it (D-45), and 
 | **R1 Data** | Everything in section 5 except sync | 5, 4.4 | | Old sessions and a running version 3 timer still load, and the new fields survive a reload. Nothing looks different yet |
 | **R2 Shell** | New colors and type, the 640 px column, the new sidebar and page names, addresses, touch sizes, narrow windows. Old pages sit inside it. Until R8, a tag opens the old Stats page filtered to it | 3, 4.1, 4.14, 4.17 | `ready`, `sidebar`, `no-page` | Every old feature still works in the new frame at any width, and the contrast test passes |
 | **R3 Today** | The card, focus and break, Stop, the Finished list, going quiet, empty days. The footer goes | 4.2, 4.5, 4.11, 4.13 | `ready`, `focus`, `break`, `stopped-early`, `stopped-late`, `first-visit`, `new-morning` | A full round runs from the card, long break included, starting from an empty app |
-| **R4 Tabs and trouble** | The card without a timer, and every line in 4.13 | 4.13, 4.15 | `other-tab`, `other-tab-stuck`, `old-tab`, `updating`, `not-loading`, `not-saving`, `not-saved-yet`, `not-restored`, `ended-by-itself` | The old tests for tabs, saving and restoring pass with the new words |
+| **R4 Tabs and trouble** | The card without a timer, the tab with the timer going out of date, tags that can't be read, and every line in 4.13 | 4.7, 4.13, 4.15 | `other-tab`, `other-tab-stuck`, `old-tab`, `updating`, `timer-tab-old`, `timer-tab-old-done`, `tags-fixed`, `tags-not-loading`, `not-loading`, `not-saving`, `not-saved-yet`, `not-restored`, `ended-by-itself` | The old tests for tabs, saving and restoring pass with the new words |
 | **R5 Presets** | The panel, renaming, limits, reordering, Undo, "Just this once" | 4.2, 4.3, 4.11 | `presets`, `presets-many`, `length-once`, `break-once` | The old buttons, dialog and time popover are gone |
 | **R6 Notes** | Notes under the card and under finished rows. Renaming and deleting a finished session | 4.4, 4.5 | `notes`, `notes-tucked`, `session-edit` | Every rule in 4.4 and 4.5 has a test |
 | **R7 History** | Replaces Stats: the sentence, bars, grid with arrows, the year's total and the list | 4.5, 4.6, 4.13 | `history`, `history-note`, `history-earlier`, `history-first` | The numbers match the old Stats page for the same sessions |
