@@ -15,6 +15,7 @@ import {
   toronto,
 } from '../testing/logHarness.ts'
 import { ADDED_AT } from '../testing/presets.ts'
+import { AZ_104 } from '../testing/tags.ts'
 import { toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import { DB_NAME, DB_VERSION, type LogbookStorage, openLogbook, type StepToSave, TIMER_KEY } from './db.ts'
@@ -24,6 +25,10 @@ import {
   type OpenEvents,
   PERSIST_RETRY_MS,
   STORAGE_WORDS,
+  type StorageStatus,
+  timerPageMessage,
+  type TimerPagePhase,
+  type Unsaved,
   unsavedMessage,
 } from './sessionLog.ts'
 
@@ -245,6 +250,36 @@ describe("Today's total (D-82)", () => {
     h.timer.tick()
     await h.log.settled()
     expect(h.log.getSnapshot()).toMatchObject({ todaySeconds: 0, todaySessions: 0 })
+  })
+
+  it("each tag's time today comes from the same read, and changes when the date does with no new read (handoff 4.1)", async () => {
+    const tagged = (localDate: string, focusedSeconds: number): SessionRecord => ({ ...sessionOn(crypto.randomUUID(), localDate, focusedSeconds), tagId: AZ_104.id })
+    await preload(tagged('2026-12-09', 3000), tagged('2026-12-10', 1500), sessionOn(crypto.randomUUID(), '2026-12-10', 900), tagged('2026-12-11', 1200))
+    const readSessions = vi.fn<LogbookStorage['readSessions']>()
+    const h = await openedTab({
+      at: toronto('2026-12-10', '21:00'),
+      open: async (events) => {
+        const storage = await openLogbook(events)
+        readSessions.mockImplementation(() => storage.readSessions())
+        return { ...storage, readSessions }
+      },
+    })
+    const times = () => [...(h.log.getSnapshot().tagSecondsToday ?? [])]
+    expect(times()).toEqual([[AZ_104.id, 1500]])
+    const reads = readSessions.mock.calls.length
+
+    // Ticks don't work it out again: it is the same map.
+    const before = h.log.getSnapshot().tagSecondsToday
+    h.clock.now += 5 * MINUTE
+    h.timer.tick()
+    await h.log.settled()
+    expect(h.log.getSnapshot().tagSecondsToday).toBe(before)
+
+    h.clock.now = toronto('2026-12-11', '00:00') + 30 * SECOND
+    h.timer.tick()
+    await h.log.settled()
+    expect(times()).toEqual([[AZ_104.id, 1200]])
+    expect(readSessions).toHaveBeenCalledTimes(reads)
   })
 
   /** Puts the timer, which has a break on offer, into a state at 23:50 or later on 2026-12-10. */
@@ -573,7 +608,7 @@ describe('an older tab steps aside for a newer version (D-85)', () => {
     expect(h.log.getSnapshot().todaySessions).toBeNull()
     expect(deviceStatus('stepped_aside')).toEqual({
       label: 'Not saving',
-      tooltip: 'Logbook was updated in another tab. Reload this tab to keep saving sessions.',
+      tooltip: 'Wellspent was updated in another tab. Reload this tab to keep saving sessions.',
       saving: false,
     })
     // The timer is exactly as it was: same snapshot, still running.
@@ -644,7 +679,7 @@ describe('an older tab steps aside for a newer version (D-85)', () => {
     expect(h.log.getSnapshot().todaySessions).toBeNull()
     expect(deviceStatus('closed_by_browser')).toEqual({
       label: 'Not saving',
-      tooltip: "This browser closed Logbook's storage. Reload this tab to keep saving sessions.",
+      tooltip: "This browser closed Wellspent's storage. Reload this tab to keep saving sessions.",
       saving: false,
     })
     expect(h.timer.getSnapshot()).toBe(timerBefore)
@@ -656,5 +691,44 @@ describe('an older tab steps aside for a newer version (D-85)', () => {
     expect(storage.saveStep).toHaveBeenCalledTimes(savesBefore)
     expect(await savedSessions()).toEqual([])
     expect(storageOf(h)).toEqual({ status: 'closed_by_browser', todaySeconds: null, unsaved: 'stopped' })
+  })
+})
+
+describe('the one message on the Today page (D-85, D-87, slice R2)', () => {
+  const CANT_OPEN = "This browser's storage can't be opened, so sessions aren't saved. The timer still works."
+  const UPDATED = 'Wellspent was updated in another tab. Reload this tab to keep saving sessions.'
+  const CLOSED = "This browser closed Wellspent's storage. Reload this tab to keep saving sessions."
+  const message = (status: StorageStatus, options: { unsaved?: Unsaved; restoreFailed?: boolean; phase?: TimerPagePhase } = {}) =>
+    timerPageMessage({ status, unsaved: options.unsaved ?? null, restoreFailed: options.restoreFailed ?? false }, options.phase ?? 'ready')
+
+  it.each([
+    ['opening', null],
+    ['upgrade_blocked', null],
+    ['ready', null],
+    ['unavailable', CANT_OPEN],
+    ['stepped_aside', UPDATED],
+    ['closed_by_browser', CLOSED],
+  ] as const)('in the tab with the timer, says when it isn’t saving (%s)', (status, words) => {
+    expect(message(status)).toBe(words)
+  })
+
+  it.each(['upgrading', 'out_of_date', 'elsewhere', 'loading'] as const)('says nothing about it where the timer isn’t (%s)', (phase) => {
+    for (const status of ['opening', 'upgrade_blocked', 'ready', 'unavailable', 'stepped_aside', 'closed_by_browser'] as const) {
+      expect(message(status, { phase })).toBeNull()
+    }
+  })
+
+  it('a session that isn’t saved is said alone, before anything else', () => {
+    for (const status of ['ready', 'unavailable', 'stepped_aside', 'closed_by_browser'] as const) {
+      expect(message(status, { unsaved: 'stopped', restoreFailed: true })).toBe(STORAGE_WORDS.stoppedSaving)
+      expect(message(status, { unsaved: 'retrying', restoreFailed: true })).toBe(STORAGE_WORDS.saveFailed)
+    }
+    // It shows in a tab without the timer too, as before.
+    expect(message('ready', { unsaved: 'stopped', phase: 'elsewhere' })).toBe(STORAGE_WORDS.stoppedSaving)
+  })
+
+  it('then that the last timer couldn’t be restored, only with the timer here', () => {
+    expect(message('ready', { restoreFailed: true })).toBe(STORAGE_WORDS.restoreFailed)
+    expect(message('ready', { restoreFailed: true, phase: 'loading' })).toBeNull()
   })
 })

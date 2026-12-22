@@ -111,11 +111,10 @@
 
   /* Sizes */
   --size-hit: 2.75rem; /* 44 px: minimum touch target */
-  --sidebar-width: 15rem; /* 240 px */
-  --rail-width: 4.5rem; /* 72 px: sidebar below 720 px (D-56) */
 
   /* Motion: subtle only, and turned off for reduced motion (global.css) */
   --duration-fast: 120ms;
+  --ease: cubic-bezier(0.3, 0.75, 0.2, 1); /* anything that moves (handoff 3.4) */
 }
 
 /* Accent and break are lighter in the dark theme so they keep their contrast. */

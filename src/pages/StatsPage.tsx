@@ -1,4 +1,6 @@
 import { type ReactNode, type Ref, type RefObject, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { HistoryIcon, TagPageIcon } from '../components/icons.tsx'
+import { PageHeader } from '../components/PageHeader.tsx'
 import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { ALL_TAGS, type TagFilter } from '../stats/filter.ts'
 import { type HeatYearPick, heatMapView } from '../stats/heatMapView.ts'
@@ -20,7 +22,6 @@ import type { PickerListEvent } from '../timer/pickerList.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { StatsHeatMap } from './StatsHeatMap.tsx'
 import { type PickerIds, PickerPanel, PickerPill, type PickerWords } from './TagPicker.tsx'
-import { usePageTitle } from './usePageTitle.ts'
 import './StatsPage.css'
 
 // --- The tag filter (D-130) -------------------------------------------------
@@ -239,10 +240,12 @@ export function StatsStreaks({ streak, longestStreak, completionRate, countedSes
 // --- The page -----------------------------------------------------------------
 
 export interface StatsPageContentProps {
+  /** On a tag's page, the tag's name, which is the title; otherwise the page is History. */
+  readonly tagName?: string
   /** Nothing to show yet but the title (statsPageLoading). */
   readonly loading: boolean
   readonly view: StatsPageView
-  /** The tag filter, shown with the numbers. */
+  /** The tag filter, shown with the numbers; none on a tag's page. */
   readonly filter: ReactNode
   /** The heat map, under the chart and the streak list (slice 15). */
   readonly heatMap: ReactNode
@@ -258,17 +261,16 @@ export interface StatsPageContentProps {
  * when there are no sessions, the totals, Last 7 days, the streak list and
  * the heat map.
  */
-export function StatsPageContent({ loading, view, filter, heatMap, spoken }: StatsPageContentProps) {
+export function StatsPageContent({ tagName, loading, view, filter, heatMap, spoken }: StatsPageContentProps) {
   const shown = loading || view.state === 'unreadable' ? null : view
   return (
     <div className="stats-page">
-      <header className="stats-header">
-        <div className="stats-heading">
-          <h1 className="page-title">{STATS_WORDS.title}</h1>
-          {shown?.state === 'empty' && <p className="stats-empty">{shown.message}</p>}
-        </div>
-        {shown !== null && filter}
-      </header>
+      <div>
+        <PageHeader title={tagName ?? STATS_WORDS.title} icon={tagName === undefined ? <HistoryIcon size={26} /> : <TagPageIcon size={26} />}>
+          {shown !== null && filter}
+        </PageHeader>
+        {shown?.state === 'empty' && <p className="stats-empty">{shown.message}</p>}
+      </div>
 
       {/* Read out from the status region below when it appears. */}
       {!loading && view.state === 'unreadable' && (
@@ -304,8 +306,18 @@ export function StatsPageContent({ loading, view, filter, heatMap, spoken }: Sta
   )
 }
 
+/** A tag's page: the tag, and whether the tags can be read. */
+export interface StatsPageTag {
+  readonly tagId: string
+  readonly name: string
+  readonly readable: boolean
+}
+
 /**
- * The Stats page (spec 5; D-125, D-127, D-128, D-130, D-131, D-134). Display
+ * The old Stats page (spec 5; D-125, D-127, D-128, D-130, D-131, D-134), which
+ * is History, and with `tag` that tag's page until slice R7: the same numbers
+ * the filter gives for it, with no filter to change them. While the tags can't
+ * be read, a tag's page says it can't be shown, like the page itself. Display
  * only (D-69): every number and word comes from statsPage.ts, the filter's
  * picker from filterPicker.ts; this component renders them, holds the chosen
  * filter (each visit starts at All tags, D-125) and moves keyboard focus.
@@ -316,13 +328,15 @@ export function StatsPageContent({ loading, view, filter, heatMap, spoken }: Sta
  * worked out only when one of them changes, not at each second of a running
  * timer.
  */
-export function StatsPage() {
-  usePageTitle(STATS_WORDS.title)
+export function StatsPage({ tag }: { readonly tag?: StatsPageTag }) {
   const log = useSessionLog()
   const { getSnapshot: logSnapshot, subscribe: subscribeLog } = useSessionLogSource()
   const today = useTimer().snapshot.view.today
-  const [filter, setFilter] = useState<TagFilter>(ALL_TAGS)
-  const { sessions, tags, lastReadTags } = log
+  const [picked, setFilter] = useState<TagFilter>(ALL_TAGS)
+  const tagId = tag?.tagId
+  const filter = useMemo<TagFilter>(() => (tagId === undefined ? picked : { kind: 'tag', tagId }), [tagId, picked])
+  const { tags, lastReadTags } = log
+  const sessions = tag?.readable === false ? null : log.sessions
   const view = useMemo(() => statsPageView({ sessions, today, filter, tags, lastReadTags }), [sessions, today, filter, tags, lastReadTags])
   const loading = statsPageLoading(log)
 
@@ -409,12 +423,13 @@ export function StatsPage() {
   const picker = view.state === 'unreadable' ? null : currentFilterPicker(storedPicker, view.filter)
   return (
     <StatsPageContent
+      tagName={tag?.name}
       loading={loading}
       view={view}
       spoken={spoken}
       heatMap={heatMap === null ? null : <StatsHeatMap view={heatMap} onYear={onHeatYear} />}
       filter={
-        view.state === 'unreadable' ? null : (
+        view.state === 'unreadable' || tag !== undefined ? null : (
           <FilterControl
             filter={view.filter}
             picker={picker === null ? null : filterPickerView(picker, view.filter)}

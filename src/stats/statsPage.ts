@@ -18,9 +18,9 @@ import { ALL_TAGS, filterSessions, resolveTagFilter, type TagFilter } from './fi
 import { type StreakState, streaks } from './streaks.ts'
 import { formatTotal, spokenTotal } from './today.ts'
 
-/** Every word of the Stats page (D-128, D-130, D-131, D-134; mockup "Stats page options"). */
+/** Every word of the Stats page (D-128, D-130, D-131, D-134), which is called History now (handoff 4.6). */
 export const STATS_WORDS = {
-  title: 'Stats',
+  title: 'History',
   /** Only this shows, under the title, while the sessions can't be read (D-128, D-134). */
   unreadable: "Stats can't be shown in this tab right now.",
   /** Under the title while there are no sessions at all, whatever the filter (D-134). */

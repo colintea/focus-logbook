@@ -1,23 +1,18 @@
-import { Route, Routes } from 'react-router'
 import { AlertsProvider } from './alerts/AlertsProvider.tsx'
-import { Sidebar } from './components/Sidebar.tsx'
-import { NotFoundPage } from './pages/NotFoundPage.tsx'
 import { PopOutProvider } from './popout/PopOutProvider.tsx'
-import { SettingsPage } from './pages/SettingsPage.tsx'
-import { StatsPage } from './pages/StatsPage.tsx'
-import { TagsPage } from './pages/TagsPage.tsx'
-import { TimerPage } from './pages/TimerPage.tsx'
+import { Shell } from './shell/Shell.tsx'
 import { SessionLogProvider } from './storage/SessionLogProvider.tsx'
 import { TimerProvider } from './timer/TimerProvider.tsx'
 import './App.css'
 
 /**
- * The app shell: sidebar plus the current page (D-54). main.tsx wraps it in a
- * BrowserRouter; the smoke test wraps it in a StaticRouter.
+ * The app: the shell with its sidebar and pages (src/shell), inside what every
+ * page shares. main.tsx wraps it in a BrowserRouter; the smoke test wraps it
+ * in a StaticRouter.
  *
  * TimerProvider sits around every page, so a running timer carries on while
  * another page is open. SessionLogProvider saves its counted sessions, and
- * gives the sidebar its status and the timer footer Today's total (D-82, D-85).
+ * gives the sidebar and the pages the times worked out from them (D-82).
  * PopOutProvider holds the pop-out mini timer above the pages, so it keeps
  * working while another page is open (D-120). AlertsProvider plays the chime
  * and shows the notification when a run ends (D-111 to D-113), none while
@@ -29,18 +24,7 @@ function App() {
       <SessionLogProvider>
         <PopOutProvider>
           <AlertsProvider>
-            <div className="app">
-              <Sidebar />
-              <main className="app-main">
-                <Routes>
-                  <Route path="/" element={<TimerPage />} />
-                  <Route path="/stats" element={<StatsPage />} />
-                  <Route path="/tags" element={<TagsPage />} />
-                  <Route path="/settings" element={<SettingsPage />} />
-                  <Route path="*" element={<NotFoundPage />} />
-                </Routes>
-              </main>
-            </div>
+            <Shell />
           </AlertsProvider>
         </PopOutProvider>
       </SessionLogProvider>

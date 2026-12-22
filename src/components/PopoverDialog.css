@@ -142,7 +142,7 @@
 .popover-dialog[data-variant='wide'] {
   --popover-control: var(--size-hit);
 
-  width: min(22.5rem, 100vw - var(--space-7));
+  width: min(22.5rem, 100% - var(--space-7));
   max-height: calc(100% - var(--space-7));
   overflow-y: auto;
   padding: var(--space-5);

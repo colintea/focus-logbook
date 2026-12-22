@@ -1,37 +1,80 @@
-.app {
-  display: grid;
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
-  min-height: 100vh;
-  min-height: 100dvh;
-}
+/* What every page shares. The frame around the pages is in src/shell. */
 
-.app-main {
+/*
+ * The start of a page: its 26 px icon and its title, always in the same place
+ * (handoff 3.2). What sits at the right of the title, the History page's tag
+ * filter, moves below it where there isn't room for both.
+ */
+.page-header {
   display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: var(--space-8) var(--space-9);
-}
-
-/* Placeholder pages: calm and centered. */
-.page-placeholder {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  text-align: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  margin-top: 17px;
 }
 
+/* One line of title makes 44 px. The space is the heading's own, so the title starts at the same height when the filter moves below it, or a long name takes two lines. */
+.page-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-block: calc((var(--size-hit) - var(--font-size-2xl) * var(--line-height-tight)) / 2);
+}
+
+.page-heading > svg {
+  flex: none;
+}
+
+/* A tag's name can be one long word: it breaks inside rather than push the page sideways (D-109). */
 .page-title {
+  min-width: 0;
   font-size: var(--font-size-2xl);
   font-weight: var(--font-weight-bold);
   letter-spacing: -0.02em;
   line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
 }
 
-.page-message {
+/* The page icons' own colors, in the sidebar and beside the title (handoff 3.1). */
+.today-icon {
+  color: var(--color-today);
+}
+
+.history-icon {
+  color: var(--color-history);
+}
+
+.quiet-icon {
   color: var(--color-text-secondary);
+}
+
+/* The line under a page's title (handoff 3.2). */
+.page-say {
+  margin-top: 14px;
+  color: var(--color-text-secondary);
+  font-size: 1.0625rem; /* 17 px */
+  line-height: 1.5;
+}
+
+/* A link that stands alone, as tall as a button; its words line up with the text above. */
+.page-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: var(--size-hit);
+  margin: 6px 0 0 -12px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .page-link:hover {
+    background-color: var(--color-hover);
+  }
 }
 
 /*
@@ -46,15 +89,4 @@
   background-color: var(--color-surface);
   color: var(--color-text-secondary);
   font-size: 0.875rem; /* 14 px */
-}
-
-/* Icon rail below 720 px (D-56). Keep the breakpoint in step with Sidebar.css. */
-@media (width < 720px) {
-  .app {
-    grid-template-columns: var(--rail-width) minmax(0, 1fr);
-  }
-
-  .app-main {
-    padding: var(--space-6) var(--space-5);
-  }
 }

@@ -1,5 +1,6 @@
 import { type FormEvent, type KeyboardEvent, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { BinIcon, PencilIcon } from '../components/icons.tsx'
+import { PageHeader } from '../components/PageHeader.tsx'
 import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
 import {
@@ -18,7 +19,6 @@ import {
   timerSessionOf,
 } from '../timer/tagsPage.ts'
 import { useTimer } from '../timer/useTimer.ts'
-import { usePageTitle } from './usePageTitle.ts'
 import './TagsPage.css'
 
 const NEW_MESSAGE_ID = 'tags-new-message'
@@ -243,7 +243,6 @@ function RowContent({ row, dispatch, pencils, bins, renameField, keep }: RowProp
  * edit whose row another tab removed closes while focus is still in it.
  */
 export function TagsPage() {
-  usePageTitle(TAGS_PAGE_WORDS.title)
   const log = useSessionLog()
   const { getSnapshot: logSnapshot, subscribe: subscribeLog } = useSessionLogSource()
   const { addTag, renameTag, deleteTag, readSessionTag } = useSessionLogActions()
@@ -320,10 +319,10 @@ export function TagsPage() {
 
   return (
     <div className="tags-page">
-      <header>
-        <h1 className="page-title">{TAGS_PAGE_WORDS.title}</h1>
+      <div>
+        <PageHeader title={TAGS_PAGE_WORDS.title} />
         {view.count !== null && <p className="tags-count">{view.count}</p>}
-      </header>
+      </div>
 
       {!view.loading && (
         <div className="tags-body">

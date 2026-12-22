@@ -76,7 +76,7 @@ button {
 }
 
 /*
- * Tooltips, for the sidebar and the timer. Hidden visually (screen readers can
+ * Tooltips, for the buttons at the top, the sidebar's Settings and the pages. Hidden visually (screen readers can
  * still read them unless they are aria-hidden) until the trigger is hovered or
  * has keyboard focus. Above the trigger by default. The trigger needs
  * position: relative.
@@ -133,10 +133,12 @@ button {
   }
 }
 
+/* Nothing moves with reduced motion (spec 6.3). */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
+    animation: none !important;
     transition: none !important;
   }
 }

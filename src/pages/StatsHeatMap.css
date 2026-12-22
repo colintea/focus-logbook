@@ -2,11 +2,11 @@
  * The heat map (spec 5; D-37, D-124, D-126, D-132, D-134, D-136). Sizes
  * follow the approved mockup: 12 px squares 3 px apart, a 28 px weekday
  * column (13 px with one-letter labels in a 54-week year) and a 6 px gap, so
- * the heat map is 826 px in every year and lines up with the page's column.
- * Colors come from tokens only.
+ * the heat map is 826 px in every year. Colors come from tokens only.
  *
- * Below 826 px only its box scrolls sideways (D-128); the box adds no Tab
- * stop, since the grid is one.
+ * The page's column is 600 px, so its box scrolls sideways, and only the box
+ * (D-128), until slice R7 redraws it; the box adds no Tab stop, since the
+ * grid is one.
  */
 
 /* --- The head row: ‹ year ›, and the legend at the right (D-132) ------------ */
@@ -80,7 +80,7 @@
 /*
  * Only this box scrolls sideways (D-128). It reaches 5 px past the column on
  * each side and pads that back, so a focus ring on a day at an edge isn't
- * cut off while the heat map itself stays on the 826 px column. Positioned,
+ * cut off while the heat map itself starts on the page's column. Positioned,
  * so nothing absolutely placed inside can escape it and widen the page.
  */
 .heat-box {

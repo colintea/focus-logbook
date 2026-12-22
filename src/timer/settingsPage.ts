@@ -28,6 +28,9 @@ import { type SettingName, type Settings, SETTINGS_WORDS, settingsInEffect } fro
 /** The words of the Settings page (spec 6.7, D-116). The messages are SETTINGS_WORDS'. */
 export const SETTINGS_PAGE_WORDS = {
   title: 'Settings',
+  /** The section with the theme button, which isn't one of the settings below: its choice is the browser's own (D-53). */
+  appearance: 'Appearance',
+  theme: 'Theme',
 } as const
 
 /** Each setting's row: its name and its description (spec 6.7, D-116). */

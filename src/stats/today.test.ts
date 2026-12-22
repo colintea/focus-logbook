@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { minutes, sessionOn } from '../testing/sessions.ts'
-import { formatTotal, spokenTotal, todaySessionCount, todayTotalSeconds } from './today.ts'
+import { AZ_104, READING_DELETED, WRITING } from '../testing/tags.ts'
+import { usableSessions } from './sessions.ts'
+import { statsPageView } from './statsPage.ts'
+import { formatTotal, spokenTotal, tagSecondsOn, todaySessionCount, todayTotalSeconds } from './today.ts'
 
 /** A valid session on `localDate`, focused for `focusedSeconds` in one stretch from `start` (UTC). */
 const session = (localDate: string, focusedSeconds: number, start?: string) => sessionOn(localDate, { focusedSeconds, start })
@@ -50,6 +53,87 @@ describe("today's total (spec 6.2, D-82, D-135)", () => {
     const sessions = [session('2026-12-10', minutes(25), '2026-12-10T14:00:00.000Z'), session('2026-12-09', minutes(25), '2026-12-10T14:00:00.000Z')]
 
     expect(todayTotalSeconds(sessions, '2026-12-10')).toBe(minutes(25))
+  })
+})
+
+describe("each tag's time today, beside it in the sidebar (handoff 4.1)", () => {
+  const TODAY = '2026-12-10'
+  const TAGS = [AZ_104, WRITING]
+  /** One stretch of `focused` minutes from a UTC time on the 10th or later, with a tag. */
+  const tagged = (tagId: string | null, focused: number, start: string, options: { localDate?: string; deleted?: boolean } = {}) =>
+    sessionOn(options.localDate ?? TODAY, { focusedSeconds: minutes(focused), start, tagId, deleted: options.deleted })
+
+  /** What Today says on the old Stats page with this tag chosen in the filter. */
+  function todayOnStatsPage(sessions: Parameters<typeof tagSecondsOn>[0], tagId: string): string {
+    const view = statsPageView({ sessions: sessions as never, today: TODAY, filter: { kind: 'tag', tagId }, tags: TAGS, lastReadTags: TAGS })
+    if (view.state === 'unreadable') {
+      throw new Error('Expected readable sessions.')
+    }
+    expect(view.filter.filter).toEqual({ kind: 'tag', tagId })
+    return view.totals.find((total) => total.key === 'today')?.text ?? ''
+  }
+
+  it.each([
+    ['one session', [tagged(AZ_104.id, 25, '2026-12-10T14:00:00.000Z')], '25m', '0m'],
+    [
+      'two that overlap: the time counts once',
+      [tagged(AZ_104.id, 25, '2026-12-10T14:00:00.000Z'), tagged(AZ_104.id, 30, '2026-12-10T14:10:00.000Z')],
+      '40m',
+      '0m',
+    ],
+    [
+      'two of different tags that overlap: each keeps its own time',
+      [tagged(AZ_104.id, 25, '2026-12-10T14:00:00.000Z'), tagged(WRITING.id, 30, '2026-12-10T14:10:00.000Z')],
+      '25m',
+      '30m',
+    ],
+    [
+      'a deleted session',
+      [tagged(AZ_104.id, 25, '2026-12-10T14:00:00.000Z'), tagged(AZ_104.id, 50, '2026-12-10T15:00:00.000Z', { deleted: true })],
+      '25m',
+      '0m',
+    ],
+    [
+      'one from yesterday',
+      [tagged(AZ_104.id, 50, '2026-12-09T15:00:00.000Z', { localDate: '2026-12-09' }), tagged(WRITING.id, 25, '2026-12-10T14:00:00.000Z')],
+      '0m',
+      '25m',
+    ],
+    [
+      'one that started at 23:55 last night in Toronto and ended today',
+      [tagged(AZ_104.id, 25, '2026-12-10T04:55:00.000Z', { localDate: '2026-12-09' })],
+      '0m',
+      '0m',
+    ],
+    [
+      'one that started at 23:55 tonight and ended tomorrow',
+      [tagged(AZ_104.id, 25, '2026-12-11T04:55:00.000Z')],
+      '25m',
+      '0m',
+    ],
+    [
+      'one whose tag was deleted, and one without a tag',
+      [tagged(READING_DELETED.id, 25, '2026-12-10T14:00:00.000Z'), tagged(null, 25, '2026-12-10T15:00:00.000Z'), tagged(WRITING.id, 20, '2026-12-10T16:00:00.000Z')],
+      '0m',
+      '20m',
+    ],
+  ] as const)('is the old Stats page’s Today for that tag: %s', (_name, saved, az, writing) => {
+    // Checked first, as the session log keeps them: deleted ones are out.
+    const sessions = usableSessions(saved).sessions
+    const seconds = tagSecondsOn(sessions, TODAY)
+    for (const [tag, text] of [[AZ_104, az], [WRITING, writing]] as const) {
+      expect(formatTotal(seconds.get(tag.id) ?? 0)).toBe(text)
+      expect(todayOnStatsPage(sessions, tag.id)).toBe(text)
+    }
+  })
+
+  it('sums seconds before rounding, and has no entry for a tag without time today', () => {
+    const sessions = [
+      sessionOn(TODAY, { focusedSeconds: minutes(15, 30), start: '2026-12-10T14:00:00.000Z', tagId: AZ_104.id }),
+      sessionOn(TODAY, { focusedSeconds: minutes(15, 30), start: '2026-12-10T15:00:00.000Z', tagId: AZ_104.id }),
+    ]
+    expect([...tagSecondsOn(sessions, TODAY)]).toEqual([[AZ_104.id, minutes(31)]])
+    expect(tagSecondsOn(sessions, '2026-12-11').size).toBe(0)
   })
 })
 

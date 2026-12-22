@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
 // Our own simple line icons (spec 6.3: no icon library). They draw in
 // currentColor, so they follow the surrounding text color and both themes,
@@ -26,53 +26,7 @@ function Icon({ className, children }: IconProps & { children: ReactNode }) {
   )
 }
 
-/** The Logbook mark: a clock face whose hands, at 3 o'clock, form an L. */
-export function LogbookMark({ className }: IconProps) {
-  return (
-    <Icon className={className}>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5h5" />
-    </Icon>
-  )
-}
-
-export function TimerIcon({ className }: IconProps) {
-  return (
-    <Icon className={className}>
-      <circle cx="12" cy="13" r="8" />
-      <path d="M12 9v4l2.5 2.5M9.5 2.5h5" />
-    </Icon>
-  )
-}
-
-export function StatsIcon({ className }: IconProps) {
-  return (
-    <Icon className={className}>
-      <path d="M5 20v-7M12 20V5M19 20v-11" />
-    </Icon>
-  )
-}
-
-export function TagsIcon({ className }: IconProps) {
-  return (
-    <Icon className={className}>
-      <path d="M3 12V4h8l10 10-8 8L3 12z" />
-      <circle cx="7.5" cy="7.5" r="1.2" />
-    </Icon>
-  )
-}
-
-export function SettingsIcon({ className }: IconProps) {
-  return (
-    <Icon className={className}>
-      <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" />
-      <circle cx="16" cy="6" r="2" />
-      <circle cx="10" cy="12" r="2" />
-      <circle cx="18" cy="18" r="2" />
-    </Icon>
-  )
-}
-
+/** The theme button in the dark theme: switch to light. */
 export function SunIcon({ className }: IconProps) {
   return (
     <Icon className={className}>
@@ -82,6 +36,7 @@ export function SunIcon({ className }: IconProps) {
   )
 }
 
+/** The theme button in the light theme: switch to dark. */
 export function MoonIcon({ className }: IconProps) {
   return (
     <Icon className={className}>
@@ -90,49 +45,106 @@ export function MoonIcon({ className }: IconProps) {
   )
 }
 
-/** A laptop: sessions are saved on this device (D-57). */
-export function DeviceIcon({ className }: IconProps) {
+/**
+ * The icons of the shell (handoff 3.5): the pages', 18 px in the sidebar and
+ * 26 px beside the page's title, drawn on an 18-unit grid. Each has the line
+ * weight the prototype gives it.
+ */
+type PageIconProps = { size?: 18 | 26 }
+
+function PageIcon({ className, size = 18, strokeWidth, children }: PageIconProps & IconProps & { strokeWidth: number; children: ReactNode }) {
   return (
-    <Icon className={className}>
-      <rect x="4" y="5" width="16" height="11" rx="1.5" />
-      <path d="M2.5 19h19" />
-    </Icon>
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
   )
 }
 
-/**
- * The same laptop struck through: sessions aren't being saved (D-85). A mask
- * cuts a gap in the laptop either side of the slash so the slash reads as its
- * own stroke at 18 px; the mask's id is unique per icon on the page.
- */
-export function NotSavingIcon({ className }: IconProps) {
-  const maskId = useId()
+/** Today: a sun with eight rays, in the today color (App.css). */
+export function TodayIcon({ size }: PageIconProps) {
   return (
-    <Icon className={className}>
-      <mask id={maskId}>
-        <rect width="24" height="24" fill="white" stroke="none" />
-        <path d="M3 3l18 18" stroke="black" strokeWidth="4.4" />
-      </mask>
-      <g mask={`url(#${maskId})`}>
-        <rect x="4" y="5" width="16" height="11" rx="1.5" />
-        <path d="M2.5 19h19" />
-      </g>
-      <path d="M3 3l18 18" />
-    </Icon>
+    <PageIcon className="today-icon" size={size} strokeWidth={1.6}>
+      <circle cx="9" cy="9" r="3.4" fill="currentColor" />
+      <path d="M9 1.6v1.6M9 14.8v1.6M1.6 9h1.6M14.8 9h1.6M3.8 3.8l1.1 1.1M13.1 13.1l1.1 1.1M3.8 14.2l1.1-1.1M13.1 4.9l1.1-1.1" />
+    </PageIcon>
   )
 }
 
-/**
- * The pop-out button on the Timer page (D-119): a window with a small,
- * filled window in its lower right corner, the timer that floats above the
- * other apps.
- */
-export function PopOutIcon({ className }: IconProps) {
+/** History: four bars, in the history color (App.css). */
+export function HistoryIcon({ size }: PageIconProps) {
   return (
-    <Icon className={className}>
-      <rect x="3" y="4.5" width="18" height="15" rx="2" />
-      <rect x="12" y="11.5" width="6" height="5" rx="1" fill="currentColor" />
-    </Icon>
+    <PageIcon className="history-icon" size={size} strokeWidth={1.7}>
+      <path d="M3 15V9.5M7 15V3M11 15V7M15 15v-4" />
+    </PageIcon>
+  )
+}
+
+/** A tag's row and page. */
+export function TagPageIcon({ size }: PageIconProps) {
+  return (
+    <PageIcon className="quiet-icon" size={size} strokeWidth={1.5}>
+      <path d="M2.5 3.5v5l7 7 6-6-7-7h-5a1 1 0 0 0-1 1z" />
+      <circle cx="6" cy="6.2" r=".9" fill="currentColor" />
+    </PageIcon>
+  )
+}
+
+/** Settings: two sliders. It takes the color of what it's in, so the sidebar's turns to the text color on the Settings page. */
+export function SettingsIcon({ className, size }: PageIconProps & IconProps) {
+  return (
+    <PageIcon className={className} size={size} strokeWidth={1.6}>
+      <path d="M2.5 5.5h7M14 5.5h1.5M2.5 12.5H4M8.5 12.5h7" />
+      <circle cx="11.8" cy="5.5" r="2" />
+      <circle cx="6.2" cy="12.5" r="2" />
+    </PageIcon>
+  )
+}
+
+/** The sidebar's New tag. */
+export function NewTagIcon() {
+  return (
+    <PageIcon strokeWidth={1.6}>
+      <path d="M9 4v10M4 9h10" />
+    </PageIcon>
+  )
+}
+
+/** The buttons at the top of every page: 20 px, on a 20-unit grid. */
+function ToolIcon({ children }: { children: ReactNode }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
+      {children}
+    </svg>
+  )
+}
+
+/** Open the sidebar: a window with a column at its left. */
+export function SidebarIcon() {
+  return (
+    <ToolIcon>
+      <path d="M7.5 3.5v13" />
+    </ToolIcon>
+  )
+}
+
+/** Pop out (D-119): a window with a small, filled one in its lower right corner, the timer that floats above the other apps. */
+export function PopOutIcon() {
+  return (
+    <ToolIcon>
+      <rect x="10" y="9.5" width="5" height="4" rx=".8" fill="currentColor" />
+    </ToolIcon>
   )
 }
 
@@ -303,7 +315,7 @@ function SmallIcon({ className, size, strokeWidth, children }: IconProps & { siz
 }
 
 /**
- * The tag on the tag pill (D-101), the sidebar's Tags icon redrawn small:
+ * The tag on the tag pill (D-101):
  * 12 px in the chosen pill, 14 px beside "Add tag", as in the mockup, with
  * heavier lines so it holds up at that size.
  */

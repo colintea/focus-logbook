@@ -131,9 +131,11 @@
  * of the sessions and a persistent storage request never overlap.
  */
 
+import { APP_NAME } from '../appName.ts'
 import { leftOutWarning, usableSessions } from '../stats/sessions.ts'
 import type { CurrentStreak } from '../stats/streaks.ts'
 import { type TimerNumbers, timerNumbers } from '../stats/timerNumbers.ts'
+import { tagSecondsOn } from '../stats/today.ts'
 import {
   createTabCoordinator,
   type HandedOver,
@@ -234,6 +236,11 @@ export interface SessionLogSnapshot {
    * so "0 days" never shows while the sessions can't be read.
    */
   readonly streak: CurrentStreak | null
+  /**
+   * Today's seconds for each tag that has any, by tag ID (handoff 4.1): the
+   * times in the sidebar. Refreshed with todaySeconds, and null whenever it is.
+   */
+  readonly tagSecondsToday: ReadonlyMap<string, number> | null
   /** Why a counted session isn't saved, or null when there is none (or nothing tries to save). */
   readonly unsaved: Unsaved | null
   /** The saved timer couldn't be restored, so a fresh one was loaded; true until the next timer step (D-87). */
@@ -421,7 +428,7 @@ export const STORAGE_WORDS = {
   saveFailed: "Couldn't save this session in this browser. Trying again at the next step.",
   stoppedSaving: "This session wasn't saved because this tab has stopped saving. Reload it to save new sessions.",
   restoreFailed: "Couldn't restore the last timer.",
-  upgradeBlocked: 'Close other Logbook tabs to finish updating.',
+  upgradeBlocked: `Close other ${APP_NAME} tabs to finish updating.`,
   /** For screen readers, once the spinner shows. */
   loading: 'Loading the timer.',
 } as const
@@ -441,8 +448,26 @@ export function unsavedMessage(unsaved: Unsaved | null): string | null {
 }
 
 /**
+ * The message in the Today page's footer, or null for none. Never two at once:
+ * a session that isn't saved comes first (D-85), then a saved timer that
+ * couldn't be restored (D-87), then that this tab isn't saving at all, which
+ * is said only in the tab that runs the timer.
+ */
+export function timerPageMessage(log: Pick<SessionLogSnapshot, 'status' | 'unsaved' | 'restoreFailed'>, phase: TimerPagePhase): string | null {
+  const session = unsavedMessage(log.unsaved)
+  if (session !== null || phase !== 'ready') {
+    return session
+  }
+  if (log.restoreFailed) {
+    return STORAGE_WORDS.restoreFailed
+  }
+  const { saving, tooltip } = deviceStatus(log.status)
+  return saving ? null : tooltip
+}
+
+/**
  * What the Timer page shows (D-81, D-88, D-95):
- * - `upgrading`: the database upgrade waits for an older tab: "Close other Logbook tabs to finish updating."
+ * - `upgrading`: the database upgrade waits for an older tab: "Close other Wellspent tabs to finish updating."
  * - `out_of_date`: a newer version runs in another tab, so this tab never takes the timer: the reload message with Reload tab.
  * - `elsewhere`: another tab runs the timer: the notice with Use here.
  * - `loading`: no timer yet, until the saved one has been read; no input.
@@ -464,6 +489,15 @@ export function timerPagePhase(log: Pick<SessionLogSnapshot, 'status' | 'tab'>, 
 }
 
 /**
+ * Does a newer version run in another tab (D-95)? This one then keeps what it
+ * has on screen, but reads and saves nothing more until it is reloaded.
+ */
+export function isOutOfDate(log: Pick<SessionLogSnapshot, 'status' | 'tab'>): boolean {
+  // Stepped aside is set only for a newer version: the connection closed for its upgrade, or a database too new to open.
+  return log.tab === 'out_of_date' || log.status === 'stepped_aside'
+}
+
+/**
  * What decides whether the pop-out may be open in this tab and its button
  * shown (D-119, D-120): this tab runs the timer (the Timer page shows it),
  * and whether it is out of date (D-95). A tab running the timer that
@@ -473,8 +507,7 @@ export function timerPagePhase(log: Pick<SessionLogSnapshot, 'status' | 'tab'>, 
 export function popOutTabOf(log: Pick<SessionLogSnapshot, 'status' | 'tab'>, timerLoaded: boolean): PopOutTab {
   return {
     runsTimer: timerPagePhase(log, timerLoaded) === 'ready',
-    // Stepped aside is set only for a newer version: the connection closed for its upgrade, or a database too new to open.
-    outOfDate: log.tab === 'out_of_date' || log.status === 'stepped_aside',
+    outOfDate: isOutOfDate(log),
   }
 }
 
@@ -484,9 +517,10 @@ function hasStoppedSaving(status: StorageStatus): boolean {
 }
 
 /**
- * The sidebar status line (spec 6.3, D-57, D-85): its label, its tooltip and
- * which icon it shows (`saving`). "Not saving" has its own icon, so the icon
- * rail shows it without a tooltip.
+ * Whether sessions are being saved here (D-57, D-85): `saving`, and in words.
+ * Only the longer sentence shows for now, in the Today page's footer while
+ * this tab isn't saving (timerPageMessage); the label comes back on the
+ * Settings page (slice R9).
  */
 export function deviceStatus(status: StorageStatus): {
   readonly label: string
@@ -503,13 +537,13 @@ export function deviceStatus(status: StorageStatus): {
     case 'stepped_aside':
       return {
         label: 'Not saving',
-        tooltip: 'Logbook was updated in another tab. Reload this tab to keep saving sessions.',
+        tooltip: `${APP_NAME} was updated in another tab. Reload this tab to keep saving sessions.`,
         saving: false,
       }
     case 'closed_by_browser':
       return {
         label: 'Not saving',
-        tooltip: "This browser closed Logbook's storage. Reload this tab to keep saving sessions.",
+        tooltip: `This browser closed ${APP_NAME}'s storage. Reload this tab to keep saving sessions.`,
         saving: false,
       }
     default:
@@ -521,15 +555,23 @@ export function deviceStatus(status: StorageStatus): {
  * The saved sessions can't be read here (D-82, D-135): the list and every
  * number built from it are null, so they are hidden rather than wrong.
  */
-const SESSIONS_UNREAD = { sessions: null, todaySeconds: null, todaySessions: null, weekSeconds: null, streak: null } as const satisfies Partial<SessionLogSnapshot>
+const SESSIONS_UNREAD = {
+  sessions: null,
+  todaySeconds: null,
+  todaySessions: null,
+  weekSeconds: null,
+  streak: null,
+  tagSecondsToday: null,
+} as const satisfies Partial<SessionLogSnapshot>
 
 /**
  * Today's total, Sessions today, This week and the current streak (D-82,
- * D-121, D-137), from the checked sessions in memory (D-135), for `today`'s
- * local date. Called after each read and at a date change, never at a tick.
+ * D-121, D-137), and each tag's time today (handoff 4.1), from the checked
+ * sessions in memory (D-135), for `today`'s local date. Called after each
+ * read and at a date change, never at a tick.
  */
-function todayFrom(sessions: readonly SessionRecord[], today: string): TimerNumbers {
-  return timerNumbers(sessions, today)
+function todayFrom(sessions: readonly SessionRecord[], today: string): TimerNumbers & { readonly tagSecondsToday: ReadonlyMap<string, number> } {
+  return { ...timerNumbers(sessions, today), tagSecondsToday: tagSecondsOn(sessions, today) }
 }
 
 /** No other tabs: no locks, so this tab runs the timer uncoordinated and never sends its database version. */

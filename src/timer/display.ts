@@ -5,6 +5,7 @@
  * the results (D-69).
  */
 
+import { pageTitle } from '../appName.ts'
 import type { FocusOutcome } from './session.ts'
 import type { BreakOutcome, Step, TimerState, TimerView } from './timer.ts'
 import type { PresetLengths, TimerMode } from './validation.ts'
@@ -57,12 +58,12 @@ export function pausedLabel(view: Pick<TimerView, 'status'>): string | null {
   return view.status === 'paused' ? 'Paused' : null
 }
 
-/** The tab title on the timer screen when no timer has started (D-68). */
-export const IDLE_TITLE = 'Timer · Logbook'
+/** The tab title on the Today page when no timer has started (D-68). Every other page has its own name then (src/shell/pages.ts). */
+export const IDLE_TITLE = pageTitle('Today')
 
 /**
  * The browser tab title (D-68): "24:13 · Focus" while running,
- * "Paused · 24:13 · Focus" while paused, "Timer · Logbook" before a focus
+ * "Paused · 24:13 · Focus" while paused, "Today · Wellspent" before a focus
  * session or break starts.
  */
 export function tabTitle(view: Pick<TimerView, 'mode' | 'status' | 'remainingSeconds'>): string {

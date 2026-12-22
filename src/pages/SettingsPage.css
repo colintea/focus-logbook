@@ -12,13 +12,11 @@
   gap: 28px;
 }
 
-/* The sections, left-aligned, up to 560 px wide (D-116). */
+/* The sections, as wide as the page (D-116). */
 .settings-body {
   display: flex;
   flex-direction: column;
   gap: 36px;
-  width: 100%;
-  max-width: 35rem; /* 560 px */
 }
 
 /* While settings can't be read (D-114): the message above the greyed switches, as on the Tags page. */
@@ -203,6 +201,7 @@
  * link" artboard, and line the icon up with the description's text.
  */
 .settings-play {
+  position: relative; /* over the last line of the text above, which it reaches into, so all 44 px take a press */
   display: flex;
   align-items: center;
   gap: 6px;

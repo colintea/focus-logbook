@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 
 /** The pop-out as the rest of the app sees it (D-119, D-120). */
 export interface PopOutControls {
-  /** The Timer page shows the pop-out button (popOutButtonShown). */
+  /** The pages show the pop-out button at the top right (popOutButtonShown). */
   readonly buttonShown: boolean
   /** The pop-out is open. */
   readonly open: boolean

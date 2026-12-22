@@ -290,10 +290,10 @@ describe('the pop-out button (D-119)', () => {
     expect(popOutAllowed({ runsTimer: true, outOfDate: true })).toBe(false)
   })
 
-  it('reads "Pop out timer", and "Close pop-out" while the pop-out is open', () => {
-    expect(popOutButtonLabel(false)).toBe('Pop out timer')
-    expect(popOutButtonLabel(true)).toBe('Close pop-out')
-    expect(POP_OUT_WORDS.open).toBe('Pop out timer')
+  it('reads "Pop out", and "Close the pop-out" while the pop-out is open', () => {
+    expect(popOutButtonLabel(false)).toBe('Pop out')
+    expect(popOutButtonLabel(true)).toBe('Close the pop-out')
+    expect(POP_OUT_WORDS.open).toBe('Pop out')
   })
 })
 

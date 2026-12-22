@@ -1,23 +1,23 @@
 import { type ComponentType, Fragment, type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { PauseIcon, PlayIcon, PopOutIcon, SkipIcon, StopIcon } from '../components/icons.tsx'
+import { PauseIcon, PlayIcon, SkipIcon, StopIcon, TodayIcon } from '../components/icons.tsx'
+import { PageHeader } from '../components/PageHeader.tsx'
 import { PopoverDialog } from '../components/PopoverDialog.tsx'
 import { useStatusRegion } from '../components/useStatusRegion.ts'
-import { type PopOutControls, usePopOut } from '../popout/usePopOut.ts'
+import { usePopOut } from '../popout/usePopOut.ts'
+import { PAGE_WORDS } from '../shell/pages.ts'
 import { TIMER_STREAK_WORDS, timerStreakView } from '../stats/timerNumbers.ts'
 import { formatTotal, spokenTotal } from '../stats/today.ts'
-import { SPINNER_AFTER_MS, STORAGE_WORDS, type TimerPagePhase, timerPagePhase, unsavedMessage } from '../storage/sessionLog.ts'
+import { SPINNER_AFTER_MS, STORAGE_WORDS, timerPageMessage, type TimerPagePhase, timerPagePhase } from '../storage/sessionLog.ts'
 import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
 import { TAB_WORDS } from '../tabs/tabCoordinator.ts'
 import {
   BUTTON_FACES,
   dotStates,
   formatClock,
-  IDLE_TITLE,
   modeLabel,
   nextLineRuns,
   pausedLabel,
   progressLabel,
-  tabTitle,
   type TimerAction,
   type TimerButtonFace,
   timerControls,
@@ -32,7 +32,7 @@ import {
   presetStep,
   runPresetCommand,
 } from '../timer/presetScreen.ts'
-import { mainTabAfterPopOutSwitch, popOutButtonLabel } from '../timer/popOut.ts'
+import { mainTabAfterPopOutSwitch } from '../timer/popOut.ts'
 import { settingsInEffect } from '../timer/settings.ts'
 import { keyTargetOf, shortcutFor, shortcutHints } from '../timer/shortcuts.ts'
 import {
@@ -68,24 +68,6 @@ import { useTimer } from '../timer/useTimer.ts'
 import { PresetRow, type PresetRowHandle } from './PresetRow.tsx'
 import { TagPicker, type TagPickerHandle } from './TagPicker.tsx'
 import './TimerPage.css'
-
-/**
- * The pop-out button at the top right of the Timer page (D-119): "Pop out
- * timer", or "Close pop-out" while it is open, as its name and tooltip. It
- * isn't one of the timer's controls (D-77), so pressing it leaves focus
- * where it was.
- */
-function PopOutButton({ popOut }: { readonly popOut: PopOutControls }) {
-  const label = popOutButtonLabel(popOut.open)
-  return (
-    <button type="button" className="timer-popout has-tooltip" aria-label={label} data-open={popOut.open} onClick={popOut.toggle}>
-      <PopOutIcon />
-      <span className="tooltip tooltip-end tooltip-below" aria-hidden="true">
-        {label}
-      </span>
-    </button>
-  )
-}
 
 /** The icon beside each button label. */
 const ACTION_ICONS: { readonly [A in TimerAction]: ComponentType } = {
@@ -141,10 +123,9 @@ function ButtonFaces({ faces, current }: { faces: readonly TimerButtonFace[]; cu
  * The Keyboard shortcuts setting (D-115) is read from the session log at
  * each key press, so a change in another tab applies at once.
  *
- * The pop-out button sits at the top right (D-119); the pop-out itself is
- * drawn by PopOutProvider, above the pages, so it carries on while another
- * page is open. A preset switch made in the pop-out closes the edit popover
- * and the preset editor here (D-121).
+ * The pop-out is drawn by PopOutProvider, above the pages, so it carries on
+ * while another page is open. A preset switch made in it closes the edit
+ * popover and the preset editor here (D-121).
  *
  * Not here yet: Streak (phase 2).
  */
@@ -466,17 +447,13 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
 
   return (
     <>
-      {/* The pop-out button sits beside the chip row, on the right; the row keeps to the middle (D-119). */}
-      <div className="timer-top" data-popout={popOut?.buttonShown === true}>
-        <PresetRow
-          ref={presetRowHandle}
-          row={presetRow(state)}
-          editor={presetEditor}
-          editorView={presetEditor === null ? null : presetEditorView(presetEditor, state)}
-          onEvent={dispatchPreset}
-        />
-        {popOut?.buttonShown === true && <PopOutButton popOut={popOut} />}
-      </div>
+      <PresetRow
+        ref={presetRowHandle}
+        row={presetRow(state)}
+        editor={presetEditor}
+        editorView={presetEditor === null ? null : presetEditorView(presetEditor, state)}
+        onEvent={dispatchPreset}
+      />
       <div className="timer-main">
         <div className="timer-status">
           {paused !== null && <p className="timer-paused">{paused}</p>}
@@ -638,10 +615,10 @@ function useShownAfter(active: boolean, delayMs: number): boolean {
 }
 
 /** The words a phase announces in the page's status region, if any. */
-function phaseNotice(phase: TimerPagePhase, details: { restoreFailed: boolean; noAnswer: boolean; spinner: boolean }): string | null {
+function phaseNotice(phase: TimerPagePhase, details: { noAnswer: boolean; spinner: boolean }): string | null {
   switch (phase) {
     case 'ready':
-      return details.restoreFailed ? STORAGE_WORDS.restoreFailed : null
+      return null
     case 'upgrading':
       return STORAGE_WORDS.upgradeBlocked
     case 'out_of_date':
@@ -654,13 +631,14 @@ function phaseNotice(phase: TimerPagePhase, details: { restoreFailed: boolean; n
 }
 
 /**
- * The Timer page (spec 3.2, 6.2). The timer shows only while this tab runs
+ * The Today page (spec 3.2, 6.2), which holds the old timer until the card
+ * takes its place (slice R3). The timer shows only while this tab runs
  * it, and only once the saved timer has been read (D-88); until then the page
  * shows nothing, or a spinner if reading takes longer than 300 ms. In its
  * place the page says when a database upgrade waits for an older tab (D-88),
  * or that another tab runs the timer, with Use here (D-81). Which of these it
  * is comes from the session log (src/storage), as do Today's total and the
- * messages about saving and restoring (D-82, D-85, D-87).
+ * one message about saving or restoring (D-82, D-85, D-87).
  */
 export function TimerPage() {
   const { snapshot } = useTimer()
@@ -675,15 +653,9 @@ export function TimerPage() {
   // Use here was pressed, so focus follows into the timer when it arrives.
   const focusOnShowRef = useRef(false)
 
-  const title = ready ? tabTitle(view) : IDLE_TITLE
-  useEffect(() => {
-    document.title = title
-  }, [title])
-
-  const saveMessage = unsavedMessage(storage.unsaved)
-  const restoreFailed = ready && storage.restoreFailed
+  const message = timerPageMessage(storage, phase)
   const noAnswer = phase === 'elsewhere' && storage.tab === 'no_answer'
-  const notice = phaseNotice(phase, { restoreFailed, noAnswer, spinner })
+  const notice = phaseNotice(phase, { noAnswer, spinner })
 
   let main: ReactNode
   switch (phase) {
@@ -749,23 +721,15 @@ export function TimerPage() {
 
   return (
     <section className="timer" data-mode={ready ? view.mode : 'focus'} aria-labelledby="timer-heading">
-      <h1 id="timer-heading" className="visually-hidden">
-        Timer
-      </h1>
+      <PageHeader title={PAGE_WORDS.today} icon={<TodayIcon size={26} />} titleId="timer-heading" />
 
       {main}
 
       <footer className="timer-footer">
-        {/* Screen readers get these from the status regions below, once. */}
-        {restoreFailed && (
+        {/* A session that isn't saved (D-85), a timer that couldn't be restored (D-87), or a tab that isn't saving. Screen readers get it from the status region below, once. */}
+        {message !== null && (
           <p className="timer-message" aria-hidden="true">
-            {STORAGE_WORDS.restoreFailed}
-          </p>
-        )}
-        {/* A counted session that isn't saved (D-85). */}
-        {saveMessage !== null && (
-          <p className="timer-message" aria-hidden="true">
-            {saveMessage}
+            {message}
           </p>
         )}
         {/* Only where the shortcuts work: with the timer shown here (D-75, D-81), and while they are on (D-115). Today and Streak stay on the right. */}
@@ -817,7 +781,7 @@ export function TimerPage() {
         {spoken}
       </p>
       <p className="visually-hidden" role="status">
-        {saveMessage ?? ''}
+        {message ?? ''}
       </p>
       <p className="visually-hidden" role="status">
         {notice ?? ''}

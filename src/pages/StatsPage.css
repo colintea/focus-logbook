@@ -1,9 +1,9 @@
 /*
- * The Stats page (spec 5; D-37, D-128, D-130, D-131, D-134). Layout and sizes
- * follow the approved mockup C on the design canvas (row "Stats page options
- * (phase 2)"): the plain style of the Tags and Settings pages, one 826 px
- * column for the title and filter, the totals and the chart beside the
- * streak list. Colors come from tokens only.
+ * The old Stats page, which is History and a tag's page now (spec 5; D-37,
+ * D-128, D-130, D-131, D-134), until slice R7 redraws it. Sizes follow the
+ * approved mockup C on the design canvas (row "Stats page options (phase 2)"),
+ * in the 600 px column every page has: the totals take two rows, and the
+ * streak list sits under the chart. Colors come from tokens only.
  *
  * Nothing scrolls the page sideways at 320 px (D-128, WCAG 1.4.10): the
  * totals and the streak list shrink and wrap, and only the chart scrolls,
@@ -14,24 +14,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-7); /* 32 px between sections */
-  width: 100%;
-  max-width: 51.625rem; /* 826 px (D-37, D-134) */
 }
 
 /* --- The title and the tag filter ----------------------------------------- */
-
-/* The title at the left, the filter at the right, top-aligned; in a narrow window the filter wraps below, still at the right. */
-.stats-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.stats-heading {
-  min-width: 0;
-}
 
 /* With no sessions yet: one line under the title (D-134). */
 .stats-empty {
@@ -40,7 +25,7 @@
   font-size: 0.875rem; /* 14 px */
 }
 
-/* A long name wraps inside the pill (D-109) rather than push the page sideways. */
+/* At the right of the title, or below it in a narrow window. A long name wraps inside the pill (D-109) rather than push the page sideways. */
 .stats-filter {
   display: flex;
   min-width: 0;
@@ -77,10 +62,11 @@
 
 /* --- The totals row ---------------------------------------------------------- */
 
-/* Five totals between two lines; each at least 150 px, so they wrap in a narrow window. */
+/* Five totals between two lines; each at least 150 px, so they wrap, with a gap so a long one ("99h 59m") never touches the next. */
 .stats-totals {
   display: flex;
   flex-wrap: wrap;
+  column-gap: var(--space-4);
   border-top: 1px solid var(--color-line);
   border-bottom: 1px solid var(--color-line);
 }
@@ -105,9 +91,9 @@
   line-height: var(--line-height-tight);
 }
 
-/* --- The chart beside the streak list ------------------------------------- */
+/* --- The chart and the streak list ------------------------------------- */
 
-/* 436 + 48 + 342 = 826 px; in a narrow window the streak list wraps below the chart. */
+/* 436 + 48 + 342 = 826 px, more than the 600 px column, so the streak list wraps below the chart. */
 .stats-row {
   display: flex;
   flex-wrap: wrap;
