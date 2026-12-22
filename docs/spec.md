@@ -1,7 +1,7 @@
 # Wellspent — Specification
 
 **App name:** Wellspent ("Time well spent.") · **Repo:** `focus-logbook` (public, GitHub) [D-38, D-146]
-**Version:** 1.55
+**Version:** 1.57
 **Last updated:** 2026-12-22
 **Status:** Phases 0, 1 and 2 complete (2026-12-08, 2026-12-19 and 2026-12-20). The redesign (slices R1 to R12) comes before phase 3; phase status is tracked in section 13.
 **Design:** `design/` in the repo: `wellspent-design-handoff.md` (called "the handoff" here), a working prototype and pictures of every screen. The same screens to click through: https://claude.ai/artifact/9GcZgvhuqmdRLCGAvpJvSp#page-final. The old canvas (https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw) is kept as history.
@@ -9,7 +9,7 @@
 **What decides what** [D-145]:
 - **The handoff** decides what's on screen and how it behaves: layout, colors, sizes, motion and words. This spec doesn't repeat those; it names the handoff's section, like [handoff 4.3].
 - **This spec** decides what you can't see: how time is kept, which sessions count, streaks, saving, sync, security, accessibility and tests.
-- Four changes to the handoff were agreed on 2026-12-22, and they win over it: how notes follow a task name [D-147], how long Undo lasts [D-152], Export and Import [D-168], and when "Start a session" and "Work on this again" are hidden [D-172].
+- Five changes to the handoff were agreed on 2026-12-22, and they win over it: how notes follow a task name [D-147], how long Undo lasts [D-152], Export and Import [D-168], when "Start a session" and "Work on this again" are hidden [D-172], and what the task name's field does on Enter, on Esc and when a session ends [D-174].
 - If neither covers something, ask. Don't fill the gap.
 
 Any change to a rule here must be recorded in the decisions log (decision numbers in brackets, e.g. [D-07]). A copy lives in the repo as `docs/spec.md` so Claude Code can read it; keep both in sync. **New decision numbers are assigned in the project copy first**, then copied into the repo, so the two never reuse a number.
@@ -65,7 +65,7 @@ A session ends in one of three ways (stored as its `outcome`):
 
 On end: if focused time ≥ 15 min, save it; otherwise discard.
 
-- **Stopping before 15 minutes** resets the timer at once and offers Undo (3.8), which brings the session back, paused where it was. The paused timer waits in memory only: a reload, another tab taking over or starting a new session ends the chance. [D-149]
+- **Stopping before 15 minutes** resets the timer at once and offers Undo (3.8), which brings the session back, paused where it was. The paused timer waits in memory only: a reload, another tab taking over, starting a new session, or an hour on pause (3.8) ends the chance. [D-149, D-174]
 - **Running stretches:** a session is recorded as one or more running stretches (start and end in UTC), split by pauses. Focused time is the sum of the stretches. [D-63]
 - **What is saved with it:** the task name and tag on the card when the session ends, and its note (3.7). A session, its note and the timer record are saved together or not at all. [D-09, D-86, D-147]
 - **End time:** `completed` ends when the countdown actually reached zero, even if the device was asleep or the tab in the background at that moment; `stopped_early` ends when Stop was pressed; `auto_ended` ends when the 60-minute pause ran out. [D-64]
@@ -85,7 +85,7 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
     - **Something couldn't be saved** (a start, pause, resume, stop or skip, a finished session, or a change to a name, note or preset): Open a new tab, where Use here takes the timer and everything unsaved. Until then, closing or reloading this tab asks first, with the browser's own message. The browser asks only if you've clicked or typed in the tab since it loaded; without that, the only thing that can be unsaved is a run that ended by itself, and the next tab records it at its real moment from the saved timer.
     - Changes to names, notes and presets, and to the sessions finished there since, are kept in memory for Use here instead of going back (6.10).
     - A one-off length set before Start doesn't count as unsaved, because neither a reload nor Use here keeps it. If the browser closed or cleared the database, the timer does count as unsaved. [D-172]
-  - Where the browser has no tab lock (plain HTTP during development), tabs aren't coordinated. [D-88]
+  - Where the browser has no tab lock (plain HTTP during development), or refuses it when the tab first asks (all site data blocked), tabs aren't coordinated, and the timer works. A refusal that comes later changes nothing, because another tab may have the timer. [D-88]
 - **What comes next:** after a counted session that was completed or stopped early, the app offers the next break (short or long, started manually). After a counted session that was **auto-ended**, no break is offered: the 60-minute pause counts as the break that was due, and a fresh focus timer starts. After a discarded session, it goes straight back to a fresh focus timer. [D-61, D-65]
 
 ### 3.3 Timer bounds and validation
@@ -130,9 +130,11 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
 
 ### 3.7 Task names and notes [D-147]
 - **Task name:** optional, plain text, up to **120** characters. It stays on the card for the next session, through a reload and overnight. A session without a name shows as "Focus".
+- **The name counts as you type it:** it's saved letter by letter, without the spaces at its ends, and a session that ends is saved with the name as it is at that moment. Only the matching below waits until you finish. [D-174]
+- **In the name on the card,** Enter keeps it and Esc puts back the one from before you went into the field. Both move focus to the main button. [D-174]
 - **Note:** optional, plain text, up to **5,000** characters, saved as you type. Lengths are counted in Unicode characters (code points), like tag names.
 - **One living note per task name.** Names are compared as tag names are (3.6). Picking the task up again, on any day, starts with its latest note.
-- **Matching happens when you finish typing the name** (Enter, leaving the field, or Start), never letter by letter. If an earlier task has that name, its last tag and its note come onto the card. If not, and the old name has no finished sessions, the note on the card moves to the new name. A note is never replaced or dropped by a change of name.
+- **Matching happens when you finish typing the name** (Enter, leaving the field, or Start), never letter by letter, and only if it's another name than before. Another window coming to the front counts as leaving the field. If an earlier task has that name, its last tag and its note come onto the card. If its last session had no tag, or one that's deleted, the tag on the card stays. A tag that comes back this way is read out, like a pick. [D-174] If not, and the old name has no finished sessions, the note on the card moves to the new name. A note is never replaced or dropped by a change of name.
 - **In a tab that can't read its sessions,** nothing is looked up: the name stays as typed, and the tag and the note on the card don't change. The lookup above, and the living note's rules in 3.5, run once the timer is in a tab that can read them, or once this one can. [D-172]
 - **Two notes for one task are both kept:** if something was written in the note after the name was entered, and the task already has another note, the earlier one comes first, then an empty line, then the new one. The same goes for a note changed in two tabs. A handed-over note replaces the stored one only if the stored one is still the version that tab started from. [D-172]
 - **An emptied or deleted living note** is kept as a record with empty text and counts as no note everywhere, so phase 3 can sync the change. [D-173]
@@ -145,6 +147,7 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
 ### 3.8 Undo [D-149, D-152]
 - **Offered after:** deleting a session, a tag or a preset; stopping before 15 minutes; and moving a session off a tag's page.
 - **How long:** the message shows for 7 seconds. The countdown pauses while the pointer or keyboard focus is on it. Ctrl+Z (Cmd+Z) also works after the message has gone, until your next change (an edit, another deletion, or starting a session) or a reload. In a text field, Ctrl+Z stays the field's own undo. The same goes for "Not saved" and Undo in the pop-out.
+- **After an early stop,** it also ends once the session has been paused for an hour, counted from the stop, or from the pause if it was already paused. An hour on pause ends any session (3.2), and one under 15 minutes isn't saved. [D-174]
 - **What it does:** puts back only that one thing. Anything changed since then stays. A preset goes back to the same place, and in use if it was. After a stop, Undo does nothing once a new session has started.
 - **One at a time:** a new message replaces the last one, and adding a preset or tag clears it.
 - **Not undoable, so they ask first:** deleting an account, and deleting a device's sessions at the first sign-in.
@@ -272,6 +275,7 @@ Colors, type, sizes, motion and icons are in handoff 3.1 to 3.5. Colors are desi
 - **Ignored:** while typing in a field; with Ctrl, Alt or Cmd held (so the browser's own shortcuts keep working), except Ctrl+Z for Undo and Alt with Left or Right on a preset's name; and on key auto-repeat. A key that does nothing in the current state is ignored. Space on a focused button presses that button, never both, and never scrolls the page. [D-75]
 - **Off switch** in Settings, because speech-control users can trigger single keys by accident (WCAG 2.1.4). Off turns off all six letter and Space keys, in the pop-out too. Esc, Undo, and keys that belong to the focused control still work. [D-76, D-115]
 - **After each timer step** (Stop, Skip break, a timer reaching zero, a one-off length kept with Enter) focus moves to the main button **if it was on the timer's own controls**: the clock, its length box, the main button, Stop or Skip break, or the tag pill. So the next Space always starts or pauses. **It never leaves a field you're typing in**, the task name and the note included, or anything else on the page. The same goes for the pop-out. [D-77, D-120]
+- **A session that ends while you're typing its name:** the rest of the card turns into the break, but the field stays until you leave it. Only then does "Short break" or "Long break" take its place. [D-174]
 - **After a pick:** picking a tag on the card, or a preset in the pop-out, moves focus to the main button. Picking a preset in the panel keeps focus on its name, because the panel stays open. Esc returns focus to what opened the thing it closed. [D-101, D-169]
 - **Focus is never lost:** after a delete it goes to the next item in that list, else the previous one, else the page's title. After Undo it goes to what came back. [D-169]
 - **Announcements** go through a polite status region that reads a repeated message again: timer steps, tag and preset picks, every message at the bottom, the trouble lines of 6.10, and the grid's new heading. Numbers aren't announced when they change. [D-107, D-109]
@@ -432,7 +436,7 @@ GitHub: public repo, GitHub Actions on standard hosted runners, rulesets, secret
 | 0 | Interview, spec, design mockups | **Done** (2026-12-08) |
 | 1 | Core timer and settings, running locally (both themes) | **Done** (2026-12-19; slices 1–11b, 2026-12-08 to 2026-12-19: repo, CI, protected `main`, app shell, timer logic, timer screen, time edit popover and keyboard shortcuts, blue palette, saving sessions and Today's total, resume after reload and one tab in charge, presets, tags with the picker and the Tags page, settings, alerts and the pop-out mini timer). Includes the pop-out mini timer (D-71). The README rewrite and screenshots moved to phase 5 (D-129, D-138). |
 | 2 | Streaks and heat map (Stats page) | **Done** (2026-12-20; slices 13–16, planned 2026-12-19, D-123 to D-137: stats logic, the Stats page, the heat map, the streak in the footer and the pop-out's numbers). The wrap-up slice was dropped: the README rewrite and the manual test checklist moved to phase 5 (D-138). |
-| Redesign | The new design from `design/`: Today, History, tag pages, task names and notes, and the new name (D-145 to D-165, D-168 to D-173), in slices R1 to R12 | **Next** (planned 2026-12-22). Not live until phase 4, so the app can look half old and half new meanwhile |
+| Redesign | The new design from `design/`: Today, History, tag pages, task names and notes, and the new name (D-145 to D-165, D-168 to D-174), in slices R1 to R12 | **Next** (planned 2026-12-22). Not live until phase 4, so the app can look half old and half new meanwhile |
 | 3 | Accounts and database (sync), with the account screens from handoff 4.16 (D-166) | **Planned** (approved 2026-12-21), after the redesign. Runs locally against a SQL Server container (D-140); starts with the budget alert, then the external tenant and app registrations, set up by hand with a runbook (D-141) |
 | 4 | Azure deployment: Terraform, GitHub Actions, Key Vault, RBAC, monitoring | Starts by looking again at how task names and notes are protected (D-167). The budget alert is already there from phase 3 (D-141) |
 | 5 | Ops polish: README with architecture diagram and screenshots, `docs/manual-test-checklist.md`, security write-up, practice incident | Includes the README work moved from phases 1 and 2 (D-129, D-138) |
@@ -459,14 +463,15 @@ Platform notes:
 - End times: a session that reaches zero while the device sleeps ends at the moment it reached zero; auto-ended ends 60 minutes after the pause began; a paused break ends after 60 minutes. [D-64]
 - Running stretches: one per running period, inside the session's start/end, non-overlapping, summing exactly to focused time. [D-63]
 - Progress bar and remaining time calculated from timestamps (correct after a background tab or a pause).
-- Stop and Undo: at 14:59 focused, Stop resets the timer, saves nothing and offers Undo, which brings the session back paused with the same time left; at 15:00 it saves, fills a dot and offers the break, with no message; Undo does nothing after a new session has started, and is gone after a reload or Use here; Skip break never asks. [D-149]
+- Stop and Undo: at 14:59 focused, Stop resets the timer, saves nothing and offers Undo, which brings the session back paused with the same time left; at 15:00 it saves, fills a dot and offers the break, with no message; Undo does nothing after a new session has started, and is gone after a reload, Use here or an hour on pause (59:59 after the stop it still works; a session paused 50 minutes before the stop has 10 left); Skip break never asks. [D-149, D-174]
 - Just this once: 14, 15, 180 and 181 for focus, 0, 1, 30 and 31 for a short break, 4, 5, 60 and 61 for a long one, held to the limits; only before a start; changes that run only, not the preset; the saved session's planned length is that value; it lasts until the session finishes or a preset is picked. [D-35, D-150]
 - Resume after reload: a running or paused timer continues; one that finished or auto-ended while the app was closed is recorded at the real moment; the task name and tag come back; what was open, a one-off length set before Start and Undo don't; an offered break is dropped on a later local date; a session, its note and the timer record are saved together or not at all. [D-66, D-86]
 
 **Task names and notes** [D-147]
 - Names of 0, 120 and 121 characters; notes of 0, 5,000 and 5,001; counted in Unicode characters.
-- Matching ignores capitals and spaces at the ends, and happens only on Enter, leaving the field or Start: typing "Reply to emails from Dana" when "Reply to emails" exists keeps the tag and the note already written.
-- Entering an earlier task's name brings back its last tag and its living note; renaming a task with no finished sessions takes its note along; no change of name ever drops or replaces a note.
+- Matching ignores capitals and spaces at the ends, and happens only on Enter, leaving the field or Start, and not when the name is the same as before: typing "Reply to emails from Dana" when "Reply to emails" exists keeps the tag and the note already written.
+- The name is saved as it's typed: a reload keeps it, and a session that ends keeps it as it was at that moment. Enter keeps it and Esc puts the old one back, both with focus on the main button, and that Enter doesn't press it. [D-174]
+- Entering an earlier task's name brings back its last tag and its living note, on a break too; one whose last session had no tag, or a deleted one, leaves the card's tag; renaming a task with no finished sessions takes its note along; no change of name ever drops or replaces a note.
 - A finished session gets a copy only if the note changed since the last copy for that task; writing during the break goes to the session that just ended.
 - No task name: the session keeps its note, and the next one without a name starts empty after the break; after a session too short to save, the note is still on the card.
 - Editing the newest session's note changes the living note only if the two matched; editing an older session's never does.
@@ -511,7 +516,7 @@ Platform notes:
 
 **Screens, keys and accessibility**
 - Keys: each key does the right thing in each timer state and on each page, and nothing where it doesn't apply; E, T and N go to Today first; ignored in text fields, with Ctrl/Cmd/Alt held (except Undo and moving a preset) and on auto-repeat; Space never acts twice and never scrolls; Esc closes one thing at a time; all six off with the setting, in the pop-out too, while Esc and Undo still work; the setting applies in other tabs without a reload. [D-75, D-76, D-115, D-158]
-- Keyboard focus: after Stop, Skip break or a timer reaching zero with focus on the timer's controls, the next Space starts or pauses; with the cursor in the task name or a note, in the main window or the pop-out, a session ending leaves it there and the next letters are typed, not run as shortcuts; after a delete or Undo, focus is on something sensible, never lost. [D-77, D-120]
+- Keyboard focus: after Stop, Skip break or a timer reaching zero with focus on the timer's controls, the next Space starts or pauses; with the cursor in the task name or a note, in the main window or the pop-out, a session ending leaves it there and the next letters are typed, not run as shortcuts, and the name's field goes only once you leave it [D-174]; after a delete or Undo, focus is on something sensible, never lost. [D-77, D-120]
 - Contrast test: every text pair at least 4.5:1, progress, outline, switch and greyed-out pairs at least 3:1, and quiet text at least 3:1 at its opacity, in both themes, hover included; the quiet opacity is 1 with `prefers-contrast: more`. [D-58, D-156, D-165]
 - Going quiet: only while the clock runs; pausing, pointing or tabbing brings a part back; nothing goes quiet when another tab's clock runs. In distraction-free, hidden parts can't be focused, and a focused button doesn't fade. [D-156]
 - Narrow windows: under 796 px the sidebar is a panel; opening it moves focus in and makes the page behind inert; Esc, a click beside it or picking a page closes it and returns focus. [D-160]
@@ -540,7 +545,7 @@ Platform notes:
   - Today lists only the sessions finished there since, with no total; the pop-out closes and its button goes; distraction-free and all the keys still work.
 - A tab that never read the saved timer [D-172]: with no session started there, Use here in another tab, and Try again when the database opens, bring back the saved timer, a running session included. With a session started there, that one carries on and the saved one ends when it started: saved at 15:00, not at 14:59. One that had already ended by itself is recorded at its real end. Each is saved once, and so is a session finished there. The card keeps that tab's dots, preset and tag, and a saved Pomodoro that was changed or deleted stays as it was. [D-173]
 - Saved timer record: a wrong version, a missing field, a value outside spec 3.3, a task name over 120 characters, an unparsable or impossible timestamp (a time more than 5 minutes in the future, focused time over the planned length, stretches outside the session or overlapping) → deleted, fresh focus timer, "Couldn't restore your last timer." until the next Start, saved sessions unchanged; the record itself is never logged. [D-87]
-- Start-up: no timer is shown before the saved one is read (a click can't start a duplicate); a blocked upgrade shows the close-other-tabs message and continues once the old tab closes; with no Web Locks the tab runs uncoordinated; with no database a fresh timer and the line under the card. [D-88, D-162]
+- Start-up: no timer is shown before the saved one is read (a click can't start a duplicate); a blocked upgrade shows the close-other-tabs message and continues once the old tab closes; with no Web Locks, or when the first request for the lock is refused, the tab runs uncoordinated and never says the app is open in another tab; with no database a fresh timer and the line under the card. [D-88, D-162]
 - Local storage: a counted session is saved once, keyed by its UUID (saving it twice leaves one record); a discarded session never reaches storage; a failed save leaves the timer running, says so and is retried at the next step and by Try again; each schema upgrade keeps existing data; an open older tab closes its connection when a newer version upgrades, and its timer keeps running. [D-85]
 - Persistent storage: requested only right after a saved session, never on page load; not requested when already granted; if refused, not again for 30 days. [D-83]
 - Trouble lines: each one shows for its cause only, one at a time, trouble before the reminder; "Loading your sessions" only after half a second; sessions finished meanwhile join the list once loading works. [D-162]
