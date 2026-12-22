@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NAME_MAX_CHARACTERS, nameLength, sameName, trimName } from './names.ts'
+import { NAME_MAX_CHARACTERS, nameKey, nameLength, sameName, trimName } from './names.ts'
 
 describe('names (D-91; tags reuse these in slice 9)', () => {
   it('trims spaces and other blank characters at the ends, and nothing inside', () => {
@@ -28,6 +28,18 @@ describe('names (D-91; tags reuse these in slice 9)', () => {
     expect(sameName('ÉCOLE', 'école')).toBe(true)
     expect(sameName('Café', 'CAFÉ')).toBe(true)
     expect(sameName('STRASSE', 'straße')).toBe(true)
+  })
+
+  it('gives the form names are compared in, which is stored as the key of a living note: these exact texts must not change (D-147)', () => {
+    expect(nameKey('Reply to emails')).toBe('reply to emails')
+    expect(nameKey(' reply to EMAILS ')).toBe('reply to emails')
+    expect(nameKey('')).toBe('')
+    expect(nameKey('   ')).toBe('')
+    // One form for an accent, however it was typed; ß as its two capitals; a Greek final sigma as the usual one.
+    expect(nameKey('Cafe\u0301')).toBe('caf\u00e9')
+    expect(nameKey('CAF\u00c9')).toBe('caf\u00e9')
+    expect(nameKey('Straße')).toBe('strasse')
+    expect(nameKey('Λόγος')).toBe(nameKey('ΛΌΓΟΣ'))
   })
 
   it('keeps accents: "Café" and "Cafe" are different names', () => {

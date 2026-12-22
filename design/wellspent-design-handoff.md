@@ -34,6 +34,7 @@ These parts of it are stand-ins:
 - It never saves a note with a session that has no task name. The app does (4.4, D-147).
 - Its Undo is gone after exactly 7 seconds. The app's can be held and outlasted (4.11, D-152).
 - It lists tags in the order they were added. The app lists them A to Z (4.7).
+- It shows Start a session in an out-of-date tab. The app hides it (4.7, D-172).
 
 Contents: 1 What changes, 2 Decisions, 3 Look, 4 Behavior (4.15 other tabs, 4.16 accounts, 4.17 addresses), 5 Data, 6 What's left, 7 Slices, 8 Prompts
 
@@ -105,6 +106,8 @@ The reasons, the alternatives and what each one replaces are in `decisions-log-a
 | D-168 | Export waits for phase 3, and there's no Import | Settled |
 | D-169 | Small rules: focus after a delete, tucked tags, short sessions without a name, plain text | Settled |
 | D-170 | What the tab with the timer shows when it goes out of date, and what the tag list shows while tags can't be read | Settled |
+| D-171 | Two small rules: a read that fails later, and when a tag tucks away | Settled |
+| D-172 | What a tab hands over, two buttons that hide, and two notes for one task | Settled |
 
 ---
 
@@ -285,7 +288,7 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 - **One living note per task name.** Picking the task up again, on any day, starts with its latest note. Names are compared the way tag names are, ignoring capitals and spaces at the ends (`names.ts`).
 - **Each finished session keeps its own copy**, but only if the note changed since the last copy for that task. A session where you wrote nothing has no note.
 - Writing during the break goes to the session that just ended.
-- Renaming a task that has no finished sessions yet takes its note along. Entering the name of another task switches to that task's note. Both happen when you finish typing the name. A change of name never replaces or drops a note.
+- Renaming a task that has no finished sessions yet takes its note along. Entering the name of another task switches to that task's note. Both happen when you finish typing the name. A change of name never replaces or drops a note. In a tab that can't read its sessions, the switch waits until the timer is in one that can (D-172).
 - **No task name:** the session keeps its note like any other. Once the break is over, the next session without a name starts with an empty note. After a session under 15 minutes, the note stays on the card (D-147, D-169).
 - Editing a note in History changes that session's copy. If it's the task's newest session and the living note still matched it, the living note changes too.
 
@@ -299,7 +302,7 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 - Both change only that session. If no other session has the old name and it isn't on the card, the task's living note moves to the new name.
 - **Delete** is at the bottom left of an open row. It happens at once and says "Deleted Reply to emails." with Undo. Totals, bars, the grid, streaks and tags all follow. The dots on the card don't change.
 - Deleting a task's last session deletes its living note too, unless that task is on the card. Undo brings back both.
-- An open row also offers "Work on this again", which puts the task and its tag on the card, goes to Today, and opens its note if it has one. It's hidden for the task already on the card and while a session is under way.
+- An open row also offers "Work on this again", which puts the task and its tag on the card, goes to Today, and opens its note if it has one. It's hidden for the task already on the card, while a session is under way, and in a tab that doesn't have the timer (D-172).
 - At midnight, Finished starts empty and the day's sessions move to Yesterday in History. A session that started before midnight goes there too, even if it ends after.
 - A session you stopped, or that ended by itself, looks like any other.
 
@@ -319,7 +322,7 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 
 - New tag opens a field in the sidebar list. Enter adds the tag and opens its page, clicking away adds it and stays where you are, and an empty field adds nothing.
 - Names have up to 24 characters. Adding one that already exists, ignoring capitals, goes to that tag instead.
-- Tag page: the name is the title, and you can click it to rename. An emptied name goes back to the old one. So does a taken one, with the message "You already have a tag called Reading." "Start a session" goes to Today with this tag set and the cursor in the task name; it's hidden while a session is under way. The ... menu has Rename and Delete tag.
+- Tag page: the name is the title, and you can click it to rename. An emptied name goes back to the old one. So does a taken one, with the message "You already have a tag called Reading." "Start a session" goes to Today with this tag set and the cursor in the task name; it's hidden while a session is under way, while tags can't be read, and in a tab that doesn't have the timer (D-172). The ... menu has Rename and Delete tag.
 - Under the title: "2h 5m this week, and 2 days in a row. 55h 25m in all." Without a streak of 2 days: "15m this week, 12h 5m in all." Then the 7 bars and this tag's sessions by day.
 - A tag you haven't used in the last 7 days says "2h 5m in all, last used October 14." and has no bars. A new one says "Nothing here yet. Sessions you tag with Piano show up on this page."
 - Deleting a tag keeps its sessions in History without a tag. Undo gives them the tag back.

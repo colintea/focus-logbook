@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { minutes, sessionOn } from '../testing/sessions.ts'
+import { asVersion5Session, minutes, sessionOn } from '../testing/sessions.ts'
+import { AZ_104 } from '../testing/tags.ts'
+import type { SessionRecord } from '../timer/session.ts'
 import { completion } from './completion.ts'
 import { dayTotals, lastSevenDays, periodTotals } from './dayTotals.ts'
+import { ALL_TAGS, type TagFilter } from './filter.ts'
 import { heatMapGrid } from './heatMap.ts'
 import { leftOutWarning, usableSessions } from './sessions.ts'
+import { statsPageView } from './statsPage.ts'
 import { streaks } from './streaks.ts'
+import { timerNumbers } from './timerNumbers.ts'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -47,10 +52,10 @@ describe('stored sessions (spec 9, D-127)', () => {
   it('rebuilds each usable record from its checked fields, dropping anything extra', () => {
     const good = sessionOn(TODAY)
 
-    const { sessions } = usableSessions([{ ...good, note: 'extra' }])
+    const { sessions } = usableSessions([{ ...good, extra: 'not part of the format' }])
 
     expect(sessions).toEqual([good])
-    expect(Object.keys(sessions[0])).not.toContain('note')
+    expect(Object.keys(sessions[0])).not.toContain('extra')
   })
 
   it('leaves a session that fails a check out of every stat', () => {
@@ -69,6 +74,63 @@ describe('stored sessions (spec 9, D-127)', () => {
     expect(streaks(sessions.map((session) => session.localDate), TODAY)).toEqual({ current: { days: 1, state: 'going' }, longest: 1 })
     const cell = heatMapGrid(2026, totals, TODAY).weeks.flat().find((day) => day.date === TODAY)
     expect(cell).toMatchObject({ kind: 'day', minutes: 25, level: 1 })
+  })
+})
+
+describe('deleted sessions (S5, D-148)', () => {
+  const spyOnConsole = () => (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) => vi.spyOn(console, method).mockImplementation(() => {}))
+
+  it('are left out without a failed check, so nothing is warned about', () => {
+    const spies = spyOnConsole()
+    const kept = sessionOn(TODAY)
+
+    const result = usableSessions([sessionOn(TODAY, { deleted: true }), kept, sessionOn('2026-12-18', { deleted: true })])
+
+    expect(result).toEqual({ sessions: [kept], failedChecks: [] })
+    expect(leftOutWarning(result.failedChecks)).toBeNull()
+    for (const spy of spies) {
+      expect(spy).not.toHaveBeenCalled()
+    }
+  })
+
+  it('one that also fails a check is reported like any other broken record', () => {
+    expect(usableSessions([{ ...sessionOn(TODAY, { deleted: true }), outcome: 'abandoned' }])).toEqual({ sessions: [], failedChecks: ['outcome'] })
+  })
+
+  it('a session from before version 6, with no deleted flag, counts', () => {
+    expect(usableSessions([asVersion5Session(sessionOn(TODAY))]).sessions).toHaveLength(1)
+  })
+
+  it('count in no number: every one beside the timer and on the Stats page, and the heat map, is as if the session were not there', () => {
+    // Three days in a row, the middle one with a single session, which is deleted.
+    const first = sessionOn('2026-12-17', { tagId: AZ_104.id })
+    const middle = sessionOn('2026-12-18', { tagId: AZ_104.id, outcome: 'stopped_early', focusedSeconds: minutes(40) })
+    const last = sessionOn(TODAY, { tagId: AZ_104.id })
+    const more = sessionOn(TODAY, { start: `${TODAY}T18:00:00.000Z`, outcome: 'stopped_early', focusedSeconds: minutes(20) })
+
+    /** Everything that shows a number, from the records as stored. */
+    const numbers = (records: readonly SessionRecord[]) => {
+      const { sessions } = usableSessions(records)
+      const page = (filter: TagFilter) => statsPageView({ sessions, today: TODAY, filter, tags: [AZ_104], lastReadTags: [AZ_104] })
+      return {
+        timer: timerNumbers(sessions, TODAY),
+        all: page(ALL_TAGS),
+        tag: page({ kind: 'tag', tagId: AZ_104.id }),
+        heatMap: heatMapGrid(2026, dayTotals(sessions), TODAY),
+      }
+    }
+
+    const withDeleted = numbers([first, { ...middle, deleted: true }, last, { ...more, deleted: true }])
+    expect(withDeleted).toEqual(numbers([first, last]))
+    // The deleted session was the only one of its day: the streak is broken there.
+    expect(withDeleted.timer).toEqual({ todaySeconds: minutes(25), todaySessions: 1, weekSeconds: minutes(50), streak: { days: 1, state: 'going' } })
+    expect(withDeleted.all).toMatchObject({ streak: { days: 1 }, longestStreak: { text: '1 day' }, countedSessions: { text: '2' }, completionRate: { text: '100%' } })
+
+    // Undo: with the flag back to false, everything is as it was.
+    const undone = numbers([first, { ...middle, deleted: false }, last, more])
+    expect(undone).toEqual(numbers([first, middle, last, more]))
+    expect(undone.timer).toEqual({ todaySeconds: minutes(45), todaySessions: 2, weekSeconds: minutes(110), streak: { days: 3, state: 'going' } })
+    expect(undone.all).toMatchObject({ streak: { days: 3 }, countedSessions: { text: '4' }, completionRate: { text: '50%' } })
   })
 })
 

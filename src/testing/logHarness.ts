@@ -110,7 +110,11 @@ export function sessionOn(id: string, localDate: string, focusedSeconds = 1500):
   const start = toronto(localDate, '08:00')
   return {
     id,
+    taskName: '',
     tagId: null,
+    note: '',
+    deleted: false,
+    changedAt: null,
     startedAt: iso(start),
     endedAt: iso(start + focusedSeconds * SECOND),
     localDate,

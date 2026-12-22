@@ -95,6 +95,9 @@ async function startedLog(
     changeTags: async () => undefined,
     readSettings: async () => [...settings],
     saveSetting: async () => undefined,
+    changeSession: async () => undefined,
+    readNotes: async () => [],
+    saveNote: async () => undefined,
     deleteTimer: async () => undefined,
     // One session that passes the session checks (D-135), on the date the timer shows; none for 0.
     readSessions: async () => {

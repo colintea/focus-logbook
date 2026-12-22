@@ -33,14 +33,24 @@ export interface Preset extends PresetLengths {
   readonly name: string
   /** A deleted preset is kept with this flag set, hidden and not counted, so the deletion can sync in phase 3 (D-16, D-91). */
   readonly deleted: boolean
-  /** When it was added on this device, UTC, ISO 8601, whole seconds. Presets are listed in this order. */
+  /**
+   * Its place in the list (D-151): presets are listed by this number, smallest
+   * first, then by ID. A new preset's starts as its createdAt in seconds since
+   * 1970, so presets nobody moved are listed in the order they were added; a
+   * moved one gets a number between its neighbors', which needn't be whole.
+   */
+  readonly order: number
+  /** When it was added on this device, UTC, ISO 8601, whole seconds. */
   readonly createdAt: string
   /** When it last changed, UTC, ISO 8601, whole seconds, by this device's clock for now. */
   readonly updatedAt: string
 }
 
-/** At most this many presets that aren't deleted (D-91). */
-export const MAX_PRESETS = 8
+/**
+ * At most this many presets that aren't deleted (D-91, D-151). The screen
+ * stops sooner, at its own limit, until slice R5 (presetScreen.ts).
+ */
+export const MAX_PRESETS = 12
 
 /** The words about presets (D-90, D-92). The screen shows them as they are. */
 export const PRESET_WORDS = {
@@ -48,7 +58,7 @@ export const PRESET_WORDS = {
   focusUnderWay: 'Stop or finish the session to change presets.',
   /** Presets can't change while a break is running or paused (D-90). */
   breakUnderWay: 'Skip or finish the break to change presets.',
-  /** With 8 presets, on + Preset (D-92). */
+  /** With 8 presets, on + Preset (D-92): the screen's limit, so the timer's own refusal, at 12, is never shown (D-151). */
   tooMany: 'You can have up to 8 presets.',
   enterName: 'Enter a name',
   nameTooLong: 'At most 24 characters',
@@ -83,7 +93,15 @@ const LENGTH_FIELDS: readonly PresetField[] = ['focusMinutes', 'shortBreakMinute
 /** Pomodoro as a new record at `at`: the default preset with its fixed ID (spec 6.1, D-91). */
 export function pomodoroPreset(at: Instant): Preset {
   const time = toUtcSecond(at)
-  return { id: POMODORO_ID, name: POMODORO_NAME, ...lengthsOf(POMODORO), deleted: false, createdAt: time, updatedAt: time }
+  return {
+    id: POMODORO_ID,
+    name: POMODORO_NAME,
+    ...lengthsOf(POMODORO),
+    deleted: false,
+    order: orderFromTime(time),
+    createdAt: time,
+    updatedAt: time,
+  }
 }
 
 /** A preset's four lengths, and nothing else. */
@@ -100,7 +118,7 @@ export function sameLengths(a: PresetLengths, b: PresetLengths): boolean {
   return LENGTH_FIELDS.every((field) => a[field] === b[field])
 }
 
-/** The presets in use (not deleted), in the order they were added: one chip each (spec 6.1). */
+/** The presets in use (not deleted), in the order given, the list's own (D-151): one chip each (spec 6.1). */
 export function presetsInUse(presets: readonly Preset[]): Preset[] {
   return presets.filter((preset) => !preset.deleted)
 }
@@ -196,8 +214,8 @@ function draftCheck(errors: PresetDraftErrors, draft: () => PresetDraft): Preset
  * Checks what the editor would save against the preset rules (D-91), with
  * the message for each field that fails (D-92). The name is kept without the
  * spaces at its ends. `editing` is the ID of the preset being edited, or null
- * for a new one. The limit of 8 is not checked here: + Preset is greyed out
- * at 8, and adding a preset checks it (timer.ts).
+ * for a new one. The limit is not checked here: + Preset is greyed out at the
+ * screen's limit, and adding a preset checks the timer's (timer.ts).
  */
 export function checkPresetDraft(draft: PresetDraft, presets: readonly Preset[], editing: string | null): PresetDraftCheck {
   const errors: { [F in PresetDraftField]?: string } = {}
@@ -257,12 +275,81 @@ export function firstError(errors: PresetDraftErrors): string {
 
 /**
  * When a new preset is added: now, in whole seconds, but always after every
- * preset already here, so it is listed last even if the clock was set back
- * or two are added within a second (D-91).
+ * preset already here, even if the clock was set back or two are added within
+ * a second (D-91).
  */
 export function nextCreatedAt(presets: readonly Preset[], now: Instant): string {
   const latest = Math.max(Number.NEGATIVE_INFINITY, ...presets.map((preset) => parseUtcSecond(preset.createdAt) ?? Number.NEGATIVE_INFINITY))
   return toUtcSecond(Math.max(now, latest + 1000))
+}
+
+// --- The order of the presets (D-151) ------------------------------------
+
+/** The place a preset starts with: its createdAt, a stored time, in seconds since 1970. */
+export function orderFromTime(createdAt: string): number {
+  return Date.parse(createdAt) / 1000
+}
+
+/** Lists presets by `order`, smallest first. The ID settles a tie, so the order is always the same. */
+export function comparePresets(a: Preset, b: Preset): number {
+  return a.order - b.order || compareText(a.id, b.id)
+}
+
+/**
+ * The order of a preset added at `createdAt`, which puts it after every other,
+ * deleted ones included: the larger of its own time in seconds and one more
+ * than the largest order there is.
+ */
+export function nextOrder(presets: readonly Preset[], createdAt: string): number {
+  return Math.max(orderFromTime(createdAt), ...presets.map((preset) => preset.order + 1))
+}
+
+/**
+ * The presets with `presetId`, one in use, moved to place `toIndex` among the
+ * presets in use, counted from 0 (D-151). It gets the number halfway between
+ * its new neighbors, or one less than the first, or one more than the last,
+ * so only its own record changes, with its time. Moving it to where it
+ * already is returns the same list.
+ *
+ * Halving a gap can't go on for ever: after a few dozen moves into the same
+ * one there is no number left between the two. Then, and when both neighbors
+ * have the same number, this one step numbers every preset again, deleted ones
+ * included so each keeps its place, in whole steps up from the first.
+ */
+export function movedPreset(presets: readonly Preset[], presetId: string, toIndex: number, now: Instant): readonly Preset[] {
+  const inUse = presetsInUse(presets)
+  const from = inUse.findIndex((preset) => preset.id === presetId)
+  if (from === -1 || !Number.isInteger(toIndex) || toIndex < 0 || toIndex >= inUse.length) {
+    throw new RangeError('A preset can only be moved to a place among the presets in use.')
+  }
+  if (toIndex === from) {
+    return presets
+  }
+  const moved = inUse[from]
+  const others = inUse.filter((preset) => preset !== moved)
+  const before = toIndex === 0 ? undefined : others[toIndex - 1]
+  const after = others.at(toIndex)
+  const updatedAt = toUtcSecond(now)
+  const order = orderBetween(before, after)
+  if (order !== null) {
+    return presets.map((preset) => (preset === moved ? { ...moved, order, updatedAt } : preset)).sort(comparePresets)
+  }
+
+  const listed = presets.filter((preset) => preset !== moved)
+  listed.splice(after === undefined ? listed.length : listed.indexOf(after), 0, moved)
+  const first = Math.floor(Math.min(...listed.map((preset) => preset.order)))
+  // Numbers this large can't be counted up from one by one; no preset of this app has one.
+  const start = Number.isSafeInteger(first) && Number.isSafeInteger(first + listed.length) ? first : 0
+  return listed.map((preset, index) => (preset.order === start + index ? preset : { ...preset, order: start + index, updatedAt }))
+}
+
+/** A number that sorts strictly between two neighbors, or null if none fits. A missing neighbor is an end of the list. */
+function orderBetween(before: Preset | undefined, after: Preset | undefined): number | null {
+  const low = before?.order ?? Number.NEGATIVE_INFINITY
+  const high = after?.order ?? Number.POSITIVE_INFINITY
+  // Halved first, so two very large numbers don't add up to infinity.
+  const order = before === undefined ? high - 1 : after === undefined ? low + 1 : low / 2 + high / 2
+  return Number.isFinite(order) && order > low && order < high ? order : null
 }
 
 // --- Presets read from storage (spec 9, D-91) ----------------------------
@@ -282,9 +369,9 @@ export type PresetCheck =
   | 'lengths'
   /** A time isn't an exact UTC time in whole seconds. */
   | 'timestamps'
-  /** It would be a 9th preset in use. */
+  /** It would be a 13th preset in use (D-151). */
   | 'limit'
-  /** A preset in use that was added earlier has the same name, ignoring case. */
+  /** A preset in use that is listed earlier has the same name, ignoring case. */
   | 'name_taken'
 
 export type PresetRecordCheck = { readonly ok: true; readonly value: Preset } | { readonly ok: false; readonly check: PresetCheck }
@@ -314,13 +401,16 @@ function own<T>(fields: Fields, name: string, is: (value: unknown) => value is T
 
 const isString = (value: unknown): value is string => typeof value === 'string'
 const isNumber = (value: unknown): value is number => typeof value === 'number'
+const isFiniteNumber = (value: unknown): value is number => Number.isFinite(value)
 const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean'
 
 /**
  * Checks one preset record from outside this tab's memory: read from
- * storage, or handed over by another tab (spec 9). Returns a record built
- * from the checked fields only, or the first check that failed. The rules
- * between presets (the limit, unique names) are checkStoredPresets's.
+ * storage, or handed over by another tab (spec 9). A preset with no order,
+ * from a tab older than database version 6, gets the one the upgrade gives:
+ * its createdAt in seconds (D-151). Returns a record built from the checked
+ * fields only, or the first check that failed. The rules between presets (the
+ * limit, unique names) are checkStoredPresets's.
  */
 export function checkPresetRecord(input: unknown): PresetRecordCheck {
   try {
@@ -337,6 +427,7 @@ export function checkPresetRecord(input: unknown): PresetRecordCheck {
       longBreakAfter: own(fields, 'longBreakAfter', isNumber),
     }
     const deleted = own(fields, 'deleted', isBoolean)
+    const order = Object.hasOwn(fields, 'order') ? own(fields, 'order', isFiniteNumber) : null
     const createdAt = own(fields, 'createdAt', isString)
     const updatedAt = own(fields, 'updatedAt', isString)
 
@@ -353,7 +444,7 @@ export function checkPresetRecord(input: unknown): PresetRecordCheck {
     if (parseUtcSecond(createdAt) === null || parseUtcSecond(updatedAt) === null) {
       fail('timestamps')
     }
-    return { ok: true, value: { id, name, ...lengths, deleted, createdAt, updatedAt } }
+    return { ok: true, value: { id, name, ...lengths, deleted, order: order ?? orderFromTime(createdAt), createdAt, updatedAt } }
   } catch (error) {
     if (error instanceof PresetCheckFailed) {
       return { ok: false, check: error.check }
@@ -363,7 +454,7 @@ export function checkPresetRecord(input: unknown): PresetRecordCheck {
 }
 
 export interface CheckedPresets {
-  /** The presets that passed, in the order they were added. Always at least one in use. */
+  /** The presets that passed, in the list's order (D-151). Always at least one in use. */
   readonly presets: readonly Preset[]
   /** Each record left out: its position in the input and the check it failed. Never the record itself. */
   readonly leftOut: readonly { readonly index: number; readonly check: PresetCheck }[]
@@ -373,11 +464,12 @@ export interface CheckedPresets {
 
 /**
  * Checks the presets read from storage before use (spec 9, D-91): each record
- * with checkPresetRecord, then, in the order they were added, the rules
- * between them: at most 8 in use, and no two in use with the same name. A
- * record that fails is left out; the earlier one of a clashing pair is kept.
- * Deleted presets are kept, but neither counted nor compared. If no preset in
- * use is left, Pomodoro is used, made new at `now`, and is to be saved again.
+ * with checkPresetRecord, then, in the list's order (D-151), the rules between
+ * them: at most 12 in use, and no two in use with the same name. A record that
+ * fails is left out; the earlier one of a clashing pair is kept. Deleted
+ * presets are kept, but neither counted nor compared. If no preset in use is
+ * left, Pomodoro is used, made new at `now` and listed last, and is to be
+ * saved again.
  */
 export function checkStoredPresets(records: readonly unknown[], now: Instant): CheckedPresets {
   const leftOut: { index: number; check: PresetCheck }[] = []
@@ -395,8 +487,7 @@ export function checkStoredPresets(records: readonly unknown[], now: Instant): C
     }
   })
 
-  // The order they were added; the ID settles a tie, so the order is always the same.
-  passed.sort((a, b) => compareText(a.preset.createdAt, b.preset.createdAt) || compareText(a.preset.id, b.preset.id))
+  passed.sort((a, b) => comparePresets(a.preset, b.preset))
   const kept: Preset[] = []
   for (const { index, preset } of passed) {
     if (!preset.deleted) {
@@ -416,10 +507,12 @@ export function checkStoredPresets(records: readonly unknown[], now: Instant): C
   if (presetsInUse(kept).length > 0) {
     return { presets: kept, leftOut, pomodoroAdded: false }
   }
-  return { presets: [...kept.filter((preset) => preset.id !== POMODORO_ID), pomodoroPreset(now)], leftOut, pomodoroAdded: true }
+  const rest = kept.filter((preset) => preset.id !== POMODORO_ID)
+  const pomodoro = pomodoroPreset(now)
+  return { presets: [...rest, { ...pomodoro, order: nextOrder(rest, pomodoro.createdAt) }], leftOut, pomodoroAdded: true }
 }
 
-/** Orders stored times and IDs: whole-second UTC times in this exact form sort in time order as text. */
+/** Orders two texts, such as IDs, by their characters, the same way in every language. */
 function compareText(a: string, b: string): number {
   if (a === b) {
     return 0

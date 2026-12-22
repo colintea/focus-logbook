@@ -3,8 +3,10 @@ import type { SessionRecord } from './session.ts'
 import {
   checkSessionRecord,
   isLocalDate,
+  NOTE_MAX_CHARACTERS,
   parseUtcSecond,
   type SessionCheck,
+  TASK_NAME_MAX_CHARACTERS,
   validateField,
   validatePlannedMinutes,
   validatePresetLengths,
@@ -122,7 +124,11 @@ describe('checkSessionRecord: the session rules (spec 9, D-89)', () => {
   /** Stopped early at 20 minutes, with a 5-minute pause: 09:00–09:10 and 09:15–09:25 in Toronto. */
   const GOOD: SessionRecord = {
     id: '3f1c2a4e-8b7d-4c6a-9e2f-1a2b3c4d5e6f',
+    taskName: 'Reply to emails',
     tagId: null,
+    note: '- Ask Sam about the invoice\n',
+    deleted: false,
+    changedAt: '2026-12-10T14:30:00.000Z',
     startedAt: '2026-12-10T14:00:00.000Z',
     endedAt: '2026-12-10T14:25:00.000Z',
     localDate: '2026-12-10',
@@ -155,6 +161,45 @@ describe('checkSessionRecord: the session rules (spec 9, D-89)', () => {
     expect(checkSessionRecord({ ...GOOD, tagId: '0B9D2F4E-6A1C-4C3E-9F57-2D8E1A7B3C40' })).toMatchObject({ ok: true })
   })
 
+  it('a session saved before version 6, without the four new fields, passes as no name, no note, not deleted, never changed (S2, D-148)', () => {
+    const { taskName: _taskName, note: _note, deleted: _deleted, changedAt: _changedAt, ...older } = GOOD
+    expect(checkSessionRecord(older)).toEqual({ ok: true, value: { ...older, taskName: '', note: '', deleted: false, changedAt: null } })
+    // Any one of them may be missing on its own: a change writes only what it changes.
+    expect(checkSessionRecord(without('note'))).toEqual({ ok: true, value: { ...GOOD, note: '' } })
+    expect(checkSessionRecord(without('changedAt'))).toEqual({ ok: true, value: { ...GOOD, changedAt: null } })
+    // The other fields are still needed.
+    expect(checkSessionRecord({ ...older, tagId: undefined })).toEqual({ ok: false, check: 'fields' })
+  })
+
+  it('a deleted session passes: its deletion is kept, so it can be undone and can sync (D-148)', () => {
+    expect(checkSessionRecord(withChanges({ deleted: true }))).toEqual({ ok: true, value: { ...GOOD, deleted: true } })
+  })
+
+  it.each([
+    ['no name', ''],
+    ['120 characters', 'a'.repeat(120)],
+    ['120 emoji', '📚'.repeat(120)],
+    ['120 accented letters, each typed as a letter and an accent', 'e\u0301'.repeat(120)],
+  ])('accepts a task name of %s, exactly as it is', (_what, taskName) => {
+    expect(checkSessionRecord(withChanges({ taskName }))).toEqual({ ok: true, value: { ...GOOD, taskName } })
+  })
+
+  it.each([
+    ['no text', ''],
+    ['5,000 characters', 'a'.repeat(5000)],
+    ['5,000 emoji', '📚'.repeat(5000)],
+    ['spaces and line breaks at the ends, kept as typed', '\n  - one\n  - two \n\n'],
+  ])('accepts a note with %s, exactly as it is', (_what, note) => {
+    expect(checkSessionRecord(withChanges({ note }))).toEqual({ ok: true, value: { ...GOOD, note } })
+  })
+
+  it('counts emoji as one character each: 121 in a name and 5,001 in a note are too many (S3)', () => {
+    expect(checkSessionRecord(withChanges({ taskName: '📚'.repeat(121) }))).toEqual({ ok: false, check: 'task_name' })
+    expect(checkSessionRecord(withChanges({ note: '📚'.repeat(5001) }))).toEqual({ ok: false, check: 'note' })
+    expect(TASK_NAME_MAX_CHARACTERS).toBe(120)
+    expect(NOTE_MAX_CHARACTERS).toBe(5000)
+  })
+
   it('accepts the bounds: exactly 15 minutes focused, and focused time equal to the planned length', () => {
     const fifteen = withChanges({
       endedAt: '2026-12-10T14:15:00.000Z',
@@ -180,6 +225,18 @@ describe('checkSessionRecord: the session rules (spec 9, D-89)', () => {
     ['tag_id', 'a tag ID that is not a UUID (D-104)', withChanges({ tagId: 'tag-reading' })],
     ['tag_id', 'an empty tag ID', withChanges({ tagId: '' })],
     ['tag_id', "a tag's name instead of its ID", withChanges({ tagId: 'AZ-104 study' })],
+    ['fields', 'a task name that is a number', withChanges({ taskName: 7 })],
+    ['fields', 'a task name of null', withChanges({ taskName: null })],
+    ['fields', 'a note that is a list', withChanges({ note: ['one', 'two'] })],
+    ['fields', 'a deleted flag as text', withChanges({ deleted: 'false' })],
+    ['fields', 'a time of change that is a number', withChanges({ changedAt: Date.parse('2026-12-10T14:30:00Z') })],
+    ['task_name', 'a task name of 121 characters', withChanges({ taskName: 'a'.repeat(121) })],
+    ['task_name', 'a task name with a space at the start', withChanges({ taskName: ' Reply to emails' })],
+    ['task_name', 'a task name with a space at the end', withChanges({ taskName: 'Reply to emails ' })],
+    ['task_name', 'a task name of spaces', withChanges({ taskName: '  ' })],
+    ['note', 'a note of 5,001 characters', withChanges({ note: 'a'.repeat(5001) })],
+    ['timestamps', 'a time of change not in toISOString form', withChanges({ changedAt: '2026-12-10T14:30:00Z' })],
+    ['timestamps', 'a time of change that is not a whole second', withChanges({ changedAt: '2026-12-10T14:30:00.500Z' })],
     ['timestamps', 'a start not in toISOString form', withChanges({ startedAt: '2026-12-10T14:00:00Z' })],
     ['timestamps', 'an end with milliseconds', withChanges({ endedAt: '2026-12-10T14:25:00.500Z' })],
     [
@@ -258,6 +315,8 @@ describe('checkSessionRecord: the session rules (spec 9, D-89)', () => {
       'fields',
       'id',
       'tag_id',
+      'task_name',
+      'note',
       'timestamps',
       'local_date',
       'time_zone',

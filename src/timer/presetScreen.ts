@@ -17,7 +17,6 @@
 
 import { POMODORO } from './defaults.ts'
 import {
-  MAX_PRESETS,
   type Preset,
   type PresetDraft,
   type PresetDraftErrors,
@@ -32,6 +31,13 @@ import { EDIT_WORDS } from './timeEdit.ts'
 import { presetChangeRefusal, type TimerState } from './timer.ts'
 import type { TimerStore } from './timerStore.ts'
 import { LIMITS, type PresetField } from './validation.ts'
+
+/**
+ * The chip row adds no preset beyond this many (D-92, D-96), as its words say
+ * (PRESET_WORDS.tooMany). The timer's own limit is higher, 12 (MAX_PRESETS,
+ * D-151): this screen keeps its limit until its replacement in slice R5.
+ */
+export const SCREEN_MAX_PRESETS = 8
 
 /** The words of the chip row and the editor (D-92, D-97, D-98). The messages are PRESET_WORDS'. */
 export const PRESET_SCREEN_WORDS = {
@@ -158,7 +164,7 @@ export function presetRow(state: TimerState): PresetRowView {
       editName: editPresetName(preset),
     })),
     greyed,
-    addGreyed: inUse.length >= MAX_PRESETS ? PRESET_WORDS.tooMany : greyed,
+    addGreyed: inUse.length >= SCREEN_MAX_PRESETS ? PRESET_WORDS.tooMany : greyed,
   }
 }
 

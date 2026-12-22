@@ -273,6 +273,13 @@ describe('notificationText: what the notification says (D-113)', () => {
     expect(text).toEqual({ title: 'Focus session complete', body: '25 min. Time for a short break.' })
   })
 
+  it('never holds the task name or the note (X1)', () => {
+    const record = (endOf(focusCompleted()) as { record: SessionRecord }).record
+    const named: TimerEnd = { type: 'focus_saved', record: { ...record, taskName: 'marker-c41e', note: 'marker-c41e' } }
+    const next = { mode: 'short_break', focusSession: 2, plannedMinutes: 5 } as const
+    expect(notificationText({ ended: named, next })).toEqual(notificationText({ ended: { type: 'focus_saved', record }, next }))
+  })
+
   it('is null for endings that never alert', () => {
     const running = ok(startTimer(fresh(), ctx(at(0))))
     const next = { mode: 'focus', focusSession: 1, plannedMinutes: 25 } as const

@@ -1,10 +1,11 @@
 /**
- * Names people give things: presets and tags (spec 3.6, 6.1; D-42, D-91,
- * D-102). One set of rules for both, so there is one rule to explain and one
- * function to test.
+ * Names people give things: presets, tags and tasks (spec 3.6, 3.7, 6.1; D-42,
+ * D-91, D-102, D-147). One set of rules for all, so there is one rule to
+ * explain and one function to test. Only the longest length differs: a task
+ * name's is in validation.ts, with a note's.
  */
 
-/** The longest name, in characters, once the spaces at its ends are removed. */
+/** The longest preset or tag name, in characters, once the spaces at its ends are removed. */
 export const NAME_MAX_CHARACTERS = 24
 
 /** A name as it is kept: spaces (and other blank characters) at the ends removed. */
@@ -23,8 +24,16 @@ export function nameLength(name: string): number {
   return [...name.normalize('NFC')].length
 }
 
-/** The form two names are compared in: ends trimmed, one Unicode form, case folded. */
-function nameKey(name: string): string {
+/**
+ * The form two names are compared in: ends trimmed, one Unicode form, case
+ * folded.
+ *
+ * Its result is stored: a living note is keyed by it (notes.ts, D-147). So a
+ * change to what this returns needs a database upgrade step that writes every
+ * note again under its new key; without one, notes saved before the change
+ * would no longer be found.
+ */
+export function nameKey(name: string): string {
   // Upper then lower case is close to Unicode case folding: "STRASSE" matches "straße", and a Greek final sigma matches σ.
   return trimName(name).normalize('NFC').toUpperCase().toLowerCase()
 }

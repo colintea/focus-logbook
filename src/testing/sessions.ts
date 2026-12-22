@@ -25,6 +25,9 @@ export interface SessionOptions {
   readonly stretches?: readonly (readonly [number, number])[]
   readonly outcome?: FocusOutcome
   readonly tagId?: string | null
+  readonly taskName?: string
+  readonly note?: string
+  readonly deleted?: boolean
   readonly timeZone?: string
   readonly utcOffsetMinutes?: number
 }
@@ -45,7 +48,11 @@ export function sessionOn(localDate: string, options: SessionOptions = {}): Sess
   const at = (offsetSeconds: number): string => toUtcSecond(startAt + offsetSeconds * 1000)
   return {
     id: nextSessionId(),
+    taskName: options.taskName ?? '',
     tagId: options.tagId ?? null,
+    note: options.note ?? '',
+    deleted: options.deleted ?? false,
+    changedAt: null,
     startedAt: start,
     endedAt: at(spans[spans.length - 1][1]),
     localDate,
@@ -56,6 +63,15 @@ export function sessionOn(localDate: string, options: SessionOptions = {}): Sess
     stretches: spans.map(([from, to]) => ({ start: at(from), end: at(to) })),
     outcome: options.outcome ?? 'completed',
   }
+}
+
+/**
+ * A session as databases before version 6 stored it: with no task name, note,
+ * deleted flag or time of change (D-148).
+ */
+export function asVersion5Session(session: SessionRecord): unknown {
+  const { taskName: _taskName, note: _note, deleted: _deleted, changedAt: _changedAt, ...older } = session
+  return older
 }
 
 /** `minutes` minutes as seconds, plus `seconds`. */

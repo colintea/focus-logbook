@@ -175,7 +175,7 @@ async function scriptedTabInCharge(name: string, state: unknown): Promise<void> 
 }
 
 describe('presets in the database (D-91, D-93)', () => {
-  it('a fresh device runs Pomodoro 25:00 from the presets store; the first step saves a version 3 timer record naming it', async () => {
+  it('a fresh device runs Pomodoro 25:00 from the presets store; the first step saves a version 4 timer record naming it', async () => {
     const tab = await openedTab({ at: AT_9 })
 
     expect(tab.timer.getSnapshot().state).toMatchObject({ presets: [pomodoroPreset(AT_9)], presetId: POMODORO_ID, preset: POMODORO })
@@ -185,7 +185,7 @@ describe('presets in the database (D-91, D-93)', () => {
 
     tab.timer.act('start')
     await tab.log.settled()
-    expect(await savedTimerRecord()).toMatchObject({ version: 3, state: { presetId: POMODORO_ID } })
+    expect(await savedTimerRecord()).toMatchObject({ version: 4, state: { presetId: POMODORO_ID } })
   })
 
   it('adding, editing, switching and deleting are each saved with the timer record; a reload keeps the selected preset', async () => {
@@ -213,6 +213,39 @@ describe('presets in the database (D-91, D-93)', () => {
     const again = await reload(reloaded)
     expect(again.timer.getSnapshot().state.presetId).toBe(POMODORO_ID)
     expect(again.timer.getSnapshot().view).toMatchObject({ plannedMinutes: 30 })
+  })
+
+  it('a moved preset keeps its new place after a reload; only its own record was written, and the timer carries on as it was (P5, D-151)', async () => {
+    // Three presets whose names, IDs and times sort differently from the list.
+    const reading = presetRecord('f0000000-0000-4000-8000-000000000001', 'Admin', POMODORO, 2)
+    await writeStored({ presets: [reading, DEEP_WORK, POMODORO_PRESET] })
+    const tab = await openedTab({ at: AT_9 })
+    const names = (from: Tab) => from.timer.getSnapshot().state.presets.map((preset) => preset.name)
+    expect(names(tab)).toEqual(['Pomodoro', 'Deep work', 'Admin'])
+    const written: unknown[] = []
+    const put = IDBObjectStore.prototype.put
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
+      if (this.name === 'presets') {
+        written.push(args[0])
+      }
+      return put.apply(this, args)
+    })
+
+    expect(tab.timer.movePreset(reading.id, 1)).toBeNull()
+    await tab.log.settled()
+
+    const moved = { ...reading, order: (POMODORO_PRESET.order + DEEP_WORK.order) / 2, updatedAt: '2026-12-10T14:00:00.000Z' }
+    expect(written).toEqual([moved])
+    expect(names(tab)).toEqual(['Pomodoro', 'Admin', 'Deep work'])
+    const reloaded = await reload(tab, AT_9 + MINUTE)
+    expect(names(reloaded)).toEqual(['Pomodoro', 'Admin', 'Deep work'])
+    expect(reloaded.timer.getSnapshot().state).toMatchObject({ presetId: POMODORO_ID, presets: [POMODORO_PRESET, moved, DEEP_WORK] })
+
+    // Refused while a session is under way, and nothing is written then.
+    reloaded.timer.act('start')
+    expect(reloaded.timer.movePreset(reading.id, 0)).toBe('Stop or finish the session to change presets.')
+    await reloaded.log.settled()
+    expect(written).toEqual([moved])
   })
 
   it('one transaction: if the timer record write fails during a preset change, the preset is not saved either; the next step saves both', async () => {
@@ -265,9 +298,9 @@ describe('presets in the database (D-91, D-93)', () => {
 })
 
 describe('a stored preset is checked before use (spec 9, D-91)', () => {
-  /** Eight valid presets after Pomodoro would be nine in use: the last one added breaks the limit. */
-  const eightMore = Array.from({ length: 8 }, (_unused, n) =>
-    presetRecord(`00000000-0000-4000-8000-00000000000${n + 1}`, n === 7 ? `P8 ${MARKER}` : `P${n + 1}`, POMODORO, n + 1),
+  /** Twelve valid presets after Pomodoro would be 13 in use: the last one added breaks the limit (D-151). */
+  const twelveMore = Array.from({ length: 12 }, (_unused, n) =>
+    presetRecord(`00000000-0000-4000-8000-0000000000${String(n + 1).padStart(2, '0')}`, n === 11 ? `P12 ${MARKER}` : `P${n + 1}`, POMODORO, n + 1),
   )
 
   const BROKEN: readonly [PresetCheck, readonly unknown[]][] = [
@@ -276,7 +309,7 @@ describe('a stored preset is checked before use (spec 9, D-91)', () => {
     ['name', [POMODORO_PRESET, { ...DEEP_WORK, name: ` ${MARKER}` }]],
     ['lengths', [POMODORO_PRESET, { ...DEEP_WORK, name: MARKER, focusMinutes: 200 }]],
     ['timestamps', [POMODORO_PRESET, { ...DEEP_WORK, name: MARKER, createdAt: '2026-12-01 12:01' }]],
-    ['limit', [POMODORO_PRESET, ...eightMore]],
+    ['limit', [POMODORO_PRESET, ...twelveMore]],
     ['name_taken', [POMODORO_PRESET, { ...DEEP_WORK, name: 'POMODORO' }]],
   ]
 
@@ -288,7 +321,7 @@ describe('a stored preset is checked before use (spec 9, D-91)', () => {
 
     const inUse = tab.timer.getSnapshot().state.presets
     expect(inUse).toContainEqual(POMODORO_PRESET)
-    expect(inUse).toHaveLength(check === 'limit' ? 8 : 1)
+    expect(inUse).toHaveLength(check === 'limit' ? 12 : 1)
     expect(tab.timer.getSnapshot().state.presetId).toBe(POMODORO_ID)
     const calls = logged.flatMap((spy) => spy.mock.calls)
     expect(calls).toEqual([[`A saved preset was left out: it failed the "${check}" check.`]])
@@ -313,7 +346,7 @@ describe('a stored preset is checked before use (spec 9, D-91)', () => {
     expect(tab.timer.getSnapshot().view).toMatchObject({ plannedMinutes: 25 })
     // Saved in place of the broken Pomodoro, with the timer record; the other broken record stays.
     expect(await storedPresets()).toEqual([pomodoroPreset(AT_9), { ...DEEP_WORK, name: MARKER, longBreakAfter: 1 }].sort((a, b) => a.createdAt.localeCompare(b.createdAt)))
-    expect(await savedTimerRecord()).toMatchObject({ version: 3, state: { presetId: POMODORO_ID } })
+    expect(await savedTimerRecord()).toMatchObject({ version: 4, state: { presetId: POMODORO_ID } })
     const calls = logged.flatMap((spy) => spy.mock.calls)
     // In the order they are stored: by ID.
     expect(calls).toEqual([
@@ -334,7 +367,7 @@ describe('a stored preset is checked before use (spec 9, D-91)', () => {
 })
 
 describe('the saved timer and its preset (D-93)', () => {
-  it('a version 2 database (slice 7b) with a running version 1 record: opens as the current version, restores it as Pomodoro with the time carried on; the next step saves version 3', async () => {
+  it('a version 2 database (slice 7b) with a running version 1 record: opens as the current version, restores it as Pomodoro with the time carried on; the next step saves version 4', async () => {
     // As 7b left it: version 2, mid-session, its timer record in 7b's format.
     ;(await openLogbook({ version: 2 })).close()
     const v1 = asVersion1(runningRecord([POMODORO_PRESET]))
@@ -354,7 +387,7 @@ describe('the saved timer and its preset (D-93)', () => {
     tab.timer.act('pause')
     await tab.log.settled()
     expect(await savedTimerRecord()).toEqual(toSavedTimer(tab.timer.getSnapshot().state, tab.clock.now))
-    expect(await savedTimerRecord()).toMatchObject({ version: 3, state: { presetId: POMODORO_ID } })
+    expect(await savedTimerRecord()).toMatchObject({ version: 4, state: { presetId: POMODORO_ID } })
   })
 
   it('a record naming a deleted preset: the running session carries on; once it ends, the first remaining preset is selected and saved', async () => {
@@ -444,7 +477,7 @@ describe('presets and tabs (D-88, D-89, D-93)', () => {
     expect(a.log.getSnapshot()).toMatchObject({ tab: 'in_charge', restoreFailed: false })
     expect(a.timer.getSnapshot().state).toMatchObject({ presets: changed, presetId: changed[1].id, preset: DEEP_WORK_LENGTHS })
     expect(await storedPresets()).toEqual(changed)
-    expect(await savedTimerRecord()).toMatchObject({ version: 3, state: { presetId: changed[1].id } })
+    expect(await savedTimerRecord()).toMatchObject({ version: 4, state: { presetId: changed[1].id } })
     expect(logged.flatMap((spy) => spy.mock.calls)).toEqual([])
   })
 
@@ -498,7 +531,7 @@ describe('presets and tabs (D-88, D-89, D-93)', () => {
     expect(await storedPresets()).toEqual([pomodoroPreset(AT_9)])
   })
 
-  it('a version 1 timer handed over by a 7b tab (no presets in its message) restores as Pomodoro with the time carried on, and is saved as version 3', async () => {
+  it('a version 1 timer handed over by a 7b tab (no presets in its message) restores as Pomodoro with the time carried on, and is saved as version 4', async () => {
     const v1 = asVersion1(runningRecord([POMODORO_PRESET]))
     await scriptedTabInCharge('X', { timer: v1, sessions: [] })
     const a = tabNamed('A')
@@ -513,7 +546,7 @@ describe('presets and tabs (D-88, D-89, D-93)', () => {
     expect(a.timer.getSnapshot().state).toMatchObject({ presetId: POMODORO_ID, preset: POMODORO })
     expect(a.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'running', remainingSeconds: 15 * 60 })
     expect(await savedTimerRecord()).toEqual(toSavedTimer(a.timer.getSnapshot().state, clock.now))
-    expect(await savedTimerRecord()).toMatchObject({ version: 3, state: { presetId: POMODORO_ID } })
+    expect(await savedTimerRecord()).toMatchObject({ version: 4, state: { presetId: POMODORO_ID } })
   })
 
   it('a handed-over preset that fails a check is left out; the console names the check, never the preset', async () => {

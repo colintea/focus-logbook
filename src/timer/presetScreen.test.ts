@@ -18,6 +18,7 @@ import {
   presetRow,
   presetStep,
   runPresetCommand,
+  SCREEN_MAX_PRESETS,
   selectedAnnouncement,
 } from './presetScreen.ts'
 import {
@@ -191,11 +192,14 @@ describe('the chip row (D-90, D-96, D-97)', () => {
   })
 
   it('with 8 presets, + Preset says "You can have up to 8 presets." when ready, with a break on offer, and even during a run (D-96)', () => {
-    const eight = createTimerState(presetsUpTo(MAX_PRESETS))
+    const eight = createTimerState(presetsUpTo(SCREEN_MAX_PRESETS))
     expect(presetRow(eight)).toMatchObject({ greyed: null, addGreyed: 'You can have up to 8 presets.' })
     expect(presetRow(breakOnOffer(eight))).toMatchObject({ greyed: null, addGreyed: 'You can have up to 8 presets.' })
     const running = ok(startTimer(eight, ctx(at(0))))
     expect(presetRow(running)).toMatchObject({ greyed: PRESET_WORDS.focusUnderWay, addGreyed: 'You can have up to 8 presets.' })
+    // The timer itself allows 12 since slice R1: the screen still stops at its own limit (P6, D-151).
+    expect([SCREEN_MAX_PRESETS, MAX_PRESETS]).toEqual([8, 12])
+    expect(presetRow(createTimerState(presetsUpTo(9)))).toMatchObject({ addGreyed: 'You can have up to 8 presets.' })
     // With 7, + Preset works.
     expect(presetRow(createTimerState(presetsUpTo(7)))).toMatchObject({ addGreyed: null })
   })
@@ -327,7 +331,7 @@ describe('opening the editor (D-92, D-98)', () => {
   })
 
   it('+ Preset at 8 presets opens nothing', () => {
-    expect(last(createTimerState(presetsUpTo(MAX_PRESETS)), { type: 'open_new' })).toEqual({ editor: null, command: null, focus: null })
+    expect(last(createTimerState(presetsUpTo(SCREEN_MAX_PRESETS)), { type: 'open_new' })).toEqual({ editor: null, command: null, focus: null })
   })
 
   it('a second open while it is open changes nothing; neither does a chip under it', () => {
@@ -558,7 +562,7 @@ describe('the editor and the timer, through the store (D-90, D-99)', () => {
     const result = onStore(store, { type: 'open_new' }, typed('name', 'Eighth'), { type: 'save' })
     expect(result.focus).toBe('primary')
     const { state } = store.getSnapshot()
-    expect(presetsInUse(state.presets)).toHaveLength(MAX_PRESETS)
+    expect(presetsInUse(state.presets)).toHaveLength(SCREEN_MAX_PRESETS)
     expect(presetRow(state)).toMatchObject({ greyed: null, addGreyed: 'You can have up to 8 presets.' })
     expect(presetRow(state).chips.at(-1)).toMatchObject({ label: 'Eighth · 25 / 5', selected: true })
   })

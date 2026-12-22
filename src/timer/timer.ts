@@ -1,9 +1,9 @@
 /**
  * The timer screen's logic (spec 3, 6.1, 6.2): the current focus session or
  * break, the long-break cycle, what comes next, the presets, which change
- * only between runs (D-90), and the chosen tag, which carries over from one
- * focus session to the next (D-100). Pure functions over plain data; no
- * React, browser timers, storage or alerts.
+ * only between runs (D-90), and the task name and the chosen tag, which carry
+ * over from one focus session to the next (D-100, D-147). Pure functions over
+ * plain data; no React, browser timers, storage or alerts.
  *
  * Every operation takes a TimerContext: the current time, the device's time
  * zone and a session ID generator. Nothing here reads the clock, so tests
@@ -44,7 +44,9 @@ import {
   firstError,
   lengthsOf,
   MAX_PRESETS,
+  movedPreset,
   nextCreatedAt,
+  nextOrder,
   type Preset,
   type PresetDraft,
   presetInUse,
@@ -90,7 +92,7 @@ export type Timer = FocusTimer | BreakTimer
 
 /** Everything the timer screen needs; plain data, so the app can keep it as it likes. */
 export interface TimerState {
-  /** Every preset on this device, deleted ones included, in the order they were added (D-91). */
+  /** Every preset on this device, deleted ones included (D-91), in the list's order (D-151). */
   readonly presets: readonly Preset[]
   /** The selected preset's ID (D-93). */
   readonly presetId: string
@@ -108,6 +110,13 @@ export interface TimerState {
    * is saved with the tag chosen when it ends. Breaks have no tag.
    */
   readonly tagId: string | null
+  /**
+   * The task name on the card, or '' for none (D-147). Like the tag, it
+   * belongs to the timer, not to one run, and every following focus session
+   * keeps it. A focus session is saved with the name on the card when it ends.
+   * Nothing sets it yet: the field and its rules come in slice R3.
+   */
+  readonly taskName: string
   /** The current run. Never ended: when a run ends, the next one is put in its place. */
   readonly timer: Timer
   readonly cycle: Cycle
@@ -222,8 +231,8 @@ const applied = (state: TimerState): Step => ({ state, ended: null, error: null 
 /**
  * Starts the timer screen on a fresh focus timer, with the preset `presetId`
  * selected, or the first preset in use if that one is missing or deleted (or
- * no ID is given), and no tag chosen. Throws a RangeError if no preset is in
- * use, or the selected one's lengths are out of range.
+ * no ID is given), no tag chosen and no task name. Throws a RangeError if no
+ * preset is in use, or the selected one's lengths are out of range.
  */
 export function createTimerState(presets: readonly Preset[], presetId?: string): TimerState {
   const selected = (presetId === undefined ? undefined : presetInUse(presets, presetId)) ?? presetsInUse(presets).at(0)
@@ -234,7 +243,15 @@ export function createTimerState(presets: readonly Preset[], presetId?: string):
   if (!checked.ok) {
     throw new RangeError(Object.values(checked.errors).join(' '))
   }
-  return { presets, presetId: selected.id, preset: checked.value, tagId: null, timer: freshFocus(checked.value), cycle: NEW_CYCLE }
+  return {
+    presets,
+    presetId: selected.id,
+    preset: checked.value,
+    tagId: null,
+    taskName: '',
+    timer: freshFocus(checked.value),
+    cycle: NEW_CYCLE,
+  }
 }
 
 /** Is a run under way: a focus session or break that has started and not ended? */
@@ -300,8 +317,13 @@ function finishRun(state: TimerState, countdown: EndedCountdown, context: TimerC
   if (timer.timeZone === null) {
     throw new Error('A focus session that has started always has a time zone.')
   }
-  // Saved with the tag chosen now, as it ends (D-100).
-  const ended = endFocusSession(countdown, { tagId: state.tagId, timeZone: timer.timeZone, newSessionId: context.newId })
+  // Saved with the task name and the tag on the card now, as it ends (D-100, D-147).
+  const ended = endFocusSession(countdown, {
+    taskName: state.taskName,
+    tagId: state.tagId,
+    timeZone: timer.timeZone,
+    newSessionId: context.newId,
+  })
   if (ended.type === 'focus_discarded') {
     return { state: settleSelection({ ...state, timer: freshFocus(preset) }), ended, error: null }
   }
@@ -477,7 +499,7 @@ export function sessionTag(state: Pick<TimerState, 'tagId' | 'timer'>): string |
  * Why presets can't change now, in the words of the greyed-out chips'
  * tooltip (D-90), or null when they can: with a focus session ready to start
  * or a break on offer. While a focus session or a break is running or
- * paused, presets can't be switched, added, edited or deleted.
+ * paused, presets can't be switched, added, edited, moved or deleted.
  */
 export function presetChangeRefusal(state: TimerState): string | null {
   if (!runUnderWay(state)) {
@@ -524,8 +546,8 @@ export function switchPreset(state: TimerState, presetId: string, context: Timer
 
 /**
  * Adds a preset after the others and selects it (D-90, D-91). Refused with
- * 8 presets in use, or a draft that breaks a rule (the first message, in the
- * editor's field order). Its ID comes from the context.
+ * 12 presets in use (D-151), or a draft that breaks a rule (the first message,
+ * in the editor's field order). Its ID comes from the context.
  */
 export function addPreset(state: TimerState, draft: PresetDraft, context: TimerContext): Step {
   return changePresets(state, context, (current, now) => {
@@ -540,14 +562,15 @@ export function addPreset(state: TimerState, draft: PresetDraft, context: TimerC
     if (!isUuid(id) || current.presets.some((preset) => preset.id === id)) {
       throw new Error('A new preset needs an unused ID in UUID format.')
     }
-    const time = toUtcSecond(now)
+    const createdAt = nextCreatedAt(current.presets, now)
     const added: Preset = {
       id,
       name: checked.value.name,
       ...lengthsOf(checked.value),
       deleted: false,
-      createdAt: nextCreatedAt(current.presets, now),
-      updatedAt: time,
+      order: nextOrder(current.presets, createdAt),
+      createdAt,
+      updatedAt: toUtcSecond(now),
     }
     return selectPreset({ ...current, presets: [...current.presets, added] }, added)
   })
@@ -594,6 +617,23 @@ export function deletePreset(state: TimerState, presetId: string, context: Timer
     const next = { ...current, presets }
     const first = presetsInUse(presets)[0]
     return presetId === current.presetId ? selectPreset(next, first) : next
+  })
+}
+
+/**
+ * Moves a preset in use to place `toIndex` among the presets in use, counted
+ * from 0 (D-151; movedPreset says how). The selection, the run on offer and a
+ * one-off length stay as they are. Moving it to where it already is changes
+ * nothing. A place that doesn't exist is a bug, not a refusal, and throws.
+ * Nothing on screen moves a preset yet: that comes in slice R5.
+ */
+export function movePreset(state: TimerState, presetId: string, toIndex: number, context: TimerContext): Step {
+  return changePresets(state, context, (current, now) => {
+    if (presetInUse(current.presets, presetId) === undefined) {
+      return PRESET_WORDS.unknownPreset
+    }
+    const presets = movedPreset(current.presets, presetId, toIndex, now)
+    return presets === current.presets ? current : { ...current, presets }
   })
 }
 
