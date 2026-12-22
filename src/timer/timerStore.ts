@@ -15,6 +15,10 @@
  * reads them: choosing a tag checks against them, and a chosen tag that is
  * no longer in use is dropped (D-103).
  *
+ * A session that Stop threw away is kept here, in memory only, for Undo
+ * (D-149): never in the state, so it is never saved, and a reload or another
+ * tab taking the timer ends the chance.
+ *
  * No timer rules live here. Each button press or tick runs one timer.ts
  * operation with the device inputs from `contextAt`, and the words come from
  * display.ts. It is plain TypeScript with a subscribe/getSnapshot pair: React
@@ -30,6 +34,7 @@ import type { Tag } from './tags.ts'
 import {
   addPreset,
   advanceTimer,
+  bringBackTag,
   createTimerState,
   deletePreset,
   dropMissingTag,
@@ -39,15 +44,19 @@ import {
   resumeTimer,
   setPlannedMinutes,
   setTag,
+  setTaskName,
   skipBreak,
   startTimer,
   type Step,
   stopFocus,
+  type StoppedFocus,
+  stoppedFocus,
   switchPreset,
   TIMER_ERRORS,
   type TimerContext,
   type TimerState,
   type TimerView,
+  undoStop,
   viewTimer,
 } from './timer.ts'
 
@@ -81,6 +90,11 @@ export interface TimerSnapshot {
   readonly endCount: number
   /** The latest run end, with when it really ended and when it was noticed; null until the first. */
   readonly lastEnd: RunEnd | null
+  /**
+   * How many times Stop has thrown a session away and offered Undo (D-149).
+   * It goes up by one with each, so the shell shows the message once for each.
+   */
+  readonly undoableStops: number
 }
 
 export interface TimerStore {
@@ -94,8 +108,22 @@ export interface TimerStore {
    * the timer is loaded it only moves the view's date along (D-82).
    */
   readonly tick: () => void
-  /** A button press. Does nothing until the timer is loaded. */
+  /** A button press. Does nothing until the timer is loaded. Its 'stop' never offers Undo: the pop-out's Discard has asked first. */
   readonly act: (action: TimerAction) => void
+  /**
+   * Stop on the Today page (D-149): the same step as act('stop'), but a
+   * session it throws away is kept for Undo (undoStop) and counted in
+   * `undoableStops`.
+   */
+  readonly stopWithUndo: () => void
+  /**
+   * Undo after an early stop (D-149, D-174): brings the session back, paused,
+   * as a timer step. Returns false, with nothing changed and nothing said,
+   * when there is none to bring back: a new session has started, another tab
+   * has taken the timer, or it has been paused for an hour. Each stopped
+   * session comes back once.
+   */
+  readonly undoStop: () => boolean
   /**
    * The inline time edit (D-35, D-73): this run's length in whole minutes,
    * before it starts. The preset is not changed, so the next run uses it again.
@@ -122,6 +150,19 @@ export interface TimerStore {
    * words the screen shows, or null once applied.
    */
   readonly setTag: (tagId: string | null) => string | null
+  /**
+   * The task name as it is typed (D-147, D-174), in any mode and status: a
+   * timer step at each letter that changes the name as it is kept, so a
+   * reload in the middle of typing keeps it. A letter is never refused; a run
+   * that has just ended keeps the name as it was before the letter.
+   */
+  readonly setTaskName: (typed: string) => void
+  /**
+   * The tag an earlier task brings back (D-147), in any mode, a break
+   * included. A timer step; returns false if nothing changed: the tag is on
+   * the card already, or isn't one in use as of the last setTagsInUse.
+   */
+  readonly bringBackTag: (tagId: string) => boolean
   /**
    * The tags in use, as the session log just read them, or null while they
    * can't be read (D-103). Choosing a tag checks against them. In the tab
@@ -187,10 +228,13 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     loaded: false,
     endCount: 0,
     lastEnd: null,
+    undoableStops: 0,
   }
   const listeners = new Set<() => void>()
   /** The tags in use as of the last setTagsInUse, or null while they can't be read (or haven't been yet). */
   let tags: readonly Tag[] | null = null
+  /** The session Undo would bring back, or null. Gone once a run has started, or the timer was loaded or taken away. */
+  let stopped: StoppedFocus | null = null
 
   function publish(next: TimerSnapshot): void {
     const unchanged =
@@ -229,8 +273,12 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     return { endCount: snapshot.endCount + 1, lastEnd: { ended, endedAt: whenEnded(ended), noticedAt, replayed, next } }
   }
 
-  /** Runs one operation on the loaded timer; returns why it was refused, or null once applied. */
-  function apply(operation: Operation): string | null {
+  /**
+   * Runs one operation on the loaded timer; returns why it was refused, or
+   * null once applied. With `offerUndo`, a session it throws away is kept
+   * for Undo.
+   */
+  function apply(operation: Operation, offerUndo = false): string | null {
     if (!snapshot.loaded) {
       return TIMER_ERRORS.notLoaded // No timer runs here yet, or any more (D-81, D-88).
     }
@@ -240,6 +288,10 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     // Once per step that says something; a tick with nothing to say keeps the last words, not read again.
     const said = announcement(snapshot.state, step)
     const view = viewTimer(step.state, context)
+    const discarded = offerUndo ? stoppedFocus(snapshot.state, step, context.now) : null
+    if (discarded !== null || view.status !== 'idle') {
+      stopped = discarded // A newer one takes its place, and a run that has started ends the chance (D-149).
+    }
     publish({
       state: step.state,
       view,
@@ -248,6 +300,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       records: ended?.type === 'focus_saved' ? [...snapshot.records, ended.record] : snapshot.records,
       loaded: true,
       ...endFields(step, view, context.now, false),
+      undoableStops: discarded === null ? snapshot.undoableStops : snapshot.undoableStops + 1,
     })
     return step.error
   }
@@ -271,6 +324,19 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     act: (action) => {
       apply(OPERATIONS[action])
     },
+    stopWithUndo: () => {
+      apply(stopFocus, true)
+    },
+    undoStop: () => {
+      const context = contextAt()
+      const state = stopped === null ? null : undoStop(snapshot.state, stopped, context)
+      stopped = null
+      if (state === null) {
+        return false
+      }
+      publish({ ...snapshot, state, view: viewTimer(state, context) })
+      return true
+    },
     editLength: (minutes) => {
       apply((state, context) => setPlannedMinutes(state, minutes, context))
     },
@@ -280,6 +346,14 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     deletePreset: (presetId) => apply((state, context) => deletePreset(state, presetId, context)),
     movePreset: (presetId, toIndex) => apply((state, context) => movePreset(state, presetId, toIndex, context)),
     setTag: (tagId) => apply((state, context) => setTag(state, tagId, tags ?? [], context)),
+    setTaskName: (typed) => {
+      apply((state, context) => setTaskName(state, typed, context))
+    },
+    bringBackTag: (tagId) => {
+      const before = snapshot.state.tagId
+      apply((state, context) => bringBackTag(state, tagId, tags ?? [], context))
+      return snapshot.state.tagId !== before
+    },
     setTagsInUse: (next) => {
       tags = next
       if (!snapshot.loaded) {
@@ -304,6 +378,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       // A run that ended while the app was closed is announced with what comes next.
       const said = ended === null ? '' : (announcement(state, { state, ended, error: null }) ?? '')
       const view = viewTimer(state, context)
+      stopped = null
       publish({
         state,
         view,
@@ -313,11 +388,13 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
         loaded: true,
         // Found while replaying, so it never alerts (D-66, D-111), however recent.
         ...endFields({ state, ended }, view, context.now, true),
+        undoableStops: snapshot.undoableStops,
       })
       return restored.changed
     },
     unload: () => {
       const { state } = snapshot
+      stopped = null
       const fresh = createTimerState(state.presets, state.presetId)
       publish({ ...snapshot, state: fresh, view: viewTimer(fresh, contextAt()), announcement: '', loaded: false })
       return state

@@ -18,8 +18,8 @@
  *   none in use is left, Pomodoro is used and saved again. The console names
  *   the failed check, never the record.
  * - A saved timer that fails a check is deleted; a fresh timer is loaded, and
- *   the page says "Couldn't restore the last timer." until the next timer
- *   step. The console names the failed check, never the record (D-87).
+ *   the page says "Couldn't restore the last timer." until the next Start.
+ *   The console names the failed check, never the record (D-87).
  * - At each timer step (a change of the timer's state: start, pause, resume,
  *   stop, skip, discard, a saved edit, a preset change, a run ending), the
  *   timer record, any counted session not saved yet and any preset changed
@@ -243,7 +243,7 @@ export interface SessionLogSnapshot {
   readonly tagSecondsToday: ReadonlyMap<string, number> | null
   /** Why a counted session isn't saved, or null when there is none (or nothing tries to save). */
   readonly unsaved: Unsaved | null
-  /** The saved timer couldn't be restored, so a fresh one was loaded; true until the next timer step (D-87). */
+  /** The saved timer couldn't be restored, so a fresh one was loaded; true until the next Start (spec 3.2, D-87). */
   readonly restoreFailed: boolean
   /** Whether this tab runs the timer (D-81). */
   readonly tab: TabRole
@@ -1604,6 +1604,7 @@ export function createSessionLog({
     if (stepped && state.presetId !== lastState.presetId && lastState.presetId !== unknownPresetId) {
       unknownPresetId = null // Another preset was chosen here.
     }
+    const started = stepped && lastState.timer.countdown.status === 'idle' && state.timer.countdown.status !== 'idle'
     lastState = state
     lastLoaded = loaded
     if (loaded) {
@@ -1618,7 +1619,9 @@ export function createSessionLog({
     }
     if (stepped) {
       steps += 1
-      // The notice that the last timer couldn't be restored stays until the next timer step (D-87).
+    }
+    if (started) {
+      // The notice that the last timer couldn't be restored stays until then (spec 3.2, D-87): a letter typed in the task name is a step too.
       update({ restoreFailed: false })
     }
     pending.push(...fresh)

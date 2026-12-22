@@ -11,9 +11,8 @@ import type { SessionRecord } from '../timer/session.ts'
 import { DB_NAME, DB_VERSION, openLogbook, TIMER_KEY } from './db.ts'
 
 // Spec 3.7 and 14, saved timer format 4 (D-147): the task name on the card
-// through storage, reloads and Use here, and what earlier formats read as.
-// Nothing in the app sets a name yet (T4), so the tests write it into the
-// saved timer, as R3's field will.
+// through storage, reloads and Use here, what earlier formats read as, and
+// the name as the field saves it, letter by letter (D-174).
 
 const AT_9 = toronto('2026-12-10', '09:00')
 const NAME = 'Study for AZ-104 📚'
@@ -149,6 +148,53 @@ describe('the task name on the card (S4, T3)', () => {
     const tab = await openedTab({ clock })
     expect(await savedSessions()).toMatchObject([{ taskName: NAME, endedAt: '2026-12-10T14:25:00.000Z' }])
     expect(tab.timer.getSnapshot().state.taskName).toBe(NAME)
+  })
+})
+
+describe('the name as it is typed (N1, D-174)', () => {
+  /** Types `text` letter by letter, as the field does: each letter is one step to save. */
+  function type({ timer }: Tab, text: string): void {
+    for (let length = 1; length <= text.length; length += 1) {
+      timer.setTaskName(text.slice(0, length))
+    }
+  }
+
+  it('a reload in the middle of typing keeps what was typed, a space at its end included in nothing', async () => {
+    const tab = await openedTab({ clock })
+    type(tab, 'Write the ')
+    const reloaded = await reload(tab)
+    expect(await savedTimer()).toMatchObject({ version: 4, state: { taskName: 'Write the' } })
+    expect(reloaded.log.getSnapshot().restoreFailed).toBe(false)
+    expect(reloaded.timer.getSnapshot().state.taskName).toBe('Write the')
+  })
+
+  it('stays through a break, Use here and a date change; each session keeps the name it ended with', async () => {
+    const a = tabNamed('A')
+    await settle(a)
+    type(a, 'Piano')
+    a.timer.act('start')
+    clock.now += 25 * MINUTE
+    a.timer.tick()
+    a.timer.act('start')
+    clock.now += 5 * MINUTE
+    a.timer.tick()
+    expect(a.timer.getSnapshot()).toMatchObject({ state: { taskName: 'Piano' }, view: { mode: 'focus', status: 'idle' } })
+
+    const b = tabNamed('B')
+    await settle(a, b)
+    b.log.askForTimer()
+    await settle(a, b)
+    expect(b.timer.getSnapshot().state.taskName).toBe('Piano')
+    b.timer.setTaskName('Piano, left hand')
+    b.timer.act('start')
+    clock.now += 25 * MINUTE
+    b.timer.tick()
+    clock.now += DAY
+    b.timer.tick()
+    await settle(a, b)
+    expect(b.timer.getSnapshot().state.taskName).toBe('Piano, left hand')
+    const sessions = (await savedSessions()).sort((x, y) => x.startedAt.localeCompare(y.startedAt))
+    expect(sessions.map((session) => session.taskName)).toEqual(['Piano', 'Piano, left hand'])
   })
 })
 
@@ -304,6 +350,19 @@ describe('task names and notes never reach the console (X1)', () => {
     const lines = printed(logged)
     expect(lines.length).toBeGreaterThan(0)
     expect(lines.join('\n')).not.toContain(MARKER)
+  })
+
+  it('a name typed on the card, looked up, cut and saved, or not saved', async () => {
+    const logged = watchConsole()
+    const tab = await openedTab({ clock, open: async (events) => ({ ...(await openLogbook(events)), saveStep: () => Promise.reject(new Error(MARKER)) }) })
+    tab.timer.setTaskName(`${MARKER} ${MARKER.repeat(20)}`)
+    tab.timer.act('start')
+    clock.now += 5 * MINUTE
+    tab.timer.stopWithUndo()
+    tab.timer.undoStop()
+    await tab.log.settled()
+    expect(tab.timer.getSnapshot().state.taskName).toHaveLength(120)
+    expect(printed(logged).join('\n')).not.toContain(MARKER)
   })
 
   it('a living note: every failed check names the check only', async () => {

@@ -8,7 +8,7 @@
  */
 
 import { isTimeZone } from './localTime.ts'
-import { nameLength, trimName } from './names.ts'
+import { cutName, nameLength, trimName } from './names.ts'
 import { type FocusOutcome, MIN_COUNTED_SECONDS, type SessionRecord } from './session.ts'
 
 /** The three kinds of timer run. */
@@ -108,6 +108,16 @@ export const NOTE_MAX_CHARACTERS = 5000
 /** A task name as it is kept: no spaces at its ends, and not too long. '' is no name. */
 export function isTaskName(value: string): boolean {
   return trimName(value) === value && nameLength(value) <= TASK_NAME_MAX_CHARACTERS
+}
+
+/** What the task name's field keeps of what was typed or pasted: one line, cut at 120 characters (cutName). */
+export function typedTaskName(text: string): string {
+  return cutName(text, TASK_NAME_MAX_CHARACTERS)
+}
+
+/** The task name to keep of what was typed: without the spaces at its ends. It always passes isTaskName. */
+export function keptTaskName(text: string): string {
+  return trimName(typedTaskName(text))
 }
 
 /** A note as it is kept: exactly as typed, spaces and all, if it isn't too long. '' is no note. */
