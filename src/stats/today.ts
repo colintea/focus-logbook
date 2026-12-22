@@ -39,6 +39,30 @@ export function todaySessionCount(sessions: readonly Pick<SessionRecord, 'localD
   return sessions.filter((session) => session.localDate === today).length
 }
 
+/**
+ * Today's focused seconds for each tag that has any (handoff 4.1): the times
+ * beside the tags in the sidebar. Each is the tag's own day total, worked out
+ * from its sessions alone as the page does with the tag chosen, so the two
+ * always match: time from its sessions that overlap counts once, and a session
+ * belongs to the day it started. A tag with none today has no entry; a
+ * session whose tag was deleted has one, which nothing shows.
+ *
+ * The sessions are assumed checked (usableSessions), as dayTotals assumes.
+ */
+export function tagSecondsOn(sessions: readonly Pick<SessionRecord, 'localDate' | 'stretches' | 'tagId'>[], today: string): ReadonlyMap<string, number> {
+  const todays = sessions.filter((session) => session.localDate === today)
+  const tagIds = new Set(todays.map((session) => session.tagId).filter((tagId) => tagId !== null))
+  return new Map(
+    [...tagIds].map((tagId) => [
+      tagId,
+      todayTotalSeconds(
+        todays.filter((session) => session.tagId === tagId),
+        today,
+      ),
+    ]),
+  )
+}
+
 /** Whole hours and the minutes left over, with the seconds rounded down. */
 function hoursAndMinutes(seconds: number): { readonly hours: number; readonly minutes: number } {
   const minutes = Math.floor(seconds / 60)

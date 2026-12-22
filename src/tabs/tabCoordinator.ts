@@ -58,6 +58,8 @@
  *   read their settings again (D-114). Older tabs (9c and before) ignore it.
  */
 
+import { APP_NAME } from '../appName.ts'
+
 /** The lock held by the tab that runs the timer. */
 export const TIMER_LOCK = 'logbook.timer'
 /** Held by the tab whose Use here is under way, until it runs the timer. */
@@ -101,10 +103,10 @@ export type TabRole =
 
 /** The words of the notice in a tab that doesn't run the timer (D-81, D-95). */
 export const TAB_WORDS = {
-  elsewhere: 'Logbook is open in another tab',
+  elsewhere: `${APP_NAME} is open in another tab`,
   useHere: 'Use here',
   noAnswer: "That tab isn't responding. Close it to use the timer here.",
-  outOfDate: 'Logbook was updated in another tab. Reload this tab to use the timer here.',
+  outOfDate: `${APP_NAME} was updated in another tab. Reload this tab to use the timer here.`,
   reloadTab: 'Reload tab',
 } as const
 

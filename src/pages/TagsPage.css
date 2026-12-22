@@ -23,13 +23,11 @@
   font-size: var(--font-size-sm);
 }
 
-/* The field and the list, left-aligned, up to 560 px wide (D-110). */
+/* The field and the list, as wide as the page (D-110). */
 .tags-body {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-  width: 100%;
-  max-width: 35rem; /* 560 px */
 }
 
 /* --- The New tag field ------------------------------------------------- */
@@ -89,7 +87,7 @@
 
 @media (hover: hover) {
   .tags-new[data-greyed='false'] .tags-add:hover {
-    background-color: var(--color-surface);
+    background-color: var(--color-hover);
   }
 }
 
@@ -188,7 +186,7 @@
 
 @media (hover: hover) {
   .tags-icon-button:hover {
-    background-color: var(--color-surface);
+    background-color: var(--color-hover);
     color: var(--color-text);
   }
 }
@@ -310,6 +308,6 @@
 @media (hover: hover) {
   .tags-cancel:hover,
   .tags-delete:hover {
-    background-color: var(--color-surface);
+    background-color: var(--color-hover);
   }
 }

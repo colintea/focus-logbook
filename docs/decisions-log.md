@@ -1296,3 +1296,19 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Known limitation:** without the tab lock (plain HTTP during development, D-88), a new tab has no Use here, so "Open a new tab" doesn't help there.
 - **Found by:** Claude Code, trying to prove D-170 wrong (PR #26). It reproduced the lost session.
 - **Built in:** the hand-over fix in R1; the line and the buttons in R4 and R8; the notes in R6.
+- **Extended by D-173:** what the card shows afterwards, and the stand-in Pomodoro.
+- **As built (PR #27 review, 2026-12-22):** three cases the text above didn't name.
+  - **The saved timer couldn't be read, though the database opened, and nothing could be saved there since:** the tab counts as one that never read it. The saved timer is ended, not lost.
+  - **The browser had closed the database before the tab had the timer:** the same. "The timer counts as unsaved" is for a tab that had it before the database closed.
+  - **A tab was just handed a timer, and its database turns out to be newer than it can open:** it keeps the timer until Use here, because that timer is stored nowhere else. This is the one exception to "an out-of-date tab never takes the timer" (D-95), and it removes part of D-95's known limitation.
+
+### D-173 An emptied note stays as an empty record, and the card moves as it is
+- **What:** Two rules slice R1 needed.
+  - **An emptied or deleted living note** is kept as a record with empty text, its task name and the time it changed. It counts as no note everywhere, and there's no deleted flag. Undo holds the text in memory (D-152).
+  - **After a session from a tab that never read the saved timer (D-172),** the card moves as it is in that tab: its dots, preset and tag, not the saved ones. The saved timer only gives its own session, ended when the new one started.
+  - **That tab's stand-in Pomodoro is never sent,** changed or not, so it can't replace the saved one. Presets added there are sent. This follows from D-172: what couldn't be read is never written over.
+- **Why:** The text you delete is really gone from the device, and the change time is enough for phase 3 to sync the deletion (D-16). For the card, moving it as it is means one rule, for a case that needs a database to fail in one tab and open in another. No focus time is lost.
+- **Alternatives:** For the note: a deleted flag with the text kept, as tags have (deleted text stays stored); removing the record (another device could bring the note back). For the card: add up the dots of both; also bring the saved preset and tag back (the running session would get that tag).
+- **Known limitations:** the task name stays in an emptied note's record (spec 15, question 5). The dots can be short that day, so the long break comes later, and you pick your preset and tag again.
+- **Found by:** slice R1 planning, running D-172 against the code. The same path also overwrote a changed Pomodoro, and never saved a session finished in that tab.
+- **Built in:** the note's record and the hand-over in R1; emptying and deleting notes in R6. Reaches the repo with R2's docs commit.

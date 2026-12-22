@@ -17,67 +17,9 @@
   flex-direction: column;
 }
 
-/*
- * The chip row with the pop-out button at the top right (D-119). The button
- * takes a 44 px column on the right, and an empty one of the same width on
- * the left keeps the chips centered on the timer below. Below 720 px, where
- * those columns would squeeze the chips, the button gets a row of its own
- * above them, on the right.
- */
-.timer-top[data-popout='true'] {
-  display: grid;
-  grid-template-columns: var(--size-hit) minmax(0, 1fr) var(--size-hit);
-  align-items: start;
-  gap: var(--space-2);
-}
-
-.timer-top[data-popout='true'] > .preset-row {
-  grid-column: 2;
-}
-
-.timer-popout {
-  position: relative;
-  display: grid;
-  grid-column: 3;
-  place-items: center;
-  width: var(--size-hit);
-  height: var(--size-hit);
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .timer-popout:hover {
-    background-color: var(--color-surface);
-    color: var(--color-text);
-  }
-}
-
-/* Open: the icon in the accent color, on its tint, so the window floating elsewhere has a sign here too. */
-.timer-popout[data-open='true'] {
-  background-color: var(--color-accent-tint);
-  color: var(--color-accent);
-}
-
-@media (width < 720px) {
-  .timer-top[data-popout='true'] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .timer-top[data-popout='true'] > .preset-row {
-    grid-row: 2;
-    grid-column: 1;
-  }
-
-  .timer-popout {
-    grid-row: 1;
-    grid-column: 1;
-    justify-self: end;
-  }
+/* The title, then the chips. */
+.timer > .page-header {
+  margin-bottom: var(--space-5);
 }
 
 /* Everything but the footer, centered in the space above it. */
@@ -337,7 +279,7 @@
 
 @media (hover: hover) {
   .timer-secondary:enabled:hover {
-    background-color: var(--color-surface);
+    background-color: var(--color-hover);
   }
 }
 
@@ -410,9 +352,10 @@
   }
 }
 
+/* !important, to win over global.css, which turns every other animation off. */
 @media (prefers-reduced-motion: reduce) {
   .timer-spinner {
-    animation-duration: 2.7s;
+    animation: timer-spin 2.7s linear infinite !important;
   }
 }
 
@@ -511,7 +454,7 @@
   font-size: var(--font-size-xs);
 }
 
-/* Narrow windows (the icon rail, D-56). Keep the breakpoint in step with App.css. */
+/* Narrow windows. */
 @media (width < 720px) {
   .timer-main {
     padding: var(--space-6) 0;

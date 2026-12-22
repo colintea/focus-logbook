@@ -268,7 +268,7 @@ describe('the page in each state (D-128, D-134)', () => {
 
   it('loading: only the title; the status regions are there, empty', () => {
     const html = render(true, unreadable)
-    expect(visible(html)).toEqual(['Stats'])
+    expect(visible(html)).toEqual(['History'])
     expect(html).not.toContain('the-filter')
     expect(html).not.toContain('the-heat-map')
     expect(html).not.toContain('page-notice')
@@ -284,8 +284,8 @@ describe('the page in each state (D-128, D-134)', () => {
     const words = STATS_WORDS.unreadable.replace("'", '&#x27;')
     expect(html).toContain(`<p class="page-notice" aria-hidden="true">${words}</p>`)
     expect(html).toContain(`<p class="visually-hidden" role="status">${words}</p>`)
-    expect(visible(html)).toEqual(['Stats', STATS_WORDS.unreadable, STATS_WORDS.unreadable])
-    expect(readable(html)).toEqual(['Stats', STATS_WORDS.unreadable])
+    expect(visible(html)).toEqual(['History', STATS_WORDS.unreadable, STATS_WORDS.unreadable])
+    expect(readable(html)).toEqual(['History', STATS_WORDS.unreadable])
     expect(html).not.toContain('the-filter')
     expect(html).not.toContain('stats-totals')
     expect(html).not.toContain('the-heat-map')

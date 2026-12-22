@@ -219,11 +219,11 @@ describe('modeLabel and pausedLabel', () => {
 })
 
 describe('tabTitle (D-68)', () => {
-  it('is "Timer · Logbook" before a focus session or a break starts', () => {
-    expect(IDLE_TITLE).toBe('Timer · Logbook')
-    expect(tabTitle(view(fresh(), at(0)))).toBe('Timer · Logbook')
-    expect(tabTitle(view(shortBreakOffered(), at(25)))).toBe('Timer · Logbook')
-    expect(tabTitle(view(longBreakOffered(), at(100)))).toBe('Timer · Logbook')
+  it('is "Today · Wellspent" before a focus session or a break starts', () => {
+    expect(IDLE_TITLE).toBe('Today · Wellspent')
+    expect(tabTitle(view(fresh(), at(0)))).toBe('Today · Wellspent')
+    expect(tabTitle(view(shortBreakOffered(), at(25)))).toBe('Today · Wellspent')
+    expect(tabTitle(view(longBreakOffered(), at(100)))).toBe('Today · Wellspent')
   })
 
   it('shows the remaining time and the mode while running', () => {

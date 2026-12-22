@@ -1,0 +1,131 @@
+/*
+ * The frame around every page (handoff 3.3, 4.1, 4.14): the sidebar's place at
+ * the left (Sidebar.css), the buttons at the top, and the page in one centered
+ * column. Sizes follow the prototype; colors come from tokens only.
+ */
+
+.app {
+  --sidebar-width: 236px;
+}
+
+/*
+ * Everything but the sidebar. When the window's scrollbar appears it takes its
+ * width out of the padding at the right (100vw counts it, 100% doesn't), so
+ * nothing moves sideways between a short page and a long one.
+ */
+.app-main {
+  --edge: 20px;
+
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin-left: var(--sidebar-width);
+  padding: 18px max(0px, var(--edge) - (100vw - 100%)) var(--space-9) var(--edge);
+}
+
+/* 640 px: 600 for the page and 20 on each side. The card will fill all 640 (slice R3). */
+.app-page-area {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+/* A new page fades in (handoff 3.4). Not with reduced motion (global.css). */
+.app-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  animation: page-in 0.4s ease;
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* --- The buttons at the top ------------------------------------------------- */
+
+/* Over the page, so a tooltip isn't covered by it. */
+.top-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  min-height: var(--size-hit);
+}
+
+/* An icon button: 44 by 44, the hover color behind it, which stays while the pop-out is open. */
+.top-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--size-hit);
+  height: var(--size-hit);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.top-button[data-open='true'] {
+  background-color: var(--color-hover);
+}
+
+/* At the left, only in a narrow window: the button that opens the sidebar, and the running clock. */
+.top-menu {
+  display: none;
+  align-items: center;
+  gap: var(--space-1);
+  margin-right: auto;
+}
+
+/* Blue for focus, green for a break (D-33). */
+.top-clock {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  color: var(--color-accent);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+
+.top-clock[data-tone='break'] {
+  color: var(--color-break);
+}
+
+@media (hover: hover) {
+  .top-button:hover,
+  .top-clock:hover {
+    background-color: var(--color-hover);
+  }
+}
+
+@media (pointer: coarse) {
+  .top-clock {
+    min-height: var(--size-hit);
+  }
+}
+
+/* Narrow windows (D-160): the sidebar takes no room, and the button at the left opens it. The same width as panel.ts. */
+@media (width < 796px) {
+  .app-main {
+    margin-left: 0;
+  }
+
+  .top-menu {
+    display: flex;
+  }
+}

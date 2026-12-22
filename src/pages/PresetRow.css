@@ -22,7 +22,7 @@
  * A chip: a 44 px pill. The outline is an inset shadow, not a border, so the
  * chip's button fills the whole 44 px. The selected chip holds two buttons,
  * the chip itself and its pencil, on one dark fill. A name is never
- * shortened; in a column narrower than the chip (below 720 px), its label
+ * shortened; in a column narrower than the chip, its label
  * wraps onto two lines inside the chip, which grows taller (D-97). The
  * pencil stretches with it, its icon centered.
  */
@@ -89,7 +89,7 @@
 @media (hover: hover) {
   .preset-chip[data-selected='false'][data-greyed='false']:hover,
   .preset-add[data-greyed='false']:hover {
-    background-color: var(--color-surface);
+    background-color: var(--color-hover);
   }
 }
 

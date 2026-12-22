@@ -1,0 +1,21 @@
+/* The theme button: icon only, with a hit area of 44 px (spec 6.3). */
+.icon-button {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-hit);
+  height: var(--size-hit);
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: color var(--duration-fast) ease;
+}
+
+.icon-button:hover {
+  color: var(--color-text);
+}

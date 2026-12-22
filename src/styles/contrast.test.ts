@@ -2,38 +2,53 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 // D-58: every text/background token pair must reach WCAG AA contrast (4.5:1)
-// in both themes. D-70: every progress bar fill/track pair must reach 3:1,
-// the WCAG minimum for non-text graphics. D-96: greyed-out (inactive) chips
-// must stay legible at 3:1: WCAG sets no minimum for inactive controls, but
-// they still say which preset is in use. D-116: each part of a Settings
-// switch (track, outline, knob) at 3:1 (WCAG 1.4.11). D-124: the heat map's
-// darkest shade at 3:1 on the background. The colors are read
-// from tokens.css itself, so a later color change can't quietly make text,
-// the progress bar, the greyed chips or a switch hard to see.
+// in both themes, hover included. D-70: every progress bar fill/track pair
+// must reach 3:1, the WCAG minimum for non-text graphics, and so must the
+// outlines. D-96: greyed-out (inactive) chips must stay legible at 3:1: WCAG
+// sets no minimum for inactive controls, but they still say which preset is
+// in use. D-116: each part of a Settings switch (track, outline, knob) at 3:1
+// (WCAG 1.4.11). D-124: the heat map's darkest shade at 3:1 on the
+// background. D-156: text gone quiet while a session runs at 3:1, the one
+// exception to the 4.5:1. The colors are read from tokens.css itself, so a
+// later color change can't quietly make any of them hard to see.
+//
+// The hover color is see-through: it is laid over the background it shows on
+// before anything is measured, as the browser does.
 
 const TEXT_MIN_RATIO = 4.5
 const NON_TEXT_MIN_RATIO = 3
 
 const COLOR_TOKENS = [
   'bg',
+  'sidebar',
   'surface',
+  'paper',
   'text',
   'text-secondary',
   'line',
   'border-strong',
+  'hover',
   'accent',
   'on-accent',
   'accent-tint',
   'break',
   'on-break',
   'break-tint',
+  'segment',
   'chip-selected-bg',
   'chip-selected-text',
   'text-inactive',
   'chip-selected-inactive-bg',
-  // In no pair (the Last 7 days bars, D-134): listed so it is checked to be defined in both themes.
+  // In no pair: listed so they are checked to be defined in both themes. The
+  // chosen part of the Light, Dark, Auto control (slice R9), the two icons'
+  // own colors (each beside its page's name), the dimming behind the
+  // sidebar's panel, and the Last 7 days bars (D-134).
+  'segment-on',
+  'today',
+  'history',
+  'dim',
   'chart-bar',
-  // The heat map's shades (D-124, D-134). Only heat-4 is in a pair (HEAT_PAIRS).
+  // The heat map's shades (D-124, D-134). Only heat-4 is in a pair (HEAT_CHECKS).
   'heat-0',
   'heat-1',
   'heat-2',
@@ -42,38 +57,87 @@ const COLOR_TOKENS = [
 ] as const
 type ColorToken = (typeof COLOR_TOKENS)[number]
 
+/** One color, or several laid over each other, the lowest first: ['sidebar', 'hover'] is the hover color over the sidebar. */
+type Layers = ColorToken | readonly [ColorToken, ...ColorToken[]]
+
+type Rgb = readonly [number, number, number]
+
+/** A color as tokens.css has it: its channels, and how solid it is, 0 to 1. */
+interface Color {
+  readonly rgb: Rgb
+  readonly alpha: number
+}
+
+type Colors = ReadonlyMap<string, Color>
+
+/** One check: two colors as they end up on screen, and the least contrast they may have. */
+interface Check {
+  readonly name: string
+  readonly min: number
+  /** Every token it needs. */
+  readonly tokens: readonly ColorToken[]
+  readonly pair: (colors: Colors, quiet: number) => readonly [Rgb, Rgb]
+}
+
+const layersOf = (layers: Layers): readonly ColorToken[] => (typeof layers === 'string' ? [layers] : layers)
+
+/** "hover over sidebar", the highest first, as it is said. */
+const nameOf = (layers: Layers): string => [...layersOf(layers)].reverse().join(' over ')
+
+/** `fg` on `bg`, at `min`; `kind` starts the check's name. */
+function check(kind: string, fg: Layers, bg: Layers, min: number): Check {
+  return {
+    name: `${kind} ${nameOf(fg)} on ${nameOf(bg)}`,
+    min,
+    tokens: [...layersOf(fg), ...layersOf(bg)],
+    pair: (colors) => [flatten(colors, fg), flatten(colors, bg)],
+  }
+}
+
+/** Each of these colors on each of these backgrounds, as it is and with the hover color over it (C3). */
+function withHover(foregrounds: readonly ColorToken[], backgrounds: readonly ColorToken[]): Check[] {
+  return foregrounds.flatMap((fg) =>
+    backgrounds.flatMap((bg) => [check('text', fg, bg, TEXT_MIN_RATIO), check('text', fg, [bg, 'hover'], TEXT_MIN_RATIO)]),
+  )
+}
+
 /** Text: foreground on background. */
-const TEXT_PAIRS: ReadonlyArray<readonly [ColorToken, ColorToken]> = [
-  ['text', 'bg'],
-  ['text', 'surface'],
-  ['text-secondary', 'bg'],
-  ['text-secondary', 'surface'],
-  ['accent', 'bg'],
-  ['on-accent', 'accent'],
-  ['accent', 'accent-tint'],
-  ['break', 'bg'],
-  ['on-break', 'break'],
-  ['chip-selected-text', 'chip-selected-bg'],
-  // The tag pill with a tag chosen, and its hover and open fill (D-101).
-  ['text', 'line'],
-  ['text', 'border-strong'],
-  // The tag picker's rows on its surface, and on the highlight (D-101): a tag,
-  // "No tag" and the Create row.
-  ['accent', 'surface'],
-  ['text', 'accent-tint'],
-  ['text-secondary', 'accent-tint'],
+const TEXT_CHECKS: readonly Check[] = [
+  ...withHover(['text', 'text-secondary'], ['bg', 'sidebar', 'surface', 'paper']),
+  ...withHover(['accent', 'break'], ['bg', 'surface']),
+  ...(
+    [
+      ['accent', 'accent-tint'],
+      ['on-accent', 'accent'],
+      ['on-break', 'break'],
+      ['text', 'segment'],
+      ['text-secondary', 'segment'],
+      ['chip-selected-text', 'chip-selected-bg'],
+      // The old tag pill with a tag chosen, and on hover and while its picker is open (D-101).
+      ['text', 'line'],
+      ['text', ['line', 'hover']],
+      // The tag picker's rows on the highlight (D-101): a tag, "No tag" and the Create row (accent, above).
+      ['text', 'accent-tint'],
+      ['text-secondary', 'accent-tint'],
+    ] as const
+  ).map(([fg, bg]) => check('text', fg, bg, TEXT_MIN_RATIO)),
 ]
 
 /** Progress bar: fill on track, focus then break (D-70). */
-const FILL_TRACK_PAIRS: ReadonlyArray<readonly [ColorToken, ColorToken]> = [
-  ['accent', 'accent-tint'],
-  ['break', 'break-tint'],
+const FILL_TRACK_CHECKS: readonly Check[] = [
+  check('fill/track', 'accent', 'accent-tint', NON_TEXT_MIN_RATIO),
+  check('fill/track', 'break', 'break-tint', NON_TEXT_MIN_RATIO),
 ]
 
+/** Outlines: empty dots, field borders, a switch that's off (D-165). */
+const OUTLINE_CHECKS: readonly Check[] = (['bg', 'sidebar', 'surface', 'paper'] as const).map((bg) =>
+  check('outline', 'border-strong', bg, NON_TEXT_MIN_RATIO),
+)
+
 /** Greyed-out chips while presets can't change (D-96): their text on the page, and the selected chip's text on its greyed fill. */
-const INACTIVE_PAIRS: ReadonlyArray<readonly [ColorToken, ColorToken]> = [
-  ['text-inactive', 'bg'],
-  ['chip-selected-text', 'chip-selected-inactive-bg'],
+const INACTIVE_CHECKS: readonly Check[] = [
+  check('inactive', 'text-inactive', 'bg', NON_TEXT_MIN_RATIO),
+  check('inactive', 'chip-selected-text', 'chip-selected-inactive-bg', NON_TEXT_MIN_RATIO),
 ]
 
 /**
@@ -81,13 +145,13 @@ const INACTIVE_PAIRS: ReadonlyArray<readonly [ColorToken, ColorToken]> = [
  * what is around it, at 3:1, the WCAG 1.4.11 minimum for the parts of a
  * control. Named by part, so a failure says which one.
  */
-const SWITCH_PAIRS: ReadonlyArray<readonly [string, ColorToken, ColorToken]> = [
-  ['switch on: track against the background', 'accent', 'bg'],
-  ['switch on: knob on the track', 'on-accent', 'accent'],
-  ['switch off: outline against the background', 'text-secondary', 'bg'],
-  ['switch off: knob on the surface track', 'text-secondary', 'surface'],
-  ['switch greyed: track against the background', 'text-inactive', 'bg'],
-  ['switch greyed: knob on the track', 'surface', 'text-inactive'],
+const SWITCH_CHECKS: readonly Check[] = [
+  check('switch on: track against the background', 'accent', 'bg', NON_TEXT_MIN_RATIO),
+  check('switch on: knob on the track', 'on-accent', 'accent', NON_TEXT_MIN_RATIO),
+  check('switch off: outline against the background', 'text-secondary', 'bg', NON_TEXT_MIN_RATIO),
+  check('switch off: knob on the surface track', 'text-secondary', 'surface', NON_TEXT_MIN_RATIO),
+  check('switch greyed: track against the background', 'text-inactive', 'bg', NON_TEXT_MIN_RATIO),
+  check('switch greyed: knob on the track', 'surface', 'text-inactive', NON_TEXT_MIN_RATIO),
 ]
 
 /**
@@ -96,22 +160,47 @@ const SWITCH_PAIRS: ReadonlyArray<readonly [string, ColorToken, ColorToken]> = [
  * on purpose: every day's time is also available as text, its name and its
  * tooltip (D-126), so a shade is never the only way to tell it (WCAG 1.4.1).
  */
-const HEAT_PAIRS: ReadonlyArray<readonly [ColorToken, ColorToken]> = [['heat-4', 'bg']]
+const HEAT_CHECKS: readonly Check[] = [check('heat map darkest shade', 'heat-4', 'bg', NON_TEXT_MIN_RATIO)]
+
+/**
+ * Text gone quiet while a session runs (D-156), at 3:1. It turns
+ * text-secondary, and everything but the card fades to the quiet opacity over
+ * the page. The sidebar fades as a whole, so its own fill, and its selected
+ * row's, are mixed into the page as the text is.
+ */
+const QUIET_CHECKS: readonly Check[] = (
+  [
+    ['on the background', 'bg'],
+    ['inside the sidebar', 'sidebar'],
+    ["on the sidebar's selected row", ['sidebar', 'hover']],
+  ] as const
+).map(([place, layers]) => ({
+  name: `quiet text ${place}`,
+  min: NON_TEXT_MIN_RATIO,
+  tokens: ['text-secondary', 'bg', ...layersOf(layers)] as const,
+  pair: (colors: Colors, quiet: number) => {
+    const page = flatten(colors, 'bg')
+    return [
+      layOver({ rgb: flatten(colors, 'text-secondary'), alpha: quiet }, page),
+      layOver({ rgb: flatten(colors, layers), alpha: quiet }, page),
+    ] as const
+  },
+}))
 
 const CHECKS = [
-  ...TEXT_PAIRS.map(([fg, bg]) => ({ fg, bg, kind: 'text', min: TEXT_MIN_RATIO })),
-  ...HEAT_PAIRS.map(([fg, bg]) => ({ fg, bg, kind: 'heat map darkest shade', min: NON_TEXT_MIN_RATIO })),
-  ...FILL_TRACK_PAIRS.map(([fg, bg]) => ({ fg, bg, kind: 'fill/track', min: NON_TEXT_MIN_RATIO })),
-  ...INACTIVE_PAIRS.map(([fg, bg]) => ({ fg, bg, kind: 'inactive', min: NON_TEXT_MIN_RATIO })),
-  ...SWITCH_PAIRS.map(([part, fg, bg]) => ({ fg, bg, kind: part, min: NON_TEXT_MIN_RATIO })),
+  ...TEXT_CHECKS,
+  ...HEAT_CHECKS,
+  ...FILL_TRACK_CHECKS,
+  ...OUTLINE_CHECKS,
+  ...INACTIVE_CHECKS,
+  ...SWITCH_CHECKS,
+  ...QUIET_CHECKS,
 ]
 
 const THEME_SELECTORS = {
   light: ':root',
   dark: ':root[data-theme="dark"]',
 }
-
-type Rgb = readonly [number, number, number]
 
 /** WCAG relative luminance of an sRGB color. */
 function luminance([r, g, b]: Rgb): number {
@@ -128,21 +217,59 @@ function contrastRatio(a: Rgb, b: Rgb): number {
   return (lighter + 0.05) / (darker + 0.05)
 }
 
-function hexToRgb(hex: string): Rgb {
-  const value = Number.parseInt(hex.slice(1), 16)
-  return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
+/** `top` laid over a solid `base`, as the browser mixes them. */
+function layOver(top: Color, base: Rgb): Rgb {
+  const mix = (channel: 0 | 1 | 2) => top.rgb[channel] * top.alpha + base[channel] * (1 - top.alpha)
+  return [mix(0), mix(1), mix(2)]
 }
 
-/** The 6-digit hex --color-* tokens declared in one selector's rule in the CSS. */
-function readColorTokens(css: string, selector: string): Map<string, string> {
+/** The color these layers show as. The lowest one must be solid. */
+function flatten(colors: Colors, layers: Layers): Rgb {
+  const [base, ...rest] = layersOf(layers).map((token) => {
+    const color = colors.get(token)
+    if (color === undefined) {
+      throw new Error(`--color-${token} is missing`)
+    }
+    return color
+  })
+  if (base.alpha !== 1) {
+    throw new Error(`${nameOf(layers)}: the lowest color is see-through`)
+  }
+  return rest.reduce<Rgb>((under, color) => layOver(color, under), base.rgb)
+}
+
+/** "#1C1F26" or "rgba(30, 38, 60, 0.065)"; null for anything else. */
+function parseColor(value: string): Color | null {
+  if (/^#[0-9a-f]{6}$/i.test(value)) {
+    const number = Number.parseInt(value.slice(1), 16)
+    return { rgb: [(number >> 16) & 255, (number >> 8) & 255, number & 255], alpha: 1 }
+  }
+  const match = /^rgba\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(0|1|0?\.\d+)\s*\)$/i.exec(value)
+  if (match === null) {
+    return null
+  }
+  const [r, g, b, alpha] = match.slice(1).map(Number)
+  return { rgb: [r, g, b], alpha }
+}
+
+/** The custom properties declared in one selector's rule in the CSS, by name without the dashes. */
+function readTokens(css: string, selector: string): Map<string, string> {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   // The selector must start a rule: at the top of the file or after a closing brace.
   const rule = new RegExp(`(?:^|\\})\\s*${escaped}\\s*\\{([^}]*)\\}`).exec(css)
-  const tokens = new Map<string, string>()
-  for (const [, name, hex] of (rule?.[1] ?? '').matchAll(/--color-([a-z0-9-]+)\s*:\s*(#[0-9a-f]{6})\s*;/gi)) {
-    tokens.set(name, hex)
+  return new Map([...(rule?.[1] ?? '').matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+?)\s*;/gi)].map(([, name, value]) => [name, value]))
+}
+
+/** The --color-* tokens declared in one selector's rule, those that are a color the test can read. */
+function readColorTokens(css: string, selector: string): Map<string, Color> {
+  const colors = new Map<string, Color>()
+  for (const [name, value] of readTokens(css, selector)) {
+    const color = name.startsWith('color-') ? parseColor(value) : null
+    if (color !== null) {
+      colors.set(name.slice('color-'.length), color)
+    }
   }
-  return tokens
+  return colors
 }
 
 const tokensCss = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
@@ -155,24 +282,69 @@ describe('contrastRatio', () => {
   })
 })
 
-describe.each(Object.entries(THEME_SELECTORS))('%s theme', (theme, selector) => {
-  const colors = readColorTokens(tokensCss, selector)
-
-  it(`defines every color token as a hex value in ${selector}`, () => {
-    const missing = COLOR_TOKENS.filter((token) => !colors.has(token)).map((token) => `--color-${token}`)
-    expect(missing, `${theme} theme: missing, or not a 6-digit hex value: ${missing.join(', ')}`).toEqual([])
+describe('see-through colors', () => {
+  it('reads a 6-digit hex color as solid, an rgba() color with its opacity, and nothing else', () => {
+    expect(parseColor('#1C1F26')).toEqual({ rgb: [28, 31, 38], alpha: 1 })
+    expect(parseColor('rgba(30, 38, 60, 0.065)')).toEqual({ rgb: [30, 38, 60], alpha: 0.065 })
+    expect(parseColor('rgba(30,38,60,.065)')).toEqual({ rgb: [30, 38, 60], alpha: 0.065 })
+    expect(parseColor('#fff')).toBeNull()
+    expect(parseColor('var(--color-bg)')).toBeNull()
   })
 
-  for (const { fg, bg, kind, min } of CHECKS) {
-    const fgHex = colors.get(fg)
-    const bgHex = colors.get(bg)
-    const ratio = fgHex && bgHex ? contrastRatio(hexToRgb(fgHex), hexToRgb(bgHex)) : Number.NaN
+  it('mixes one into the background under it', () => {
+    expect(layOver({ rgb: [0, 0, 0], alpha: 0.5 }, [255, 255, 255])).toEqual([127.5, 127.5, 127.5])
+    expect(layOver({ rgb: [200, 100, 0], alpha: 0.25 }, [0, 100, 200])).toEqual([50, 100, 150])
+    expect(layOver({ rgb: [200, 100, 0], alpha: 0 }, [1, 2, 3])).toEqual([1, 2, 3])
+    expect(layOver({ rgb: [200, 100, 0], alpha: 1 }, [1, 2, 3])).toEqual([200, 100, 0])
+  })
 
-    it(`${kind} ${fg} on ${bg}: ${ratio.toFixed(2)}:1 (at least ${min}:1)`, () => {
-      expect(fgHex && bgHex, `${theme} theme: ${fg} on ${bg} can't be checked, a color is missing`).toBeTruthy()
-      expect(ratio, `${theme} theme: ${kind} ${fg} on ${bg} is ${ratio.toFixed(2)}:1, below ${min}:1`).toBeGreaterThanOrEqual(
-        min,
-      )
+  it('lays them in order, the lowest first, and never starts from a see-through one', () => {
+    const colors: Colors = new Map([
+      ['bg', { rgb: [255, 255, 255], alpha: 1 }],
+      ['hover', { rgb: [0, 0, 0], alpha: 0.2 }],
+    ])
+    expect(flatten(colors, ['bg', 'hover'])).toEqual([204, 204, 204])
+    expect(() => flatten(colors, 'hover')).toThrow('the lowest color is see-through')
+  })
+})
+
+describe('the quiet opacity', () => {
+  it('is 1 in both themes when the system asks for more contrast (D-156)', () => {
+    const more = /@media \(prefers-contrast: more\) \{([\s\S]*?\})\s*\}/.exec(tokensCss)
+    const [selectors, body] = (more?.[1] ?? '').split('{')
+    // Both selectors: the dark theme's own rule would win over a plain :root.
+    expect(selectors.split(',').map((selector) => selector.trim())).toEqual([THEME_SELECTORS.light, THEME_SELECTORS.dark])
+    expect(body).toMatch(/--opacity-quiet:\s*1;/)
+    // After both themes, so it wins over them.
+    expect(more?.index).toBeGreaterThan(tokensCss.lastIndexOf('--color-'))
+  })
+})
+
+describe.each(Object.entries(THEME_SELECTORS))('%s theme', (theme, selector) => {
+  const colors = readColorTokens(tokensCss, selector)
+  const quiet = Number(readTokens(tokensCss, selector).get('opacity-quiet'))
+
+  it(`defines every color token as a hex or rgba value in ${selector}`, () => {
+    const missing = COLOR_TOKENS.filter((token) => !colors.has(token)).map((token) => `--color-${token}`)
+    expect(missing, `${theme} theme: missing, or not a 6-digit hex or rgba() value: ${missing.join(', ')}`).toEqual([])
+  })
+
+  it('has only the hover colors and the dimming see-through', () => {
+    expect([...colors].filter(([, color]) => color.alpha !== 1).map(([token]) => token)).toEqual(['hover', 'dim', 'heat-0'])
+  })
+
+  it('fades to a quiet opacity between 0 and 1', () => {
+    expect(quiet).toBeGreaterThan(0)
+    expect(quiet).toBeLessThan(1)
+  })
+
+  for (const { name, min, tokens, pair } of CHECKS) {
+    const missing = tokens.filter((token) => !colors.has(token))
+    const ratio = missing.length === 0 ? contrastRatio(...pair(colors, quiet)) : Number.NaN
+
+    it(`${name}: ${ratio.toFixed(2)}:1 (at least ${min}:1)`, () => {
+      expect(missing, `${theme} theme: ${name} can't be checked, a color is missing`).toEqual([])
+      expect(ratio, `${theme} theme: ${name} is ${ratio.toFixed(2)}:1, below ${min}:1`).toBeGreaterThanOrEqual(min)
     })
   }
 })

@@ -323,7 +323,7 @@ describe('completion rate and counted sessions (D-127)', () => {
 describe('the words (D-69)', () => {
   it('keeps every word the page shows in STATS_WORDS', () => {
     expect(STATS_WORDS).toMatchObject({
-      title: 'Stats',
+      title: 'History',
       unreadable: "Stats can't be shown in this tab right now.",
       empty: 'Your stats fill in as you finish focus sessions of 15 minutes or more.',
       tagsUnreadable: "Tags can't be read in this tab right now.",

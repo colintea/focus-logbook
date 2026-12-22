@@ -1,6 +1,8 @@
-import { useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import { useAlerts, useNotificationPermission } from '../alerts/useAlerts.ts'
-import { CheckIcon, PlayIcon } from '../components/icons.tsx'
+import { CheckIcon, PlayIcon, SettingsIcon } from '../components/icons.tsx'
+import { PageHeader } from '../components/PageHeader.tsx'
+import { ThemeToggle } from '../components/ThemeToggle.tsx'
 import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
 import { chimeTones } from '../timer/chime.ts'
@@ -18,7 +20,6 @@ import {
   settingsPageStep,
   settingsPageView,
 } from '../timer/settingsPage.ts'
-import { usePageTitle } from './usePageTitle.ts'
 import './SettingsPage.css'
 
 /**
@@ -125,6 +126,30 @@ export function NotificationsRow({
 }
 
 /**
+ * Appearance, between Alerts and Keyboard: the theme, with the button that was
+ * at the bottom of the sidebar, until the Light, Dark, Auto control takes its
+ * place (slice R9). The choice is saved in this browser's own storage, not
+ * with the settings, so it works while those can't be read.
+ */
+function AppearanceSection() {
+  return (
+    <section className="settings-section" aria-labelledby="settings-appearance-heading">
+      <h2 id="settings-appearance-heading" className="settings-heading">
+        {SETTINGS_PAGE_WORDS.appearance}
+      </h2>
+      <ul className="settings-list">
+        <li className="settings-row">
+          <div className="settings-text">
+            <span className="settings-label">{SETTINGS_PAGE_WORDS.theme}</span>
+          </div>
+          <ThemeToggle />
+        </li>
+      </ul>
+    </section>
+  )
+}
+
+/**
  * The Settings page (spec 6.7; D-114, D-116). Display only (D-69): what it
  * shows, what each press does and what is read out come from settingsPage.ts;
  * this component renders the view and runs each save through the session
@@ -135,7 +160,6 @@ export function NotificationsRow({
  * another tab shows here without a reload.
  */
 export function SettingsPage() {
-  usePageTitle(SETTINGS_PAGE_WORDS.title)
   const log = useSessionLog()
   const { getSnapshot: logSnapshot } = useSessionLogSource()
   const { changeSetting, markNotificationsAsked } = useSessionLogActions()
@@ -178,7 +202,7 @@ export function SettingsPage() {
 
   return (
     <div className="settings-page">
-      <h1 className="page-title">{SETTINGS_PAGE_WORDS.title}</h1>
+      <PageHeader title={SETTINGS_PAGE_WORDS.title} icon={<SettingsIcon className="quiet-icon" size={26} />} />
 
       {!view.loading && (
         <div className="settings-body">
@@ -189,21 +213,24 @@ export function SettingsPage() {
             </p>
           )}
           {view.sections.map((section) => (
-            <section key={section.id} className="settings-section" aria-labelledby={`settings-${section.id}-heading`}>
-              <h2 id={`settings-${section.id}-heading`} className="settings-heading">
-                {section.heading}
-              </h2>
-              <ul className="settings-list">
-                {section.rows.map((row) =>
-                  // Keyed by row, so each control keeps its element, and keyboard focus, when it changes.
-                  row.kind === 'switch' ? (
-                    <SettingRow key={row.name} row={row} dispatch={dispatch} />
-                  ) : (
-                    <NotificationsRow key={row.name} row={row} dispatch={dispatch} />
-                  ),
-                )}
-              </ul>
-            </section>
+            <Fragment key={section.id}>
+              {section.id === 'keyboard' && <AppearanceSection />}
+              <section className="settings-section" aria-labelledby={`settings-${section.id}-heading`}>
+                <h2 id={`settings-${section.id}-heading`} className="settings-heading">
+                  {section.heading}
+                </h2>
+                <ul className="settings-list">
+                  {section.rows.map((row) =>
+                    // Keyed by row, so each control keeps its element, and keyboard focus, when it changes.
+                    row.kind === 'switch' ? (
+                      <SettingRow key={row.name} row={row} dispatch={dispatch} />
+                    ) : (
+                      <NotificationsRow key={row.name} row={row} dispatch={dispatch} />
+                    ),
+                  )}
+                </ul>
+              </section>
+            </Fragment>
           ))}
         </div>
       )}

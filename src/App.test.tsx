@@ -3,13 +3,13 @@ import { StaticRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AlertsContext } from './alerts/useAlerts.ts'
 import App from './App.tsx'
-import { Sidebar } from './components/Sidebar.tsx'
 import { PopOutBar, PopOutSection } from './popout/PopOutBar.tsx'
 import { type PopOutControls, PopOutContext } from './popout/usePopOut.ts'
 import { SettingsPage } from './pages/SettingsPage.tsx'
 import { TagsPage } from './pages/TagsPage.tsx'
 import { TimerPage } from './pages/TimerPage.tsx'
-import { pageTitle } from './pages/usePageTitle.ts'
+import { addressOf, browserTitle, pageAt } from './shell/pages.ts'
+import { Shell } from './shell/Shell.tsx'
 import { type ClosedReason, DB_VERSION, type LogbookStorage } from './storage/db.ts'
 import { createSessionLog, type SessionLog, STORAGE_WORDS } from './storage/sessionLog.ts'
 import { SessionLogContext } from './storage/useSessionLog.ts'
@@ -24,7 +24,7 @@ import { chimeToggleStep, chimeToggleView, popOutNumbers, presetSwitcherView } f
 import { presetStep, runPresetCommand } from './timer/presetScreen.ts'
 import { SETTINGS_WORDS } from './timer/settings.ts'
 import type { NotificationState } from './timer/alerts.ts'
-import { NOTIFICATION_WORDS, SETTING_ROWS, SETTINGS_PAGE_AT_REST, SETTINGS_PAGE_WORDS, type SettingsLog, type SettingsPage as SettingsPageState } from './timer/settingsPage.ts'
+import { NOTIFICATION_WORDS, SETTING_ROWS, SETTINGS_PAGE_AT_REST, type SettingsLog, type SettingsPage as SettingsPageState } from './timer/settingsPage.ts'
 import { runTagChoice } from './timer/tagPicker.ts'
 import { MAX_TAGS } from './timer/tags.ts'
 import { TAGS_PAGE_WORDS } from './timer/tagsPage.ts'
@@ -153,24 +153,41 @@ async function startedLog(
   return log
 }
 
-/** Server-renders the sidebar on the given session log. */
-function renderSidebar(log: SessionLog): string {
+/** Server-renders the whole shell at an address, on the given timer store and session log, with a stand-in pop-out if given. */
+function renderShell(location: string, store: TimerStore, log: SessionLog = openingLog(store), popOut?: Pick<PopOutControls, 'buttonShown' | 'open'>): string {
+  const controls: PopOutControls | null =
+    popOut === undefined ? null : { ...popOut, toggle: () => undefined, isOpen: () => popOut.open, onPresetSwitch: () => () => undefined }
   return renderToString(
-    <StaticRouter location="/">
-      <SessionLogContext value={log}>
-        <Sidebar />
-      </SessionLogContext>
+    <StaticRouter location={location}>
+      <TimerStoreContext value={store}>
+        <SessionLogContext value={log}>
+          <PopOutContext value={controls}>
+            <AlertsContext value={{ player: new FakePlayer(), notifier: new FakeNotifier('default') }}>
+              <Shell />
+            </AlertsContext>
+          </PopOutContext>
+        </SessionLogContext>
+      </TimerStoreContext>
     </StaticRouter>,
   )
 }
 
-/** The storage status line in the sidebar. */
-function deviceStatusLine(html: string): string | undefined {
-  return html.match(/<p class="device-status has-tooltip">.*?<\/p>/)?.[0]
-}
-
 /** Text as React's server renderer escapes it. */
 const escaped = (text: string): string => text.replaceAll("'", '&#x27;')
+
+/** The messages in the Today page's footer; each must be in a status region too, once. */
+function shownMessages(html: string): string[] {
+  const shown = [...html.matchAll(/<p class="timer-message" aria-hidden="true">([^<]*)<\/p>/g)].map((match) => match[1])
+  for (const words of shown) {
+    expect(html.split(`<p class="visually-hidden" role="status">${words}</p>`)).toHaveLength(2)
+  }
+  return shown.map((words) => words.replaceAll('&#x27;', "'"))
+}
+
+/** The browser tab's title at an address, with no timer running and nothing read yet. */
+function idleTitleAt(path: string): string {
+  return browserTitle(pageAt(addressOf(path), { status: 'opening', tags: null, lastReadTags: [], tagsPending: false }), null)
+}
 
 /** A session log not started yet: the database still opening, as on the first render. */
 function openingLog(store: TimerStore): SessionLog {
@@ -232,11 +249,11 @@ function tagNames(html: string): string[] {
 }
 
 describe('App', () => {
-  it('renders the shell with the Logbook wordmark, and no timer until the saved one has been read (D-88)', () => {
+  it('renders the shell with the Wellspent wordmark, and no timer until the saved one has been read (D-88)', () => {
     // A server render is the first render: nothing has been read yet.
     const html = renderAt('/')
 
-    expect(html).toContain('Logbook')
+    expect(html).toContain('<p class="sidebar-brand">Wellspent</p>')
     expect(html).toContain('<section class="timer" data-mode="focus" aria-labelledby="timer-heading">')
     expect(html).not.toContain('role="timer"')
     expect(html).not.toContain('25:00')
@@ -342,7 +359,7 @@ describe('App', () => {
     expect(shortcuts).toContain('Stop')
     expect(shortcuts).toMatch(/<kbd>T<\/kbd> (<!-- -->)?Tag<\/li>/)
     // No shortcuts footer on other pages.
-    expect(renderAt('/stats')).not.toContain('Keyboard shortcuts')
+    expect(renderAt('/history')).not.toContain('Keyboard shortcuts')
   })
 
   it('shows a running time as a timer, not a button', () => {
@@ -404,14 +421,12 @@ describe('App', () => {
     )
   })
 
-  it('shows no Today total until the saved sessions are read, and the sidebar says "On this device" with the laptop', () => {
+  it('shows no Today total until the saved sessions are read, and says nothing about saving', () => {
     const html = renderAt('/')
 
     expect(html).not.toContain('timer-today')
-    const status = deviceStatusLine(html)
-    expect(status).toMatch(/<span class="sidebar-label">On this device<\/span>/)
-    expect(status).toContain('<rect x="4" y="5" width="16" height="11" rx="1.5"></rect>')
-    expect(status).not.toContain('<mask')
+    expect(html).not.toContain('timer-message')
+    expect(html).not.toContain('On this device')
     expect(html).not.toContain('Not saving')
   })
 
@@ -492,38 +507,28 @@ describe('App', () => {
     expect(html).toContain(`<p class="visually-hidden" role="status">${escaped(STORAGE_WORDS.saveFailed)}</p>`)
   })
 
-  it('says "Not saving" with the struck-through laptop, and hides Today, when the database cannot be opened (D-82, D-85)', async () => {
+  it('says on the Today page that sessions aren’t saved, and hides Today, when the database cannot be opened (D-82, D-85)', async () => {
     const timer = storeWithClock({ loaded: false })
     const { store } = timer
     const log = await startedLog(timer, { todaySeconds: 75 * 60, failOpen: true })
 
-    const status = deviceStatusLine(renderSidebar(log))
-    expect(status).toMatch(/<span class="sidebar-label">Not saving<\/span>/)
-    // Its own icon, so the icon rail shows the state without the label or tooltip.
-    expect(status).toMatch(/<svg [^>]*aria-hidden="true"><mask id="[^"]+">.*<\/mask><g mask="url\(#[^)]+\)">.*<\/g><path d="M3 3l18 18"><\/path><\/svg>/)
-    expect(status).toContain(
-      `<span class="tooltip">${escaped("This browser's storage can't be opened, so sessions aren't saved. The timer still works.")}</span>`,
-    )
+    expect(shownMessages(renderTimerPage(store, log))).toEqual(["This browser's storage can't be opened, so sessions aren't saved. The timer still works."])
     expect(renderTimerPage(store, log)).not.toContain('timer-today')
     // A fresh timer runs.
     expect(renderTimerPage(store, log)).toMatch(/>25:00</)
   })
 
   it.each([
-    ['newer_version', 'Logbook was updated in another tab. Reload this tab to keep saving sessions.'],
-    ['closed_by_browser', "This browser closed Logbook's storage. Reload this tab to keep saving sessions."],
+    ['newer_version', 'Wellspent was updated in another tab. Reload this tab to keep saving sessions.'],
+    ['closed_by_browser', "This browser closed Wellspent's storage. Reload this tab to keep saving sessions."],
   ] as const)(
-    'after the connection closes (%s): "Not saving" with its reason, Today hidden, and a session ending afterwards is reported not saved (D-85)',
-    async (reason, tooltip) => {
+    'after the connection closes (%s): the reason on the Today page, Today hidden, and a session ending afterwards is reported not saved, alone (D-85)',
+    async (reason, sentence) => {
       const { store, clock } = storeWithClock({ loaded: false })
       const log = await startedLog({ store, clock }, { todaySeconds: 75 * 60, closeWith: reason })
 
-      const status = deviceStatusLine(renderSidebar(log))
-      expect(status).toMatch(/<span class="sidebar-label">Not saving<\/span>/)
-      expect(status).toContain('<mask')
-      expect(status).toContain(`<span class="tooltip">${escaped(tooltip)}</span>`)
+      expect(shownMessages(renderTimerPage(store, log))).toEqual([sentence])
       expect(renderTimerPage(store, log)).not.toContain('timer-today')
-      expect(renderTimerPage(store, log)).not.toContain('timer-message')
 
       store.act('start')
       clock.now += 25 * 60 * 1000
@@ -533,6 +538,7 @@ describe('App', () => {
       const html = renderTimerPage(store, log)
       expect(html).toContain(`<p class="timer-message" aria-hidden="true">${escaped(STORAGE_WORDS.stoppedSaving)}</p>`)
       expect(html).toContain(`<p class="visually-hidden" role="status">${escaped(STORAGE_WORDS.stoppedSaving)}</p>`)
+      expect(shownMessages(html)).toHaveLength(1)
       expect(html).not.toContain('Trying again')
       expect(html).not.toContain('timer-today')
     },
@@ -629,25 +635,24 @@ describe('App', () => {
     expect(html).not.toContain('Keyboard shortcuts')
     expect(html).not.toContain('preset-row')
     expect(html).not.toContain('timer-today')
-    expect(deviceStatusLine(renderSidebar(log))).toContain(
-      `<span class="tooltip">${escaped('Logbook was updated in another tab. Reload this tab to keep saving sessions.')}</span>`,
-    )
+    // The notice says it all: "isn't saving" is only for the tab that has the timer.
+    expect(html).not.toContain('timer-message')
   })
 
   it('marks only the current page in the sidebar', () => {
-    const html = renderAt('/stats')
+    const html = renderAt('/history')
 
-    expect(html).toContain('<h1 class="page-title">Stats</h1>')
-    expect(linkTo(html, '/stats')).toContain('aria-current="page"')
+    expect(html).toContain('<h1 class="page-title" tabindex="-1">History</h1>')
+    expect(linkTo(html, '/history')).toContain('aria-current="page"')
     expect(linkTo(html, '/')).not.toContain('aria-current')
   })
 
-  it('serves the Tags page at /tags, titled "Tags · Logbook" and marked in the sidebar; only its heading shows until the tags are read', () => {
+  it('serves the Tags page at /tags, titled "Tags · Wellspent", with no row marked in the sidebar; only its heading shows until the tags are read', () => {
     const html = renderAt('/tags')
 
-    expect(html).toContain('<h1 class="page-title">Tags</h1>')
-    expect(linkTo(html, '/tags')).toContain('aria-current="page"')
-    expect(pageTitle(TAGS_PAGE_WORDS.title)).toBe('Tags · Logbook')
+    expect(html).toContain('<h1 class="page-title" tabindex="-1">Tags</h1>')
+    expect(html).not.toContain('aria-current')
+    expect(idleTitleAt('/tags')).toBe('Tags · Wellspent')
     // Neither the field nor the "can't be changed" message flashes while the database opens.
     expect(html).not.toContain('tags-count')
     expect(html).not.toContain('tags-new')
@@ -736,24 +741,25 @@ describe('App', () => {
     expect(on).toContain('<ul class="timer-shortcuts" aria-label="Keyboard shortcuts">')
   })
 
-  it('serves the Settings page at /settings, titled "Settings · Logbook" and marked in the sidebar; only its heading shows until the settings are read', () => {
+  it('serves the Settings page at /settings, titled "Settings · Wellspent" and marked in the sidebar; only its heading shows until the settings are read', () => {
     const html = renderAt('/settings')
 
-    expect(html).toContain('<h1 class="page-title">Settings</h1>')
+    expect(html).toContain('<h1 class="page-title" tabindex="-1">Settings</h1>')
     expect(linkTo(html, '/settings')).toContain('aria-current="page"')
-    expect(pageTitle(SETTINGS_PAGE_WORDS.title)).toBe('Settings · Logbook')
+    expect(idleTitleAt('/settings')).toBe('Settings · Wellspent')
     // Neither the switches nor the "can't be changed" message flash while the database opens.
     expect(html).not.toContain('role="switch"')
     expect(html).not.toContain(escaped(SETTINGS_WORDS.unreadable))
     expect(html).not.toContain('Coming later')
   })
 
-  it('shows "Alerts" with Chime and "Keyboard" with Keyboard shortcuts: each a switch named by its label, described by its description, on by default (spec 6.7, D-116)', async () => {
+  it('shows "Alerts" with Chime, "Appearance" with the theme, and "Keyboard" with Keyboard shortcuts: each setting a switch named by its label, described by its description, on by default (spec 6.7, D-116)', async () => {
     const timer = storeWithClock()
     const html = renderSettingsPage(await startedLog(timer))
 
     expect(html.match(/<h2 [^>]*class="settings-heading">[^<]*<\/h2>/g)).toEqual([
       '<h2 id="settings-alerts-heading" class="settings-heading">Alerts</h2>',
+      '<h2 id="settings-appearance-heading" class="settings-heading">Appearance</h2>',
       '<h2 id="settings-keyboard-heading" class="settings-heading">Keyboard</h2>',
     ])
     expect(html).toContain('<section class="settings-section" aria-labelledby="settings-alerts-heading">')
@@ -767,7 +773,8 @@ describe('App', () => {
       )
     }
     expect(html).not.toContain('aria-disabled')
-    expect(html).not.toContain('class="tooltip')
+    // No switch has a tooltip; the theme button, moved here from the sidebar, has its own.
+    expect(html.replace(/<section class="settings-section" aria-labelledby="settings-appearance-heading">.*?<\/section>/, '')).not.toContain('class="tooltip')
     expect(html).not.toContain('settings-unreadable')
     // The status regions are in the page before anything is read out.
     expect(html).toContain('<p class="visually-hidden" role="status"></p><p class="visually-hidden" role="status"></p>')
@@ -853,27 +860,14 @@ describe('App', () => {
     }
   })
 
-  it('shows "Page not found" with a link back to the timer for unknown paths', () => {
+  it('shows "Nothing here" with a link to Today for unknown paths', () => {
     const html = renderAt('/no-such-page')
 
-    expect(html).toContain('Page not found')
-    expect(html).toContain('Back to the timer')
+    expect(html).toContain('<h1 class="page-title" tabindex="-1">Nothing here</h1>')
+    expect(html).toContain(`<p class="page-say">${escaped("This page doesn't exist. It might be a tag you deleted.")}</p>`)
+    expect(html).toContain('<a class="page-link" href="/" data-discover="true">Go to Today</a>')
   })
 })
-
-/** Server-renders the timer page with a stand-in pop-out (D-119). */
-function renderTimerPageWithPopOut(store: TimerStore, popOut: Pick<PopOutControls, 'buttonShown' | 'open'>): string {
-  const controls: PopOutControls = { ...popOut, toggle: () => undefined, isOpen: () => popOut.open, onPresetSwitch: () => () => undefined }
-  return renderToString(
-    <TimerStoreContext value={store}>
-      <SessionLogContext value={openingLog(store)}>
-        <PopOutContext value={controls}>
-          <TimerPage />
-        </PopOutContext>
-      </SessionLogContext>
-    </TimerStoreContext>,
-  )
-}
 
 /** Server-renders the pop-out's bar alone on the given timer store, as the main tab draws it into the pop-out (D-117). */
 function renderPopOutBar(store: TimerStore): string {
@@ -888,30 +882,180 @@ function renderPopOutBar(store: TimerStore): string {
   )
 }
 
+describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
+  /** The sidebar in a rendered shell. */
+  const sidebarOf = (html: string): string => html.match(/<nav\b.*?<\/nav>/)?.[0] ?? ''
+  /** The row at the top of the page. */
+  const topBarOf = (html: string): string => html.match(/<div class="top-bar">.*?<main/)?.[0] ?? ''
+  /** The page itself. */
+  const pageOf = (html: string): string => html.match(/<main\b.*<\/main>/)?.[0] ?? ''
+  const tagPath = `/tag/${AZ_104.id}`
+
+  /** A tab with two tags, 1h 15m of AZ-104 study and 40m without a tag today. */
+  async function tabWithTags(options: Parameters<typeof startedLog>[1] = {}) {
+    const timer = storeWithClock({ loaded: false })
+    const log = await startedLog(timer, {
+      tags: [WRITING, AZ_104],
+      sessions: [
+        sessionOn('2026-12-08', { start: '2026-12-08T10:00:00.000Z', focusedSeconds: 75 * 60, tagId: AZ_104.id }),
+        sessionOn('2026-12-08', { start: '2026-12-08T12:00:00.000Z', focusedSeconds: 40 * 60 }),
+      ],
+      ...options,
+    })
+    return { ...timer, log }
+  }
+
+  it('the sidebar, from the top: Wellspent, Today with its total, History, the tags A to Z, New tag and Settings; real links, the current one marked', async () => {
+    const { store, log } = await tabWithTags()
+    const sidebar = sidebarOf(renderShell('/history', store, log))
+
+    expect(sidebar).toContain('<nav id="sidebar" class="sidebar" aria-label="Main" data-open="false"><p class="sidebar-brand">Wellspent</p>')
+    const links = [...sidebar.matchAll(/<a\b[^>]*href="([^"]*)"/g)].map((match) => match[1])
+    expect(links).toEqual(['/', '/history', tagPath, `/tag/${WRITING.id}`, '/tags', '/settings'])
+    expect(linkTo(sidebar, '/history')).toContain('aria-current="page"')
+    expect(sidebar.match(/aria-current/g)).toHaveLength(1)
+    // The times: for the eye, and in words after the name for screen readers.
+    expect(sidebar).toContain('<span class="sidebar-name">Today</span><span class="sidebar-time tabular-nums"><span aria-hidden="true">1h 55m</span><span class="visually-hidden">, 1 hour 55 minutes</span></span></a>')
+    expect(sidebar).toContain('<span class="sidebar-name">AZ-104 study</span><span class="sidebar-time tabular-nums"><span aria-hidden="true">1h 15m</span><span class="visually-hidden">, 1 hour 15 minutes</span></span></a>')
+    expect(sidebar).toContain('<span class="sidebar-name">Writing</span></a>')
+    expect(linkTo(sidebar, '/settings')).toContain('aria-label="Settings"')
+    expect(sidebar).toContain('<span class="tooltip tooltip-end" aria-hidden="true">Settings</span>')
+    // Gone from it: the old status line and the theme button.
+    expect(sidebar).not.toMatch(/<button|On this device|theme/)
+  })
+
+  it('while a session runs, the clock is beside Today and beside the button on another page, and in neither on Today', async () => {
+    const { store, clock, log } = await tabWithTags()
+    store.act('start')
+    clock.now += 47_000
+    store.tick()
+
+    const history = renderShell('/history', store, log)
+    expect(sidebarOf(history)).toContain('<span class="sidebar-name">Today</span><span class="sidebar-time tabular-nums"><span aria-hidden="true">24:13</span>')
+    expect(topBarOf(history)).toMatch(/<a class="top-clock tabular-nums has-tooltip" data-tone="focus" aria-label="24:13, Go to Today" href="\/"[^>]*>24:13</)
+    const today = renderShell('/', store, log)
+    expect(sidebarOf(today)).toContain('<span aria-hidden="true">1h 55m</span>')
+    expect(topBarOf(today)).not.toContain('top-clock')
+  })
+
+  it('the button at the top left is named "Open the sidebar", with the tooltip "Sidebar", and says whether it is open', () => {
+    const bar = topBarOf(renderAt('/'))
+    expect(openingTag(bar, 'button', 'Open the sidebar')).toBe(
+      '<button type="button" class="top-button has-tooltip" aria-label="Open the sidebar" aria-expanded="false" aria-controls="sidebar">',
+    )
+    expect(bar).toContain('<span class="tooltip tooltip-below" aria-hidden="true">Sidebar</span>')
+    // Closed, nothing is inert.
+    expect(renderAt('/')).not.toContain('inert')
+  })
+
+  it.each([
+    ['/', 'Today', 'today-icon'],
+    ['/history', 'History', 'history-icon'],
+    [tagPath, 'AZ-104 study', 'quiet-icon'],
+    ['/settings', 'Settings', 'quiet-icon'],
+    ['/tags', 'Tags', null],
+    ['/no-such-page', 'Nothing here', null],
+  ])('%s starts with its title, %s, and its 26 px icon (%s)', async (path, title, icon) => {
+    const { store, log } = await tabWithTags()
+    const page = pageOf(renderShell(path, store, log))
+    const heading = page.match(/<header class="page-header"><div class="page-heading">(.*?)<h1[^>]*class="page-title" tabindex="-1">([^<]*)<\/h1>/)
+    expect(heading?.[2]).toBe(title)
+    expect(page.match(/<h1\b/g)).toHaveLength(1)
+    if (icon === null) {
+      expect(heading?.[1]).toBe('')
+    } else {
+      expect(heading?.[1]).toMatch(new RegExp(`^<svg [^>]*width="26" height="26"[^]*<\\/svg>$`))
+      expect(heading?.[1]).toContain(icon)
+    }
+  })
+
+  it('a tag’s page has that tag’s numbers, as the filter gives them on History, and no filter', async () => {
+    const { store, log } = await tabWithTags()
+    const page = pageOf(renderShell(tagPath, store, log))
+    expect(page).toContain('<p class="stats-total-value"><span aria-hidden="true">1h 15m</span>')
+    expect(page).not.toContain('1h 55m')
+    expect(page).not.toContain('stats-filter')
+    expect(pageOf(renderShell('/history', store, log))).toContain('stats-filter')
+  })
+
+  it('a deleted tag’s page says "Nothing here", but only once the tags have been read; then no row is marked', async () => {
+    const { store, log } = await tabWithTags({ tags: [WRITING, { ...AZ_104, deleted: true }] })
+    const html = renderShell(tagPath, store, log)
+    expect(pageOf(html)).toContain('>Nothing here</h1>')
+    expect(sidebarOf(html)).not.toContain('aria-current')
+
+    const waiting = renderShell(tagPath, store)
+    expect(pageOf(waiting)).toMatch(/^<main class="app-page-area"><div class="app-page"><\/div><\/main>$/)
+    expect(sidebarOf(waiting)).toContain('Wellspent')
+  })
+
+  it('a tag’s page in an out-of-date tab: the name last read above the notice, and no numbers', async () => {
+    const { store, log } = await tabWithTags({ closeWith: 'newer_version' })
+    const page = pageOf(renderShell(tagPath, store, log))
+    expect(page).toContain('>AZ-104 study</h1>')
+    expect(page).toContain('class="page-notice"')
+    expect(page).not.toContain('stats-totals')
+    // Never read here: "Tag".
+    const never = await tabWithTags({ failOpen: true })
+    expect(pageOf(renderShell(tagPath, never.store, never.log))).toContain('>Tag</h1>')
+  })
+
+  it('the theme button works on the Settings page while settings can’t be read (K1)', async () => {
+    const { store, log } = await tabWithTags({ failOpen: true })
+    const page = pageOf(renderShell('/settings', store, log))
+    expect(page).toMatch(
+      /<h2 id="settings-appearance-heading" class="settings-heading">Appearance<\/h2><ul class="settings-list"><li class="settings-row"><div class="settings-text"><span class="settings-label">Theme<\/span><\/div><button type="button" class="icon-button has-tooltip" aria-label="Switch to dark theme">/,
+    )
+  })
+
+  it('no page says Logbook, whatever state the app is in', async () => {
+    const states = [
+      await tabWithTags(),
+      await tabWithTags({ failOpen: true }),
+      await tabWithTags({ closeWith: 'newer_version' }),
+      await tabWithTags({ closeWith: 'closed_by_browser' }),
+    ]
+    for (const { store, log } of states) {
+      for (const path of ['/', '/history', tagPath, '/settings', '/tags', '/no-such-page']) {
+        const html = renderShell(path, store, log, { buttonShown: true, open: true })
+        expect(html).toContain('Wellspent')
+        expect(html).not.toMatch(/logbook/i)
+      }
+    }
+  })
+})
+
 describe('the pop-out (spec 6.5; D-117, D-119)', () => {
-  it('the Timer page shows the pop-out button at the top right, named and with the tooltip "Pop out timer", outside the timer controls', () => {
-    const html = renderTimerPageWithPopOut(storeWithClock().store, { buttonShown: true, open: false })
-    expect(html).toContain('<div class="timer-top" data-popout="true"><div class="preset-row"')
-    const button = openingTag(html, 'button', 'timer-popout')
-    expect(button).toBe('<button type="button" class="timer-popout has-tooltip" aria-label="Pop out timer" data-open="false">')
-    // Not one of the timer's controls (D-77): pressing it leaves focus where it was.
-    expect(button).not.toContain('data-timer-control')
-    expect(html).toMatch(/class="timer-popout has-tooltip"[^>]*><svg[^>]*aria-hidden="true"[^]*?<\/svg><span class="tooltip tooltip-end tooltip-below" aria-hidden="true">Pop out timer<\/span><\/button>/)
+  /** The pages with an address of their own; a tag's page needs the tags read. */
+  const PAGES = ['/', '/history', '/settings', '/tags', '/no-such-page']
+
+  it('every page shows the pop-out button at the top right, named and with the tooltip "Pop out", outside the timer controls', () => {
+    for (const path of PAGES) {
+      const html = renderShell(path, storeWithClock().store, undefined, { buttonShown: true, open: false })
+      const button = openingTag(html, 'button', 'aria-label="Pop out"')
+      expect(button).toBe('<button type="button" class="top-button has-tooltip" aria-label="Pop out" data-open="false">')
+      // Not one of the timer's controls (D-77): pressing it leaves focus where it was.
+      expect(button).not.toContain('data-timer-control')
+      // The last thing in the row at the top, before the page.
+      expect(html).toMatch(/aria-label="Pop out"[^>]*><svg[^>]*aria-hidden="true"[^]*?<\/svg><span class="tooltip tooltip-end tooltip-below" aria-hidden="true">Pop out<\/span><\/button><\/div><main/)
+    }
   })
 
-  it('reads "Close pop-out" while the pop-out is open', () => {
-    const html = renderTimerPageWithPopOut(storeWithClock().store, { buttonShown: true, open: true })
-    expect(openingTag(html, 'button', 'timer-popout')).toContain('aria-label="Close pop-out" data-open="true"')
-    expect(html).toContain('aria-hidden="true">Close pop-out</span>')
+  it('reads "Close the pop-out" while the pop-out is open', () => {
+    for (const path of PAGES) {
+      const html = renderShell(path, storeWithClock().store, undefined, { buttonShown: true, open: true })
+      expect(openingTag(html, 'button', 'data-open="true"')).toContain('aria-label="Close the pop-out" data-open="true"')
+      expect(html).toContain('aria-hidden="true">Close the pop-out</span>')
+    }
   })
 
-  it('has no button where it isn’t shown, nor without a pop-out at all (the chip row keeps its place)', () => {
+  it('has no button where it isn’t shown, nor without a pop-out at all (the row at the top keeps its place)', () => {
     for (const html of [
-      renderTimerPageWithPopOut(storeWithClock().store, { buttonShown: false, open: false }),
-      renderTimerPage(storeWithClock().store),
+      renderShell('/', storeWithClock().store, undefined, { buttonShown: false, open: false }),
+      renderShell('/', storeWithClock().store),
     ]) {
-      expect(html).not.toContain('timer-popout')
-      expect(html).toContain('<div class="timer-top" data-popout="false"><div class="preset-row"')
+      expect(html).not.toMatch(/pop-out|Pop out/)
+      expect(html).toMatch(/<div class="top-bar"><div class="top-menu">.*?<\/div><\/div><main/)
     }
   })
 

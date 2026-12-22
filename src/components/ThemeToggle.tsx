@@ -1,7 +1,8 @@
 import { useTheme } from '../theme/useTheme.ts'
 import { MoonIcon, SunIcon } from './icons.tsx'
+import './ThemeToggle.css'
 
-/** Sun/moon button at the bottom of the sidebar (spec 6.4). */
+/** The sun or moon button on the Settings page (spec 6.4), until the Light, Dark, Auto control takes its place (slice R9). */
 export function ThemeToggle() {
   const { theme, toggle } = useTheme()
   const label = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'

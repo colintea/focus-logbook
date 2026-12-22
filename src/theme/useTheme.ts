@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { DARK_SCHEME_QUERY, resolveTheme, THEME_STORAGE_KEY, type Theme } from './theme.ts'
 
 function readStoredTheme(): string | null {
@@ -17,45 +17,54 @@ function saveTheme(theme: Theme): void {
   }
 }
 
-function applyTheme(theme: Theme): void {
-  document.documentElement.dataset.theme = theme
+/** What renders from the theme (the theme button), told when it changes. */
+const listeners = new Set<() => void>()
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
 }
 
-/** The theme on the page now, as set by public/theme-init.js. */
-function readAppliedTheme(): Theme {
-  if (typeof document === 'undefined') {
-    return 'light' // Server rendering (the smoke test): no page to read.
+function applyTheme(theme: Theme): void {
+  document.documentElement.dataset.theme = theme
+  for (const listener of listeners) {
+    listener()
   }
-  // Without data-theme the page shows the light tokens, so report light.
+}
+
+/** The theme on the page now, as set by public/theme-init.js. Without data-theme the page shows the light tokens, so report light. */
+function readAppliedTheme(): Theme {
   return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
 }
 
 /**
- * The current theme and a toggle (spec 6.4, D-53).
- *
- * toggle() applies the other theme and saves it as a manual choice. While no
- * manual choice is saved, the theme follows live changes to the device setting.
+ * Follows live changes to the device's theme while no manual choice is saved
+ * (spec 6.4, D-53). The shell runs it, so it works on every page, not only
+ * where the theme button is.
  */
-export function useTheme(): { theme: Theme; toggle: () => void } {
-  const [theme, setTheme] = useState<Theme>(readAppliedTheme)
-
+export function useFollowDeviceTheme(): void {
   useEffect(() => {
     const media = window.matchMedia(DARK_SCHEME_QUERY)
     function handleDeviceChange(event: MediaQueryListEvent): void {
       // A saved manual choice wins, so this only changes the theme when none is saved.
-      const next = resolveTheme(readStoredTheme(), event.matches)
-      applyTheme(next)
-      setTheme(next)
+      applyTheme(resolveTheme(readStoredTheme(), event.matches))
     }
     media.addEventListener('change', handleDeviceChange)
     return () => media.removeEventListener('change', handleDeviceChange)
   }, [])
+}
+
+/** The current theme and a toggle, which applies the other theme and saves it as a manual choice (spec 6.4, D-53). */
+export function useTheme(): { theme: Theme; toggle: () => void } {
+  // Server rendering (the smoke tests) has no page to read: light.
+  const theme = useSyncExternalStore(subscribe, readAppliedTheme, () => 'light' as const)
 
   function toggle(): void {
     const next: Theme = theme === 'dark' ? 'light' : 'dark'
     applyTheme(next)
     saveTheme(next)
-    setTheme(next)
   }
 
   return { theme, toggle }

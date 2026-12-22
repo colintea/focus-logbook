@@ -17,6 +17,7 @@
  * review).
  */
 
+import { APP_NAME } from '../appName.ts'
 import { STATS_WORDS } from '../stats/statsPage.ts'
 import type { CurrentStreak } from '../stats/streaks.ts'
 import { timerStreakView } from '../stats/timerNumbers.ts'
@@ -42,12 +43,12 @@ import { currentScreen, type FocusTarget, focusOnTimerChange, type ScreenEvent, 
 
 /** The pop-out's words (D-117, D-119). */
 export const POP_OUT_WORDS = {
-  /** The Timer page's button while the pop-out is closed: its name and tooltip. */
-  open: 'Pop out timer',
+  /** The button at the top right of every page while the pop-out is closed: its name and tooltip. */
+  open: 'Pop out',
   /** The same button while the pop-out is open. */
-  close: 'Close pop-out',
+  close: 'Close the pop-out',
   /** The pop-out window's title, which the browser may show in its frame. */
-  windowTitle: 'Logbook',
+  windowTitle: APP_NAME,
   /** The bar's accessible name. */
   barLabel: 'Timer',
 } as const
@@ -173,7 +174,7 @@ export function popOutAllowed(tab: PopOutTab): boolean {
 }
 
 /**
- * Does the Timer page show the pop-out button (D-119)? Only where the
+ * Do the pages show the pop-out button (D-119)? Only where the
  * window can open (the API, in a secure context: not Safari or phones), in
  * the tab running the timer, and not in an out-of-date tab.
  */
@@ -181,7 +182,7 @@ export function popOutButtonShown(tab: PopOutTab, support: PopOutSupport): boole
   return support.apiPresent && support.secureContext && popOutAllowed(tab)
 }
 
-/** The button's name and tooltip: "Pop out timer", or "Close pop-out" while it is open (D-119). */
+/** The button's name and tooltip: "Pop out", or "Close the pop-out" while it is open (D-119, handoff 4.12). */
 export function popOutButtonLabel(open: boolean): string {
   return open ? POP_OUT_WORDS.close : POP_OUT_WORDS.open
 }
