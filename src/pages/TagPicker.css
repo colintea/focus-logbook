@@ -61,25 +61,25 @@
 }
 
 /*
- * On hover and while the picker is open, the chosen pill turns one step
- * darker (border-strong) and "Add tag" gets the surface color behind it
- * (D-107). Hover only where there is a real pointer.
+ * On hover and while the picker is open, the chosen pill gets the hover color
+ * laid over its own fill, and "Add tag" gets it behind its words (D-107,
+ * D-156). Hover only where there is a real pointer.
  */
 .tag-pill[data-chosen='true'][aria-expanded='true'] {
-  background-color: var(--color-border-strong);
+  background-image: linear-gradient(var(--color-hover), var(--color-hover));
 }
 
 .tag-pill[data-chosen='false'][aria-expanded='true'] {
-  background-color: var(--color-surface);
+  background-color: var(--color-hover);
 }
 
 @media (hover: hover) {
   .tag-pill[data-chosen='true']:hover {
-    background-color: var(--color-border-strong);
+    background-image: linear-gradient(var(--color-hover), var(--color-hover));
   }
 
   .tag-pill[data-chosen='false']:hover {
-    background-color: var(--color-surface);
+    background-color: var(--color-hover);
   }
 }
 
@@ -228,7 +228,7 @@
 
 @media (hover: hover) {
   .tag-picker-option:hover {
-    background-color: var(--color-bg);
+    background-color: var(--color-hover);
   }
 }
 

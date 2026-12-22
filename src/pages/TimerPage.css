@@ -52,7 +52,7 @@
 
 @media (hover: hover) {
   .timer-popout:hover {
-    background-color: var(--color-surface);
+    background-color: var(--color-hover);
     color: var(--color-text);
   }
 }
@@ -337,7 +337,7 @@
 
 @media (hover: hover) {
   .timer-secondary:enabled:hover {
-    background-color: var(--color-surface);
+    background-color: var(--color-hover);
   }
 }
 

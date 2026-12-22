@@ -63,7 +63,7 @@
 @media (hover: hover) {
   .sidebar-link:hover {
     border-color: var(--color-line);
-    background-color: var(--color-surface);
+    background-color: var(--color-hover);
   }
 }
 

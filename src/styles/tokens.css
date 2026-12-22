@@ -1,54 +1,78 @@
 /*
- * Design tokens (spec 6.3 and 6.4; D-29, D-36).
+ * Design tokens (spec 6.3 and 6.4; D-156). The colors are the whole palette
+ * of the redesign (handoff 3.1): names the app already had keep their name
+ * and take the new value.
  * Components use these custom properties and never hard-coded colors.
  *
- * Color tokens are literal hex values on purpose: src/styles/contrast.test.ts
- * parses them and fails CI if a text/background pair drops below 4.5:1, or a
- * progress bar fill/track pair, a greyed-out (inactive) pair, a part of a
- * Settings switch or the heat map's darkest shade below 3:1, in either theme
- * (D-58, D-70, D-96, D-116, D-124).
+ * Color tokens are literal values on purpose, 6-digit hex or, for one laid
+ * over another color, rgba(): src/styles/contrast.test.ts parses them and
+ * fails CI if a text/background pair drops below 4.5:1, or a progress bar
+ * fill/track pair, an outline, a greyed-out (inactive) pair, a part of a
+ * Settings switch, the heat map's darkest shade or text gone quiet below
+ * 3:1, in either theme (D-58, D-70, D-96, D-116, D-124, D-156).
  *
  * public/theme-init.js sets data-theme on <html> before the first paint
- * (D-53). Light is the default; dark overrides the colors only.
+ * (D-53). Light is the default; dark overrides the colors, the shadows and
+ * the quiet opacity only.
  */
 
 :root {
   color-scheme: light;
 
   /* Colors: light theme */
-  --color-bg: #F3F5F8;
-  --color-surface: #FFFFFF;
-  --color-text: #1B1C21;
-  --color-text-secondary: #62656E;
-  --color-line: #E4E5EA;
-  --color-border-strong: #D8DAE0; /* outline of secondary buttons (D-72) */
-  --color-accent: #1F5FD6;
+  --color-bg: #FFFFFF;
+  --color-sidebar: #F3F4F7;
+  --color-surface: #FFFFFF; /* the card, menus and popovers */
+  --color-paper: #FCFCFD; /* what slides out from under a card or a row */
+  --color-text: #1C1F26;
+  --color-text-secondary: #5F6470;
+  --color-line: #E4E7EC;
+  --color-border-strong: #868D9C; /* outlines: fields, secondary buttons, a switch that's off (D-72) */
+  --color-hover: rgba(30, 38, 60, 0.065); /* laid over the page, the sidebar or a card: hover, and the sidebar's selected row */
+  --color-accent: #2F62D9;
   --color-on-accent: #FFFFFF;
-  --color-accent-tint: #DEE6F5; /* 10% accent on bg: current sidebar link (D-59) */
-  --color-break: #2E7D4F;
+  --color-accent-tint: #E7EDFC;
+  --color-break: #1A7A4C;
   --color-on-break: #FFFFFF;
-  --color-break-tint: #DFE9E7; /* 10% break on bg: break progress bar track (D-70) */
-  --color-chip-selected-bg: #1B1C21;
-  --color-chip-selected-text: #F7F7F9;
-  --color-text-inactive: #80838C; /* greyed-out chips and + Preset while presets can't change (D-96) */
-  --color-chip-selected-inactive-bg: #7A7D86; /* the selected chip greyed out, under chip-selected-text (D-96) */
+  --color-break-tint: #DCF0E5; /* the break progress bar's track (D-70) */
+  --color-segment: #ECEEF3; /* the Light, Dark, Auto control, and its chosen part */
+  --color-segment-on: #FFFFFF;
+  --color-today: #D99000; /* the Today icon only */
+  --color-history: #0F8F86; /* the History icon only */
+  --color-dim: rgba(10, 14, 26, 0.36); /* over the page while the sidebar is a panel on top of it (handoff 3.3) */
+  --color-chip-selected-bg: #1C1F26;
+  --color-chip-selected-text: #FFFFFF;
+  --color-text-inactive: #868D9C; /* greyed-out chips and + Preset while presets can't change (D-96) */
+  --color-chip-selected-inactive-bg: #868D9C; /* the selected chip greyed out, under chip-selected-text (D-96) */
   /*
    * The Last 7 days bars other than today's (D-134). Not text, so it has no
    * contrast pair: each bar's time is printed above it, so the bar isn't
    * needed to read the chart and WCAG 1.4.11 doesn't ask 3:1 of it.
    */
-  --color-chart-bar: #AFC5ED;
+  --color-chart-bar: #93B0EE;
   /*
    * The heat map's five shades (D-124, D-134): no focus, then up to 30,
-   * 31–60, 61–120 and over 120 minutes; the accent mixed into the background
-   * at 25, 48, 74 and 100%. Only the darkest is checked (3:1 on the
-   * background, contrast.test.ts): every day's time is also text (D-126).
+   * 31–60, 61–120 and over 120 minutes. A day with no focus is the hover
+   * color over the page; the darkest is the accent. Only the darkest is
+   * checked (3:1 on the background, contrast.test.ts): every day's time is
+   * also text (D-126).
    */
-  --color-heat-0: #E4E5EA;
-  --color-heat-1: #BED0F0;
-  --color-heat-2: #8DADE8;
-  --color-heat-3: #5686DF;
-  --color-heat-4: #1F5FD6;
+  --color-heat-0: rgba(30, 38, 60, 0.065);
+  --color-heat-1: #C3D3F6;
+  --color-heat-2: #93B0EE;
+  --color-heat-3: #5F88E3;
+  --color-heat-4: #2F62D9;
+
+  /*
+   * The opacity of everything but the card while a session runs (D-156); 1
+   * when the system asks for more contrast, at the end of this file. Nothing
+   * uses it until the card does (slice R3).
+   */
+  --opacity-quiet: 0.79;
+
+  /* Shadows: the card and the sidebar's panel, then papers and open rows (handoff 3.3) */
+  --shadow-card: 0 1px 2px rgba(22, 28, 45, 0.1), 0 10px 28px rgba(22, 28, 45, 0.11);
+  --shadow-paper: 0 1px 2px rgba(22, 28, 45, 0.12), 0 6px 18px rgba(22, 28, 45, 0.1);
 
   /* Spacing: 4 px steps */
   --space-1: 0.25rem; /* 4 px */
@@ -74,15 +98,16 @@
   --font-size-md: 0.9375rem; /* 15 px: body and navigation */
   --font-size-lg: 1.125rem; /* 18 px */
   --font-size-xl: 1.25rem; /* 20 px */
-  --font-size-2xl: 2rem; /* 32 px: page titles */
+  --font-size-2xl: 1.6875rem; /* 27 px: page titles (D-156) */
   --font-size-timer: 10.5rem; /* 168 px: timer digits */
   --font-weight-extralight: 200;
   --font-weight-light: 300; /* the pop-out's time (D-117) */
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
+  --font-weight-bold: 700; /* page titles and the wordmark (D-156) */
   --line-height-tight: 1.2;
-  --line-height-normal: 1.5;
+  --line-height-normal: 1.4; /* body (D-156) */
 
   /* Sizes */
   --size-hit: 2.75rem; /* 44 px: minimum touch target */
@@ -98,26 +123,47 @@
   color-scheme: dark;
 
   /* Colors: dark theme */
-  --color-bg: #14171C;
-  --color-surface: #1E2026;
-  --color-text: #ECEDF1;
-  --color-text-secondary: #9EA1AB;
-  --color-line: #2A2C33;
-  --color-border-strong: #3A3D46;
-  --color-accent: #79A9FA;
-  --color-on-accent: #15161A;
-  --color-accent-tint: #1E2632;
-  --color-break: #5CC48A;
-  --color-on-break: #15161A;
-  --color-break-tint: #1B2827;
-  --color-chip-selected-bg: #ECEDF1;
-  --color-chip-selected-text: #15161A;
-  --color-text-inactive: #71747E;
-  --color-chip-selected-inactive-bg: #7A7D87;
-  --color-chart-bar: #3A4F70;
-  --color-heat-0: #262931;
-  --color-heat-1: #30405A;
-  --color-heat-2: #47608B;
-  --color-heat-3: #6085C3;
-  --color-heat-4: #79A9FA;
+  --color-bg: #21242B;
+  --color-sidebar: #1A1D23;
+  --color-surface: #2B2F38;
+  --color-paper: #262A32;
+  --color-text: #ECEEF3;
+  --color-text-secondary: #A5ABB8;
+  --color-line: #3A3F4B;
+  --color-border-strong: #7B8598;
+  --color-hover: rgba(222, 230, 255, 0.085);
+  --color-accent: #88ACF6;
+  --color-on-accent: #10151F;
+  --color-accent-tint: #303A51;
+  --color-break: #74C493;
+  --color-on-break: #10151F;
+  --color-break-tint: #2C4438;
+  --color-segment: #1A1D23;
+  --color-segment-on: #434957;
+  --color-today: #F0B73E;
+  --color-history: #4CC4BA;
+  --color-dim: rgba(10, 14, 26, 0.36);
+  --color-chip-selected-bg: #ECEEF3;
+  --color-chip-selected-text: #21242B;
+  --color-text-inactive: #7B8598;
+  --color-chip-selected-inactive-bg: #7B8598;
+  --color-chart-bar: #4B669E;
+  --color-heat-0: rgba(222, 230, 255, 0.085);
+  --color-heat-1: #33456B;
+  --color-heat-2: #4B669E;
+  --color-heat-3: #6586CB;
+  --color-heat-4: #88ACF6;
+
+  --opacity-quiet: 0.6;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.34);
+  --shadow-paper: 0 1px 2px rgba(0, 0, 0, 0.32), 0 8px 20px rgba(0, 0, 0, 0.28);
+}
+
+/* Nothing goes quiet when the system asks for more contrast (D-156). After both themes, so it wins over them. */
+@media (prefers-contrast: more) {
+  :root,
+  :root[data-theme="dark"] {
+    --opacity-quiet: 1;
+  }
 }

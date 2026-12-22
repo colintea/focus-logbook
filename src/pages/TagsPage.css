@@ -89,7 +89,7 @@
 
 @media (hover: hover) {
   .tags-new[data-greyed='false'] .tags-add:hover {
-    background-color: var(--color-surface);
+    background-color: var(--color-hover);
   }
 }
 
@@ -188,7 +188,7 @@
 
 @media (hover: hover) {
   .tags-icon-button:hover {
-    background-color: var(--color-surface);
+    background-color: var(--color-hover);
     color: var(--color-text);
   }
 }
@@ -310,6 +310,6 @@
 @media (hover: hover) {
   .tags-cancel:hover,
   .tags-delete:hover {
-    background-color: var(--color-surface);
+    background-color: var(--color-hover);
   }
 }

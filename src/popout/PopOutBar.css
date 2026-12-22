@@ -313,7 +313,7 @@
 
 @media (hover: hover) {
   .popout-chime[data-greyed='false']:hover {
-    background: var(--color-bg);
+    background: var(--color-hover);
   }
 }
 

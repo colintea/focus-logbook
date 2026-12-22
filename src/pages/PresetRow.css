@@ -89,7 +89,7 @@
 @media (hover: hover) {
   .preset-chip[data-selected='false'][data-greyed='false']:hover,
   .preset-add[data-greyed='false']:hover {
-    background-color: var(--color-surface);
+    background-color: var(--color-hover);
   }
 }
 
