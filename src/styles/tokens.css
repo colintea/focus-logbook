@@ -1,5 +1,5 @@
 /*
- * Design tokens (spec 6.3 and 6.4; D-156). The colors are the whole palette
+ * Design tokens (spec 6.3 and 6.4; D-165). The colors are the whole palette
  * of the redesign (handoff 3.1): names the app already had keep their name
  * and take the new value.
  * Components use these custom properties and never hard-coded colors.
@@ -98,16 +98,16 @@
   --font-size-md: 0.9375rem; /* 15 px: body and navigation */
   --font-size-lg: 1.125rem; /* 18 px */
   --font-size-xl: 1.25rem; /* 20 px */
-  --font-size-2xl: 1.6875rem; /* 27 px: page titles (D-156) */
+  --font-size-2xl: 1.6875rem; /* 27 px: page titles (D-165) */
   --font-size-timer: 10.5rem; /* 168 px: timer digits */
   --font-weight-extralight: 200;
   --font-weight-light: 300; /* the pop-out's time (D-117) */
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
-  --font-weight-bold: 700; /* page titles and the wordmark (D-156) */
+  --font-weight-bold: 700; /* page titles and the wordmark (D-165) */
   --line-height-tight: 1.2;
-  --line-height-normal: 1.4; /* body (D-156) */
+  --line-height-normal: 1.4; /* body (D-165) */
 
   /* Sizes */
   --size-hit: 2.75rem; /* 44 px: minimum touch target */

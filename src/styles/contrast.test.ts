@@ -129,7 +129,7 @@ const FILL_TRACK_CHECKS: readonly Check[] = [
   check('fill/track', 'break', 'break-tint', NON_TEXT_MIN_RATIO),
 ]
 
-/** Outlines: empty dots, field borders, a switch that's off (D-156). */
+/** Outlines: empty dots, field borders, a switch that's off (D-165). */
 const OUTLINE_CHECKS: readonly Check[] = (['bg', 'sidebar', 'surface', 'paper'] as const).map((bg) =>
   check('outline', 'border-strong', bg, NON_TEXT_MIN_RATIO),
 )

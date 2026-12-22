@@ -63,7 +63,7 @@
 /*
  * On hover and while the picker is open, the chosen pill gets the hover color
  * laid over its own fill, and "Add tag" gets it behind its words (D-107,
- * D-156). Hover only where there is a real pointer.
+ * D-165). Hover only where there is a real pointer.
  */
 .tag-pill[data-chosen='true'][aria-expanded='true'] {
   background-image: linear-gradient(var(--color-hover), var(--color-hover));
