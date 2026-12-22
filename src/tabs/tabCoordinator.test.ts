@@ -180,6 +180,35 @@ describe('one tab runs the timer (D-81)', () => {
     expect(b.handlers.takeCharge).toHaveBeenCalledExactlyOnceWith({ ...fromSeventhB, presets: [] })
   })
 
+  it.each<[string, HandedOver]>([
+    ['the moment the first session was started there', { ...HANDED_OVER, firstStartedAt: '2026-12-10T14:16:00.000Z' }],
+    ['a moment that makes no sense, which the session log checks', { ...HANDED_OVER, firstStartedAt: null }],
+    ['no timer, only presets', { timer: null, sessions: [], presets: HANDED_OVER.presets }],
+  ])('passes on what a tab that never read the stored timer sends, as it is: %s (D-172)', async (_what, handedOver) => {
+    const a = openTab('A')
+    await settle()
+    const b = openTab('B')
+    await settle()
+    a.handlers.handOver.mockResolvedValueOnce(handedOver)
+
+    b.coordinator.askForTimer()
+    await settle()
+    const [[taken]] = b.handlers.takeCharge.mock.calls
+    expect(taken).toStrictEqual(handedOver)
+  })
+
+  it('a hand-over with no moment has none on arrival, as from every tab before slice R1 (D-172)', async () => {
+    const a = openTab('A')
+    await settle()
+    const b = openTab('B')
+    await settle()
+    a.handlers.handOver.mockResolvedValueOnce(HANDED_OVER)
+    b.coordinator.askForTimer()
+    await settle()
+    const [[taken]] = b.handlers.takeCharge.mock.calls
+    expect(taken).not.toHaveProperty('firstStartedAt')
+  })
+
   it('a hand-over whose save worked carries nothing: the asking tab reads the stored record (D-89)', async () => {
     openTab('A')
     await settle()

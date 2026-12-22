@@ -14,13 +14,18 @@
  *   current time, so a run that ended while the app was closed ends at the
  *   moment it really ended (D-64), and what comes next follows D-61, D-62 and
  *   D-65. The presets and the tags come from their own stores (D-93, D-104).
+ * - endSavedTimer: a checked record ended at an earlier moment, for a tab that
+ *   couldn't read it and started a session of its own (D-172).
+ * - sameOnReload: whether two states restore the same timer, which is what
+ *   counts as saved at Use here (D-172).
  */
 
-import type { Instant, OpenCountdown, Stretch } from './countdown.ts'
+import { type Instant, type OpenCountdown, settle, stopCountdown, type Stretch } from './countdown.ts'
 import type { Cycle } from './cycle.ts'
 import { POMODORO_ID } from './defaults.ts'
 import { isTimeZone, localDateIn } from './localTime.ts'
 import type { Preset } from './presets.ts'
+import { endFocusSession, type SessionRecord } from './session.ts'
 import type { Tag } from './tags.ts'
 import {
   advanceTimer,
@@ -484,6 +489,27 @@ export function checkSavedTimer(input: unknown, now: Instant): SavedTimerCheckRe
   }
 }
 
+export type SavedTimeCheckResult =
+  | { readonly ok: true; readonly value: Instant }
+  | { readonly ok: false; readonly check: Extract<SavedTimerCheck, 'fields' | 'timestamps' | 'future'> }
+
+/**
+ * Checks one time that came from outside this tab the way the times in a
+ * saved timer are checked (D-87): text, an exact UTC time in whole seconds,
+ * and not later than now beyond the clock allowance. For the moment that
+ * comes with a hand-over (D-172).
+ */
+export function checkSavedTime(input: unknown, now: Instant): SavedTimeCheckResult {
+  if (typeof input !== 'string') {
+    return { ok: false, check: 'fields' }
+  }
+  const at = parseUtcSecond(input)
+  if (at === null) {
+    return { ok: false, check: 'timestamps' }
+  }
+  return at > now + CLOCK_ALLOWANCE_MS ? { ok: false, check: 'future' } : { ok: true, value: at }
+}
+
 /**
  * The tag of the session in progress, as the saved timer record tells it
  * (D-102, refined in the PR #12 review), for a tab that doesn't run the
@@ -595,4 +621,46 @@ function replay(saved: CheckedSavedTimer, presets: readonly Preset[], context: T
     return { state: freshFocus(step.state), ended, changed: true }
   }
   return { state: step.state, ended, changed: true }
+}
+
+/**
+ * Do two states come back as the same timer after a reload (D-172)? A one-off
+ * length set before Start doesn't, so it makes no difference (D-86). When a
+ * timer's state and the saved one are the same in this sense, nothing in it
+ * is unsaved.
+ */
+export function sameOnReload(a: SavedState, b: SavedState): boolean {
+  const restored = (state: SavedState): string =>
+    JSON.stringify(toSavedTimer({ ...state, timer: withoutOneOffLength(state.timer, state.preset) }, 0).state)
+  return restored(a) === restored(b)
+}
+
+// --- Ending a checked record ----------------------------------------------
+
+/**
+ * Ends a checked saved timer at the moment `at` (D-172): a session was
+ * started then in a tab that couldn't read this timer, and that one carries
+ * on instead. Returns the session to save, or null for none:
+ *
+ * - A focus session, running or paused, ends as if Stop was pressed at that
+ *   moment, and counts with at least 15 minutes focused (D-07).
+ * - One that had already ended by itself by then, at zero or after 60 minutes
+ *   paused, ends when it really ended (D-64).
+ * - A break, and a timer that hasn't started, just end.
+ *
+ * The session keeps the task name, the tag and the time zone it was saved
+ * with. Nothing here alerts: the caller saves the session and no more.
+ */
+export function endSavedTimer(saved: CheckedSavedTimer, at: Instant, newSessionId: () => string): SessionRecord | null {
+  const { timer, taskName, tagId } = saved.state
+  if (timer.mode !== 'focus' || timer.timeZone === null) {
+    return null
+  }
+  const settled = settle(timer.countdown, at)
+  if (settled.status === 'idle') {
+    return null
+  }
+  const countdown = settled.status === 'ended' ? settled : stopCountdown(settled, at)
+  const ended = endFocusSession(countdown, { taskName, tagId, timeZone: timer.timeZone, newSessionId })
+  return ended.type === 'focus_saved' ? ended.record : null
 }

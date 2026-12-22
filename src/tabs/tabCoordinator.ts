@@ -15,10 +15,16 @@
  *   the lock and waits like the others. The lock is never taken by force (no
  *   `steal`): if the tab in charge doesn't answer within about 3 seconds, the
  *   page asks you to close it.
- * - If the tab in charge couldn't save its timer (it stepped aside for a newer
- *   database version, say), its hand-over message carries the timer and the
- *   sessions it couldn't save instead (D-89); otherwise it carries nothing,
- *   and the stored record is read. A message and a lock grant can arrive in
+ * - If something in the tab in charge isn't saved and can't be (it stepped
+ *   aside for a newer database version, say), its hand-over message carries
+ *   the timer, the sessions and the presets it couldn't save instead (D-89,
+ *   D-93); otherwise it carries nothing, and the stored record is read.
+ *   A tab that never read the stored timer (its database couldn't be opened)
+ *   sends its own only if a session was started there, with the moment the
+ *   first one was; the tab taking over ends the stored timer at that moment.
+ *   Without one it sends no timer, only the presets added there (D-172). What
+ *   to send is up to the session log: this module passes it on, unchecked and
+ *   unchanged. A message and a lock grant can arrive in
  *   either order, so the tab that pressed Use here, once it has the lock,
  *   waits for the message (about 3 seconds at most, for a tab that crashed
  *   before sending it) before it takes the timer. Each Use here has its own
@@ -136,31 +142,44 @@ export interface TabDevice {
 }
 
 /**
- * What a tab in charge that couldn't save its timer at Use here sends in its
- * hand-over message instead (D-89): the timer in its stored format, with its
- * format version (D-87), the finished sessions it still holds unsaved, and
- * the presets it changed since its last save (D-93; a 7b tab sends none).
- * Untrusted on arrival: the tab taking over checks them all before use.
+ * What a tab in charge with something unsaved that it can't save sends in its
+ * hand-over message at Use here (D-89, D-172). Untrusted on arrival: the tab
+ * taking over checks it all before use.
  */
 export interface HandedOver {
+  /**
+   * The timer in its stored format, with its format version (D-87), or null
+   * for none: the sender never read the stored timer and no session was
+   * started there, so the stored one is the one to use (D-172).
+   */
   readonly timer: unknown
+  /** The finished sessions it still holds unsaved. */
   readonly sessions: readonly unknown[]
+  /** The presets it changed since its last save (D-93; a 7b tab sends none). */
   readonly presets: readonly unknown[]
+  /**
+   * Only from a tab that never read the stored timer: when the first session
+   * was started over it, UTC, ISO 8601. The stored timer ends at that moment
+   * (D-172). Missing when the timer sent takes the stored one's place, as
+   * from every tab before slice R1.
+   */
+  readonly firstStartedAt?: unknown
 }
 
 /** What the coordinator asks of the rest of the app. */
 export interface TabHandlers {
   /**
    * This tab now runs the timer. With `handedOver`, the tab that had it
-   * couldn't save it and sent it instead (D-89); with null, read the saved
-   * one (D-88).
+   * sent what it couldn't save (D-89, D-172); with null, everything is saved,
+   * so read the saved timer (D-88).
    */
   readonly takeCharge: (handedOver: HandedOver | null) => void
   /**
    * Another tab pressed Use here: stop the timer here and save it. Settles
-   * with null once it is saved, or with what to send instead if it couldn't
-   * be (D-89). The hand-over message goes out, and the lock is released, once
-   * this settles; if it fails, the message carries nothing.
+   * with null if nothing is left unsaved here, or with what to send because
+   * it couldn't be saved (D-89, D-172). The hand-over message goes out, and
+   * the lock is released, once this settles; if it fails, the message carries
+   * nothing.
    */
   readonly handOver: () => Promise<HandedOver | null>
   /** Another tab saved a session: read the saved sessions again (D-82, D-135). Nothing comes with it. */
@@ -205,7 +224,7 @@ type Message =
    * its answer, and the asking tab's database version (D-95).
    */
   | { readonly type: 'use_here'; readonly request: string; readonly version: number }
-  /** The tab in charge has handed over for that request: with what it couldn't save, or null if it saved it all (D-89). */
+  /** The tab in charge has handed over for that request: with what it couldn't save, or null if nothing there is unsaved (D-89, D-172). */
   | { readonly type: 'handover'; readonly request: string; readonly state: HandedOver | null }
   /** The tab in charge turned that request away: the asking tab's version is older, so it must reload (D-95). */
   | { readonly type: 'reload'; readonly request: string }
@@ -299,10 +318,12 @@ function readMessage(data: unknown): Message | null {
   if (handed === null || !Object.hasOwn(handed, 'timer') || !Array.isArray(sessions) || !Array.isArray(presets)) {
     return null
   }
+  // Only a tab that never read the stored timer sends this; one from before slice R1 never does (D-172).
+  const moment = Object.hasOwn(handed, 'firstStartedAt') ? { firstStartedAt: handed.firstStartedAt } : {}
   return {
     type,
     request,
-    state: { timer: handed.timer, sessions: sessions as readonly unknown[], presets: presets as readonly unknown[] },
+    state: { timer: handed.timer, sessions: sessions as readonly unknown[], presets: presets as readonly unknown[], ...moment },
   }
 }
 

@@ -6,8 +6,12 @@ import type { Preset } from './presets.ts'
 import type { Tag } from './tags.ts'
 import {
   CLOCK_ALLOWANCE_MS,
+  type CheckedSavedTimer,
+  checkSavedTime,
   checkSavedTimer,
+  endSavedTimer,
   restoreTimer,
+  sameOnReload,
   SAVED_TIMER_VERSION,
   type SavedState,
   type SavedTimer,
@@ -815,5 +819,122 @@ describe('restoreTimer and the chosen tag (D-100, D-103, D-104)', () => {
 
     expect(restored.ended).toMatchObject({ type: 'focus_saved', record: { tagId: AZ_104.id } })
     expect(restored.state.tagId).toBeNull()
+  })
+})
+
+describe('endSavedTimer: a saved timer ended at the moment another session was started (D-172, H6)', () => {
+  const start = toronto('2026-12-10', '09:00')
+  const named = { ...ok(setTag(createTimerState(ONLY_POMODORO), AZ_104.id, [AZ_104], ctx(start))), taskName: 'Study' }
+  const running = ok(startTimer(named, ctx(start)))
+  const pausedAt16 = ok(pauseTimer(running, ctx(start + 16 * MINUTE)))
+  const endedAt = (state: TimerState, at: number) => {
+    const saved: CheckedSavedTimer = { savedAt: start, state: savedPart(state) }
+    return endSavedTimer(saved, at, () => 'new-id')
+  }
+
+  it('a running session is stopped early at that moment, with the name, tag and zone it had', () => {
+    expect(endedAt(running, start + 20 * MINUTE + 700)).toEqual({
+      id: 'new-id',
+      taskName: 'Study',
+      tagId: AZ_104.id,
+      note: '',
+      deleted: false,
+      changedAt: null,
+      startedAt: iso(start),
+      endedAt: iso(start + 20 * MINUTE),
+      localDate: '2026-12-10',
+      timeZone: TORONTO,
+      utcOffsetMinutes: -300,
+      plannedMinutes: 25,
+      focusedSeconds: 1200,
+      stretches: [{ start: iso(start), end: iso(start + 20 * MINUTE) }],
+      outcome: 'stopped_early',
+    })
+  })
+
+  it('it counts from 15:00, not at 14:59 (D-07)', () => {
+    expect(endedAt(running, start + 15 * MINUTE)).toMatchObject({ focusedSeconds: 900 })
+    expect(endedAt(running, start + 15 * MINUTE - SECOND)).toBeNull()
+  })
+
+  it('one that had ended by itself ends when it really did: at zero, or after 60 minutes paused (D-64)', () => {
+    expect(endedAt(running, start + 25 * MINUTE)).toMatchObject({ outcome: 'completed', endedAt: iso(start + 25 * MINUTE) })
+    expect(endedAt(running, start + 3 * DAY)).toMatchObject({ outcome: 'completed', endedAt: iso(start + 25 * MINUTE), localDate: '2026-12-10' })
+    expect(endedAt(pausedAt16, start + 76 * MINUTE)).toMatchObject({ outcome: 'auto_ended', endedAt: iso(start + 76 * MINUTE), focusedSeconds: 960 })
+    expect(endedAt(pausedAt16, start + 5 * HOUR)).toMatchObject({ outcome: 'auto_ended', endedAt: iso(start + 76 * MINUTE) })
+  })
+
+  it('a paused one is stopped early at that moment', () => {
+    expect(endedAt(pausedAt16, start + 76 * MINUTE - SECOND)).toMatchObject({ outcome: 'stopped_early', endedAt: iso(start + 76 * MINUTE - SECOND), focusedSeconds: 960 })
+  })
+
+  it('a moment before its latest event (the clock was set back) counts as that event: no time is ever negative', () => {
+    expect(endedAt(running, start - HOUR)).toBeNull()
+    expect(endedAt(pausedAt16, start)).toMatchObject({ endedAt: iso(start + 16 * MINUTE), focusedSeconds: 960 })
+  })
+
+  it('a break, on offer, running or paused, and a timer that has not started just end', () => {
+    const offered = advanceTimer(running, ctx(start + 25 * MINUTE)).state
+    const breakRunning = ok(startTimer(offered, ctx(start + 25 * MINUTE)))
+    const breakPaused = ok(pauseTimer(breakRunning, ctx(start + 26 * MINUTE)))
+    for (const state of [offered, breakRunning, breakPaused, named]) {
+      expect(endedAt(state, start + 5 * HOUR)).toBeNull()
+    }
+  })
+})
+
+describe('sameOnReload: what counts as saved at Use here (D-172, H2)', () => {
+  const start = toronto('2026-12-10', '09:00')
+  const fresh = createTimerState(ONLY_POMODORO)
+  const running = ok(startTimer(fresh, ctx(start)))
+  const offered = advanceTimer(running, ctx(start + 25 * MINUTE)).state
+
+  it('a one-off length set before a session or a break makes no difference', () => {
+    expect(sameOnReload(ok(setPlannedMinutes(fresh, 50, ctx(start))), fresh)).toBe(true)
+    expect(sameOnReload(offered, ok(setPlannedMinutes(offered, 10, ctx(start + 25 * MINUTE))))).toBe(true)
+  })
+
+  it('a one-off length of a run that has started does', () => {
+    expect(sameOnReload(ok(startTimer(ok(setPlannedMinutes(fresh, 50, ctx(start))), ctx(start))), running)).toBe(false)
+  })
+
+  it('each step makes a difference, and so do the name, the tag, the preset and the dots', () => {
+    const pausedState = ok(pauseTimer(running, ctx(start + MINUTE)))
+    const others: readonly TimerState[] = [
+      fresh,
+      pausedState,
+      ok(resumeTimer(pausedState, ctx(start + 2 * MINUTE))),
+      { ...running, taskName: 'Study' },
+      { ...running, tagId: AZ_104.id },
+      { ...running, presetId: DEEP_WORK.id },
+      { ...running, preset: DEEP_WORK_LENGTHS },
+      { ...running, cycle: { localDate: '2026-12-10', count: 1 } },
+    ]
+    expect(sameOnReload(running, { ...running })).toBe(true)
+    for (const other of others) {
+      expect(sameOnReload(running, other)).toBe(false)
+    }
+  })
+})
+
+describe('checkSavedTime: a time that came from another tab (D-87, D-172, H11)', () => {
+  const now = toronto('2026-12-10', '09:00')
+
+  it('passes a whole-second UTC time, up to five minutes ahead for a corrected clock', () => {
+    expect(checkSavedTime(iso(now - DAY), now)).toEqual({ ok: true, value: now - DAY })
+    expect(checkSavedTime(iso(now + CLOCK_ALLOWANCE_MS), now)).toEqual({ ok: true, value: now + CLOCK_ALLOWANCE_MS })
+  })
+
+  it.each([
+    ['fields', now],
+    ['fields', null],
+    ['fields', undefined],
+    ['timestamps', 'yesterday'],
+    ['timestamps', '2026-02-30T09:00:00.000Z'],
+    ['timestamps', '2026-12-10T14:00:00.250Z'],
+    ['timestamps', '2026-12-10T09:00:00-05:00'],
+    ['future', iso(now + CLOCK_ALLOWANCE_MS + SECOND)],
+  ])('fails the "%s" check: %j', (check, value) => {
+    expect(checkSavedTime(value, now)).toEqual({ ok: false, check })
   })
 })
