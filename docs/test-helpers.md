@@ -144,7 +144,7 @@ Checked on 2026-12-20 against `fake-indexeddb` and the app's own `checkSessionRe
 
 ## Make a tab step aside (throwaway profile only)
 
-Running `indexedDB.open('logbook', N)` in the Console of another tab on the same origin, with N one above the app's database version (so 7 while the app is at version 6), makes open Logbook tabs step aside as if a newer version had shipped: they show "Not saving", and the tab running the timer keeps it. This permanently moves that profile's database to version N, which the app can't open: use a throwaway profile, or delete the `logbook` database afterwards.
+Running `indexedDB.open('logbook', N)` in the Console of another tab on the same origin, with N one above the app's database version (so 7 while the app is at version 6), makes open Logbook tabs step aside as if a newer version had shipped: they say "Wellspent was updated in another tab.", and the tab running the timer keeps it. This permanently moves that profile's database to version N, which the app can't open: use a throwaway profile, or delete the `logbook` database afterwards.
 
 ## Log the pop-out's size
 

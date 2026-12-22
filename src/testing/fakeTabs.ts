@@ -102,9 +102,11 @@ export class FakeLocks {
       options.signal?.addEventListener(
         'abort',
         () => {
-          const index = queue.indexOf(request)
+          // The queue as it is now: closing a tab replaces it.
+          const current = this.queues.get(name) ?? []
+          const index = current.indexOf(request)
           if (index !== -1) {
-            queue.splice(index, 1)
+            current.splice(index, 1)
             reject(abortError())
           }
         },
