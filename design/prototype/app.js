@@ -52,6 +52,10 @@ const SCREENS = {
   'other-tab-stuck': { start: 'Focus', notesWritten: true, tab: 'Not answering' },
   'old-tab': { tab: 'Out of date' },
   updating: { tab: 'Updating' },
+  'timer-tab-old': { start: 'Focus', notesWritten: true, tab: 'Timer out of date' },
+  'timer-tab-old-done': { start: 'Break', notesWritten: true, tab: 'Timer out of date' },
+  'tags-fixed': { start: 'Focus', notesWritten: true, tab: 'Timer out of date', pickTag: true },
+  'tags-not-loading': { day: 'Not loading', task: 'Write landing page copy', pickTag: true },
   'not-saving': { notice: 'Not saving' },
   'not-saved-yet': { start: 'Break', notesWritten: true, notice: 'Not saved yet' },
   'not-restored': { notice: 'Not restored' },
@@ -84,11 +88,12 @@ class Wellspent extends Screen {
       T = 'Write landing page copy',
       gate = { Another: 'other', 'Not answering': 'stuck', 'Out of date': 'old', Updating: 'wait' }[p.tab] ?? '',
       door = { 'Signed out': 'welcome', 'First sign-in': 'ask', Full: 'full', 'Waking up': 'wake' }[p.account] ?? '';
-    const day =
-        gate === 'old' || gate === 'wait'
+    const stale = p.tab === 'Timer out of date' ? (st === 'Break' ? 'step' : 'new') : '',
+      day =
+        stale || gate === 'old' || gate === 'wait'
           ? 'lost'
           : ({ 'First visit': 'first', 'New morning': 'morning', 'Not loading': 'lost' }[p.day] ?? 'usual'),
-      bare = day === 'first' || (day === 'lost' && !gate);
+      bare = day === 'first' || (day === 'lost' && !gate && !stale);
     const mine = 'Open with the name: time well spent.\n• Cut the second paragraph\n• Needs a screenshot of Today';
     const log = {
       'Today 10:25': 'Stopped at page 96.\nStart with the diagram next time.',
@@ -110,7 +115,7 @@ class Wellspent extends Screen {
       len: 1500,
       rest: 300,
       big: false,
-      done: day === 'usual' ? 1 : 0,
+      done: day === 'usual' || stale ? 1 : 0,
       xs: [],
       live: false,
       pop: p.pickPreset ?? '',
@@ -126,6 +131,7 @@ class Wellspent extends Screen {
       side: p.side ?? false,
       bell: { Off: 'off', Blocked: 'blocked', Unavailable: 'none' }[p.notify] ?? 'on',
       gate,
+      stale,
       moving: false,
       word: { 'Not saving': 'save', 'Not saved yet': 'late', 'Not restored': 'lost', 'Ended by itself': 'ended' }[p.notice] ?? '',
       door,
@@ -142,7 +148,7 @@ class Wellspent extends Screen {
       order: Object.keys(names),
       quiet,
       more: false,
-      tag: bare ? '' : day === 'morning' ? 'r' : 'w',
+      tag: bare && !(day === 'lost' && p.task) ? '' : day === 'morning' ? 'r' : 'w',
       tagPop: p.pickTag ? p.openSession || true : false,
       find: '',
       menu: false,
@@ -223,6 +229,10 @@ class Wellspent extends Screen {
   put(p) {
     this.setState({ ...this.S(), ...p });
   }
+  // in a tab that can't save any more, any change to the timer, its name or its note is something you could lose
+  step() {
+    if (this.S().stale === 'new') this.put({ stale: 'step' });
+  }
   hm(m) {
     return (Math.floor(m / 60) % 12 || 12) + ':' + String(m % 60).padStart(2, '0');
   }
@@ -280,6 +290,7 @@ class Wellspent extends Screen {
   }
   // a session ends the same way whether the clock ran out or you stopped it at 15 minutes or more: it's saved, fills a dot and offers the break
   finish(s, l) {
+    this.step();
     const c = this.cur(s),
       last = s.done >= c.n - 1;
     const what = s.title || 'Focus',
@@ -310,6 +321,7 @@ class Wellspent extends Screen {
     this.t2 = setTimeout(() => this.put({ fresh: false }), 700);
   }
   go() {
+    this.step();
     const s = this.S();
     this.moved = Date.now();
     if (s.m === 'ready' || s.m === 'paused')
@@ -327,6 +339,7 @@ class Wellspent extends Screen {
   }
   // from 15 minutes on, a stopped session counts. Before that nothing is saved, so the message offers a way back
   stop() {
+    this.step();
     const s = this.S(),
       run = s.m === 'focus' || s.m === 'paused',
       did = Math.floor((s.len - s.left) / 60);
@@ -479,6 +492,7 @@ class Wellspent extends Screen {
     return s.notes[what] ?? this.copyOf(s, what);
   }
   setNote(v) {
+    this.step();
     const s = this.S(),
       notes = { ...s.notes, [s.title]: v },
       last = this.days(s)[0].rows[0] ?? {};
@@ -493,6 +507,7 @@ class Wellspent extends Screen {
     this.put({ log: { ...s.log, [r.key]: v }, notes: newest && same ? { ...s.notes, [r.what]: v } : s.notes });
   }
   rename(v) {
+    this.step();
     const s = this.S(),
       notes = { ...s.notes },
       rows = this.all(s),
@@ -605,6 +620,13 @@ class Wellspent extends Screen {
         turn: s.turn + 1,
       });
     }, 1100);
+  }
+  // the tab with the timer is out of date: reload it, or, once something here needs saving, take the timer to a new tab (shown in place of this one)
+  freshen() {
+    const usual = { day: 'usual', stale: '', trying: false };
+    if (this.S().stale === 'step') return this.put({ ...usual, gate: 'other', view: 'today', turn: this.S().turn + 1 });
+    this.put({ trying: true });
+    this.t7 = setTimeout(() => this.put({ ...usual, turn: this.S().turn + 1 }), 700);
   }
   seedAs(day, more) {
     const p = this.props;
@@ -725,6 +747,7 @@ class Wellspent extends Screen {
   }
   // ---- settings: every change counts at once, there is no save button
   tune(id, patch) {
+    this.step();
     const s = this.S(),
       lens = s.lens.map((x) => (x.id === id ? { ...x, ...patch } : x));
     this.put({
@@ -743,6 +766,7 @@ class Wellspent extends Screen {
     return { done: Math.min(s.done, brk ? x.n : x.n - 1), ...(s.m === 'ready' && !s.once ? { len: x.f * 60, left: x.f * 60 } : {}) };
   }
   use(id, more) {
+    this.step();
     const s = { ...this.S(), once: 0 };
     this.put({
       once: 0,
@@ -1027,7 +1051,10 @@ class Wellspent extends Screen {
       s: () => s.m !== 'ready' && this.stop(),
       d: () => this.toggleZen(),
       n: () => (s.zen || s.view === 'today' ? this.toggleSheet() : today(() => this.toggleSheet())),
-      t: () => !s.zen && !s.m.startsWith('break') && today(() => this.openTagPop()),
+      t: () =>
+        !s.zen &&
+        !s.m.startsWith('break') &&
+        today(() => (s.tagPop === true && s.day === 'lost' ? this.put({ tagPop: false }) : this.openTagPop())),
       e: () => s.m === 'ready' && (s.zen ? this.put({ pop: 'clock' }) : today(() => this.toggleTray())),
     }[k];
     if (!act) return;
@@ -1220,7 +1247,7 @@ class Wellspent extends Screen {
             e.target.blur();
           }
         },
-        pill: s.names[r.tag] ?? 'Add a tag',
+        pill: s.names[r.tag] ?? (r.tag && s.day === 'lost' ? 'Tag' : 'Add a tag'),
         pillBg: s.names[r.tag] ? 'var(--soft)' : 'var(--hov)',
         pillInk: s.names[r.tag] ? 'var(--acc)' : 'var(--sub)',
         picking: s.tagPop === r.key,
@@ -1287,7 +1314,7 @@ class Wellspent extends Screen {
       };
     const side = (id) => ({
       name: s.names[id],
-      time: by(id) ? fmt(by(id)) : '',
+      time: loaded && by(id) ? fmt(by(id)) : '',
       week: week(id) ? fmt(week(id)) : '',
       on: tagId === id,
       bg: pick(tagId === id).bg,
@@ -1464,6 +1491,7 @@ class Wellspent extends Screen {
       pageClass: 'page ' + (s.turn % 2 ? 'fadeB' : 'fadeA'),
       zen: s.zen,
       full: !s.zen,
+      popTool: !s.zen && !s.stale,
       zenTip: tip(s.zen ? 'Show everything' : 'Distraction-free', 'D'),
       zenName: s.zen ? 'Show everything' : 'Distraction-free',
       soloClass: today ? 'solo' : 'solo soft',
@@ -1488,10 +1516,10 @@ class Wellspent extends Screen {
       historyWeight: pick(isAll).w,
       settingsBg: pick(s.view === 'settings').bg,
       settingsInk: s.view === 'settings' ? 'var(--ink)' : 'var(--sub)',
-      todaySide: !today && s.m !== 'ready' ? clock : sum ? fmt(sum) : '',
+      todaySide: !today && s.m !== 'ready' ? clock : sum && loaded ? fmt(sum) : '',
       dim: on && today && !s.gate ? 'off' : '',
       total: fmt(sum),
-      hasTotal: sum > 0,
+      hasTotal: sum > 0 && loaded,
       hasFinished: days[0].rows.length > 0,
       // nothing finished yet, or nothing loaded
       hello: loaded && !some,
@@ -1505,6 +1533,18 @@ class Wellspent extends Screen {
           lost: "Couldn't restore your last timer.",
           ended: 'Your session ended after an hour on pause. 18 minutes are saved.',
         }[w];
+        if (s.stale && !g)
+          return {
+            cantLoad: true,
+            notice: s.trying
+              ? 'Reloading'
+              : s.stale === 'step'
+                ? "This tab can't save your time. Press Use here in a new one."
+                : 'Wellspent was updated. Reload this tab and your timer carries on.',
+            canTry: !s.trying,
+            tryLabel: s.stale === 'step' ? 'Open a new tab' : 'Reload tab',
+            tryAgain: () => this.freshen(),
+          };
         if (g === 'old' && !today)
           return {
             cantLoad: isAll || isTag,
@@ -1689,7 +1729,7 @@ class Wellspent extends Screen {
       tagEmpty: isTag && ever === 0,
       showWeek: loaded && (isAll ? some : lately),
       canStart: !busy,
-      retitle: (e) => this.put({ names: { ...s.names, [tagId]: this.cap(e.target.value, 24) } }),
+      retitle: (e) => loaded && this.put({ names: { ...s.names, [tagId]: this.cap(e.target.value, 24) } }),
       nameRef: (el) => {
         this.nameBox = el;
       },
@@ -1727,9 +1767,12 @@ class Wellspent extends Screen {
         }, 60);
       },
       // the tag on the card
-      pill: s.names[s.tag] ?? 'Add a tag',
-      pillBg: s.names[s.tag] ? 'var(--soft)' : 'var(--hov)',
-      pillInk: s.names[s.tag] ? 'var(--acc)' : 'var(--sub)',
+      pill: s.names[s.tag] ?? (s.tag && !loaded ? 'Tag' : 'Add a tag'),
+      pillBg: s.names[s.tag] || (s.tag && !loaded) ? 'var(--soft)' : 'var(--hov)',
+      pillInk: s.names[s.tag] || (s.tag && !loaded) ? 'var(--acc)' : 'var(--sub)',
+      tagsWide: loaded ? '252px' : 'max-content',
+      tagsFixed: !loaded,
+      tagsOpen: loaded,
       tagTip: tip('Pick a tag', 'T'),
       tagPop: s.tagPop === true,
       cardPicking: s.tagPop === true,
