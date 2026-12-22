@@ -1,11 +1,13 @@
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { openDB } from 'idb'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { asVersion1, asVersion2, DEEP_WORK, ONLY_POMODORO, POMODORO_PRESET } from '../testing/presets.ts'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { asVersion1, asVersion2, asVersion3, DEEP_WORK, ONLY_POMODORO, POMODORO_PRESET, withoutOrder } from '../testing/presets.ts'
+import { asVersion5Session } from '../testing/sessions.ts'
 import { AZ_104, READING_DELETED, tagRecord, WRITING } from '../testing/tags.ts'
 import { POMODORO_ID } from '../timer/defaults.ts'
-import { pomodoroPreset } from '../timer/presets.ts'
+import { livingNote } from '../timer/notes.ts'
+import { checkStoredPresets, type Preset, pomodoroPreset } from '../timer/presets.ts'
 import { type SavedTimer, toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import { addTag, checkStoredTags, type Tag, TAG_WORDS } from '../timer/tags.ts'
@@ -31,7 +33,11 @@ function record(id: string, localDate = '2026-12-10', focusedSeconds = 1500): Se
   const end = new Date(start + focusedSeconds * 1000).toISOString()
   return {
     id,
+    taskName: '',
     tagId: null,
+    note: '',
+    deleted: false,
+    changedAt: null,
     startedAt: new Date(start).toISOString(),
     endedAt: end,
     localDate,
@@ -50,7 +56,7 @@ async function sessionsOn(storage: LogbookStorage, localDate: string): Promise<S
 }
 
 /** Reads a store directly, around the module under test. */
-async function rawAll(store: 'sessions' | 'presets' | 'timer' | 'tags' | 'meta' | 'settings'): Promise<unknown[]> {
+async function rawAll(store: 'sessions' | 'presets' | 'timer' | 'tags' | 'meta' | 'settings' | 'notes'): Promise<unknown[]> {
   const db = await openDB(DB_NAME)
   try {
     return await db.getAll(store)
@@ -67,13 +73,17 @@ function timerRecord(): SavedTimer {
 }
 
 describe('the logbook database (D-85)', () => {
-  it('creates version 5: a sessions store keyed by id and indexed on the local date, a meta store, a timer store, a presets store keyed by id holding Pomodoro, an empty tags store keyed by id, and an empty settings store keyed by name', async () => {
+  it('creates version 6: a sessions store keyed by id and indexed on the local date, a meta store, a timer store, a presets store keyed by id holding Pomodoro, an empty tags store keyed by id, an empty settings store keyed by name, and an empty notes store keyed by key', async () => {
     const storage = await open()
     storage.close()
 
     const db = await openDB(DB_NAME)
-    expect(db.version).toBe(5)
-    expect([...db.objectStoreNames]).toEqual(['meta', 'presets', 'sessions', 'settings', 'tags', 'timer'])
+    expect(db.version).toBe(6)
+    expect([...db.objectStoreNames]).toEqual(['meta', 'notes', 'presets', 'sessions', 'settings', 'tags', 'timer'])
+    const notes = db.transaction('notes').store
+    expect(notes.keyPath).toBe('key')
+    expect([...notes.indexNames]).toEqual([])
+    expect(await notes.getAll()).toEqual([])
     const settings = db.transaction('settings').store
     expect(settings.keyPath).toBe('name')
     expect([...settings.indexNames]).toEqual([])
@@ -100,7 +110,7 @@ describe('the logbook database (D-85)', () => {
 
   it('has one upgrade step per version', () => {
     expect(DB_VERSION).toBe(UPGRADES.length)
-    expect(DB_VERSION).toBe(5)
+    expect(DB_VERSION).toBe(6)
   })
 
   it('saving the same session twice leaves one record (put, keyed by the UUID)', async () => {
@@ -344,7 +354,7 @@ describe('upgrading from version 2 to 3 (D-85, D-91, D-93)', () => {
 
     const db = await openDB(DB_NAME)
     expect(db.version).toBe(DB_VERSION)
-    expect([...db.objectStoreNames]).toEqual(['meta', 'presets', 'sessions', 'settings', 'tags', 'timer'])
+    expect([...db.objectStoreNames]).toEqual(['meta', 'notes', 'presets', 'sessions', 'settings', 'tags', 'timer'])
     db.close()
   })
 
@@ -463,16 +473,16 @@ describe('upgrading from version 3 to 4 (D-85, D-104)', () => {
   })
 })
 
-/** A focus session with AZ-104 study chosen, started at 09:00 Toronto time on 2026-12-10, in the saved timer's format version 3 (D-104). */
-function taggedTimerRecord(): SavedTimer {
+/** A focus session with AZ-104 study chosen, started at 09:00 Toronto time on 2026-12-10, in the saved timer's format version 3 (D-104), as slices 9a to 16 stored it. */
+function taggedTimerRecord(): unknown {
   const at = Date.parse('2026-12-10T14:00:00Z')
   const context = { now: at, timeZone: 'America/Toronto', newId: () => 'unused' }
   const tagged = setTag(createTimerState(ONLY_POMODORO), AZ_104.id, [AZ_104], context).state
-  return toSavedTimer(startTimer(tagged, context).state, at)
+  return asVersion3(toSavedTimer(startTimer(tagged, context).state, at))
 }
 
 describe('upgrading from version 4 to 5 (D-85, D-114)', () => {
-  it('a version 4 database (slice 9c) mid-session with a tag, with sessions, meta, presets (one deleted, one broken), tags (one deleted) and a format 3 timer record: every record is unchanged, and an empty settings store is added', async () => {
+  it('a version 4 database (slice 9c) mid-session with a tag, with sessions, meta, presets (one deleted, one broken), tags (one deleted) and a format 3 timer record: every record is unchanged but for the order of the presets, and empty settings and notes stores are added', async () => {
     // As 9c left it: version 4, two sessions saved, Pomodoro deleted and a preset added, a broken preset written in
     // the Console, a tag in use and a deleted one, and a focus session with that tag under way.
     ;(await open({ version: 4 })).close()
@@ -482,9 +492,11 @@ describe('upgrading from version 4 to 5 (D-85, D-114)', () => {
     await v4.put('sessions', record('3f2c9a4e-0000-4000-8000-000000000001', '2026-12-09'))
     await v4.put('sessions', { ...record('3f2c9a4e-0000-4000-8000-000000000002', '2026-12-10', 3000), tagId: AZ_104.id })
     await v4.put('meta', '2026-12-01T12:00:00.000Z', 'persistRequestedAt')
-    await v4.put('presets', { ...pomodoroPreset(OPENED_AT), deleted: true, updatedAt: '2026-12-10T13:30:00.000Z' })
-    await v4.put('presets', DEEP_WORK)
-    await v4.put('presets', { id: '00000000-0000-4000-8000-0000000000bb', name: 42, focusMinutes: 'long' })
+    const deletedPomodoro = { ...withoutOrder(pomodoroPreset(OPENED_AT)), deleted: true, updatedAt: '2026-12-10T13:30:00.000Z' }
+    const brokenPreset = { id: '00000000-0000-4000-8000-0000000000bb', name: 42, focusMinutes: 'long' }
+    await v4.put('presets', deletedPomodoro)
+    await v4.put('presets', withoutOrder(DEEP_WORK))
+    await v4.put('presets', brokenPreset)
     await v4.put('tags', AZ_104)
     await v4.put('tags', READING_DELETED)
     await v4.put('timer', running, TIMER_KEY)
@@ -501,10 +513,11 @@ describe('upgrading from version 4 to 5 (D-85, D-114)', () => {
     after.close()
 
     const upgraded = await everything()
-    expect(upgraded).toEqual({ ...before, settings: [] })
+    const presets = [brokenPreset, DEEP_WORK, { ...deletedPomodoro, order: OPENED_AT / 1000 }].map((preset) => [preset.id, preset])
+    expect(upgraded).toEqual({ ...before, presets, settings: [], notes: [] })
     const db = await openDB(DB_NAME)
-    expect(db.version).toBe(5)
-    expect([...db.objectStoreNames]).toEqual(['meta', 'presets', 'sessions', 'settings', 'tags', 'timer'])
+    expect(db.version).toBe(6)
+    expect([...db.objectStoreNames]).toEqual(['meta', 'notes', 'presets', 'sessions', 'settings', 'tags', 'timer'])
     db.close()
   })
 
@@ -531,6 +544,263 @@ describe('upgrading from version 4 to 5 (D-85, D-114)', () => {
   it('a 9c tab can no longer open the database once it is version 5', async () => {
     ;(await open()).close()
     await expect(open({ version: 4 })).rejects.toThrow(expect.objectContaining({ name: 'VersionError' }))
+  })
+})
+
+/** A preset as version 5 stored it: added at `createdAt`, with no order. */
+function presetAtVersion5(n: number, name: string, createdAt: string, extra: Partial<Preset> = {}): Omit<Preset, 'order'> {
+  return withoutOrder({ ...DEEP_WORK, id: `00000000-0000-4000-8000-0000000000${n}`, name, createdAt, updatedAt: '2026-12-09T09:09:09.000Z', ...extra })
+}
+
+describe('upgrading from version 5 to 6 (U1, P2, D-147, D-151)', () => {
+  // By name: Apex, Mind, Zen. By ID: Mind, Zen, Apex. By time: Zen, Apex, Mind.
+  const apex = presetAtVersion5(77, 'Apex', '2026-12-04T10:00:00.000Z', { deleted: true })
+  const mind = presetAtVersion5(11, 'Mind', '2026-12-05T10:00:00.000Z')
+  const zen = presetAtVersion5(44, 'Zen', '2026-12-03T10:00:01.000Z')
+  /** Written in the Console: it fails the preset checks, and has no time an order could come from. */
+  const broken = { id: '00000000-0000-4000-8000-0000000000bb', name: 42, createdAt: 'yesterday', extra: ['kept'] }
+  const older = asVersion5Session({ ...record('3f2c9a4e-0000-4000-8000-000000000001', '2026-12-09'), tagId: AZ_104.id })
+  /** One that fails the session checks is stored data like any other. */
+  const brokenSession = { ...(asVersion5Session(record('3f2c9a4e-0000-4000-8000-000000000002')) as object), stretches: 'not a list' }
+  const setting = { name: 'chime', value: false, updatedAt: '2026-12-08T10:00:00.000Z' }
+
+  /** As slice 16 left it: mid-session with a tag, and something in every store. Returns the running timer record. */
+  async function version5Database(): Promise<unknown> {
+    ;(await open({ version: 5 })).close()
+    const running = taggedTimerRecord()
+    const v5 = await openDB(DB_NAME, 5)
+    for (const session of [older, brokenSession]) {
+      await v5.put('sessions', session)
+    }
+    await v5.put('meta', '2026-12-01T12:00:00.000Z', 'persistRequestedAt')
+    await v5.put('meta', '2026-12-02T12:00:00.000Z', 'notificationsAskedAt')
+    for (const preset of [apex, mind, zen, broken]) {
+      await v5.put('presets', preset)
+    }
+    await v5.put('tags', AZ_104)
+    await v5.put('tags', READING_DELETED)
+    await v5.put('settings', setting)
+    await v5.put('timer', running, TIMER_KEY)
+    v5.close()
+    return running
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('version 5 itself is what it was: five stores to sync, one timer, and a Pomodoro with no order', async () => {
+    ;(await open({ version: 5 })).close()
+    expect(Object.keys(await everything())).toEqual(['meta', 'presets', 'sessions', 'settings', 'tags', 'timer'])
+    expect(await rawAll('presets')).toEqual([withoutOrder(pomodoroPreset(OPENED_AT))])
+  })
+
+  it('a version 5 database mid-session: sessions, meta, tags, settings and the timer are unchanged, every preset has an order and nothing else new, and an empty notes store is added', async () => {
+    const running = await version5Database()
+    expect(running).toMatchObject({ version: 3 })
+    const before = await everything()
+    expect(before.sessions).toHaveLength(2)
+
+    const after = await open()
+    expect(await after.readTimer()).toEqual(running)
+    expect(await after.readNotes()).toEqual([])
+    after.close()
+
+    const upgraded = await everything()
+    const presets = [
+      { ...mind, order: Date.parse('2026-12-05T10:00:00Z') / 1000 },
+      { ...zen, order: Date.parse('2026-12-03T10:00:01Z') / 1000 },
+      { ...apex, order: Date.parse('2026-12-04T10:00:00Z') / 1000 },
+      broken,
+      { ...withoutOrder(pomodoroPreset(OPENED_AT)), order: OPENED_AT / 1000 },
+    ].map((preset) => [preset.id, preset])
+    expect(upgraded).toEqual({ ...before, presets, notes: [] })
+
+    const db = await openDB(DB_NAME)
+    expect(db.version).toBe(6)
+    expect([...db.objectStoreNames]).toEqual(['meta', 'notes', 'presets', 'sessions', 'settings', 'tags', 'timer'])
+    db.close()
+  })
+
+  it('the list keeps the order it has: by when each was added, not by name or ID', async () => {
+    await version5Database()
+    const storage = await open()
+    const stored = await storage.readPresets()
+    storage.close()
+    const { presets, leftOut } = checkStoredPresets(stored, OPENED_AT)
+    expect(presets.map((preset) => preset.name)).toEqual(['Zen', 'Apex', 'Mind', 'Pomodoro'])
+    expect(leftOut.map(({ check }) => check)).toEqual(['fields'])
+  })
+
+  it('a version 5 connection left open (slice 16, which steps aside) closes at once, and the version 6 open completes', async () => {
+    const onClosed = vi.fn<(reason: ClosedReason) => void>()
+    await open({ version: 5, onClosed })
+    const onBlocked = vi.fn()
+    const upgraded = await within(open({ onBlocked }), 'Opening version 6')
+    expect(onClosed).toHaveBeenCalledExactlyOnceWith('newer_version')
+    expect(onBlocked).not.toHaveBeenCalled()
+    upgraded.close()
+    await expect(open({ version: 5 })).rejects.toThrow(expect.objectContaining({ name: 'VersionError' }))
+  })
+
+  /** What can go wrong in the part of step 6 that comes after a wait, and the store method that does it. */
+  const FAILURES: readonly [string, () => void][] = [
+    [
+      'the second write is refused at once',
+      () => {
+        const put = IDBObjectStore.prototype.put
+        let writes = 0
+        vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
+          writes += 1
+          if (writes === 2) {
+            throw new DOMException('No room.', 'QuotaExceededError')
+          }
+          return put.apply(this, args)
+        })
+      },
+    ],
+    [
+      'the second write fails later',
+      () => {
+        const put = IDBObjectStore.prototype.put
+        let writes = 0
+        vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
+          writes += 1
+          // `add` refuses a key that is taken, through its request.
+          return writes === 2 ? this.add(...args) : put.apply(this, args)
+        })
+      },
+    ],
+    [
+      "the presets can't be read",
+      () => {
+        vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(() => {
+          throw new DOMException('Unreadable.', 'UnknownError')
+        })
+      },
+    ],
+  ]
+
+  it.each(FAILURES)('if %s, the whole upgrade is undone: version 5 with every record, and the open fails (U2)', async (_what, breakIt) => {
+    await version5Database()
+    const before = await everything()
+
+    breakIt()
+    await expect(within(open(), 'The upgrade')).rejects.toThrow()
+    vi.restoreAllMocks()
+
+    expect(await everything()).toEqual(before)
+    const db = await openDB(DB_NAME)
+    expect(db.version).toBe(5)
+    db.close()
+
+    // Nothing is broken for good: the next open upgrades it.
+    const later = await open()
+    expect(await later.readNotes()).toEqual([])
+    later.close()
+    expect((await rawAll('presets')).filter((preset) => 'order' in (preset as object))).toHaveLength(4)
+  })
+
+  it('a brand-new database whose upgrade fails is not left half made', async () => {
+    FAILURES[0][1]() // Step 3 writes Pomodoro, then step 6 writes it again with its order: the second write.
+    await expect(within(open(), 'The upgrade')).rejects.toThrow()
+    vi.restoreAllMocks()
+    const storage = await open()
+    expect(await storage.readPresets()).toEqual([pomodoroPreset(OPENED_AT)])
+    storage.close()
+  })
+})
+
+describe('changing a session in the database (S6, D-148)', () => {
+  const FIRST = record('3f2c9a4e-0000-4000-8000-000000000001')
+  const OTHER = record('3f2c9a4e-0000-4000-8000-000000000002')
+
+  async function withSessions(): Promise<LogbookStorage> {
+    const storage = await open()
+    await storage.saveStep({ timer: timerRecord(), sessions: [FIRST, OTHER], presets: [] })
+    return storage
+  }
+
+  it('hands `decide` the record as stored, and puts what it returns in its place; null writes nothing', async () => {
+    const storage = await withSessions()
+    const seen: unknown[] = []
+    await storage.changeSession(FIRST.id, (stored) => {
+      seen.push(stored)
+      return { ...FIRST, note: 'Changed' }
+    })
+    await storage.changeSession(FIRST.id, (stored) => {
+      seen.push(stored)
+      return null
+    })
+    expect(seen).toEqual([FIRST, { ...FIRST, note: 'Changed' }])
+    expect(await rawAll('sessions')).toEqual([{ ...FIRST, note: 'Changed' }, OTHER])
+    storage.close()
+  })
+
+  it('an ID that is not stored is undefined to `decide`', async () => {
+    const storage = await withSessions()
+    const decide = vi.fn(() => null)
+    await storage.changeSession('3f2c9a4e-0000-4000-8000-0000000000ff', decide)
+    expect(decide).toHaveBeenCalledExactlyOnceWith(undefined)
+    storage.close()
+  })
+
+  it('if `decide` throws or the write fails, nothing is changed and it rejects', async () => {
+    const storage = await withSessions()
+    await expect(
+      storage.changeSession(FIRST.id, () => {
+        throw new Error('A bug in the rules.')
+      }),
+    ).rejects.toThrow('A bug in the rules.')
+    await expect(storage.changeSession(FIRST.id, () => ({ ...FIRST, note: (() => 'x') as never }))).rejects.toThrow(
+      expect.objectContaining({ name: 'DataCloneError' }),
+    )
+    expect(await rawAll('sessions')).toEqual([FIRST, OTHER])
+    storage.close()
+  })
+
+  it('two tabs change one session at once: each change starts from what is stored, so neither is lost', async () => {
+    const a = await withSessions()
+    const b = await open()
+    await Promise.all([
+      a.changeSession(FIRST.id, (stored) => ({ ...(stored as SessionRecord), taskName: 'Plan the week' })),
+      b.changeSession(FIRST.id, (stored) => ({ ...(stored as SessionRecord), note: 'Ask Sam' })),
+    ])
+    expect(await rawAll('sessions')).toEqual([{ ...FIRST, taskName: 'Plan the week', note: 'Ask Sam' }, OTHER])
+    a.close()
+    b.close()
+  })
+})
+
+describe('living notes in the database (N1, N5, D-147)', () => {
+  const at = Date.parse('2026-12-10T14:00:00Z')
+
+  it('saves one note per key: the same task in other capitals replaces it, an emptied one included', async () => {
+    const storage = await open()
+    await storage.saveNote(livingNote('Reply to emails', 'one', at))
+    await storage.saveNote(livingNote('', 'no name', at))
+    await storage.saveNote(livingNote('  reply to EMAILS', 'two', at))
+    expect(await storage.readNotes()).toEqual([livingNote('', 'no name', at), livingNote('reply to EMAILS', 'two', at)])
+    await storage.saveNote(livingNote('Reply to emails', '', at))
+    storage.close()
+    expect(await rawAll('notes')).toEqual([livingNote('', 'no name', at), livingNote('Reply to emails', '', at)])
+  })
+
+  it('reads back every record as stored, broken ones included, unchecked', async () => {
+    ;(await open()).close()
+    const db = await openDB(DB_NAME)
+    await db.put('notes', { key: 'x', text: 7 })
+    db.close()
+    const storage = await open()
+    expect(await storage.readNotes()).toEqual([{ key: 'x', text: 7 }])
+    storage.close()
+  })
+
+  it('a save that fails saves nothing and rejects', async () => {
+    const storage = await open()
+    await expect(storage.saveNote({ name: 'no key' } as never)).rejects.toThrow()
+    expect(await storage.readNotes()).toEqual([])
+    storage.close()
   })
 })
 

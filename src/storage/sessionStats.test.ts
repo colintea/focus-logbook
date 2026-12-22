@@ -40,7 +40,11 @@ function sessionAt(localDate: string, time: string, focused: number): SessionRec
   const start = toronto(localDate, time)
   return {
     id: crypto.randomUUID(),
+    taskName: '',
     tagId: null,
+    note: '',
+    deleted: false,
+    changedAt: null,
     startedAt: iso(start),
     endedAt: iso(start + focused * SECOND),
     localDate,

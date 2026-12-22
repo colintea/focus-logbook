@@ -34,6 +34,7 @@ import {
   deletePreset,
   dropMissingTag,
   editPreset,
+  movePreset,
   pauseTimer,
   resumeTimer,
   setPlannedMinutes,
@@ -103,14 +104,16 @@ export interface TimerStore {
   readonly editLength: (minutes: number) => void
   /**
    * The preset changes (D-90, D-91): select a preset, add one (it is
-   * selected), save changes to one, delete one. Each is a timer step, and is
-   * refused while a run is under way. Returns why it was refused, in the
-   * words the screen shows, or null once applied.
+   * selected), save changes to one, delete one, move one to another place in
+   * the list (D-151). Each is a timer step, and is refused while a run is
+   * under way. Returns why it was refused, in the words the screen shows, or
+   * null once applied.
    */
   readonly switchPreset: (presetId: string) => string | null
   readonly addPreset: (draft: PresetDraft) => string | null
   readonly editPreset: (presetId: string, draft: PresetDraft) => string | null
   readonly deletePreset: (presetId: string) => string | null
+  readonly movePreset: (presetId: string, toIndex: number) => string | null
   /**
    * Chooses a tag, or no tag (null), during focus, before or during the
    * session (D-09, D-100): a timer step. Refused during a break, and for an
@@ -275,6 +278,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     addPreset: (draft) => apply((state, context) => addPreset(state, draft, context)),
     editPreset: (presetId, draft) => apply((state, context) => editPreset(state, presetId, draft, context)),
     deletePreset: (presetId) => apply((state, context) => deletePreset(state, presetId, context)),
+    movePreset: (presetId, toIndex) => apply((state, context) => movePreset(state, presetId, toIndex, context)),
     setTag: (tagId) => apply((state, context) => setTag(state, tagId, tags ?? [], context)),
     setTagsInUse: (next) => {
       tags = next

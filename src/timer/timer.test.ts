@@ -214,7 +214,11 @@ describe('the 15-minute threshold (D-07)', () => {
     // toEqual also fails on extra fields: no userId or receivedAt until phase 3.
     expect(record).toEqual({
       id: '5f0c6a8e-2b1d-4c3e-9f7a-1d2e3f4a5b6c',
+      taskName: '',
       tagId: null,
+      note: '',
+      deleted: false,
+      changedAt: null,
       startedAt: '2026-12-08T14:00:00.000Z',
       endedAt: '2026-12-08T14:15:00.000Z',
       localDate: '2026-12-08',
@@ -612,6 +616,76 @@ describe('the chosen tag carries over to the next focus session (D-100)', () => 
     expect(createTimerState(POMODORO_AND_DEEP_WORK).tagId).toBeNull()
     const switched = ok(switchPreset(ok(setTag(createTimerState(POMODORO_AND_DEEP_WORK), AZ_104.id, TAGS, ctx(at(0)))), DEEP_WORK.id, ctx(at(1))))
     expect(switched).toMatchObject({ presetId: DEEP_WORK.id, tagId: AZ_104.id })
+  })
+})
+
+describe('the task name on the card (S4, T3, D-147)', () => {
+  const TASK = 'Reply to emails'
+  /** A fresh timer with a task name. Nothing in the app sets one yet (slice R3). */
+  const ready = (): TimerState => ({ ...createTimerState(POMODORO_AND_DEEP_WORK), taskName: TASK })
+
+  it('a new timer has no task name, and a session finished on it is saved without one', () => {
+    const state = createTimerState(ONLY_POMODORO)
+    expect(state.taskName).toBe('')
+    const running = ok(startTimer(state, ctx(at(0))))
+    expect(saved(stopFocus(running, ctx(at(20))))).toMatchObject({ taskName: '', note: '', deleted: false, changedAt: null })
+  })
+
+  it('a finished session gets the name on the card when it ends, however it ends; its note stays empty', () => {
+    const running = ok(startTimer(ready(), ctx(at(0))))
+    const paused = ok(pauseTimer(running, ctx(at(16))))
+    const ends: readonly Step[] = [
+      stopFocus(running, ctx(at(20))),
+      advanceTimer(running, ctx(at(25))),
+      advanceTimer(paused, ctx(at(16 + 60))),
+    ]
+    expect(ends.map((step) => saved(step).outcome)).toEqual(['stopped_early', 'completed', 'auto_ended'])
+    for (const step of ends) {
+      expect(saved(step)).toMatchObject({ taskName: TASK, note: '', deleted: false, changedAt: null })
+    }
+    // Changed during the session: the name when it ends counts, as with the tag.
+    const renamed = { ...running, taskName: 'Plan the week' }
+    expect(saved(stopFocus(renamed, ctx(at(20)))).taskName).toBe('Plan the week')
+  })
+
+  it('stays, step by step: pause, resume, stop, the break on offer, the break, its end, and the next session', () => {
+    let state = ready()
+    const step = (next: Step): void => {
+      state = next.state
+      expect(state.taskName).toBe(TASK)
+    }
+    step(startTimer(state, ctx(at(0))))
+    step(pauseTimer(state, ctx(at(5))))
+    step(resumeTimer(state, ctx(at(6))))
+    step(stopFocus(state, ctx(at(26))))
+    expect(state.timer).toMatchObject({ mode: 'short_break', countdown: { status: 'idle' } })
+    step(startTimer(state, ctx(at(27))))
+    step(advanceTimer(state, ctx(at(40))))
+    expect(state.timer).toMatchObject({ mode: 'focus', countdown: { status: 'idle' } })
+    step(startTimer(state, ctx(at(41))))
+    step(advanceTimer(state, ctx(at(70))))
+    expect(state.timer.mode).toBe('short_break')
+    step(skipBreak(state, ctx(at(71))))
+  })
+
+  it('stays after a discarded session, an auto-end, a length edit, a tag, a preset change and a deleted tag', () => {
+    const running = ok(startTimer(ready(), ctx(at(0))))
+    const discarded = stopFocus(running, ctx(at(3)))
+    expect(discarded.ended).toMatchObject({ type: 'focus_discarded' })
+    expect(discarded.state.taskName).toBe(TASK)
+    const autoEnded = advanceTimer(ok(pauseTimer(running, ctx(at(16)))), ctx(at(100)))
+    expect(autoEnded.state).toMatchObject({ taskName: TASK, timer: { mode: 'focus' } })
+    expect(ok(setPlannedMinutes(ready(), 50, ctx(at(0)))).taskName).toBe(TASK)
+    const tagged = ok(setTag(ready(), AZ_104.id, TAGS, ctx(at(0))))
+    expect(tagged.taskName).toBe(TASK)
+    expect(ok(switchPreset(tagged, DEEP_WORK.id, ctx(at(0)))).taskName).toBe(TASK)
+    expect(dropMissingTag(tagged, [])).toMatchObject({ taskName: TASK, tagId: null })
+  })
+
+  it('stays on a new day', () => {
+    const offered = stopFocus(ok(startTimer(ready(), ctx(at(0)))), ctx(at(20))).state
+    const nextDay = at(24 * 60 + 20)
+    expect(ok(skipBreak(offered, ctx(nextDay))).taskName).toBe(TASK)
   })
 })
 

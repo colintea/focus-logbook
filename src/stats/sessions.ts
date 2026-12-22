@@ -4,28 +4,33 @@
  * left out of every stat. The session log warns in the console with how many
  * and the names of the failed checks (leftOutWarning), never a record or any
  * field of one (D-135).
+ *
+ * A deleted session passes the checks and stays stored, but counts nowhere:
+ * not in a total, a bar, the heat map, a streak or a tag (D-148). It is left
+ * out here, so nothing that counts sessions ever sees one, and without a
+ * warning, because nothing is wrong with it.
  */
 
 import type { SessionRecord } from '../timer/session.ts'
 import { checkSessionRecord, type SessionCheck } from '../timer/validation.ts'
 
 export interface UsableSessions {
-  /** The records that passed, each rebuilt from its checked fields only. */
+  /** The records that passed and aren't deleted, each rebuilt from its checked fields only. */
   readonly sessions: readonly SessionRecord[]
   /** One entry per record that failed: the first check it broke. No record data. */
   readonly failedChecks: readonly SessionCheck[]
 }
 
-/** Splits the records read from storage into usable sessions and the names of the checks the rest failed. */
+/** Splits the records read from storage into usable sessions and the names of the checks the rest failed. Deleted ones are in neither. */
 export function usableSessions(records: readonly unknown[]): UsableSessions {
   const sessions: SessionRecord[] = []
   const failedChecks: SessionCheck[] = []
   for (const record of records) {
     const result = checkSessionRecord(record)
-    if (result.ok) {
-      sessions.push(result.value)
-    } else {
+    if (!result.ok) {
       failedChecks.push(result.check)
+    } else if (!result.value.deleted) {
+      sessions.push(result.value)
     }
   }
   return { sessions, failedChecks }

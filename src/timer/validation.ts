@@ -1,12 +1,14 @@
 /**
- * Timer and preset limits (spec 3.3; D-14, D-30, D-35), the form of stored
- * times and dates (spec 10.1), and the session record rules (spec 9; D-63).
+ * Timer and preset limits (spec 3.3; D-14, D-30, D-35), the limits of a task
+ * name and a note (spec 3.7, D-147), the form of stored times and dates (spec
+ * 10.1), and the session record rules (spec 9; D-63).
  *
  * Plain TypeScript with no browser APIs, so the phase 3 API can apply the
  * same rules to whatever a client sends (spec 9, input validation).
  */
 
 import { isTimeZone } from './localTime.ts'
+import { nameLength, trimName } from './names.ts'
 import { type FocusOutcome, MIN_COUNTED_SECONDS, type SessionRecord } from './session.ts'
 
 /** The three kinds of timer run. */
@@ -95,6 +97,24 @@ export function validatePresetLengths(input: unknown): PresetValidation {
   return Object.keys(errors).length === 0 ? { ok: true, value: value as PresetLengths } : { ok: false, errors }
 }
 
+// --- Task names and notes (spec 3.7, D-147) ------------------------------
+
+/** The longest task name, in characters as nameLength counts them. */
+export const TASK_NAME_MAX_CHARACTERS = 120
+
+/** The longest note, a session's or a living one, in characters as nameLength counts them. */
+export const NOTE_MAX_CHARACTERS = 5000
+
+/** A task name as it is kept: no spaces at its ends, and not too long. '' is no name. */
+export function isTaskName(value: string): boolean {
+  return trimName(value) === value && nameLength(value) <= TASK_NAME_MAX_CHARACTERS
+}
+
+/** A note as it is kept: exactly as typed, spaces and all, if it isn't too long. '' is no note. */
+export function isNote(value: string): boolean {
+  return nameLength(value) <= NOTE_MAX_CHARACTERS
+}
+
 // --- Stored times and session records (spec 9, spec 10.1) ----------------
 
 /** Exactly what toISOString writes for a whole second. */
@@ -145,6 +165,10 @@ export type SessionCheck =
   | 'id'
   /** The tag ID isn't a UUID or null (D-104). */
   | 'tag_id'
+  /** The task name is over 120 characters, or has spaces at its ends (D-147). */
+  | 'task_name'
+  /** The note is over 5,000 characters (D-147). */
+  | 'note'
   /** A time doesn't parse: not an exact UTC time in whole seconds. */
   | 'timestamps'
   /** The local date isn't a real calendar date. */
@@ -200,6 +224,15 @@ function own(fields: Fields, name: string): unknown {
   return fields[name]
 }
 
+/**
+ * A field a session saved before database version 6 doesn't have (D-147,
+ * D-148): `missing` stands in for it. One that is there must have the right
+ * type, like any other.
+ */
+function ownOr(fields: Fields, name: string, missing: unknown): unknown {
+  return Object.hasOwn(fields, name) ? fields[name] : missing
+}
+
 function text(value: unknown): string {
   if (typeof value !== 'string') {
     failSession('fields')
@@ -228,19 +261,31 @@ function utcSecond(value: string): number {
  * handed over by another tab (D-89), against the session rules (spec 9): an
  * ID in UUID format, a tag ID that is a UUID or null (D-104; whether it names
  * a tag in use doesn't matter, since a deleted or unknown tag reads as no tag,
- * D-102), times that parse in whole seconds, start before end,
+ * D-102), a task name and a note within their limits (D-147), times that parse
+ * in whole seconds, start before end,
  * stretches inside the session, not overlapping and adding up to the focused
  * seconds, focused time at least 15 minutes and no more than the planned
  * length, a planned length within spec 3.3, a known outcome, a real local
- * date and a known time zone. Returns a record built from the checked fields
- * only, or the first check that failed.
+ * date and a known time zone. A session saved before database version 6 has no
+ * task name, note, deleted flag or time of change, and passes as one with no
+ * name and no note, not deleted and never changed (D-148). A deleted session
+ * passes too: usableSessions leaves it out of the numbers. Returns a record
+ * built from the checked fields only, or the first check that failed.
  */
 export function checkSessionRecord(input: unknown): SessionCheckResult {
   try {
     const fields = plainObject(input)
     const id = text(own(fields, 'id'))
+    const taskName = text(ownOr(fields, 'taskName', ''))
     const tagIdField = own(fields, 'tagId')
     const tagId = tagIdField === null ? null : text(tagIdField)
+    const note = text(ownOr(fields, 'note', ''))
+    const deleted = ownOr(fields, 'deleted', false)
+    if (typeof deleted !== 'boolean') {
+      failSession('fields')
+    }
+    const changedAtField = ownOr(fields, 'changedAt', null)
+    const changedAt = changedAtField === null ? null : text(changedAtField)
     const startedAt = text(own(fields, 'startedAt'))
     const endedAt = text(own(fields, 'endedAt'))
     const localDate = text(own(fields, 'localDate'))
@@ -263,6 +308,15 @@ export function checkSessionRecord(input: unknown): SessionCheckResult {
     }
     if (tagId !== null && !isUuid(tagId)) {
       failSession('tag_id')
+    }
+    if (!isTaskName(taskName)) {
+      failSession('task_name')
+    }
+    if (!isNote(note)) {
+      failSession('note')
+    }
+    if (changedAt !== null) {
+      utcSecond(changedAt)
     }
     const start = utcSecond(startedAt)
     const end = utcSecond(endedAt)
@@ -303,7 +357,11 @@ export function checkSessionRecord(input: unknown): SessionCheckResult {
       ok: true,
       value: {
         id,
+        taskName,
         tagId,
+        note,
+        deleted,
+        changedAt,
         startedAt,
         endedAt,
         localDate,

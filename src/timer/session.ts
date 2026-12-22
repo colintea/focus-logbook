@@ -9,11 +9,25 @@ export type FocusOutcome = 'completed' | 'stopped_early' | 'auto_ended'
 /**
  * A saved focus session, in the spec 10.1 shape. The user ID and the server's
  * received-at time are added by the API in phase 3.
+ *
+ * What happened never changes. What it is called can (D-148): the task name,
+ * the tag, the note and the deleted flag, only through changedSession
+ * (sessionChange.ts). A session saved before database version 6 has no
+ * taskName, note, deleted or changedAt in storage; checkSessionRecord reads it
+ * as no name, no note, not deleted and never changed.
  */
 export interface SessionRecord {
   /** Made on the device, so uploading the same session twice never duplicates it (D-16). */
   readonly id: string
+  /** What was worked on, at most 120 characters with no spaces at the ends; '' for no name (D-147). */
+  readonly taskName: string
   readonly tagId: string | null
+  /** Plain text, at most 5,000 characters, exactly as typed; '' for none (D-147). */
+  readonly note: string
+  /** A deleted session is kept with this flag set and counts nowhere, so the deletion can be undone, and can sync in phase 3 (D-148). */
+  readonly deleted: boolean
+  /** When its name, tag, note or deletion last changed after it was saved, UTC, ISO 8601, whole seconds; null if never. */
+  readonly changedAt: string | null
   /** UTC, ISO 8601. */
   readonly startedAt: string
   /** UTC, ISO 8601: when the countdown reached zero, Stop was pressed, or the 60-minute pause ran out (D-64). */
@@ -51,7 +65,7 @@ const toIso = (instant: number): string => new Date(instant).toISOString()
  */
 export function endFocusSession(
   countdown: EndedCountdown,
-  details: { readonly tagId: string | null; readonly timeZone: string; readonly newSessionId: () => string },
+  details: { readonly taskName: string; readonly tagId: string | null; readonly timeZone: string; readonly newSessionId: () => string },
 ): FocusEnd {
   const outcome = FOCUS_OUTCOME[countdown.endReason]
   const stretches = countdown.stretches.filter((stretch) => stretch.end > stretch.start)
@@ -63,7 +77,11 @@ export function endFocusSession(
     type: 'focus_saved',
     record: {
       id: details.newSessionId(),
+      taskName: details.taskName,
       tagId: details.tagId,
+      note: '',
+      deleted: false,
+      changedAt: null,
       startedAt: toIso(countdown.startedAt),
       endedAt: toIso(countdown.endedAt),
       localDate: localDateIn(countdown.startedAt, details.timeZone),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asVersion1, asVersion2, DEEP_WORK, DEEP_WORK_LENGTHS, ONLY_POMODORO, POMODORO_AND_DEEP_WORK, POMODORO_PRESET } from '../testing/presets.ts'
+import { asVersion1, asVersion2, asVersion3, DEEP_WORK, DEEP_WORK_LENGTHS, ONLY_POMODORO, POMODORO_AND_DEEP_WORK, POMODORO_PRESET } from '../testing/presets.ts'
 import { AZ_104, READING_DELETED, WRITING } from '../testing/tags.ts'
 import { POMODORO, POMODORO_ID } from './defaults.ts'
 import type { Preset } from './presets.ts'
@@ -78,6 +78,12 @@ function tagged(state: TimerState, now: number): TimerState {
   return ok(setTag(state, AZ_104.id, TAGS, ctx(now)))
 }
 
+/** `state` with a task name on the card. Nothing in the app sets one yet (slice R3). */
+const TASK = 'Reply to emails'
+function named(state: TimerState, taskName = TASK): TimerState {
+  return { ...state, taskName }
+}
+
 /** Focus started at 09:00, paused 09:10, resumed 09:15, paused 09:20: two stretches, 15 minutes focused. */
 function pausedFocus(): TimerState {
   let state = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(AT_9)))
@@ -100,12 +106,13 @@ describe('toSavedTimer: the record saved at each step (D-86, D-87)', () => {
     const saved = toSavedTimer(pausedFocus(), AT_9 + 20 * MINUTE)
 
     expect(saved).toEqual({
-      version: 3,
+      version: 4,
       savedAt: '2026-12-10T14:20:00.000Z',
       state: {
         presetId: POMODORO_ID,
         preset: { focusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakAfter: 4 },
         tagId: null,
+        taskName: '',
         timer: {
           mode: 'focus',
           countdown: {
@@ -123,7 +130,7 @@ describe('toSavedTimer: the record saved at each step (D-86, D-87)', () => {
         cycle: { localDate: null, count: 0 },
       },
     } satisfies SavedTimer)
-    expect(SAVED_TIMER_VERSION).toBe(3)
+    expect(SAVED_TIMER_VERSION).toBe(4)
   })
 
   it('keeps the chosen tag with the timer as a whole, during a break too; the focus run has no tag of its own (D-104)', () => {
@@ -166,6 +173,11 @@ describe('toSavedTimer: the record saved at each step (D-86, D-87)', () => {
     }],
     ['a focus timer with two dots filled', () => ({ state: twoDotsReady(), at: AT_9 + 56 * MINUTE })],
     ['a paused focus session with a tag chosen', () => ({ state: tagged(pausedFocus(), AT_9 + 20 * MINUTE), at: AT_9 + 20 * MINUTE })],
+    ['a paused focus session with a task name', () => ({ state: named(pausedFocus()), at: AT_9 + 20 * MINUTE })],
+    ['a break on offer with a task name and a tag for the next session', () => {
+      const running = ok(startTimer(named(tagged(createTimerState(ONLY_POMODORO), AT_9)), ctx(AT_9)))
+      return { state: stopFocus(running, ctx(AT_9 + 20 * MINUTE)).state, at: AT_9 + 20 * MINUTE }
+    }],
     ['a break on offer with a tag chosen for the next session', () => {
       const running = ok(startTimer(tagged(createTimerState(ONLY_POMODORO), AT_9), ctx(AT_9)))
       return { state: stopFocus(running, ctx(AT_9 + 20 * MINUTE)).state, at: AT_9 + 20 * MINUTE }
@@ -182,13 +194,30 @@ describe('toSavedTimer: the record saved at each step (D-86, D-87)', () => {
   /** What a version 1 or 2 record could keep of the chosen tag: the focus run's; a break had nowhere to keep one (D-104). */
   const runTag = (state: TimerState): string | null => (state.timer.mode === 'focus' ? state.tagId : null)
 
+  it.each(STATES)('reads %s from a version 3 record (slices 9a to 16) as a timer with no task name, everything else the same (T2, D-147)', (_name, make) => {
+    const { state, at } = make()
+    const stored = structuredClone(asVersion3(toSavedTimer(state, at)))
+
+    expect(stored).toMatchObject({ version: 3 })
+    expect(stored).not.toHaveProperty('state.taskName')
+    expect(passes(stored, at)).toEqual({ savedAt: at, state: { ...savedPart(state), taskName: '' } })
+  })
+
+  it('a task name in a version 1 to 3 record is ignored, like any field the format lacks', () => {
+    for (const older of [asVersion1, asVersion2, asVersion3]) {
+      const stored = structuredClone(older(toSavedTimer(pausedFocus(), AT_9 + 20 * MINUTE))) as LooseRecord
+      stored.state.taskName = ' over 120 characters, or anything else '
+      expect(passes(stored, READ_AT_LATER).state.taskName).toBe('')
+    }
+  })
+
   it.each(STATES)('reads %s from a version 2 record (slices 8a and 8b), the tag from its focus run, everything else the same (D-104)', (_name, make) => {
     const { state, at } = make()
     const stored = structuredClone(asVersion2(toSavedTimer(state, at)))
 
     expect(stored).toMatchObject({ version: 2 })
     expect(stored).not.toHaveProperty('state.tagId')
-    expect(passes(stored, at)).toEqual({ savedAt: at, state: { ...savedPart(state), tagId: runTag(state) } })
+    expect(passes(stored, at)).toEqual({ savedAt: at, state: { ...savedPart(state), tagId: runTag(state), taskName: '' } })
   })
 
   it.each(STATES)('reads %s from a version 1 record (slice 7b) as Pomodoro, the tag as in version 2, everything else the same (D-93)', (_name, make) => {
@@ -197,17 +226,17 @@ describe('toSavedTimer: the record saved at each step (D-86, D-87)', () => {
 
     expect(stored).toMatchObject({ version: 1 })
     expect(stored).not.toHaveProperty('state.presetId')
-    expect(passes(stored, at)).toEqual({ savedAt: at, state: { ...savedPart(state), presetId: POMODORO_ID, tagId: runTag(state) } })
+    expect(passes(stored, at)).toEqual({ savedAt: at, state: { ...savedPart(state), presetId: POMODORO_ID, tagId: runTag(state), taskName: '' } })
   })
 
-  it('a version 2 focus run with a tag: read as the chosen tag, and saved again at the state level as version 3', () => {
+  it('a version 2 focus run with a tag: read as the chosen tag, and saved again at the state level as version 4', () => {
     const state = tagged(pausedFocus(), AT_9 + 20 * MINUTE)
     const v2 = asVersion2(toSavedTimer(state, AT_9 + 20 * MINUTE))
     expect(v2).toMatchObject({ state: { timer: { mode: 'focus', tagId: AZ_104.id } } })
 
     const read = passes(structuredClone(v2), READ_AT_LATER)
     expect(read.state.tagId).toBe(AZ_104.id)
-    expect(toSavedTimer(read.state, READ_AT_LATER)).toMatchObject({ version: 3, state: { tagId: AZ_104.id } })
+    expect(toSavedTimer(read.state, READ_AT_LATER)).toMatchObject({ version: 4, state: { tagId: AZ_104.id } })
   })
 
   it('names the selected preset: another preset is saved by its ID, with its lengths', () => {
@@ -229,6 +258,7 @@ interface LooseRecord {
     [field: string]: unknown
     presetId: unknown
     tagId: unknown
+    taskName: unknown
     preset: Record<string, unknown>
     timer: {
       [field: string]: unknown
@@ -246,16 +276,21 @@ function brokenRecord(change: (record: LooseRecord) => void): unknown {
 }
 
 /**
- * The same, with one thing changed, then turned into a version 2 record (the
- * tag moved to the focus run, D-104) or a version 1 record (that, with no
- * preset ID). So a change to the tag reaches the run's tag.
+ * The same, with one thing changed, then turned into a version 3 record (no
+ * task name, D-147), a version 2 record (that, with the tag moved to the focus
+ * run, D-104) or a version 1 record (that, with no preset ID). So a change to
+ * the tag reaches the run's tag.
  */
-function brokenOlder(version: 1 | 2, change: (record: LooseRecord) => void): unknown {
+function brokenOlder(version: 1 | 2 | 3, change: (record: LooseRecord) => void): unknown {
   const record = brokenRecord(change) as LooseRecord
   if (typeof record.state !== 'object' || record.state === null) {
     return { ...record, version } // No state to turn into the older form.
   }
-  const { tagId, timer, presetId, ...rest } = record.state as Partial<LooseRecord['state']> & { timer: LooseRecord['state']['timer'] }
+  const { taskName: _taskName, ...named } = record.state as Partial<LooseRecord['state']> & { timer: LooseRecord['state']['timer'] }
+  if (version === 3) {
+    return { ...record, version, state: named }
+  }
+  const { tagId, timer, presetId, ...rest } = named
   const run = timer.mode === 'focus' ? { ...timer, tagId } : timer
   const state = version === 2 ? { presetId, ...rest, timer: run } : { ...rest, timer: run }
   return { ...record, version, state }
@@ -267,10 +302,10 @@ const READ_AT = AT_9 + 30 * MINUTE
 
 /** One bad record per check (D-87), each changing one thing in a record that otherwise passes. */
 const BAD_RECORDS: readonly [SavedTimerCheck, string, (record: LooseRecord) => void][] = [
-  ['version', 'a newer format version', (r) => { r.version = 4 }],
+  ['version', 'a newer format version', (r) => { r.version = 5 }],
   ['version', 'version 0', (r) => { r.version = 0 }],
   ['version', 'no version', (r) => { delete r.version }],
-  ['version', 'the version as text', (r) => { r.version = '3' }],
+  ['version', 'the version as text', (r) => { r.version = '4' }],
   ['fields', 'no timer state', (r) => { delete (r as Partial<LooseRecord>).state }],
   ['fields', 'no pause time on a paused session', (r) => { delete r.state.timer.countdown.pausedAt }],
   ['fields', 'an unknown mode', (r) => { r.state.timer.mode = 'nap' }],
@@ -292,6 +327,12 @@ const BAD_RECORDS: readonly [SavedTimerCheck, string, (record: LooseRecord) => v
   ['tag_id', 'an empty tag', (r) => { r.state.tagId = '' }],
   ['tag_id', 'a tag in braces', (r) => { r.state.tagId = `{${AZ_104.id}}` }],
   ['tag_id', 'a tag name instead of its ID', (r) => { r.state.tagId = 'AZ-104 study' }],
+  ['fields', 'no task name field at all', (r) => { delete (r.state as Partial<LooseRecord['state']>).taskName }],
+  ['fields', 'a task name of null', (r) => { r.state.taskName = null }],
+  ['fields', 'a task name that is a number', (r) => { r.state.taskName = 7 }],
+  ['task_name', 'a task name of 121 characters', (r) => { r.state.taskName = 'a'.repeat(121) }],
+  ['task_name', 'a task name of 121 emoji', (r) => { r.state.taskName = '📚'.repeat(121) }],
+  ['task_name', 'a task name with a space at the end', (r) => { r.state.taskName = 'Reply to emails ' }],
   ['timestamps', 'a time without milliseconds', (r) => { r.state.timer.countdown.startedAt = '2026-12-10T14:00:00Z' }],
   ['timestamps', 'a time that is not a whole second', (r) => { r.state.timer.countdown.pausedAt = '2026-12-10T14:20:00.500Z' }],
   ['timestamps', 'February 30', (r) => { r.savedAt = '2026-02-30T14:20:00.000Z' }],
@@ -351,11 +392,18 @@ describe('checkSavedTimer: a stored record is untrusted input (D-87, spec 9)', (
     expect(passes(brokenRecord(() => undefined), READ_AT).state).toEqual(savedPart(pausedFocus()))
   })
 
-  it.each(BAD_RECORDS.filter(([check]) => check !== 'version'))('fails "%s" for a version 2 record too, the tag on its focus run: %s', (check, _name, change) => {
+  /** A broken task name breaks nothing in the versions without one. */
+  const aboutTaskName = (name: string): boolean => name.includes('task name')
+
+  it.each(BAD_RECORDS.filter(([check, name]) => check !== 'version' && !aboutTaskName(name)))('fails "%s" for a version 3 record too: %s', (check, _name, change) => {
+    expect(checkSavedTimer(brokenOlder(3, change), READ_AT)).toEqual({ ok: false, check })
+  })
+
+  it.each(BAD_RECORDS.filter(([check, name]) => check !== 'version' && !aboutTaskName(name)))('fails "%s" for a version 2 record too, the tag on its focus run: %s', (check, _name, change) => {
     expect(checkSavedTimer(brokenOlder(2, change), READ_AT)).toEqual({ ok: false, check })
   })
 
-  it.each(BAD_RECORDS.filter(([check, name]) => check !== 'version' && !name.includes('preset ID')))(
+  it.each(BAD_RECORDS.filter(([check, name]) => check !== 'version' && !name.includes('preset ID') && !aboutTaskName(name)))(
     'fails "%s" for a version 1 record too: %s',
     (check, _name, change) => {
       expect(checkSavedTimer(brokenVersion1(change), READ_AT)).toEqual({ ok: false, check })
@@ -384,7 +432,7 @@ describe('checkSavedTimer: a stored record is untrusted input (D-87, spec 9)', (
 
   it('has a bad record for every check', () => {
     const checks: readonly SavedTimerCheck[] = [
-      'version', 'fields', 'timestamps', 'lengths', 'time_zone', 'preset_id', 'tag_id', 'future', 'stretch_overlap', 'stretch_outside', 'focused_time',
+      'version', 'fields', 'timestamps', 'lengths', 'time_zone', 'preset_id', 'tag_id', 'task_name', 'future', 'stretch_overlap', 'stretch_outside', 'focused_time',
     ]
     expect(new Set(BAD_RECORDS.map(([check]) => check))).toEqual(new Set(checks))
   })
@@ -418,13 +466,21 @@ describe('checkSavedTimer: a stored record is untrusted input (D-87, spec 9)', (
     expect(checkSavedTimer(record, READ_AT).ok).toBe(true)
   })
 
-  it('keeps only the fields it checked: anything extra in the record is left out, a tag on a version 3 focus run included', () => {
+  it('keeps only the fields it checked: anything extra in the record is left out, a tag on a version 4 focus run included', () => {
     const record = brokenRecord((r) => {
       r.extra = 'not part of the format'
       r.state.timer.countdown.note = 'nor this'
       r.state.timer.tagId = AZ_104.id
     })
     expect(passes(record, READ_AT).state).toEqual(savedPart(pausedFocus()))
+  })
+
+  it.each([
+    ['no name', ''],
+    ['120 characters', 'a'.repeat(120)],
+    ['120 emoji', '📚'.repeat(120)],
+  ])('a task name of %s passes (T1)', (_what, taskName) => {
+    expect(passes(brokenRecord((r) => { r.state.taskName = taskName }), READ_AT).state.taskName).toBe(taskName)
   })
 
   it('a tag ID that is a UUID passes whether or not it names a tag: the tags are checked when the timer is restored', () => {
@@ -559,6 +615,56 @@ describe('restoreTimer: replayed at the current time (D-64, D-86)', () => {
   })
 })
 
+describe('restoreTimer and the task name (T3, D-147)', () => {
+  /** Saves `state` at `savedAt`, then restores it at `now`, as a reload would. */
+  function reload(state: TimerState, savedAt: number, now: number) {
+    return restoreTimer(passes(structuredClone(toSavedTimer(state, savedAt)), now), state.presets, TAGS, ctx(now))
+  }
+
+  it('keeps the name through a reload: ready, running, paused, with a break on offer and during a break', () => {
+    const ready = named(createTimerState(ONLY_POMODORO))
+    expect(reload(ready, AT_9, AT_9 + MINUTE)).toEqual({ state: ready, ended: null, changed: false })
+    const running = ok(startTimer(ready, ctx(AT_9)))
+    expect(reload(running, AT_9, AT_9 + 10 * MINUTE)).toEqual({ state: running, ended: null, changed: false })
+    const paused = ok(pauseTimer(running, ctx(AT_9 + 10 * MINUTE)))
+    expect(reload(paused, AT_9 + 10 * MINUTE, AT_9 + 20 * MINUTE).state.taskName).toBe(TASK)
+    const offered = stopFocus(running, ctx(AT_9 + 20 * MINUTE)).state
+    expect(reload(offered, AT_9 + 20 * MINUTE, AT_9 + 21 * MINUTE)).toEqual({ state: offered, ended: null, changed: false })
+    const onBreak = ok(startTimer(offered, ctx(AT_9 + 21 * MINUTE)))
+    expect(reload(onBreak, AT_9 + 21 * MINUTE, AT_9 + 23 * MINUTE).state.taskName).toBe(TASK)
+  })
+
+  it('a session that ended while the app was closed is saved with the name, and the break and the next focus timer keep it', () => {
+    const running = ok(startTimer(named(createTimerState(ONLY_POMODORO)), ctx(AT_9)))
+    const restored = reload(running, AT_9, AT_9 + 3 * HOUR)
+    expect(restored.ended).toMatchObject({ type: 'focus_saved', record: { taskName: TASK, note: '', deleted: false, changedAt: null } })
+    expect(restored.state).toMatchObject({ taskName: TASK, timer: { mode: 'short_break' } })
+
+    const autoEnded = reload(ok(pauseTimer(running, ctx(AT_9 + 16 * MINUTE))), AT_9 + 16 * MINUTE, AT_9 + 3 * HOUR)
+    expect(autoEnded.ended).toMatchObject({ record: { taskName: TASK, outcome: 'auto_ended' } })
+    expect(autoEnded.state).toMatchObject({ taskName: TASK, timer: { mode: 'focus' } })
+  })
+
+  it("keeps the name on a new day, when yesterday's break on offer is dropped", () => {
+    const offered = stopFocus(ok(startTimer(named(createTimerState(ONLY_POMODORO)), ctx(AT_9))), ctx(AT_9 + 20 * MINUTE)).state
+    const nextDay = reload(offered, AT_9 + 20 * MINUTE, AT_9 + DAY)
+    expect(nextDay.changed).toBe(true)
+    expect(nextDay.state).toMatchObject({ taskName: TASK, timer: { mode: 'focus', countdown: { status: 'idle' } } })
+  })
+
+  it.each([
+    ['3', asVersion3],
+    ['2', asVersion2],
+    ['1', asVersion1],
+  ])('a running version %s record restores with no name and is saved as version 4 (T2)', (_version, older) => {
+    const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(AT_9)))
+    const checked = passes(structuredClone(older(toSavedTimer(named(running), AT_9))), AT_9 + 10 * MINUTE)
+    const restored = restoreTimer(checked, ONLY_POMODORO, TAGS, ctx(AT_9 + 10 * MINUTE))
+    expect(restored).toEqual({ state: running, ended: null, changed: false })
+    expect(toSavedTimer(restored.state, AT_9 + 10 * MINUTE)).toMatchObject({ version: 4, state: { taskName: '' } })
+  })
+})
+
 describe('restoreTimer with the presets from the store (D-93)', () => {
   /** Deep work as another tab left it: edited to 60 / 15, long break of 30 after 3. */
   const DEEP_WORK_EDITED: Preset = {
@@ -578,21 +684,21 @@ describe('restoreTimer with the presets from the store (D-93)', () => {
     return restoreTimer(passes(structuredClone(stored), now), presets, TAGS, ctx(now))
   }
 
-  it('restores a running version 1 record as Pomodoro, the time carried on; saved again, it is version 3', () => {
+  it('restores a running version 1 record as Pomodoro, the time carried on; saved again, it is version 4', () => {
     const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(AT_9)))
     const restored = reloadWith(running, AT_9, AT_9 + 10 * MINUTE, ONLY_POMODORO, 1)
 
     expect(restored).toEqual({ state: running, ended: null, changed: false })
     expect(viewTimer(restored.state, ctx(AT_9 + 10 * MINUTE))).toMatchObject({ status: 'running', remainingSeconds: 15 * 60 })
-    expect(toSavedTimer(restored.state, AT_9 + 10 * MINUTE)).toMatchObject({ version: 3, state: { presetId: POMODORO_ID } })
+    expect(toSavedTimer(restored.state, AT_9 + 10 * MINUTE)).toMatchObject({ version: 4, state: { presetId: POMODORO_ID } })
   })
 
-  it('restores a running version 2 record exactly, with its tag; saved again, it is version 3 (D-104)', () => {
+  it('restores a running version 2 record exactly, with its tag; saved again, it is version 4 (D-104)', () => {
     const running = ok(startTimer(tagged(createTimerState(POMODORO_AND_DEEP_WORK, DEEP_WORK.id), AT_9), ctx(AT_9)))
     const restored = reloadWith(running, AT_9, AT_9 + 10 * MINUTE, POMODORO_AND_DEEP_WORK, 2)
 
     expect(restored).toEqual({ state: running, ended: null, changed: false })
-    expect(toSavedTimer(restored.state, AT_9 + 10 * MINUTE)).toMatchObject({ version: 3, state: { presetId: DEEP_WORK.id, tagId: AZ_104.id } })
+    expect(toSavedTimer(restored.state, AT_9 + 10 * MINUTE)).toMatchObject({ version: 4, state: { presetId: DEEP_WORK.id, tagId: AZ_104.id } })
   })
 
   it("uses the record's lengths only for the run under way; the runs after it use the preset from the store", () => {

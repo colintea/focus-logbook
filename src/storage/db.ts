@@ -6,11 +6,13 @@
  */
 
 import { type DBSchema, type IDBPDatabase, type IDBPTransaction, openDB, type StoreNames } from 'idb'
-import { type Preset, pomodoroPreset } from '../timer/presets.ts'
+import type { LivingNote } from '../timer/notes.ts'
+import { orderFromTime, type Preset, pomodoroPreset } from '../timer/presets.ts'
 import type { SavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import type { SettingRecord } from '../timer/settings.ts'
 import type { Tag } from '../timer/tags.ts'
+import { parseUtcSecond } from '../timer/validation.ts'
 
 export const DB_NAME = 'logbook'
 
@@ -26,9 +28,11 @@ export const TIMER_KEY = 'current'
 
 interface LogbookSchema extends DBSchema {
   /**
-   * Counted sessions in the spec 10.1 shape, keyed by their UUID (D-16), with
-   * an index on the local date. Nothing reads through the index since slice
-   * 14a reads them all (D-135); it stays, since removing it needs an upgrade.
+   * Counted sessions in the spec 10.1 shape, keyed by their UUID (D-16),
+   * deleted ones included (D-148), with an index on the local date. Nothing
+   * reads through the index since slice 14a reads them all (D-135); it stays,
+   * since removing it needs an upgrade. A session saved before version 6 has no
+   * task name, note, deleted flag or time of change, and is left as it is.
    */
   sessions: { key: string; value: SessionRecord; indexes: { localDate: string } }
   meta: { key: MetaKey; value: string }
@@ -57,14 +61,56 @@ interface LogbookSchema extends DBSchema {
    * SettingRecord records.
    */
   settings: { key: string; value: unknown }
+  /**
+   * Living notes, one per task name, keyed by the name in the form names are
+   * compared in (D-147), emptied ones included (D-173). Typed as unknown
+   * because what is read back is untrusted until checked (checkStoredNotes);
+   * the app writes LivingNote records.
+   */
+  notes: { key: string; value: unknown }
 }
 
+type UpgradeTransaction = IDBPTransaction<LogbookSchema, StoreNames<LogbookSchema>[], 'versionchange'>
+
 /** One upgrade step. `at` is when the upgrade runs, in milliseconds, for the records a step adds. */
-type UpgradeStep = (
-  db: IDBPDatabase<LogbookSchema>,
-  transaction: IDBPTransaction<LogbookSchema, StoreNames<LogbookSchema>[], 'versionchange'>,
-  at: number,
-) => void
+type UpgradeStep = (db: IDBPDatabase<LogbookSchema>, transaction: UpgradeTransaction, at: number) => void
+
+/**
+ * Runs the part of an upgrade step that has to wait, for a read say. Nothing
+ * outside waits for it: the browser commits the upgrade once no request is
+ * left, whatever happened in between. So if `work` fails at any point, the
+ * whole upgrade is undone here: the database stays at its old version with
+ * every record as it was, and the open fails.
+ */
+function undoIfItFails(transaction: UpgradeTransaction, work: () => Promise<void>): void {
+  work().catch(() => {
+    try {
+      transaction.abort()
+    } catch {
+      // The browser has already undone it: a write it refused does that by itself.
+    }
+  })
+}
+
+/** Pomodoro as version 3 has always written it: with no order, which version 6 gives every preset. */
+function pomodoroAtVersion3(at: number): Omit<Preset, 'order'> {
+  const { order: _order, ...pomodoro } = pomodoroPreset(at)
+  return pomodoro
+}
+
+/**
+ * A stored preset with its place in the list, which is where it was until now:
+ * the order they were added (D-151). Nothing else changes, its updatedAt
+ * included. Null for a record with no createdAt that can be read, which stays
+ * as it is; it fails the preset checks either way.
+ */
+function withOrder(record: unknown): unknown {
+  if (typeof record !== 'object' || record === null || !('createdAt' in record)) {
+    return null
+  }
+  const { createdAt } = record
+  return typeof createdAt === 'string' && parseUtcSecond(createdAt) !== null ? { ...record, order: orderFromTime(createdAt) } : null
+}
 
 /**
  * One step per database version, in order: UPGRADES[0] makes version 1,
@@ -72,7 +118,7 @@ type UpgradeStep = (
  * older version runs only the steps it is missing, so existing records stay.
  * Steps are never changed once released: a change is a new step. Each slice
  * adds the store it first needs (D-85): `timer` (7b), `presets` (8), `tags`
- * (9), `settings` (10a).
+ * (9), `settings` (10a), `notes` (R1).
  */
 export const UPGRADES: readonly UpgradeStep[] = [
   // Version 1 (slice 7a): saved sessions, and the meta store.
@@ -90,7 +136,7 @@ export const UPGRADES: readonly UpgradeStep[] = [
   (db, _transaction, at) => {
     const presets = db.createObjectStore('presets', { keyPath: 'id' })
     // If the write fails, the whole upgrade is undone and the open fails, so its own promise is left alone.
-    presets.put(pomodoroPreset(at)).catch(() => undefined)
+    presets.put(pomodoroAtVersion3(at)).catch(() => undefined)
   },
   // Version 4 (slice 9a): tags keyed by their ID, with no records: there are no default tags (D-102, D-104).
   // It also ships saved timer format version 3 (D-95, D-104), which needs nothing here: older records are read as they are.
@@ -101,6 +147,23 @@ export const UPGRADES: readonly UpgradeStep[] = [
   // default, so none is written here: phase 3 must never upload a default as a change. No saved timer format change.
   (db) => {
     db.createObjectStore('settings', { keyPath: 'name' })
+  },
+  // Version 6 (slice R1): living notes keyed by their task's name as names are compared, with no records (D-147),
+  // and a place in the list for every preset, deleted ones included (D-151). It also ships saved timer format
+  // version 4 (D-95, D-147), which needs nothing here, and new session fields, which old sessions do without.
+  (db, transaction) => {
+    db.createObjectStore('notes', { keyPath: 'key' })
+    undoIfItFails(transaction, async () => {
+      const presets = transaction.objectStore('presets')
+      // After version 3's Pomodoro in a new database: requests in one transaction run in order.
+      const ordered = (await presets.getAll()).map(withOrder).filter((record) => record !== null)
+      // Each in its own async function, so a write refused at once doesn't leave the ones before it unhandled.
+      await Promise.all(
+        ordered.map(async (record) => {
+          await presets.put(record)
+        }),
+      )
+    })
   },
 ]
 
@@ -128,6 +191,13 @@ export interface TagWrite {
   readonly tag: Tag | null
   readonly step: StepToSave | null
 }
+
+/**
+ * What a session change writes, decided inside its transaction from the
+ * record stored then (D-148): the record to put in its place, or null to
+ * write nothing (a refused change, or one that changes nothing).
+ */
+export type SessionWrite = SessionRecord | null
 
 /** What the app can do with the database. */
 export interface LogbookStorage {
@@ -169,6 +239,19 @@ export interface LogbookStorage {
    * session log checks them (usableSessions, D-127), as for presets and tags.
    */
   readonly readSessions: () => Promise<unknown[]>
+  /**
+   * Changes one saved session in one transaction (D-148): reads the record
+   * stored under `sessionId` again, unchecked (undefined if there is none),
+   * hands it to `decide`, and saves what it returns in its place. As with
+   * changeTags, the rules run against what is stored at that moment, and
+   * `decide` must not wait for anything. Rejects if it can't be saved, or if
+   * `decide` throws.
+   */
+  readonly changeSession: (sessionId: string, decide: (stored: unknown) => SessionWrite) => Promise<void>
+  /** Every living note exactly as stored, emptied ones included, unchecked (D-147, D-173). */
+  readonly readNotes: () => Promise<unknown[]>
+  /** Saves one living note in one transaction, replacing the one with its key (D-147). */
+  readonly saveNote: (note: LivingNote) => Promise<void>
   /** When persistent storage was last requested, in milliseconds since the epoch, or null if never (D-83). */
   readonly persistRequestedAt: () => Promise<number | null>
   readonly setPersistRequestedAt: (at: number) => Promise<void>
@@ -226,6 +309,8 @@ export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked, n
   const db = await openDB<LogbookSchema>(DB_NAME, version, {
     upgrade(database, oldVersion, _newVersion, transaction) {
       const at = now()
+      // The open reports an upgrade that was undone; the transaction's own promise would report it a second time.
+      transaction.done.catch(() => undefined)
       for (let step = oldVersion; step < version; step++) {
         UPGRADES[step](database, transaction, at)
       }
@@ -325,6 +410,20 @@ export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked, n
     },
     // Typed as SessionRecord by the schema, but untrusted until checked.
     readSessions: async (): Promise<unknown[]> => db.getAll('sessions'),
+    changeSession: (sessionId, decide) =>
+      inOneTransaction(['sessions'], async (transaction, writes) => {
+        const sessions = transaction.objectStore('sessions')
+        // No other wait between the read and the write, so the transaction stays open.
+        const record = decide(await sessions.get(sessionId))
+        if (record !== null) {
+          writes.push(sessions.put(record))
+        }
+      }),
+    readNotes: () => db.getAll('notes'),
+    saveNote: (note) =>
+      inOneTransaction(['notes'], (transaction, writes) => {
+        writes.push(transaction.objectStore('notes').put(note))
+      }),
     persistRequestedAt: () => readTime('persistRequestedAt'),
     setPersistRequestedAt: (at) => saveTime('persistRequestedAt', at),
     notificationsAskedAt: () => readTime('notificationsAskedAt'),

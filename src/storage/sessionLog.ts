@@ -85,6 +85,15 @@
  *   both get past them (D-103). Once saved, the other tabs are told, with no
  *   tag data in the message. A delete that drops the chosen tag in the tab
  *   running the timer saves the timer step in the same transaction.
+ * - A finished session's task name, tag, note and deleted flag can change
+ *   (D-148), from any tab, in one transaction that reads the stored record
+ *   again, checks it and writes only what changed. Once saved, the other tabs
+ *   get the same data-free session_saved message as for a new session, and
+ *   every tab, this one included, reads the sessions again. A deleted session
+ *   stays stored and is left out of the list and of every number.
+ * - Living notes (D-147) can be read, each one checked like the other records,
+ *   and saved one at a time. Nothing in the app does that yet: when a note is
+ *   written, copied, moved or cleared comes in slice R6.
  * - Settings (D-114) follow the tags: read in every tab when the database
  *   opens (before the timer loads, so the shortcuts setting is known), and
  *   again whenever a tab says they changed. Each record is checked; one that
@@ -115,10 +124,12 @@ import {
   timerIsElsewhere,
 } from '../tabs/tabCoordinator.ts'
 import { POMODORO_ID } from '../timer/defaults.ts'
+import { checkNoteRecord, checkStoredNotes, type LivingNote, livingNote, type NoteCheck } from '../timer/notes.ts'
 import type { PopOutTab } from '../timer/popOut.ts'
 import { checkStoredPresets, type Preset } from '../timer/presets.ts'
 import { type CheckedSavedTimer, checkSavedTimer, savedSessionTag, toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
+import { changedSession, type ChangedSession, type SessionChange } from '../timer/sessionChange.ts'
 import { checkStoredSettings, type SettingName, type Settings, sameSettings, settingRecord } from '../timer/settings.ts'
 import {
   addTag as addTagRule,
@@ -131,7 +142,7 @@ import {
 } from '../timer/tags.ts'
 import { dropMissingTag, type TimerState } from '../timer/timer.ts'
 import type { TimerStore } from '../timer/timerStore.ts'
-import { checkSessionRecord } from '../timer/validation.ts'
+import { checkSessionRecord, type SessionCheck } from '../timer/validation.ts'
 import type { ClosedReason, LogbookStorage, StepToSave } from './db.ts'
 
 export type StorageStatus =
@@ -157,8 +168,8 @@ export type Unsaved =
 export interface SessionLogSnapshot {
   readonly status: StorageStatus
   /**
-   * Every saved session that passes the session checks (usableSessions,
-   * D-127), as last read, in every tab (D-135): what every number is built
+   * Every saved session that passes the session checks and isn't deleted
+   * (usableSessions, D-127, D-148), as last read, in every tab (D-135): what every number is built
    * from (the timer's numbers here, and the Stats page). Null while the
    * saved sessions can't be read: the database is opening, can't be opened,
    * or this tab has stopped saving or is out of date. Null hides every number
@@ -250,6 +261,28 @@ export interface SessionLogSnapshot {
 /** What became of a setting change (D-114): saved, or not saved (no database here, or the save failed). */
 export type SettingChangeResult = { readonly type: 'applied' } | { readonly type: 'failed' }
 
+/** What became of a change to a finished session (D-148). */
+export type SessionChangeResult =
+  /** Saved. `session` is the session as it is now, a deleted one with its flag set. */
+  | { readonly type: 'applied'; readonly session: SessionRecord }
+  /** The change changes nothing, so nothing was written and no tab was told. */
+  | { readonly type: 'unchanged' }
+  /**
+   * Nothing was written: no session with this ID is stored ('unknown'), or the
+   * stored record or a new value fails this check. The check's name only.
+   */
+  | { readonly type: 'refused'; readonly reason: 'unknown' | SessionCheck }
+  /** Nothing was saved: this tab can't reach the database (none, stopped saving, or out of date), or the save failed. */
+  | { readonly type: 'failed' }
+
+/** What became of a living note to save (D-147). */
+export type NoteSaveResult =
+  | { readonly type: 'applied' }
+  /** Nothing was written: the name or the text fails this check. */
+  | { readonly type: 'refused'; readonly check: NoteCheck }
+  /** Nothing was saved: no database here, or the save failed. */
+  | { readonly type: 'failed' }
+
 /** What became of a tag change (D-102, D-103). */
 export type TagChangeResult =
   /** Saved. `tag` is the tag as it is now: new, renamed, or deleted with its flag set. */
@@ -312,6 +345,22 @@ export interface SessionLog {
   readonly addTag: (name: string) => Promise<TagChangeResult>
   readonly renameTag: (tagId: string, name: string) => Promise<TagChangeResult>
   readonly deleteTag: (tagId: string) => Promise<TagChangeResult>
+  /**
+   * Changes a finished session's task name, tag, note or deleted flag
+   * (D-148), from any tab: any of the four, and nothing else, whatever else
+   * `change` holds. Runs after the storage work queued so far, in one
+   * transaction that checks the stored record and the new values. Setting
+   * `deleted` back to false is Undo. Settles with what became of it.
+   */
+  readonly changeSession: (sessionId: string, change: SessionChange) => Promise<SessionChangeResult>
+  /**
+   * Every living note that passes its checks (D-147), emptied ones included,
+   * which count as none (noteFor, D-173); null while they can't be read. One
+   * that fails stays stored, and the console names the check, never the note.
+   */
+  readonly readNotes: () => Promise<readonly LivingNote[] | null>
+  /** Saves the living note of the task `name`, replacing the one it has. An empty text is a deleted note (D-173). */
+  readonly saveNote: (name: string, text: string) => Promise<NoteSaveResult>
   /**
    * The tag of the session in progress as the saved timer record tells it,
    * for a Tags page in a tab that doesn't run the timer (D-102): read now,
@@ -1119,6 +1168,92 @@ export function createSessionLog({
   }
 
   /**
+   * Changes a finished session in one transaction (D-148): changedSession runs
+   * against the record stored at that moment. Once saved, the other tabs are
+   * told that the saved sessions changed, in the message a new session sends
+   * (it carries nothing), and this tab reads them again too.
+   */
+  async function runSessionChange(sessionId: string, change: SessionChange): Promise<SessionChangeResult> {
+    const target = storage
+    if (target === null) {
+      return { type: 'failed' }
+    }
+    const decided: { value?: ChangedSession | null } = {}
+    try {
+      await target.changeSession(sessionId, (stored) => {
+        const value = stored === undefined ? null : changedSession(stored, change, now())
+        decided.value = value
+        return value?.ok === true ? value.record : null
+      })
+    } catch {
+      return { type: 'failed' } // Nothing was saved, so nothing changes here either.
+    }
+    const { value } = decided
+    if (value === undefined) {
+      return { type: 'failed' } // Not reached: the transaction always runs `decide` before it commits.
+    }
+    if (value === null) {
+      return { type: 'refused', reason: 'unknown' }
+    }
+    if (!value.ok) {
+      return { type: 'refused', reason: value.check }
+    }
+    if (value.record === null) {
+      return { type: 'unchanged' }
+    }
+    tabCoordinator.sessionSaved()
+    await refreshSessions()
+    return { type: 'applied', session: value.session }
+  }
+
+  /** The living notes that pass their checks, or null if they can't be read. The console never says more than that, or a check's name. */
+  async function checkedNotes(): Promise<readonly LivingNote[] | null> {
+    const target = storage
+    if (target === null) {
+      return null
+    }
+    let stored: unknown[]
+    try {
+      stored = await target.readNotes()
+    } catch {
+      console.warn("Couldn't read the saved notes.")
+      return null
+    }
+    const { notes, failedChecks } = checkStoredNotes(stored)
+    for (const check of failedChecks) {
+      console.warn(`A saved note was left out: it failed the "${check}" check.`)
+    }
+    return notes
+  }
+
+  /** Checks one living note as it would be read back, and saves it. */
+  async function saveCheckedNote(name: string, text: string): Promise<NoteSaveResult> {
+    const target = storage
+    if (target === null) {
+      return { type: 'failed' }
+    }
+    const checked = checkNoteRecord(livingNote(name, text, now()))
+    if (!checked.ok) {
+      return { type: 'refused', check: checked.check }
+    }
+    try {
+      await target.saveNote(checked.value)
+    } catch {
+      return { type: 'failed' }
+    }
+    return { type: 'applied' }
+  }
+
+  /** Queues storage work after what is already queued, and settles with its result. */
+  function queued<T>(task: () => Promise<T>): Promise<T> {
+    return new Promise<T>((resolve) => {
+      enqueue(async () => {
+        resolve(await task())
+      })
+    })
+  }
+
+  /**
    * Reads every saved session again (D-135), keeps those that pass the
    * session checks (usableSessions, D-127), and works the timer's numbers
    * out from them (todayFrom) for the date the timer shows now. Records
@@ -1315,6 +1450,9 @@ export function createSessionLog({
     addTag: (name) => changeTag((tags, at) => addTagRule(tags, name, newId(), at)),
     renameTag: (tagId, name) => changeTag((tags, at) => renameTagRule(tags, tagId, name, at)),
     deleteTag: (tagId) => changeTag((tags, at) => deleteTagRule(tags, tagId, at)),
+    changeSession: (sessionId, change) => queued(() => runSessionChange(sessionId, change)),
+    readNotes: () => queued(checkedNotes),
+    saveNote: (name, text) => queued(() => saveCheckedNote(name, text)),
     readSessionTag,
     changeSetting,
     markNotificationsAsked: () => {

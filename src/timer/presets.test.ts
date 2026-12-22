@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEEP_WORK, DEEP_WORK_LENGTHS, POMODORO_PRESET, presetRecord } from '../testing/presets.ts'
+import { DEEP_WORK, DEEP_WORK_LENGTHS, POMODORO_PRESET, presetRecord, withoutOrder } from '../testing/presets.ts'
 import { POMODORO, POMODORO_ID, POMODORO_NAME } from './defaults.ts'
 import {
   checkPresetDraft,
@@ -8,6 +8,8 @@ import {
   firstError,
   MAX_PRESETS,
   nextCreatedAt,
+  nextOrder,
+  orderFromTime,
   type Preset,
   type PresetCheck,
   type PresetDraft,
@@ -54,6 +56,7 @@ describe('Pomodoro (spec 6.1, D-91)', () => {
       longBreakMinutes: 15,
       longBreakAfter: 4,
       deleted: false,
+      order: 1_796_911_200,
       createdAt: '2026-12-10T14:00:00.000Z',
       updatedAt: '2026-12-10T14:00:00.000Z',
     })
@@ -209,6 +212,19 @@ describe('nextCreatedAt: presets are listed in the order they were added', () =>
   })
 })
 
+describe('nextOrder: a new preset comes after every other (P4, D-151)', () => {
+  it('is its own time in seconds, if that is larger than every order', () => {
+    expect(nextOrder([POMODORO_PRESET, DEEP_WORK], '2026-12-10T14:00:00.000Z')).toBe(Date.parse('2026-12-10T14:00:00Z') / 1000)
+    expect(nextOrder([], '2026-12-10T14:00:00.000Z')).toBe(Date.parse('2026-12-10T14:00:00Z') / 1000)
+  })
+
+  it('is one more than the largest order otherwise, a deleted preset\'s included', () => {
+    const moved = { ...DEEP_WORK, order: 5_000_000_000.5 }
+    expect(nextOrder([moved, POMODORO_PRESET], '2026-12-10T14:00:00.000Z')).toBe(5_000_000_001.5)
+    expect(nextOrder([POMODORO_PRESET, { ...moved, deleted: true }], '2026-12-10T14:00:00.000Z')).toBe(5_000_000_001.5)
+  })
+})
+
 /** A preset record as stored, with one thing changed, loosely typed so a test can break anything. */
 function brokenPreset(change: (record: Record<string, unknown>) => void): unknown {
   const record: Record<string, unknown> = structuredClone({ ...DEEP_WORK })
@@ -224,6 +240,10 @@ const BAD_PRESETS: readonly [PresetCheck, string, (record: Record<string, unknow
   ['fields', 'no "long break after"', (r) => { delete r.longBreakAfter }],
   ['fields', 'a deleted flag as text', (r) => { r.deleted = 'false' }],
   ['fields', 'no updatedAt', (r) => { delete r.updatedAt }],
+  ['fields', 'an order as text', (r) => { r.order = '1' }],
+  ['fields', 'an order of null', (r) => { r.order = null }],
+  ['fields', 'an order of NaN', (r) => { r.order = Number.NaN }],
+  ['fields', 'an order of infinity', (r) => { r.order = Number.POSITIVE_INFINITY }],
   ['fields', 'a time as a number', (r) => { r.createdAt = Date.parse('2026-12-01T12:01:00Z') }],
   ['id', 'an ID that is not a UUID', (r) => { r.id = 'deep-work' }],
   ['id', 'a UUID in braces', (r) => { r.id = `{${DEEP_WORK.id}}` }],
@@ -258,6 +278,18 @@ describe('checkPresetRecord: a stored preset is untrusted input (spec 9, D-91)',
     expect(checkPresetRecord(input)).toEqual({ ok: false, check: 'fields' })
   })
 
+  it.each([0, -5, 0.5, 1_796_911_200.25])('keeps an order of %s: any finite number will do (D-151)', (order) => {
+    expect(checkPresetRecord({ ...DEEP_WORK, order })).toEqual({ ok: true, value: { ...DEEP_WORK, order } })
+  })
+
+  it('a preset with no order, from a version 5 tab, reads with its createdAt in seconds, as the upgrade gives it (P3)', () => {
+    const older = withoutOrder(DEEP_WORK)
+    expect(older).not.toHaveProperty('order')
+    expect(checkPresetRecord(older)).toEqual({ ok: true, value: { ...DEEP_WORK, order: Date.parse(DEEP_WORK.createdAt) / 1000 } })
+    // Its createdAt must be readable for that; one that isn't fails as before.
+    expect(checkPresetRecord({ ...older, createdAt: 'yesterday' })).toEqual({ ok: false, check: 'timestamps' })
+  })
+
   it('passes a deleted preset: its deletion is kept, so it can sync in phase 3', () => {
     expect(checkPresetRecord({ ...DEEP_WORK, deleted: true })).toEqual({ ok: true, value: { ...DEEP_WORK, deleted: true } })
   })
@@ -275,6 +307,38 @@ describe('checkStoredPresets: the rules between presets, read from storage (D-91
     })
   })
 
+  it('lists them by order, smallest first, then by ID, whatever their names, IDs and dates say (P1)', () => {
+    // By name: a, b, c, d. By ID: b, c, d, a. By date: d, c, b, a. By order: c, a, then d and b tied.
+    const a = named(9, 'Alpha', { order: 2, createdAt: '2026-12-09T12:00:00.000Z' })
+    const b = named(4, 'Bravo', { order: 3, createdAt: '2026-12-08T12:00:00.000Z' })
+    const c = named(5, 'Charlie', { order: 1.5, createdAt: '2026-12-07T12:00:00.000Z' })
+    const d = named(3, 'Delta', { order: 3, createdAt: '2026-12-06T12:00:00.000Z' })
+    for (const stored of [[a, b, c, d], [d, c, b, a], [b, d, a, c]]) {
+      expect(checkStoredPresets(stored, NOW).presets.map((preset) => preset.name)).toEqual(['Charlie', 'Alpha', 'Delta', 'Bravo'])
+    }
+  })
+
+  it('one with no order takes its place by its time, among ones that have been moved (P3)', () => {
+    const moved = { ...DEEP_WORK, order: POMODORO_PRESET.order - 1 }
+    const older = withoutOrder(named(3, 'Reading'))
+    const checked = checkStoredPresets([withoutOrder(POMODORO_PRESET), older, moved], NOW)
+    expect(checked.presets).toEqual([moved, POMODORO_PRESET, named(3, 'Reading')])
+  })
+
+  it('the rules between presets go by that order: the one listed later gives way', () => {
+    const clash = named(5, 'DEEP WORK', { order: POMODORO_PRESET.order - 10 })
+    const checked = checkStoredPresets([POMODORO_PRESET, DEEP_WORK, clash], NOW)
+    expect(checked.presets).toEqual([clash, POMODORO_PRESET])
+    expect(checked.leftOut).toEqual([{ index: 1, check: 'name_taken' }])
+  })
+
+  it('a Pomodoro put back is listed last, even after a deleted preset with a larger order', () => {
+    const deleted = named(5, 'Later', { deleted: true, order: orderFromTime('2027-06-01T00:00:00.000Z') })
+    const { presets, pomodoroAdded } = checkStoredPresets([deleted], NOW)
+    expect(pomodoroAdded).toBe(true)
+    expect(presets).toEqual([deleted, { ...pomodoroPreset(NOW), order: deleted.order + 1 }])
+  })
+
   it('leaves out a record that fails a check, naming its position and the check, never the record', () => {
     const checked = checkStoredPresets([POMODORO_PRESET, brokenPreset((r) => { r.focusMinutes = 200 }), named(3, 'Reading')], NOW)
     expect(checked).toEqual({ presets: [POMODORO_PRESET, named(3, 'Reading')], leftOut: [{ index: 1, check: 'lengths' }], pomodoroAdded: false })
@@ -286,19 +350,20 @@ describe('checkStoredPresets: the rules between presets, read from storage (D-91
     expect(checked.leftOut).toEqual([{ index: 2, check: 'id' }])
   })
 
-  it('leaves out a 9th preset in use, the last added; deleted presets do not count', () => {
-    const eight = Array.from({ length: MAX_PRESETS }, (_unused, n) => named(n + 1, `Preset ${n + 1}`))
-    const ninth = named(9, 'Preset 9')
+  it('leaves out a 13th preset in use, the last added; deleted presets do not count', () => {
+    expect(MAX_PRESETS).toBe(12)
+    const twelve = Array.from({ length: MAX_PRESETS }, (_unused, n) => named(n + 1, `Preset ${n + 1}`))
+    const thirteenth = named(13, 'Preset 13')
     const deleted = Array.from({ length: 5 }, (_unused, n) => named(20 + n, `Deleted ${n}`, { deleted: true }))
 
-    const checked = checkStoredPresets([ninth, ...deleted, ...eight], NOW)
-    expect(presetsInUse(checked.presets)).toEqual(eight)
+    const checked = checkStoredPresets([thirteenth, ...deleted, ...twelve], NOW)
+    expect(presetsInUse(checked.presets)).toEqual(twelve)
     expect(checked.presets).toHaveLength(MAX_PRESETS + deleted.length)
     expect(checked.leftOut).toEqual([{ index: 0, check: 'limit' }])
 
-    // With one of the eight deleted, the ninth fits.
-    const oneDeleted = [...eight.slice(0, 7), { ...eight[7], deleted: true }]
-    expect(presetsInUse(checkStoredPresets([...oneDeleted, ninth], NOW).presets)).toHaveLength(MAX_PRESETS)
+    // With one of the twelve deleted, the thirteenth fits.
+    const oneDeleted = [...twelve.slice(0, 11), { ...twelve[11], deleted: true }]
+    expect(presetsInUse(checkStoredPresets([...oneDeleted, thirteenth], NOW).presets)).toHaveLength(MAX_PRESETS)
   })
 
   it('leaves out the later of two presets in use with the same name, ignoring case; a deleted one does not clash', () => {

@@ -8,6 +8,7 @@ import {
   createTimerState,
   deletePreset,
   editPreset,
+  movePreset,
   pauseTimer,
   presetChangeRefusal,
   setPlannedMinutes,
@@ -96,6 +97,7 @@ describe('changing presets only when no run is under way (D-90)', () => {
     refused(state, editPreset(state, DEEP_WORK.id, { ...DEEP_WORK, name: 'Deep work 2' }, ctx(now)), error)
     refused(state, editPreset(state, POMODORO_ID, { ...POMODORO_PRESET, focusMinutes: 30 }, ctx(now)), error)
     refused(state, deletePreset(state, DEEP_WORK.id, ctx(now)), error)
+    refused(state, movePreset(state, DEEP_WORK.id, 0, ctx(now)), error)
   })
 
   it('allows them when a focus session is ready', () => {
@@ -201,6 +203,7 @@ describe('addPreset (D-90, D-91)', () => {
         longBreakMinutes: 20,
         longBreakAfter: 3,
         deleted: false,
+        order: Date.parse('2026-12-10T14:21:00.000Z') / 1000,
         createdAt: '2026-12-10T14:21:00.000Z',
         updatedAt: '2026-12-10T14:21:00.000Z',
       },
@@ -219,27 +222,34 @@ describe('addPreset (D-90, D-91)', () => {
     refused(ready, addPreset(ready, { ...READING, longBreakAfter: 1 }, ctx(at(0))), 'At least 2 sessions')
   })
 
+  it('comes after every other, a deleted one with a larger order included (P4)', () => {
+    const deleted: Preset = { ...DEEP_WORK, deleted: true, order: 5_000_000_000 }
+    const added = ok(addPreset(createTimerState([POMODORO_PRESET, deleted]), READING, ctx(at(0)))).presets
+    expect(added.map((preset) => preset.name)).toEqual(['Pomodoro', 'Deep work', 'Reading'])
+    expect(added[2]).toMatchObject({ order: 5_000_000_001, createdAt: '2026-12-10T14:00:00.000Z' })
+  })
+
   it("takes a deleted preset's name", () => {
     const ready = createTimerState([POMODORO_PRESET, { ...DEEP_WORK, deleted: true }])
     expect(ok(addPreset(ready, { ...READING, name: 'Deep Work' }, ctx(at(0)))).presets.at(-1)).toMatchObject({ name: 'Deep Work', id: NEW_ID })
   })
 
-  it('refuses a 9th preset in use; deleted presets do not count', () => {
+  it('refuses a 13th preset in use; deleted presets do not count', () => {
     let ids = 0
     const nextId = () => `00000000-0000-4000-8000-${String(++ids).padStart(12, '0')}`
     let state = createTimerState(ONLY_POMODORO)
     for (let n = 2; n <= MAX_PRESETS; n += 1) {
       state = ok(addPreset(state, { ...READING, name: `Preset ${n}` }, ctx(at(n), nextId)))
     }
-    expect(presetsInUse(state.presets)).toHaveLength(8)
-    refused(state, addPreset(state, { ...READING, name: 'Preset 9' }, ctx(at(10), nextId)), PRESET_WORDS.tooMany)
+    expect(presetsInUse(state.presets)).toHaveLength(12)
+    refused(state, addPreset(state, { ...READING, name: 'Preset 13' }, ctx(at(13), nextId)), PRESET_WORDS.tooMany)
     expect(PRESET_WORDS.tooMany).toBe('You can have up to 8 presets.')
 
-    const fewer = ok(deletePreset(state, POMODORO_ID, ctx(at(11))))
-    expect(fewer.presets).toHaveLength(8)
-    const ninth = ok(addPreset(fewer, { ...READING, name: 'Preset 9' }, ctx(at(12), nextId)))
-    expect(ninth.presets).toHaveLength(9)
-    expect(presetsInUse(ninth.presets)).toHaveLength(8)
+    const fewer = ok(deletePreset(state, POMODORO_ID, ctx(at(14))))
+    expect(fewer.presets).toHaveLength(12)
+    const thirteenth = ok(addPreset(fewer, { ...READING, name: 'Preset 13' }, ctx(at(15), nextId)))
+    expect(thirteenth.presets).toHaveLength(13)
+    expect(presetsInUse(thirteenth.presets)).toHaveLength(12)
   })
 
   it('lists a preset added with the clock set back after the others', () => {
@@ -331,6 +341,125 @@ describe('deletePreset (D-90, D-91)', () => {
     const ready = createTimerState([POMODORO_PRESET, DEEP_WORK, { ...presetRecord(NEW_ID, 'Old', POMODORO, 2), deleted: true }])
     refused(ready, deletePreset(ready, NEW_ID, ctx(at(0))), PRESET_WORDS.unknownPreset)
     refused(ready, deletePreset(ready, '00000000-0000-4000-8000-000000000099', ctx(at(0))), PRESET_WORDS.unknownPreset)
+  })
+})
+
+describe('movePreset (P5, D-151)', () => {
+  /** Four presets listed A, B, C, D, whose IDs and times say other things. */
+  const order = 1000
+  const preset = (n: number, name: string, place: number, extra: Partial<Preset> = {}): Preset => ({
+    ...presetRecord(`00000000-0000-4000-8000-00000000000${n}`, name, DEEP_WORK_LENGTHS, 9 - place),
+    order: order + place,
+    ...extra,
+  })
+  const A = preset(7, 'A', 1)
+  const B = preset(2, 'B', 2)
+  const C = preset(9, 'C', 3)
+  const D = preset(4, 'D', 4)
+  const LIST = [A, B, C, D]
+  const names = (state: TimerState) => presetsInUse(state.presets).map((item) => item.name).join('')
+  const MOVED_AT = '2026-12-10T14:05:00.000Z'
+
+  it.each<[string, Preset, number, string, number]>([
+    ['between two others, going up', D, 1, 'ADBC', order + 1.5],
+    ['between two others, going down', A, 2, 'BCAD', order + 3.5],
+    ['to the start', C, 0, 'CABD', order],
+    ['to the end', B, 3, 'ACDB', order + 5],
+    ['one place down', B, 2, 'ACBD', order + 3.5],
+    ['one place up', C, 1, 'ACBD', order + 1.5],
+  ])('%s: it gets a number for its new place, and only its own record changes, with its time', (_what, moved, toIndex, list, number) => {
+    const ready = createTimerState(LIST)
+    const after = ok(movePreset(ready, moved.id, toIndex, ctx(at(5) + 700)))
+    expect(names(after)).toBe(list)
+    expect(after.presets.find((item) => item.id === moved.id)).toEqual({ ...moved, order: number, updatedAt: MOVED_AT })
+    // The very same records, so a save writes only the one that moved.
+    for (const other of LIST.filter((item) => item !== moved)) {
+      expect(after.presets).toContain(other)
+    }
+  })
+
+  it('keeps the selection, the run on offer, a one-off length, the dots and the rest of the timer', () => {
+    const edited = ok(setPlannedMinutes(createTimerState(LIST, B.id), 90, ctx(at(0))))
+    const { presets, ...rest } = ok(movePreset(edited, B.id, 0, ctx(at(5))))
+    const { presets: _before, ...before } = edited
+    expect(rest).toEqual(before)
+    expect(presets[0].name).toBe('B')
+  })
+
+  it('works with a break on offer', () => {
+    const offered = stopFocus(ok(startTimer(createTimerState(LIST), ctx(at(0)))), ctx(at(40))).state
+    expect(names(ok(movePreset(offered, D.id, 0, ctx(at(41)))))).toBe('DABC')
+  })
+
+  it('moving it to where it already is changes nothing', () => {
+    const ready = createTimerState(LIST)
+    LIST.forEach((item, index) => {
+      expect(movePreset(ready, item.id, index, ctx(at(5))).state).toBe(ready)
+    })
+  })
+
+  it('counts places among the presets in use: deleted ones in between are stepped over and stay as they are', () => {
+    const gone: Preset = { ...B, deleted: true }
+    const ready = createTimerState([A, gone, C, D])
+    const after = ok(movePreset(ready, D.id, 1, ctx(at(5))))
+    expect(names(after)).toBe('ADC')
+    // Halfway between A and C, which are its neighbors: where the deleted one was.
+    expect(after.presets.find((item) => item.id === D.id)?.order).toBe(order + 2)
+    expect(after.presets).toContain(gone)
+  })
+
+  it('refuses a deleted or unknown preset, and a place that does not exist is a bug', () => {
+    const ready = createTimerState([A, { ...B, deleted: true }, C])
+    refused(ready, movePreset(ready, B.id, 0, ctx(at(5))), PRESET_WORDS.unknownPreset)
+    refused(ready, movePreset(ready, NEW_ID, 0, ctx(at(5))), PRESET_WORDS.unknownPreset)
+    for (const place of [-1, 2, 0.5, Number.NaN]) {
+      expect(() => movePreset(ready, A.id, place, ctx(at(5)))).toThrow(RangeError)
+    }
+  })
+
+  it('two neighbors with the same number: this one step numbers them all again, and each keeps its place', () => {
+    const tied = [A, { ...B, order: order + 1 }, C, D].sort((x, y) => x.order - y.order || (x.id < y.id ? -1 : 1))
+    expect(tied.map((item) => item.name)).toEqual(['B', 'A', 'C', 'D'])
+    const after = ok(movePreset(createTimerState(tied), D.id, 1, ctx(at(5))))
+    expect(names(after)).toBe('BDAC')
+    expect(after.presets.map((item) => item.order)).toEqual([order + 1, order + 2, order + 3, order + 4])
+    // B's number is the same as before, so its record is too.
+    expect(after.presets[0]).toBe(tied[0])
+    expect(after.presets.slice(1).map((item) => item.updatedAt)).toEqual([MOVED_AT, MOVED_AT, MOVED_AT])
+  })
+
+  it('into the same gap 100 times: the list is right after every move, and all are numbered again only when no number is left', () => {
+    let state = createTimerState([A, { ...B, deleted: true, order: order + 1.9 }, C, D])
+    let numberedAgain = 0
+    for (let move = 0; move < 100; move += 1) {
+      const before = state.presets
+      // C and D take turns going into the gap right after A.
+      const [first, , last] = presetsInUse(before)
+      expect(first.name).toBe('A')
+      state = ok(movePreset(state, last.id, 1, ctx(at(5 + move))))
+      expect(names(state)).toBe(move % 2 === 0 ? 'ADC' : 'ACD')
+      const orders = state.presets.map((item) => item.order)
+      expect(new Set(orders).size).toBe(4)
+      expect([...orders].sort((x, y) => x - y)).toEqual(orders)
+      const changed = state.presets.filter((item) => !before.includes(item))
+      if (changed.length > 1) {
+        numberedAgain += 1
+        expect(orders.every((number) => Number.isInteger(number))).toBe(true)
+        // The deleted one is numbered too, so Undo would put it back in its place.
+        expect(state.presets.find((item) => item.id === B.id)?.deleted).toBe(true)
+      } else {
+        expect(changed.map((item) => item.id)).toEqual([last.id])
+      }
+    }
+    expect(numberedAgain).toBeGreaterThan(0)
+    expect(numberedAgain).toBeLessThan(5)
+  })
+
+  it('numbers from another device that are too large to count up from are replaced too', () => {
+    const huge = [A, B, C].map((item, index) => ({ ...item, order: Number.MAX_VALUE - (2 - index) * 1e300 }))
+    const after = ok(movePreset(createTimerState([huge[0], huge[1], { ...huge[2], order: Number.MAX_VALUE }]), A.id, 2, ctx(at(5))))
+    expect(names(after)).toBe('BCA')
+    expect(after.presets.map((item) => item.order)).toEqual([0, 1, 2])
   })
 })
 
