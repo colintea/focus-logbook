@@ -38,12 +38,14 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 ### D-08 No manual adding, editing or deleting of sessions in v1 (append-only)
 - **Why:** Keeps data trustworthy and makes sync much simpler: devices can never disagree about a session.
 - **Alternatives:** Allow manual entry/edits with guardrails (later list).
+- **Changed by D-148 (redesign):** a session's name, tag and note can change, and it can be deleted. Its times can't change, and there's still no adding by hand.
 
 ### D-09 Optional tags, one per session, stats filterable by tag
 - **Why:** Cheap to add now, awkward to add later (old sessions would have no tag). Mirrors TickTick linking focus to tasks.
 - **Alternatives:** No tags; multiple tags per session.
 - **Extended by D-100 to D-104 (slice 9 planning):** the chosen tag carries over to the next focus session (D-100); sessions are never rewritten, so a deleted tag's sessions keep its ID and read as no tag (D-102).
 - **Clarified (slice 9b, 2026-12-12):** the tag can be changed during a session, and the session keeps the tag chosen when it ends, so all of its focused time counts toward that tag (20 minutes on one tag and 5 on another all count toward the second). Kept on purpose: changing it during a session is how a wrong carried-over tag (D-100) gets fixed, since sessions can't be edited later (D-08), and switching work halfway through a 25–50 minute session is rare; the honest fix for that is Stop and a new session. Only stats by tag (phase 2) are affected: totals, streaks and the heat map ignore tags, and a session is saved and synced once, with one tag ID. Alternatives: allow changes only in the first few minutes of focus (fixes a wrong kept tag and limits misattributed time, but one more rule, and the pill would grey out mid-session); split the time between tags by running stretch (most accurate, but a session would no longer have one tag, which complicates stats, the tag filter, sync and the 15-minute rule).
+- **Changed by D-148 (redesign):** the tag can also be changed after the session.
 
 ### D-10 A session's day is the device's local date at session start; timestamps stored in UTC alongside time zone and offset
 - **Why:** History never shifts when traveling or changing time zones; daylight saving days don't cause problems.
@@ -74,6 +76,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 ### D-16 Sync rules: idempotent session uploads (device-generated UUID); settings and tags use most-recent-change-wins per item, ordered by server time; deleted tags kept as tombstones
 - **Why:** Retrying an upload is always safe. Server time avoids a device with a wrong clock always winning.
 - **Alternatives:** Device timestamps (clock skew); ask the user to resolve conflicts (overkill for settings).
+- **Changed by D-147, D-148 and D-151 (redesign):** also covers a session's name, tag, note and deletion, living notes, and the order of presets.
 
 ### D-17 Offline scope (v1): timer keeps working if the connection drops while the app is open
 - **Why:** Nearly free; keeps phase 3 focused. Full offline loading (service worker) belongs with the PWA in phase 7.
@@ -82,10 +85,12 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 ### D-18 On sign-out: upload unsynced sessions, then clear all local data
 - **Why:** Protects the next person on a shared computer without losing data.
 - **Alternatives:** Leave local data (privacy risk); clear without uploading (data loss).
+- **Changed by D-166 (redesign):** two exceptions. If something can't be uploaded, "Sign out anyway" lets you lose it on purpose; the warning covers unsynced edits to names, notes, tags, presets and settings, not only sessions. Signing out from the "full" page doesn't clear the device, because its sessions were never added to an account.
 
 ### D-19 Account deletion is immediate, with "export first" prompt; identity deleted via Graph with User.DeleteRestore.All
 - **Why:** Step-up MFA already guards against accidental or malicious deletion, so a grace period adds a scheduled job for little benefit. User.DeleteRestore.All is the least privileged Graph application permission for deleting users. Letting Entra purge deleted users after 30 days avoids needing the broader User.ReadWrite.All permission for immediate purge.
 - **Alternatives:** 30-day grace period; User.ReadWrite.All with immediate purge (more privilege than needed).
+- **Changed by D-166 (redesign):** the screen is drawn. The export-first prompt is a line above the box where you type "delete".
 
 ### D-20 No automatic deletion of inactive accounts in v1
 - **Why:** Avoids a scheduled job and an email service for now.
@@ -95,10 +100,12 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 ### D-21 Data export in both CSV (sessions) and JSON (everything)
 - **Why:** CSV opens in Excel; JSON is complete and machine-readable.
 - **Alternatives:** One format only.
+- **Changed by D-147, D-166 and D-168 (redesign):** one button downloads both files, and both include task names and notes. In the CSV, a name or note that starts with `=`, `+`, `-` or `@` gets a `'` in front, so a spreadsheet doesn't run it as a formula. There's no Import.
 
 ### D-22 Data minimization: no name; email only in External ID; database stores only the anonymous Entra object ID; logs store no emails, tokens or IPs; privacy page explains it
 - **Why:** A database leak would expose focus times with no way to tell whose they are. Less personal data = less risk and fewer obligations.
 - **Alternatives:** Store email/name in the app database for convenience.
+- **Changed by D-147 and D-167 (redesign):** the database now holds personal text, stored as typed for now, so a leak could show whose data it is. The rest still applies.
 
 ### D-23 Recruiters sign up like any other user (no shared demo account, no demo mode in v1)
 - **Why:** Keeps v1 scope small. Shared demo credentials were rejected as an access-control anti-pattern. README will show screenshots of a populated account.
@@ -107,10 +114,12 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 ### D-24 Accept cold starts, show a "Waking up the server…" screen
 - **Why:** Stays free. Scale to zero + database auto-pause trade first-request speed for cost.
 - **Alternatives:** Keep one API instance always running (est. a few dollars/month, doesn't fix database pause).
+- **Changed by D-166 (redesign):** the screen shows only when the device has nothing to show yet. Otherwise the app opens right away and syncs behind it.
 
 ### D-25 No anonymous use; an account is required
 - **Why:** Avoids a merge step from anonymous local data into a new account.
 - **Alternatives:** Local-only use without an account (later list).
+- **Extended by D-142 (phase 3 planning):** phases 1 and 2 ran without accounts, so at the first sign-in on a device that already has saved sessions, Logbook asks once whether to add them to the account.
 
 ### D-26 Desktop: Windows first, macOS later
 - **Why:** I use both; Windows first limits testing and signing work. A cross-platform wrapper builds both from one codebase, so macOS later is mostly testing plus Apple's ~$99/yr developer account.
@@ -129,6 +138,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 ## 2026-12-08 — Design stage
 
 ### D-29 Design direction: A · Paper, with C's indigo accent and a neutral background
+- **Superseded by D-145 and D-165** (layout, colors and type). Still true: our own design, borrowing the principles of Things 3 and not its assets.
 - **Colors superseded by D-79** (blue accent, blue-grey background). **Dashed underline replaced by the hand cursor (D-80).** Layout, type and the rest of this decision still apply.
 - **What:** Sidebar layout from direction A; accent indigo `#4B4FD1`; background changed from warm cream to neutral off-white `#F7F7F9` with cool greys; no helper text under the timer or the heat map (dashed underline, tooltip and the E shortcut show the time is editable); Today and Streak in the timer footer slightly larger, values in the accent color.
 - **Why:** A was the calmest and closest to the Things 3 principles. The cool indigo looked muddy against A's warm greys, so the neutrals were cooled to match.
@@ -138,6 +148,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **What:** Classic preset by default: 25 min focus / 5 min short break / 15 min long break after 4 sessions. Breaks start manually. Each preset's lengths are edited in a small preset editor (pencil on the selected preset). Before a session or break starts, its time can be changed inline for that one run.
 - **Why:** A familiar default that still lets people set a 10-minute break, without adding a cluttered settings page.
 - **Alternatives:** Simple focus/break pairs with no long breaks; auto-starting breaks; editing lengths in a settings page.
+- **Changed by D-150 (redesign):** lengths are edited in the panel under the card. The defaults and manual breaks stay.
 
 ### D-31 Weeks start on Sunday
 - **Why:** My preference. Affects "this week" totals and heat map rows.
@@ -146,14 +157,17 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 ### D-32 Progress bar above the timer, filling left to right
 - **Why:** The digits already show the time left, so a bar that fills shows the progress made, which fits an app about tracking focus. Filling is also the usual meaning of a progress bar.
 - **Alternatives:** A draining bar (repeats what the digits say); a progress ring.
+- **Changed by D-145 (redesign):** the bar is on the card, under the clock. It still fills left to right.
 
 ### D-33 Break state is green
 - **Extended by D-80:** the edit popover's OK button is green during breaks too.
 - **What:** During a break the time, Start/Pause button and progress bar are green `#2E7D4F`; the label also says "Short break".
 - **Why:** An instant visual cue for rest vs. focus. The label means color isn't the only signal (accessibility).
 - **Alternatives:** Same accent color for both modes.
+- **Changed by D-145 and D-165 (redesign):** new green. The break is still named in words.
 
 ### D-34 Stats page adds a "Last 7 days" bar chart
+- **Superseded by D-153.** Still the last 7 days, ending today, with the time above each bar.
 - **What:** Rolling 7 days ending today, today highlighted, time shown above each bar.
 - **Why:** Shows recent consistency at a glance; borrowed from direction C.
 - **Alternatives:** A "this week" chart (Sunday–Saturday), which looks empty early in the week.
@@ -162,14 +176,17 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **What:** The time can be edited only before a session or break starts (v1). An inline edit changes that one run only; preset defaults change only in the preset editor. Ranges: short break 1–30 min, long break 5–60 min, long break after 2–8 sessions.
 - **Why:** Avoids edge cases such as shortening a session below the time already focused, and keeps phase 1 smaller. One-off edits never surprise the user by changing their presets.
 - **Alternatives:** Also allow editing while paused (later list); allow editing anytime; inline edits update the preset.
+- **Changed by D-150 (redesign):** same ranges and same "this one only" rule, with a new way to type them. The long break count is now called Sessions.
 
 ### D-36 Light and dark themes with a toggle button; follows the device on first visit; remembered per device
+- **Superseded by D-155 and D-165.** Still two themes built on tokens, following the device until you choose, and remembered per device.
 - **Dark accent and background values superseded by D-79.**
 - **What:** A sun/moon toggle at the bottom of the sidebar switches between light and dark. On first visit the app follows the device's light/dark setting; a manual choice is stored in the browser on that device only (not synced, not in the database). Dark theme: background `#15161A`, lighter indigo `#9395E3` and lighter green `#5CC48A` so both keep their contrast. Built from phase 1 with shared design tokens (CSS variables).
 - **Why:** Many people focus at night or in dark rooms. Following the device respects what the user already chose for their system. Per-device storage fits how people use themes and keeps one more setting out of the database. Building on tokens from the start is far cheaper than retrofitting.
 - **Alternatives:** Light only; always start light; sync the theme through the account.
 
 ### D-37 Stats layout uses fixed widths instead of stretching
+- **Superseded by D-145 (one 640 px column) and D-153 (the grid).**
 - **What:** The "Last 7 days" chart has a fixed size (7 × 52 px columns, 36 px bars, 12 px gaps). The chart + streak list row and the heat map share one column width (about 826 px); the heat map legend stays aligned with the heat map.
 - **Why:** On wide or full-screen windows, stretched charts spread bars and labels too far apart. Fixed widths keep the page calm and lined up at every screen size.
 - **Alternatives:** Fluid widths (looked scattered on wide screens).
@@ -181,6 +198,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 ## 2026-12-08 — Phase 1 planning
 
 ### D-38 App name: Logbook (repo `focus-logbook`)
+- **Superseded by D-146.** The repo and the database keep their names.
 - **Why:** A logbook is where you record hours toward a goal, like pilots logging flight hours, which is what the app does. No focus timer found with that name and no major brand owns the word. The repo name adds "focus" so the project is searchable.
 - **Alternatives:** Focus, Stint, Tend, Focal, Kanso, DayStack, Still (all used by existing focus apps); Ledger (strong crypto/security brand with trademarks; confusing in a security portfolio); Tessera, Whetstone, Keel.
 
@@ -259,6 +277,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **What:** One test renders the app to HTML with React's server renderer and checks that it contains "Logbook". No jsdom or Testing Library yet.
 - **Why:** The test step is part of the required `ci` check from the start, so slice 4 can go straight to the timer tests. Server rendering needs no extra test libraries (fewer dependencies).
 - **Alternatives:** Add the test step in slice 4 with the first real tests.
+- **Changed by D-146 (redesign):** the smoke test looks for "Wellspent".
 
 ---
 
@@ -273,17 +292,20 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **What:** Pages live at `/`, `/stats`, `/tags` and `/settings`. Unknown paths show a small "Page not found" page with a link back to the timer.
 - **Why:** React Router is the most common choice in industry, every page gets a bookmarkable URL, and Microsoft's MSAL sign-in samples (phase 3) use it. The cost is one dependency, and in phase 4 the web server must return `index.html` for unknown paths (single-page app fallback). Vite's dev server already does this.
 - **Alternatives:** Hash URLs with no library (`/#/stats`; no server rule needed, but known quirks with MSAL redirects); page state in memory only (a reload always returns to the timer).
+- **Changed by D-164 (redesign):** new addresses, and new words on the page for an unknown one.
 
 ### D-55 The Inter font is self-hosted via Fontsource, not loaded from Google Fonts
 - **Why:** No visitor's IP address is sent to Google (data minimization, D-22). The font also works offline and keeps the phase 4 CSP limited to the app's own origin. The variable font covers the ExtraLight timer digits and the regular UI weights in one file.
 - **Alternatives:** Google Fonts link (easiest, but a third-party request on every visit); system fonts (no dependency, but the timer digits wouldn't match the mockups).
 
 ### D-56 On narrow windows the sidebar collapses to an icon rail
+- **Superseded by D-160.**
 - **What:** Below about 720 px the labels are hidden, but screen readers can still read them. The icons and their tooltips stay.
 - **Why:** Small effort, same layout at every size. Phone-specific navigation is left for the iPhone PWA (phase 7).
 - **Alternatives:** A bottom tab bar (phone-style; more work now); desktop-only until phase 7.
 
 ### D-57 Phase 1 sidebar footer shows "On this device"; the account button is hidden until phase 3
+- **Superseded by D-155 (where the data is kept) and D-162 (when it can't be saved).**
 - **Why:** It tells the user the truth: sessions are saved only in this browser. Showing a disabled sync or account control for a feature that doesn't exist yet adds clutter and invites clicks.
 - **Alternatives:** Hide both until phase 3; show greyed-out placeholders that match the mockup.
 
@@ -292,8 +314,10 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** It turns the accessibility requirement into a control that CI enforces, so a later color tweak can't quietly make text unreadable. It's the same lesson as the ruleset incident: verify that a control is enforced, not just configured.
 - **Alternatives:** Manual checks with a contrast tool (easy to forget); a full accessibility audit tool such as axe in CI (broader, but more dependencies; later list).
 - **Extended by D-96:** a third tier checks greyed-out (inactive) controls at 3:1.
+- **Changed by D-156 (redesign):** one more tier: quiet text, at 3:1 while the clock runs.
 
 ### D-59 The current page in the sidebar is shown with an indigo tint
+- **Superseded by D-165.**
 - **Tint values superseded by D-79** (now a blue tint, same 10% mix).
 - **What:** The active sidebar link uses accent text on a new `accent-tint` token, which is 10% accent mixed into the background: `#E6E6F5` light (5.1:1) and `#22232E` dark (5.7:1). Other links use the primary text color. The pair is added to the contrast test (D-58).
 - **Why:** It matches the approved mockup, which is part of phase 1's definition of done, and costs one token per theme.
@@ -352,6 +376,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **What:** `24:13 · Focus` while running, `Paused · 24:13 · Focus` while paused, `Timer · Logbook` when idle.
 - **Why:** Lets you check the timer from another tab without switching. Common in focus timers.
 - **Alternatives:** Static title.
+- **Changed by D-164 (redesign):** with no timer running, the title is the page's name and Wellspent. While one runs or is paused, nothing changes.
 
 ### D-69 Screens stay thin; browser-level tests run against the deployed app from phase 4
 - **What:** All timer rules live in the tested logic (slice 4); screens only display it and call it. Screens are checked with the smoke render test and a manual checklist in each PR. In phase 4, a browser-level smoke test runs against the live Azure URL after each deployment.
@@ -363,6 +388,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **What:** The focus bar fills in accent on the existing `accent-tint` track. The break bar fills in green on a new `break-tint` token (10% green mixed into the background): `#E3EBE8` light (≈4.2:1), `#1C2725` dark (≈7.1:1). The contrast test checks fill/track pairs at 3:1, the WCAG minimum for non-text graphics; text pairs stay at 4.5:1.
 - **Why:** Matches spec 6.2 ("a light track of the same color") with one new token, and keeps the bar visible to people with low vision.
 - **Alternatives:** A neutral grey track for both modes (one less token, loses the focus/break color cue on the track).
+- **Changed by D-165 (redesign):** new color values. The 3:1 check stays.
 
 ---
 
@@ -374,12 +400,14 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Desktop app only (phase 6, as originally planned); a basic pop-out right after slice 6 (sooner, more rework); phase 2. For unsupported browsers: a normal small window (can hide behind other windows); a visible button that explains. Main tab: a placeholder while the pop-out is open.
 - **Limits:** No Safari or phone support; the main tab must stay open; the browser draws the window frame (no custom pin button); one pop-out per tab. Editing the time and tags stay in the main tab.
 - **Extended by D-117 to D-120 (slice 11 planning):** the look (option C, one slim bar, the mode only), the expanded section, the pop-out button, and how keys, focus, announcements and notifications work with it.
+- **Changed by D-157 (redesign):** the button is on every page, and the pop-out also has the task name and the note.
 
 ---
 
 ## 2026-12-08 — Phase 1, slice 5 polish (timer buttons)
 
 ### D-72 Secondary buttons get a stronger outline token
+- **Superseded by D-165.**
 - **What:** A new `border-strong` color token, `#D8DAE0` light and `#3A3D46` dark, outlines the timer's secondary button (Stop / Skip break) instead of the Lines color. Same pass: icons sized to the label (16 px play/pause/skip, 14 px stop), rounded shapes, 8 px icon–label gap, optically balanced padding.
 - **Why:** The old outline nearly disappeared in dark mode, which made Stop look like plain text. Next to the solid primary button, the Lines color (≈1.2:1 on the background in light, ≈1.3:1 in dark) left the secondary button's edge faint. `border-strong` is ≈1.3:1 light and ≈1.7:1 dark. The outline isn't contrast-checked: the visible label identifies the button, so WCAG 1.4.11 doesn't require a 3:1 boundary.
 - **Alternatives:** Keep Lines; a filled surface-colored secondary button.
@@ -394,8 +422,10 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** The timer only accepts whole minutes, so a minutes-only field has one format to validate and is the quickest to type. Showing the range on Enter tells the user what's wrong instead of quietly changing their number. Treating click-away as "never mind" means focus is never stuck in an invalid field.
 - **Alternatives:** Keep the `mm:ss` look and type minutes into it (closer to the mockup, fiddlier); accept minutes or `h:mm` (more formats to validate and test); clamp invalid values to the nearest limit (changes what the user typed without asking).
 - **Partly superseded (slice 6 review):** the inline field and the click-away rule are replaced by the edit popover (D-78). The typing rules and the "that run only" rule above still apply.
+- **Changed by D-150 (redesign):** a number out of range is held to the nearest limit, where it used to be refused with a message.
 
 ### D-74 Stop asks before discarding a session under 15 minutes
+- **Superseded by D-149.**
 - **What:** If Stop (button or S) would discard the session (under 15 minutes focused, D-07), an inline prompt "Discard this session?" appears with **Keep going** and **Discard**. Keep going has focus, so a stray Enter or Space is safe; Esc also keeps going. The timer is unchanged while the prompt is open, and the prompt closes by itself if focused time reaches 15:00. At 15+ minutes Stop acts immediately. Skip break never asks.
 - **Why:** One stray S could throw away up to 14:59 of focus, and sessions can't be added afterwards (D-08). Asking only when data would be lost keeps the normal case to one keystroke. Defaulting to the safe choice is the usual pattern for destructive confirmations.
 - **Alternatives:** Always stop immediately (fastest, easy to lose work); undo for a few seconds (smoother, but reopening an ended session adds timer logic and edge cases).
@@ -408,6 +438,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Extended by D-99 (slice 8b planning):** shortcuts are also ignored while the preset editor or its delete confirmation is open, and Space on a greyed-out preset control acts as the shortcut.
 - **Extended by D-101 (slice 9 planning):** T opens the tag picker during focus, before or during a session, and does nothing during a break; shortcuts are ignored while the picker is open. T is listed in the footer in every timer state, as this decision says, although the mockup hid it during breaks.
 - **Extended by D-115 (slice 10 planning):** with the Keyboard shortcuts setting off, Space, E, S and T do nothing and the footer list is hidden.
+- **Changed by D-151, D-152 and D-158 (redesign):** keys work on every page, N and D are new, and E opens presets. Two exceptions to "browser shortcuts keep working": Ctrl+Z undoes while Undo is available and you're not in a text field, and Alt with Left or Right moves a preset while its name has focus (Alt+Left is the browser's Back on Windows, so the app cancels it there).
 
 ### D-76 Keyboard shortcuts can be turned off (WCAG 2.1.4), built in slice 10
 - **What:** A "Keyboard shortcuts" setting, on by default, built in slice 10 next to mute. It is stored and synced like other settings and also applies to the pop-out.
@@ -415,6 +446,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Build it in slice 6 (the choice would reset on reload until storage exists in slice 7); a documented gap on the later list; remappable keys (more UI; later list).
 - **Known gap:** slices 6–9 have shortcuts without an off switch.
 - **Extended by D-114 and D-115 (slice 10 planning):** the setting is stored with Chime in the `settings` store (database version 5) and syncs in phase 3; off turns off Space on a greyed-out preset control too, and hides the footer list.
+- **Changed by D-158 (redesign):** the switch covers all six keys. Esc and Undo still work when it's off.
 
 ---
 
@@ -430,6 +462,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Extended by D-120 (slice 11 planning):** after a step in the pop-out, focus moves to the pop-out's own Start/Pause.
 
 ### D-78 The time is edited in a small popover below the time
+- **Superseded by D-150 and D-161.**
 - **What:** Clicking the time or pressing E opens a small popover just below the time; the big digits don't change until a new length is saved. The popover has a field (whole minutes, "min" label, number selected so typing replaces it), the allowed range always shown in small secondary text (e.g. "Focus: 15–180 min"), and OK and Cancel buttons. OK or Enter saves a valid value; Cancel, Esc or clicking outside closes it with no change, and the click that closes it does nothing else (so a click on Start can't start the timer with the old length). An invalid value keeps the popover open on OK or Enter, and the range line switches to primary text and says what's wrong, announced to screen readers. It behaves as a small dialog (focus starts in the field; Tab moves between the field, OK and Cancel). Shortcuts are ignored while it is open, as with the discard prompt (extends D-75). Built on the browser's own popover/dialog support with Logbook tokens, no UI library; the preset editor (slice 8) reuses the same shell. Replaces D-73's inline field and click-away rule; D-73's typing rules are unchanged.
 - **Why:** The digits keep their size, so the layout can't jump (the inline field needed a fix for exactly that). OK and Cancel make it obvious what saves, and give touch-sized targets for the phone (phase 7). With an OK button, clicking outside as Cancel is the usual popover behavior, so nothing changes by accident. Showing the range up front prevents the mistake instead of reporting it. One popover pattern for the time and the preset editor keeps the screens consistent and the code smaller. No library keeps the dependency count, and the supply-chain surface, flat.
 - **Alternatives:** Keep the inline field (D-73 as first built); clicking outside saves a valid value; range shown only after a mistake; big digits follow what you type (more states to test); a UI component library for popovers (more dependencies).
@@ -443,6 +476,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 ## 2026-12-09 — Palette change
 
 ### D-79 Blue accent and a cool blue-grey background replace the indigo
+- **Superseded by D-165.**
 - **What:** Palette A ("clear blue"). Light: accent `#1F5FD6`, background `#F3F5F8`, accent tint `#DEE6F5`, break tint `#DFE9E7`. Dark: accent `#79A9FA`, background `#14171C`, accent tint `#1E2632`, break tint `#1B2827`. Tints stay a 10% mix of the color into the background (D-59, D-70). Text, surfaces, lines, `border-strong` and the break greens are unchanged. Every checked pair passes in both themes: accent on the background 5.2:1 light / 7.6:1 dark, text on accent buttons 5.7:1 / 7.6:1, accent on its tint 4.6:1 / 6.4:1, break green on the background 4.6:1 / 8.3:1. The favicon is recolored to match. Built as its own small PR after PR #6, before slice 7.
 - **Why:** I prefer the calm blue feel of Things 3 to the indigo. The bright sky blue Things uses (about `#4A89F3`) is only ≈3.2:1 on the background and ≈3.4:1 for white text on it, so it fails the CI contrast test (D-58). The chosen blue is the brightest-looking one that passes every pair with a small margin. Our own hex values, icons and layout keep it from being a look-alike (D-29 principle: borrow the principles, not the assets).
 - **Alternatives:** Deep blue `#2456C2` / `#8FB0F0` on the existing neutral background (calmer, most clearly our own, more contrast margin); blue-indigo `#3A5BD9` / `#93A6F2` (smallest change); keep indigo; Things' exact bright blue (fails contrast).
@@ -454,6 +488,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 ## 2026-12-10 — Phase 1, slice 6 review (popover polish)
 
 ### D-80 No underline on the time; compact edit popover with 44 px press areas
+- **Superseded by D-150 and D-161.**
 - **What:** The dashed underline under the time is removed. Hovering the time shows the hand (pointer) cursor; the "Click to edit" tooltip and the E shortcut stay. The edit popover is compact (about 208 × 118 px, smaller padding and corner radius). The field runs from the popover's left edge to the "min" label, left-aligned, and looks 28 px tall; OK and Cancel sit side by side and look 28 px tall. Each of the three still has a press area at least 44 px tall (reaching into the space around it, without overlapping), and a press on "min" or beside the field goes to the field. Invalid input says how to fix it: "At least 15 min", "At most 180 min" (limits for the mode), "Whole minutes only", "Enter a number". During a break, OK is green like the break's Start button (extends D-33).
 - **Why:** The underline under 168 px digits looked busy; the hand cursor is the standard desktop signal that something is clickable, and the timer is calmer without the extra mark (Things 3 principle: fewer marks). A popover sized to its content (one number) covers less of the screen. Separating the visual size from the press size keeps the 44 px touch-target rule (spec 6.3) without large-looking controls. Error text that names the limit tells you how to fix the value, since the range line is replaced while the error shows. A green OK keeps the mode color consistent.
 - **Alternatives:** Keep the dashed underline (clearer cue, busier); controls that look 44 px tall (as first built); errors "Too short" / "Too long" (don't say the limit) or "Too short · 15–180 min" (longer); OK always in the accent color.
@@ -470,12 +505,14 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** All tabs mirror the timer live and any tab can control it (more work; edge cases such as two tabs pressing Start at once); no coordination (simplest; two tabs disagree about one timer); take the lock by force after a timeout (quicker hand-over; a frozen tab could overwrite newer state).
 - **Resolves:** the D-66 open point.
 - **Clarified (PR #9 review, 2026-12-10):** Use here gives the timer to the tab where it was pressed, even when another tab has been waiting longer (a second lock makes sure, since the browser grants a released lock in the order it was asked for). After handing over, the old tab waits like any other. **Extended by D-89** (a tab in charge that can't save) and **D-95** (an out-of-date tab never takes the timer; Use here carries the database version).
+- **Changed by D-163 (redesign):** only how it looks.
 
 ### D-82 Today's total counts saved sessions only
 - **What:** The timer footer shows "Today" and the focused time of the sessions saved with today's local date (D-10), compared with the device's current local date. It changes when a counted session is saved, never while one is running, so it never goes down during a day. Seconds are summed first, then shown in whole minutes rounded down: `0m`, `45m`, `1h`, `1h 5m`, `1h 15m` (the mockup shows `1h 15m`). It refreshes within a minute when the local date changes with the app open. A session that started before midnight belongs to the day it started (D-11), so it isn't in the new day's total. While the saved sessions can't be read (the database is still opening, can't be opened, or this tab has stepped aside for a newer version, D-85), Today is hidden rather than showing a number that could be wrong. Once sync arrives (phase 3), overlapping time from two devices is counted once, as on the Stats page (D-15). Built in slice 7a.
 - **Why:** Spec 3.1: only counted sessions appear anywhere. A live total would drop back whenever a session stopped before 15 minutes was discarded, which looks like a bug. Summing seconds before rounding stops each session losing up to a minute (two 15:30 sessions show 31m, not 30m). A hidden total beats a wrong one: `0m` would be false if sessions were saved earlier today (PR #8 review).
 - **Alternatives:** A live total including the running session; a live total once the running session reaches 15 minutes. When the sessions can't be read: show `0m` (as first built) or a dash.
 - **Extended by D-135 (slice 14 planning):** Today counts the checked sessions, with overlapping time counted once, from the same read as the Stats page.
+- **Changed by D-159 (redesign):** the total is in Today's header and the sidebar, and is blank at zero instead of `0m`.
 
 ### D-83 Ask for persistent storage after a saved session, never on page load
 - **What:** Right after the first counted session is saved on a device, the app asks the browser to keep its data even when disk space runs low (`navigator.storage.persist()`), unless that's already granted. If it isn't granted, the app asks again at most once every 30 days, always right after a saved session. Chrome and Edge decide by themselves with no prompt (they weigh things such as how much the site is used and whether notifications are allowed); Firefox shows a prompt. When the app last asked is kept in IndexedDB (D-85). The answer doesn't change how the app works. Built in slice 7a.
@@ -495,6 +532,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Refined in the PR #8 review (2026-12-10):** the "Not saving" label and icon, and old tabs stepping aside; first found by Claude Code while building 7a.
 - **Extended by D-95:** a tab that stepped aside, or whose database is newer than it can open, never takes the timer and offers Reload tab instead.
 - **Extended by D-114 (slice 10 planning):** the `settings` store arrives with database version 5, one record per setting keyed by its name.
+- **Changed by D-147 and D-162 (redesign):** "Not saving" becomes a line under the card, with a Try again button that opens the database again and saves what was kept in memory. Database version 6 adds the living notes. The words for the tab running the timer once it's out of date aren't designed yet (D-145).
 
 ### D-86 What a reload restores
 - **What:** A reload or reopen restores a running or paused focus session or break, an offered break, the session dots, and a one-off length once its timer has started (it is part of that run). It doesn't restore an open edit popover or a typed value, a one-off length set before Start, or the discard prompt (the timer comes back as it was, without the prompt). An offered break that wasn't started is dropped if the local date has changed: a new day starts with a fresh focus timer and empty dots. The timer record is saved at each timer step (start, pause, resume, stop, skip, a timer ending), not every second, because remaining time is calculated from timestamps. Saving a finished session and updating the timer record happen in one transaction, so a crash can't leave one done without the other. A timer that ended while the app was closed is recorded at the real moment (D-64), and what comes next follows D-61, D-62 and D-65. Built in slice 7b.
@@ -512,12 +550,14 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** Browser storage can hold a record from another app version, a damaged write, or something edited by hand or by an extension, so it is treated as untrusted input: the same rule as the phase 3 API (spec 9). The version number lets a later slice change the format on purpose. Saying the timer couldn't be restored keeps D-57's rule of telling the truth; silently starting over would look like the app lost track.
 - **Alternatives:** Discard silently; try to repair the record (a guess could save a wrong session, and sessions can't be edited later, D-08); trust the stored record (a bad one could crash the app or save a nonsense session).
 - **Refined in the PR #9 review (2026-12-10):** the clock allowance is 5 minutes and applies to every saved time. Every stored time is in whole seconds; the first build saved the record's own time with milliseconds, so every real reload failed this check, which the scripted browser check caught (the unit tests' clocks all sat on whole seconds). Extended by D-89: a timer handed over between tabs gets the same checks. Extended by D-95: a new format always comes with a database upgrade.
+- **Changed by D-162 (redesign):** new words, shown until the next Start.
 
 ### D-88 The timer appears only after the saved one is read; two start-up edge cases
 - **What:** On load, the Timer page waits until the saved timer has been read before showing a timer (normally too quick to notice), so you can't start a fresh timer that a restored one would then overwrite. If the database can't be opened at all, a fresh timer is shown with the "Not saving" status (D-85). Two edge cases: (1) if the upgrade to a new database version is blocked by an older Logbook tab that hasn't stepped aside (D-85), the Timer page says "Close other Logbook tabs to finish updating." and carries on by itself once they're closed; (2) where the browser has no Web Locks (an insecure context, such as the dev server opened from a phone at `http://192.168…`), the tab runs the timer without the one-tab rule (D-81). Built in slice 7b.
 - **Why:** Restoring first is the only order in which a reload can't create two versions of the same timer. Waiting on a blocked upgrade is safer than running on a database that is about to change. Web Locks exist only in secure contexts; the live site is HTTPS (phase 4), so that gap is development-only, and refusing to run there would block phone testing in phase 7.
 - **Alternatives:** Show a fresh timer at once and swap in the saved one when it loads (a click in between could start a duplicate); refuse to run without Web Locks; give up on a blocked upgrade after a timeout and run without saving (one more state, little benefit).
 - **Note:** the Web Locks case was stated as a default in the 7b plan rather than asked; it can change.
+- **Changed by D-163 (redesign):** only how it looks.
 
 ---
 
@@ -530,6 +570,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Known limitation:** reloading or closing a tab that has stepped aside still loses what happened in it since it stopped saving; a reload restores the last saved state. Use here from the newer tab is the safe way to carry on.
 - **As built (PR #9 review):** the tab in charge always sends a hand-over message, then lets go of the lock; the message carries the timer and unsaved sessions only when its save failed. Each Use here has its own ID, repeated in the message, so no other tab uses it. The tab that pressed Use here, once it has the lock, waits up to about 3 seconds for that message before reading the stored record; only a tab that closed or crashed before sending makes it wait that long. So closing a frozen tab after the "close that tab" notice takes up to 3 seconds longer to hand over. With no database at all, Use here now carries the timer over too, since the save fails. Chosen over a confirm-receipt handshake, which needs one more message and still has to wait whenever the lock arrives before the message.
 - **Found by:** project review of the slice 7b prompt and PR #9, before merge.
+- **Changed by D-147 and D-148 (redesign):** the message also carries the task name, the note and any edits the tab couldn't save, checked the same way.
 
 ---
 
@@ -540,6 +581,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** A run's length can't change once it starts (D-35), so changing presets only between runs means the preset in use is never edited or deleted under a running timer, which removes a whole class of edge cases. Greyed out rather than hidden keeps the timer from jumping when the row disappears, and the tooltip says what to do. `aria-disabled` keeps the chips reachable with the keyboard, so screen reader users hear why too; a `disabled` button is skipped and says nothing.
 - **Alternatives:** Switch at any time, with changes applying from the next run (more flexible; editing or deleting the preset in use mid-run becomes possible); hide the chip row during a run (calmer, but the timer moves).
 - **Refined in the PR #10 review (2026-12-11):** saving the selected preset always applies like a switch, even when only the name changed, so a pending one-off edit is dropped. One rule ("saving the selected preset resets the ready timer to it") rather than keeping the one-off edit unless the length it overrides changed (more natural, more rules and tests); it only matters if you edit the time and then open the preset editor before starting. Switching to the preset already selected, or saving an edit that changes nothing, changes nothing.
+- **Changed by D-150 (redesign):** presets change only before a session, no longer while a break is on offer. The preset's name fades out instead of being greyed out with a reason. The timer logic still refuses other changes.
 
 ### D-91 Preset rules; Pomodoro has a fixed ID on every device
 - **What:** Up to **8** presets. Names are 1–24 characters after removing spaces at the ends, and unique ignoring upper and lower case (one comparison function, which tags reuse in slice 9). Lengths as in spec 3.3. Any preset can be edited or deleted, except the last one. The default **Pomodoro** has the fixed ID `33388577-12b5-4dfb-988c-96b3f9950429` on every device. It is added once, in the database upgrade step that creates the `presets` store (D-85), never "if missing", so a deleted Pomodoro stays deleted; otherwise it is an ordinary preset. Presets are stored in the spec 10.1 shape; a deleted one is kept with its deleted flag set (a tombstone), hidden, and not counted toward the limit or the name check. Presets are listed in the order they were added. Presets read from storage are untrusted (spec 9): each is checked with the same rules, one that fails is left out with a console warning that names the check (never the record), and if none pass, Pomodoro is used and saved again. Built in slice 8a.
@@ -547,8 +589,10 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** A locked, built-in Pomodoro (can't be edited or deleted); no limit on presets; a random ID per device (duplicates after sync).
 - **Refined in the PR #10 review (2026-12-11):** a preset record that fails its checks stays in storage, hidden, not counted toward the limit or the name check, with a console warning at each load; it isn't deleted like a broken timer record (D-87). The one exception: when no preset in use passes, the Pomodoro put back (above) is saved under its fixed ID, so it replaces a broken Pomodoro record; other failing records stay. A preset is your own data, not short-lived timer state: a later version may be able to read a record this one can't (for example after a range changes), and a deletion can't be undone. If presets can't be read at all, Pomodoro is used in memory and isn't saved, so stored presets are never overwritten. Names are compared after Unicode normalization (NFC), ignoring case; accented letters count as different letters; length is counted in Unicode characters (code points), so some emoji count as more than one. Alternative: delete a failing record (quieter, can't be undone).
 - **Phase 3 note:** the Pomodoro a device adds by itself must never upload as a change. Otherwise a new device could overwrite an edit made on another device, because its local "updated at" isn't a real change; the server's copy wins for it.
+- **Changed by D-151 (redesign):** 12 presets.
 
 ### D-92 Preset editor: new, edit and delete
+- **Superseded by D-150, D-151 and D-152.**
 - **What:** The editor is the mockup's dialog (D-29) on the edit popover's shell (D-78): "Edit preset" from the pencil on the selected chip, "New preset" from **+ Preset** (empty name, Pomodoro's lengths filled in). It holds the name, the four lengths with their allowed ranges, and **Cancel** / **Save preset**. An invalid value keeps it open, and the message says how to fix it: the slice 6 wording for lengths ("At least 15 min", "At most 180 min", "Whole minutes only", "Enter a number", D-80), plus "Enter a name", "At most 24 characters" and "You already have a preset with this name". Cancel, Esc and clicking outside change nothing. Saving a new preset selects it. With 8 presets, + Preset is greyed out with the tooltip "You can have up to 8 presets." **Delete:** a "Delete preset" text button at the bottom left asks first, inline: "Delete Deep work?" with **Keep** (focused, so a stray Enter or Space is safe; Esc also keeps) and **Delete**; it isn't shown for a new preset or the only preset. Message strings live in the tested logic; the screen only shows them. Built in slice 8b.
 - **Why:** Deleting where you edit keeps everything about a preset in one place. Asking first with the safe choice focused is the same pattern as the discard prompt (D-74), because a deleted preset can't be brought back in v1. Messages that name the limit tell you how to fix the value, as in D-80.
 - **Alternatives:** Delete on a Settings page (built later); right-click or long-press a chip (hard to discover, awkward with a keyboard).
@@ -566,6 +610,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 ## 2026-12-11 — Phase 1, slice 8a review (PR #10)
 
 ### D-94 Presets record when they were added, to keep their order
+- **Superseded by D-151.**
 - **What:** Each preset has a "created at" time (UTC, whole seconds, the device's clock), used only to list presets in the order they were added (D-91). A new preset's time is always later than every existing one, so it is listed last even if the clock was set back or two are added within a second; equal times are settled by ID, so the order is always the same. Pomodoro's time is when the upgrade that added it ran; a Pomodoro put back because no preset in use passed its checks (D-91) gets the time of that load. Added to the preset shape in spec 10.1. Built in slice 8a.
 - **Why:** D-91 lists presets in the order they were added, which needs something to sort by; "updated at" changes on every edit. A time is truthful and simple. In phase 3 the server keeps one copy per preset ID, so devices disagreeing about Pomodoro's time doesn't matter.
 - **Alternatives:** A position number (would also support reordering presets, on the later list; not needed until then); sort by ID (random order).
@@ -582,13 +627,16 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Found by:** slice 8b planning, checking the 8a review note ("send the version with Use here") against the code: the lock can change hands with no Use here at all.
 - **Known limitation (PR #11 review, 2026-12-12):** if the tab that pressed Use here finds out it is out of date in the few seconds between getting the lock and receiving the hand-over message (D-89), it lets go without using what the message carried, so a timer the old tab couldn't save is lost and the stored record is used. That needs an upgrade to land in those seconds while the old tab can't save; in practice an old tab that can't save because of an upgrade means the asking tab is already out of date and can't ask.
 - **First used by D-104 (slice 9a):** database version 4 is the first upgrade with 8b tabs as the old ones; it also ships saved timer format version 3, as the rule above requires.
+- **Changed by D-163 (redesign):** only how it looks.
 
 ### D-96 Greyed-out chips use two inactive tokens, checked at 3:1
+- **Superseded by D-150 and D-165.** One rule stays: greyed-out controls are at least 3:1, checked by the contrast test (D-58).
 - **What:** While presets can't change (D-90), the chips, the pencil and **+ Preset** switch to two new color tokens per theme. `text-inactive` colors the text of the other chips and + Preset; `chip-selected-inactive-bg` fills the selected chip, whose name and pencil keep `chip-selected-text`, so the preset in use still stands out. Outlines change to the Lines color. Light: `#80838C` (≈3.5:1 on the background) and `#7A7D86` (≈3.8:1 with the selected chip's text). Dark: `#71747E` (≈3.9:1) and `#7A7D87` (≈4.4:1). Active chips: primary text with a `border-strong` outline; the selected chip as before (≈15:1); + Preset with a dashed `border-strong` outline and secondary text. The contrast test (D-58) gets a third tier: inactive pairs at least 3:1 in both themes. The greyed tooltip uses the page's existing tooltip, which shows on hover and on keyboard focus and is read by screen readers. A click or Enter on a greyed control does nothing (Space: D-99). With 8 presets, + Preset always says "You can have up to 8 presets.", even while a session or break runs, because stopping wouldn't make room.
 - **Why:** WCAG sets no contrast minimum for inactive controls, but greyed chips still tell you which preset is running and why nothing reacts, so they should stay readable. Tokens give the same result on every background and let CI check it; one opacity setting gives 3.2:1 in light and 4.7:1 in dark, and a test can't check it because the result depends on what's behind it.
 - **Alternatives:** Opacity on the whole row (one rule, uneven between themes, can't be tested); existing tokens only (secondary text and a Lines outline; the selected chip keeps its full dark fill and doesn't look inactive).
 
 ### D-97 The chip row wraps, centered
+- **Superseded by D-150.** Names of presets are now cut short in the row (D-109).
 - **What:** The chips wrap onto more rows, centered, as in the mockup. Names are never shortened: a name has at most 24 characters, so the widest chip (a 24-character name, 180 / 30, selected, with its pencil) is about 330 px, which fits on one line at 720 px and wider. In a narrower window, a label that doesn't fit wraps onto two lines inside its chip, which grows taller; nothing is cut off. Eight typical chips take about 2 rows on a laptop and 3 at the icon-rail width (D-56). The chips are toggle buttons (`aria-pressed`) in a group labelled "Presets", each its own Tab stop, with no arrow-key navigation (number keys are on the later list). Each chip's accessible name starts with the preset's name and spells out the lengths ("Pomodoro, 25 minute focus, 5 minute break"), like Today's spoken form (D-82). The pencil's accessible name says which preset it edits ("Edit the Pomodoro preset"); its tooltip is "Edit preset". **+ Preset**'s accessible name is "New preset", the title of the editor it opens; the "+" is hidden from screen readers, and the name still contains the visible word, so speech control can still say "click Preset".
 - **Why:** Every preset stays in view, including + Preset at the end. The timer moves down only when a preset is added or deleted, which can't happen while anything is running (D-90), so it never moves mid-session.
 - **Alternatives:** One row that scrolls sideways (the timer never moves, but chips can hide off-screen and mouse users need Shift+wheel); wrap on wide windows and scroll below 720 px (two layouts to build and check).
@@ -597,11 +645,13 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Extended by D-109 (PR #13 review):** a name without spaces that is wider than a whole line breaks inside, so nothing scrolls sideways at 320 px.
 
 ### D-98 Preset editor: the mockup's layout, opening in the same place every time
+- **Superseded by D-150.**
 - **What:** The editor follows the mockup's layout: the title ("Edit preset" or "New preset"), the name on top (focus starts there, its text selected), the four lengths in a 2×2 grid with their units ("min", "sessions"), then **Cancel** / **Save preset**, with **Delete preset** at the bottom left (D-92). Fields and buttons are 44 px tall, so they need no separate press areas (D-80 is for the compact time popover). Each length shows its allowed range under it ("15–180 min", "2–8 sessions"), and that line becomes the field's message when its value is invalid, as in the time popover (D-80); the name's message appears under the name. This replaces the mockup's single range line. It has the edit popover's behavior (D-78): it sits over the page, Tab stays inside it, Enter in a field saves, Esc cancels, and a click outside cancels and does nothing else. It opens just below the chip row, centered on the row, whichever chip opened it; it is 360 px wide, or the window width minus 32 px if that's narrower, and scrolls inside if the window is too short. Where the browser has no anchor positioning, it sits in the middle of the window, like the time popover. No close button: Cancel and Esc already close it. **New preset** fills in Pomodoro's default lengths, 25 / 5 / 15 after 4, not those of an edited Pomodoro (clarifies D-92). If another tab takes the timer with Use here while the editor is open, it closes without saving, like the time popover (D-81).
 - **Why:** A name and four numbers is a bigger job than one number, so full-size fields suit it better than the compact look. Opening in one place avoids an editor that jumps to the edge of a wrapped row (D-97). A message under each field says which one to fix.
 - **Alternatives:** The compact D-80 look, about 280 px wide (cramped; long messages wrap); the mockup's size, opening at the chip that opened it (moves around with wrapped rows).
 
 ### D-99 Keyboard focus and shortcuts around the preset editor
+- **Superseded by D-150 and D-152.**
 - **What:** In the spirit of D-77. **Save preset** (edit or new) moves focus to Start/Pause, because saving resets the ready timer (D-90), so the next Space starts the new length. Save with an invalid value keeps the editor open and moves focus to the first invalid field, its text selected; its message is announced. **Cancel** or **Esc** returns focus to what opened the editor (the pencil or + Preset). A click outside leaves focus where you clicked. A confirmed **Delete** moves focus to Start/Pause (the selected preset may have changed, and the pencil it came from may be gone). While the delete confirmation shows, the rest of the editor can't be used (Tab moves between Keep and Delete only); **Keep**, or Esc, closes the confirmation and returns focus to Delete preset, and a second Esc cancels the editor. Space, E and S (and T from slice 9) are ignored while the editor or its confirmation is open (extends D-75). Space on a greyed-out chip, pencil or + Preset acts as the Space shortcut, start or pause, instead of pressing the control, which would do nothing (extends D-75). **The preset row counts as part of the timer's controls (extends D-77):** after any step (an edit saved, Stop, Skip break, Discard, a timer reaching zero, Save preset, a confirmed Delete) and after a chip switch, if keyboard focus was on a chip, the pencil or + Preset, it moves to Start/Pause. Because focus leaves the chip, a switch is announced politely to screen readers ("Deep work selected").
 - **Why:** Same lesson as D-77: after a step, Space should start or pause. Returning to the opener after Cancel is the usual dialog pattern and matches Cancel on the time edit. Without the greyed-control rule, a click on a greyed chip during a run leaves focus on it, and Space no longer pauses. Without the preset-row rule, focus left on a chip after S or a timer reaching zero sits on a chip that becomes active when the break is offered, and the next Space switches the preset instead of starting the break (it can even turn a short break into a long one). One rule for the whole row also covers a chip switch, after which Space starts the new length.
 - **Alternatives:** Always return focus to what opened the editor (after Save, Space would press the pencil and reopen the editor); Save and Delete to the selected chip (Space does nothing there). For the chip row: steps move focus off the row, but a switch leaves focus on the chip and Space on the selected chip starts or pauses (keeps the usual toggle behavior, two rules); fix only the case after a step (after a switch, Space does nothing).
@@ -620,6 +670,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Every focus session starts with no tag (the slice 4 logic; one more pick per session, and a forgotten pick can't be undone); keep it until the local date changes, like the session dots (D-62; one more rule, and the reset at midnight shows no sign).
 - **Resolves:** the open question since slice 4 (the logic started each fresh focus timer untagged).
 - **Extended by D-108 (PR #13 review):** in a narrow window the Up next line wraps only between its parts, never inside the tag name or the time.
+- **Changed by D-147 and D-154 (redesign):** the task name stays on the card in the same way. The tag also changes when you enter an earlier task's name, use Start a session on a tag's page, or choose Work on this again.
 
 ### D-101 Tag picker: a soft pill below the time, with a picker you can type into
 - **What:** Mockup option B on the design canvas (row "Tag picker options (slice 9)", drawn in the D-79 colors; chosen 2026-12-12). It sits below the time during focus, ready, running or paused, in the spot the Up next line takes during a break. With a tag chosen it is a small soft pill: the tag icon (12 px) and the name in 13 px primary text on the Lines color, 28 px tall, fully rounded, no outline or chevron (≈13.5:1 light, ≈11.9:1 dark; the pair is added to the contrast test, D-58). With no tag it shows "Add tag" with the tag icon in secondary text and no fill. Either has a 44 px press area (as in D-80), the hand cursor, and the surface color behind it on hover and while the picker is open. Its accessible name says the state ("Tag: AZ-104 study. Change tag" or "Add a tag"). Pressing it, or T, opens the picker: a 248 px panel just below the pill, centered on it, with the `border-strong` outline, a 10 px radius and no shadow, like the other popovers. At the top is a field without a box, "Find or create a tag" (focus starts there), with a line under it; then "No tag" and the tags A–Z (ignoring case, numbers in order), each row 44 px tall, with a check on the current one and the keyboard's row tinted with `accent-tint`. The list scrolls after about five rows. Typing filters the list (a match anywhere in the name, ignoring case), and "No tag" hides while filtering. If the typed name matches no tag exactly, the last row is "+ Create tag “…”" in the accent color, highlighted when nothing else matches; at 30 tags it says "You can have up to 30 tags." and over 24 characters "At most 24 characters" instead, and does nothing. Up and Down move, Enter picks the highlighted row, Esc or a click outside closes it with no change, and that click does nothing else (D-78). Picking or creating a tag applies it at once (D-09) and moves focus to Start/Pause; Esc returns focus to the pill; a click outside leaves focus where you clicked. It is an ARIA combobox: the field controls a listbox, and the highlighted row is announced. It closes without applying if another tab takes the timer (Use here, D-81) or the tab goes out of date (D-95). The pill counts as one of the timer's controls for D-77, like the preset row (D-99), because it disappears when a break is offered. T opens the picker during focus in any state and does nothing during a break; shortcuts are ignored while it is open; T is listed in the footer in every state (D-75). Built in slice 9b.
@@ -627,6 +678,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** The mockup's outlined button, slimmed to 32 px (option A; the most obviously a button, and always the busiest); plain text, never a container (option C; the quietest, but a chosen tag looks almost the same as "Add tag"). For the picker: a plain list with no typing, with tags created only on the Tags page (a long list, and a trip to another page for the first tag); the browser's `<select>` (accessible for free, but no creating and its open list can't be styled).
 - **Extended by D-106 and D-107 (slice 9b planning):** what shows while tags can't be read (D-106); the chosen pill's hover look, Tab, announcements and other picker details (D-107). For the chosen pill, D-107 replaces "the surface color behind it on hover and while the picker is open" with a fill one step darker; "Add tag" keeps the surface color.
 - **Changed by D-108 (PR #13 review):** with no tag, the pill's accessible name is "Add tag", not "Add a tag", so it contains the visible words (WCAG 2.5.3).
+- **Changed by D-154 (redesign):** new look and words. "No tag" is last in the list, and tags unused for a month show only when you type.
 
 ### D-102 Tags page: rename and delete in place; sessions keep a deleted tag's ID
 - **What:** The Tags page lists the tags A–Z under "Tags" with a count ("12 of 30"), with a New tag field and an Add button at the top (Enter adds). Each row has the name, a pencil to rename (the row becomes a field with Save and Cancel; Enter saves, Esc cancels) and Delete, which asks first in the row: "Delete AZ-104 study? Past sessions will show no tag.", adding "The current session will be saved without a tag." when the tag is chosen for the session in progress. Keep is focused, so a stray Enter or Space is safe, and Esc also keeps (as in D-92). Messages: "Enter a name", "At most 24 characters", "You already have a tag with this name", "You can have up to 30 tags." With no tags yet, one line says what tags are for. Focus: after Add it stays in the field; after Save or Cancel it returns to the row's pencil; Keep returns it to Delete; after a confirmed Delete it moves to the next row's pencil, else the previous row's, else the New tag field. The rules follow presets (D-91): names 1–24 characters after trimming, compared with the one name function (`names.ts`: NFC, ignoring case); up to 30 in use; stored in the spec 10.1 shape, keyed by UUID; no default tags. A deleted tag is kept with its deleted flag and a new updated-at (a tombstone, D-16), hidden, and not counted toward the limit or the name check, so its name is free again. Tags read from storage are checked like presets; one that fails stays stored, hidden, with a console warning that names the check and never prints the record. **Sessions are never rewritten (D-08):** a session keeps the tag ID it was saved with, and everything that reads sessions (Stats, export) treats a deleted or unknown tag ID as no tag. That is how "deleting a tag leaves its sessions untagged" (D-09) works. Built in slices 9a (rules and storage) and 9c (the page).
@@ -635,6 +687,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Phase 3 note:** tag rows are never hard-deleted while sessions point at them, except when the account is deleted. In Azure SQL, a unique index on the user and the normalized name, filtered to tags that aren't deleted, enforces D-42 the same way; a session's tag ID must belong to the signed-in user (spec 9).
 - **Refined in the PR #12 review (2026-12-12):** two details Claude Code raised for 9c. **At the limit:** the rules check the limit before the name, as for presets, so at 30 tags an empty name gets the limit message; the Tags page shows the limit before anyone types: "You can have up to 30 tags." under the New tag field, with the field and Add greyed out (still focusable, the message as their tooltip), like + Preset at 8 (D-96); renaming and deleting still work. Alternatives: the limit only after pressing Add (as first built); the name check first (the limit shows only after a valid name). **The current-session sentence:** "the session in progress" means a focus session that is running or paused; with a ready focus timer or a break, deleting the chosen tag just turns the pill back to "Add tag", so the sentence isn't added. A tab that doesn't run the timer can't tell from memory, so it reads the saved timer record when the confirmation opens, checked as on load (D-87); the tab running the timer saves at every step, and choosing a tag is one, so the record is current. If it can't be read or fails a check, the sentence is left out. Alternatives: ask the tab running the timer over the tab channel (always current, but a new request and answer with a timeout, and tabs from before 9c never answer); leave the sentence out in other tabs (the warning disappears exactly when the session is out of sight).
 - **Extended by D-110 (slice 9c planning):** the page's look, always-visible row actions, and a read-only list while tags can't be read.
+- **Changed by D-148, D-152 and D-154 (redesign):** deleting doesn't ask, and there's no Tags page. A session's tag can now be changed by you. Tombstones, A to Z order and "a deleted tag reads as no tag" stay.
 
 ### D-103 Tag changes are checked inside the database and announced to other tabs
 - **What:** Creating, renaming and deleting a tag each run in one IndexedDB transaction that reads the stored tags again and checks the 30-tag limit and the unique name there, not against a tab's copy in memory, so two tabs can't both add "Writing" or a 31st tag; the one that loses gets the usual message. After a change is saved, the tab tells the other Logbook tabs on a BroadcastChannel, and each reads its tags from the database again, so open pickers and Tags pages update. The message carries no tag data, so there is nothing in it to trust. The Tags page works in every tab (D-81). The tab running the timer drops a chosen tag that is no longer in use, deleted here or in another tab, in any timer state, including during a session: the timer then shows "Add tag", and the session is saved with no tag. When the delete happens in the tab running the timer, the tag and the timer record are saved in one transaction (as presets are, D-93). If a session ends before another tab's message arrives, it keeps the deleted tag's ID, which reads as no tag anyway (D-102). When tags can't be read (no database, or a tab that is out of date, D-95), the picker and the Tags page say so and change nothing, and the chosen tag is kept as it is rather than cleared on a guess. Built in slice 9a.
@@ -645,6 +698,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **What:** Format version 2 already kept a tag on the focus run, but a break has none, so a kept tag (D-100) would be lost at every break. Format version 3 moves the chosen tag to the timer as a whole (a UUID or none); the focus run no longer has its own. A new check, `tag_id`, fails a record whose tag isn't a UUID or none, and the record is then discarded as in D-87. Version 2 and version 1 records are still read, whether stored or handed over by an older tab (D-89): the tag comes from a focus run, otherwise there is none; version 1 is read as Pomodoro (D-93); either is saved as version 3 at the next step. Database version 4 (one new upgrade step) adds the `tags` store, keyed by ID, with no records; it ships the format change, as the D-95 rule requires. A session's tag ID gets the same UUID-or-none check, stored or handed over (D-89). The upgrade test opens a version 3 database holding sessions, meta, a version 2 timer record in the middle of a session, and presets (including a deleted one and a broken one), upgrades it, and checks that every record is unchanged and the tags store is empty. This is the first real use of D-95: an 8b tab (version 3) asking for the timer gets the reload reply, and an 8b tab running the timer hands over its version 2 timer, which version 4 reads. Built in slice 9a.
 - **Why:** One field for one fact. Reading older formats matters most during the upgrade itself: an 8b tab left open hands over a version 2 timer (D-89, D-93), and discarding it would lose the running session.
 - **Alternatives:** Keep format version 2 and start each focus session untagged (rejected with D-100); keep version 2 and keep the chosen tag in the meta store (two records would hold the timer's state, and the one-transaction rule, D-86, would have to include meta); a version 3 that keeps both the run's tag and a separate "next tag" (two fields to keep in step).
+- **Changed by D-147 (redesign):** saved timer format version 4 adds the task name; database version 6 ships it. Version 3 is read as a timer with no name.
 
 ---
 
@@ -656,6 +710,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** A message per action ("Couldn't add the tag.", "Couldn't rename…", "Couldn't delete…"; three wordings for the same advice); no message, relying on the sidebar status (a failed delete is easy to miss).
 - **Found by:** Claude Code in PR #12: the storage layer reports a failed tag change, but no words existed for it.
 - **Extended by D-109 (PR #13 review):** a retry that fails the same way is read out again.
+- **Changed by D-162 (redesign):** one message for every failed change: "Couldn't save that. Try again."
 
 ---
 
@@ -666,12 +721,14 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** In the common case nothing has actually changed, so the old name is still right. Hiding it, or showing a plain "Tag", would make the session look untagged or vague while it still carries that tag, saved or handed over (D-89). Keeping display separate from the rules keeps 9a's guarantee that nothing is decided on stale data.
 - **Alternatives:** Hide the pill and the tag in Up next until tags can be read (calmer, but the session carries a tag you can't see); always show a plain "Tag" pill with the same picker message (nothing extra to keep, but the name is lost in the common case).
 - **Extended by D-110 (slice 9c planning):** the Tags page shows the same last list, read-only, under the message.
+- **Changed by D-162 (redesign):** while sessions can't be loaded, the sidebar leaves the tags out instead of showing the last ones read. The pill and its list in that state aren't designed yet (D-145).
 
 ### D-107 Tag picker details: a darker pill on hover, Tab closes it, picks are announced
 - **What:** The chosen pill turns one step darker on hover and while the picker is open: its fill changes from the Lines color to `border-strong` (primary text ≈12.2:1 light, ≈9.3:1 dark; the pair joins the contrast test, D-58). "Add tag" gets the surface color behind it, as in the mockup. Tab and Shift+Tab close the picker with no change and put focus back on the pill, as Esc does; Tab then carries on through the page. Picking or creating a tag announces "AZ-104 study chosen" or "No tag chosen" through the timer's polite status region, because focus moves to Start/Pause (as a preset switch is announced, D-99). The highlight starts on the current choice; while typing, it is on the first match, or on Create when nothing matches. When the timer moves to a new step while the picker is open (a session reaching zero or auto-ending), or another tab takes the timer, the picker closes with no change, and focus moves to Start/Pause if it was in the picker (D-77). Create adds the tag, then chooses it; a refusal or a failed save (D-105) shows in the Create row; if the timer has moved to a break in between, the tag is added but not chosen. A change made in another tab (D-103) refreshes the open list; if the highlighted row disappears, the highlight moves to the first row. Built in slice 9b.
 - **Why:** A darker step keeps the pill a pill while showing that it can be pressed; a white fill with an outline would look like a different control. Unlike the other popovers (D-78), the picker is a search field over a list with a single stop, so keeping Tab inside would do nothing and feel like a trap; closing with no change keeps "nothing changes unless you pick". The announcement says what happened when focus jumps away. The other details follow the time popover and the preset row.
 - **Alternatives:** For hover: a white fill with a `border-strong` outline, like the secondary buttons (reads as a different control while you hover); no change, only the hand cursor (no sign for mouse users that it can be pressed). For Tab: stay inside like the other popovers (with one stop, Tab does nothing); pick the highlighted row, as some autocomplete fields do (a stray Tab would change the session's tag).
 - **Refined in the PR #13 review (2026-12-12):** two details Claude Code raised. **Every pick is announced,** even when it changes nothing (picking the tag that is already chosen): the picker still closes and focus still jumps to Start/Pause, but a status region only speaks when its text changes, so the second "AZ-104 study chosen" was silent and a screen-reader user couldn't tell whether Enter worked. The message is cleared and set again. Alternatives: stay silent (only the focus landing on "Pause, button" says something happened); say "AZ-104 study is already chosen" (clearer, one more message). **A create that finishes after the picker was closed is still chosen:** Enter on Create asked to create and choose, so the save finishes that job, announced, with focus left where it was; the timer still refuses it during a break or in a tab that no longer runs the timer. A save takes milliseconds, so this needs an Esc or a click away in that instant, or a slow database. Alternatives: closing cancels the choice (the tag is still added, since the save can't be taken back, but you'd have to pick it yourself); ignore Esc and clicks until the save finishes (a slow save would make the picker feel stuck).
+- **Changed by D-154 (redesign):** new look, and the list changes noted on D-101.
 
 ---
 
@@ -683,18 +740,21 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** For the name: "Add tag, none chosen" (passes and states the state, but more to hear on every Tab); keep "Add a tag" (fails 2.5.3). For the line: drop "Session 3" below 720 px so it usually fits on one line (narrow windows say less, and it's a second layout to test); let the browser break anywhere (can split a tag name).
 - **Extended by D-109 (PR #13 review):** a name without spaces that is wider than a whole line still breaks inside, as the only exception.
 - **Clarified (PR #14 review):** "nothing below it moves" holds at 400 px and wider, and for tag names with spaces. At 320 px, a 24-character name without spaces breaks inside (D-109), so the line can take up to four lines and the Start and Stop buttons sit lower during a break than during focus. Accepted: nothing scrolls sideways, and only the rare name without spaces in the narrowest window does this.
+- **Changed by D-145 and D-154 (redesign):** the Up next line now names the task, so its rule for wrapping goes. The empty pill reads "Add a tag". Spoken names still include the words on screen.
 
 ### D-109 Two fixes made once for the whole app in slice 9c: repeated failure messages and long names
 - **What:** Two gaps Claude Code found in the PR #13 review fix are fixed once, everywhere they apply, in slice 9c, which adds the Tags page with the same messages and names. **Repeated failure messages:** every D-105 message ("Couldn't save the tag. Try again."), in the picker's Create row and on the Tags page, goes through the same repeat-aware status region as the timer's announcements (`useStatusRegion`, D-107), so a retry that fails the same way is read out again; until then, a second failure in a row is silent in the picker. **Long names:** wherever a preset or tag name shows (preset chips, the tag pill, picker rows, the Up next line, Tags page rows and fields), a name moves to the next line whole and breaks inside only when it is wider than a whole line, so nothing scrolls sideways at 320 px; until then, a 24-character name without spaces (24 × "W") scrolls the page sideways by 38 px at 320 px. The 9c browser check includes 320 px with such a name. Also in 9c: the Up next pieces are keyed by position, not by their text (a tag named like another piece, "Session 3 ·", would repeat a key). **Refined in the PR #14 review:** the same 320 px rule covers the floating parts: the tag picker, the edit popover and the preset editor stay at least 16 px from each edge of the window, and none shows a sideways scrollbar of its own; the preset editor's 2×2 grid lets its columns shrink so a length's unit ("sessions") fits. Until then, at 320 px the preset editor scrolls sideways inside for every preset, and the picker touches the window's right edge (both since slices 8b and 9b). The fix to the preset delete question's wrapping (PR #14 "Worth a look" 8) is part of this decision.
 - **Why:** Both gaps appear in more than one place, and 9c adds more of them, so one rule and one test each beats a fix per place. Neither blocks 9b: a second failure in a row needs storage to keep failing, and only names without spaces overflow. 320 px matters because WCAG 1.4.10 (Reflow, level AA) checks content at 320 CSS px, which is a 1280 px window at 400% zoom.
 - **Alternatives:** Fix both in PR #13 now (another round, and the chips and the Tags page would need the same work again); leave the repeated message silent (a screen-reader user can't tell the retry happened); accept the overflow until the phone work in phase 7 (fails Reflow at 400% zoom for long names without spaces).
 - **Found by:** Claude Code in the PR #13 review fix ("Worth a look" 11, and a check at 320 px); the floating parts by Claude Code's 320 px screenshots in PR #14.
+- **Changed by D-150 and D-154 (redesign):** presets, tags in the sidebar and the task name on the card are cut short with "..." instead of wrapping. Repeated messages, 320 px and the 16 px margin stay.
 
 ---
 
 ## 2026-12-12 — Phase 1, slice 9c planning (Tags page)
 
 ### D-110 Tags page: a plain list like Stats, always-visible row actions, a read-only list when tags can't be read
+- **Superseded by D-154.**
 - **What:** Mockup option A on the design canvas (row "Tags page options (slice 9c)", drawn in the D-79 colors; chosen 2026-12-12). The page uses the Stats page's plain style: the title "Tags" (32 px) with a count under it in secondary text ("6 of 30 tags"), then the New tag field (44 px, `border-strong` outline on the surface color, up to 340 px wide) with an outlined Add button, then the tags A–Z, left-aligned and up to 560 px wide. Rows sit on the page, at least 52 px tall, divided by thin lines in the Lines color, with no card. Each row shows the name (15 px) and two icon buttons in secondary text, 44 px each and always visible: a pencil ("Rename AZ-104 study", tooltip "Rename") and a bin ("Delete AZ-104 study", tooltip "Delete"). Renaming turns the row into a field with an accent outline, Save (accent) and Cancel (text). The delete confirmation (D-102) shows its question in 15 px medium weight and the sentences in 13 px secondary text, with Keep (outlined, focused) and Delete (a text button); Keep or Esc returns focus to the row's bin. While tags can't be read, the page shows "Tags can't be changed in this tab right now." above the last list read (D-106), read-only, with no New tag field and no row buttons; if no list was ever read, only the message. The empty state says "No tags yet. Add one here, or from the tag pill below the timer." Each change is read out through the page's repeat-aware status region (D-109): "AZ-104 study added", "Renamed to AZ-104 Study", "AZ-104 study deleted". Renaming a tag to another letter case of its own name is allowed (the name check compares only with the other tags), and renaming the chosen tag changes the pill and the Up next line at once. The browser tab title is "Tags · Logbook". No session counts per tag (phase 2). Built in slice 9c.
 - **Why:** The same plain style as Stats keeps the app one system and is the calmest of the three options, closest to the lists in Things 3. Quiet icon buttons that are always there work by touch, mouse and keyboard alike, with nothing hidden until found. The read-only list follows D-106: a tab that stepped aside, where nothing has really changed, doesn't go blank.
 - **Alternatives:** Layout B, a white card with the New tag row inside (tidy, but the only panel on a full page, so it stands apart from Stats and the Timer); layout C, soft filled rows like the tag pill (echoes the pill, but 30 filled rows make a heavier page). Row actions shown only on hover or keyboard focus (calmest, like Things 3, but no hover on a phone and hidden until found); one "…" menu per row (tidy, an extra step every time). Only the message while tags can't be read (the page goes blank in a tab where nothing changed).
@@ -721,30 +781,35 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Ask at every Start until answered; an in-app "Notify me?" line before the browser's prompt (protects the one prompt, but adds clutter to the timer); a Logbook on/off switch as well (easier to find, one more synced setting); show it even when the tab has focus; include the tag name; let the system play its own sound.
 - **Clarified (PR #16 review, 2026-12-19):** "once per device" covers both places Logbook asks: pressing **Turn on** in Settings also records that it asked, so after a dismissal there, the next Start doesn't ask again. If Logbook can't tell whether it asked (the `meta` store can't be read, or there is no database), Start doesn't ask, and Turn on still can: asking twice is worse than not asking, and the Settings row offers Turn on for as long as the browser hasn't been answered. Known edge, accepted: Turn on pressed in a tab that doesn't run the timer is saved, but the tab running the timer only reads it when it next takes the timer (or reloads), so after a dismissal its next Start can ask once more. Built this way in slice 10b; Claude Code flagged both.
 - **Extended by D-120 (slice 11 planning):** while the pop-out is open, no notification is shown (the timer is always in view); the chime still plays.
+- **Changed by D-147 and D-155 (redesign):** notifications leave out the task name too. New words on the Settings page.
 
 ### D-114 Settings: Chime and Keyboard shortcuts, stored in database version 5, synced later
 - **What:** Two settings, both on by default: **Chime** (off is mute, D-41) and **Keyboard shortcuts** (D-76). The `settings` store (D-85) arrives with database version 5: one record per setting, keyed by its name, with its value and when it was last changed (spec 10.1), so phase 3 can sync each one with most-recent-change-wins (D-16). Both sync across devices (spec 7). Mute is on the Settings page only (and in the pop-out's expandable section, slice 11), not on the timer. Settings follow the tags' pattern (D-103, D-105, D-106): a stored record is checked when read; one that fails (an unknown setting name, a value that isn't true or false, or a change time that isn't an exact UTC time in whole seconds) is ignored and the default used, with a console warning that never prints the record, and the record stays stored. Each change is saved in one transaction, then a data-free "settings changed" message tells the other tabs, which read the settings again, so a change shows everywhere without a reload. A change that can't be saved puts the switch back and says "Couldn't save the setting. Try again." under its row, read out through the repeat-aware status region (D-109). While settings can't be read (a tab that stepped aside, or no database), the app keeps the last values it read, else the defaults, and the Settings page shows "Settings can't be changed in this tab right now." with the switches greyed out (as D-106 does for tags). Database version 5 changes no saved-timer format; tabs from slice 9c (version 4) become the out-of-date ones and get the reload reply (D-95). Built in slice 10a.
 - **Why:** Two switches cover what phase 1 needs (D-41, D-76). One record per setting is what per-item sync needs. An accessibility need such as shortcuts off follows the person, and one rule for every setting is simpler to explain and test than a per-device exception. Reusing the tags pattern adds no new kind of behavior to test.
 - **Alternatives:** Mute per device, like the theme (D-53; the room you're in differs between a work laptop and home); both per device; one record holding every setting (simpler, but sync would let one setting's change overwrite another's); a mute button on the timer, or an M shortcut (quicker to reach, busier timer, one more single-key shortcut).
 - **Refined in the PR #15 review (2026-12-13):** the check covers the name and the time as well as the value, as presets and tags are checked; Claude Code added the two extra checks and flagged them. A setting added by a later version reads as unknown in an older tab, which ignores it with a console warning at each load: harmless, and presets and tags behave the same way.
+- **Changed by D-157 and D-162 (redesign):** the pop-out no longer has the Chime switch. The Settings page while settings can't be read isn't designed yet (D-145).
 
 ### D-115 With keyboard shortcuts off, Logbook's single keys do nothing and the footer list hides
 - **What:** With the setting off, Space, E, S and T do nothing on the Timer page (nor Space and S in the pop-out, slice 11), including Space on a greyed-out chip, pencil or + Preset (D-99), which then does nothing, like the control itself. Keys that act only on the focused control keep working, because they are the browser's own or a standard part of the control: Space and Enter on a focused button; Tab, Enter and Esc in the popovers and the preset editor; Esc in the "Discard this session?" prompt, which keeps going (D-74); Up, Down and Enter in the tag picker. The footer's shortcut list is hidden (Today stays on the right). Turning the setting back on restores everything at once, in every tab. Built in slice 10a.
 - **Why:** WCAG 2.1.4 (Character Key Shortcuts, level A) requires that single-key shortcuts can be turned off, because speech-control users can set them off by saying a word; keys that work only while their control has focus are allowed. Space on a greyed control is Logbook's shortcut, not the button's own behavior, so it turns off with the rest. A list of keys that do nothing would mislead.
 - **Alternatives:** Keep Space on greyed controls (it only works with focus there, which 2.1.4 allows, but "off" would then mean "mostly off"); show "Shortcuts off" in the footer instead of hiding the list.
 - **Refined in the PR #15 review (2026-12-13):** Esc in the discard prompt is the prompt's own key, like Esc in the popovers, so it keeps working with shortcuts off; Claude Code built it that way and flagged it.
+- **Changed by D-158 (redesign):** covers all six keys. There's no footer list to hide, so the list in Settings goes quiet.
 
 ### D-116 Settings page: the plain list, a switch per row, "Play the chime" as a text link
 - **What:** Mockup option A on the design canvas (row "Settings page options (slice 10)"; chosen 2026-12-13), the same plain style as the Tags (D-110) and Stats pages: the title "Settings" (32 px), then sections with 15 px semibold headings, "Alerts" (Chime, Desktop notifications) and "Keyboard" (Keyboard shortcuts), left-aligned and up to 560 px wide. Rows sit on the page, at least 64 px tall, with Lines-color dividers and no card; each shows its name (15 px), a description in 13 px secondary text, and its control on the right. **Switches:** a real button with `role="switch"`, named by its row's label and described by its description (and also by the read-only notice while it is greyed, and by its row's failed-save message while that shows), with a 44 px press area and a 40 × 24 px track. On: accent fill with an `on-accent` knob (track ≈5.2:1 light / 7.6:1 dark against the background; knob ≈5.7:1 / 7.6:1 on the track). Off: surface fill with a secondary-text outline and knob (≈5.3:1 / 7.0:1). Greyed (settings can't be read): `text-inactive` (≈3.5:1 / 3.9:1, D-96). Each pair joins the contrast test at 3:1, the WCAG 1.4.11 minimum for the parts of a control (D-58). **Play the chime:** a text button in the accent color under the Chime description, "▶ Play the chime" (44 px press area), which plays the chosen sound even when the chime is off; the right-hand column holds only the switch. **Desktop notifications:** per D-113, with **Turn on** as an outlined button (44 px press area). The browser tab title is "Settings · Logbook". Screen readers read out a switch's own state, so a change needs no extra announcement. Built in slice 10a.
 - **Why:** One plain style across Settings, Tags and Stats keeps the app one system. A preview is a small side action, so a text link under the description fits it without competing with the switch, and its words say exactly what it does.
 - **Alternatives:** Layout B, cards (each section in a white panel); layout C, two columns (section names on the left). For Play: a button beside the switch (as first drawn; two controls side by side in the right-hand column), a play icon beside the label (the most compact, but an icon with no words could read as a sound toggle or as starting the timer), a small outlined button under the description (the most clearly a button, but a second outlined control for something that changes nothing).
 - **Refined in the PR #15 review (2026-12-13):** a greyed switch is also described by the read-only notice, and a switch whose save failed by its row's message, through `aria-describedby`, as greyed preset chips (D-96) and the Tags page's greyed Add (D-102) are. As first built, both were only announced through the page's status region, and the visible notice and the tooltip were hidden from screen readers; a status region speaks only when its text changes, so someone who opened Settings in the read-only state heard "switch, unavailable" with no reason. The announcements stay (D-109). Alternative: keep announcements only (as first built).
+- **Changed by D-155 (redesign):** new layout. The rules for switches stay.
 
 ---
 
 ## 2026-12-19 — Phase 1, slice 11 planning (pop-out mini timer)
 
 ### D-117 Pop-out: one slim bar, the mode only, the browser's own frame
+- **Superseded by D-157.** The phase 6 note stays: the desktop app's mini timer gets its own pin, minimize and close.
 - **What:** Mockup option C on the design canvas (row "Pop-out mini timer options (slice 11)"; chosen 2026-12-19): one line, about 320 px wide. From the left: a 44 px ring that fills as time passes (accent on `accent-tint` for focus, green on `break-tint` for breaks, D-70) around a round Start/Pause button in the mode's color (its icon in `on-accent`, or the break button's text color); the time (24 px, light weight, tabular figures, two-digit minutes as on the main timer; green during a break, like the main timer); the mode in 13 px secondary text ("Focus", "Short break", "Long break"); then two quiet 32 px icon buttons with 44 px press areas: **Stop** (focus, once a session has started) or **Skip break** (break), and **Show more** / **Show less** (a chevron, with `aria-expanded`). Every button is named by what it does, and its icon is hidden from screen readers. Stop under 15 minutes replaces the bar with "Discard this session?", **Keep going** (focused) and **Discard** (D-74). The window's frame is the browser's (the site's address, a back-to-tab button and close); Logbook adds no close button of its own. The window is asked for at the bar's size; if the browser makes it bigger, the bar stays at the top. Both themes, following the main tab's theme as it changes. This settles spec 15.3: the bar shows the mode only, and the session count is in the expanded section (D-118). Built in slice 11a.
 - **Why:** The smallest window covers the least of what you're working on, which is the point of a mini timer. The mode alone keeps the line short; "2 of 4" is one click away. A web page can't add pin or minimize buttons to this kind of window (it always stays on top, and the browser draws its frame), so those belong to the phase 6 desktop app, which has a frame of its own.
 - **Alternatives:** Option A, the ring on the left with the time and mode stacked on the right (closest to TickTick's mini timer; a taller window); option B, the time first with the ring on the right. For the label: the full timer label, "Focus · Session 2 of 4" (too long for one line).
@@ -752,6 +817,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Refined in the PR #17 review (2026-12-19):** **No "· paused" in the label.** At 320 px the label has about 74 px; "Focus · paused" needs about 88 and "Short break · paused" about 125, so as first built it wrapped onto two lines while paused. Paused already shows three ways: the button's play icon, the time standing still, and the button's name ("Resume"). The label may still wrap between words as a fallback (very large text). Alternatives: two lines while paused (as first built); a window about 370 px wide. **The time keeps two-digit minutes ("05:00")**, like the main timer, where the mockup showed "5:00". **The discard question sits on one line** beside Keep going and Discard, with the question wrapping onto two short lines at 320 px; the mockup stacked it, which is taller than the 60 px window. **Known limitation:** Chrome and Edge keep the requested 60 px height, but Firefox gives the window a fixed minimum (about 100 px of page, plus its own title bar and address bar), so plain space shows under the bar there; a test in Firefox showed nothing a page can do changes it (the standard lets a browser enlarge a size it finds too small). Firefox's frame does include the system's minimize button.
 
 ### D-118 The pop-out's expanded section: preset, Chime and today's numbers; it always opens closed
+- **Superseded by D-157.**
 - **What:** **Show more** opens a section under the bar (mockup C, "Expanded"): a preset switcher (a native select listing the presets as "Name · focus / short break", greyed out with the D-90 tooltip while presets can't change), a **Chime** toggle button (`aria-pressed`, a speaker icon; the same setting as on the Settings page, D-114), and three numbers: **Today** (as in the footer, D-82), **Sessions today** (saved sessions with today's local date) and **To long break** ("2 of 4": the session dots, frozen during a break as on the main timer, D-67). This week and Streak join them in phase 2. The pop-out always opens with the section closed. Show more grows the window by the section's height and Show less shrinks it back, from that click (browsers let a page resize this kind of window only from a click or key press); where the browser can't resize it, the section opens anyway, the window scrolls, and you can drag it bigger. TickTick's daily goal goes on the later list. Built in slice 11b.
 - **Why:** The few things you might reach for without going back to the tab. A native select fits a small window and is accessible as it is; the chips would wrap into rows in 320 px. Opening closed every time keeps the pop-out small, which is its purpose, and stores nothing.
 - **Alternatives:** Only the preset switcher, Chime and Today; remember whether it was last expanded (one more stored value); hide Show more where the window can't resize; the main tab's preset chips (one control everywhere, but rows of chips in a small window).
@@ -764,18 +830,21 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** Close to the timer but away from Start and Stop. One button that opens and closes keeps the pop-out in one place.
 - **Alternatives:** In the footer next to Today; a text button under Start and Stop.
 - **Refined in the PR #17 review (2026-12-19):** at 720 px and wider the button sits to the right of the preset row; below that it takes a row of its own above the chips. Claude Code's placement (there was no mockup), accepted.
+- **Changed by D-157 (redesign):** the button is at the top right of every page.
 
 ### D-120 How the pop-out behaves: one timer, keys, focus, announcements, notifications
 - **What:** **One timer:** the pop-out shows the timer the main tab runs and sends its presses to it; nothing is stored twice and no messages pass between windows, because the main tab's page draws the pop-out's content itself (the browser allows it for this kind of window). **Keys:** with the pop-out focused, Space starts or pauses and S stops or skips the break, with the main tab's guards (D-75) and off with the Keyboard shortcuts setting (D-115); E and T do nothing there; the discard question takes Enter and Esc as in the main tab (D-74). **Focus:** after a step in the pop-out (Start, Pause, Resume, Stop at 15+ minutes, Skip break, Discard, a timer reaching zero), focus moves to its Start/Pause, as D-77 does in the main tab; Keep going returns it to Stop. **Announcements:** the pop-out has its own polite status region with the same announcements as the main tab (D-107, D-109), so a screen reader in the pop-out hears each step. **Notifications:** while the pop-out is open, the timer is always in view, so no end-of-session notification is shown; the chime still plays (D-111 to D-113). **Closing:** closing the pop-out leaves the timer running; a reload or closing the main tab closes it (the browser does); if another tab takes the timer (Use here, D-81) or this tab goes out of date (D-95), it closes. **Styles:** the pop-out's page links the app's own stylesheets (copied as links, never as inline style text), so the phase 4 Content Security Policy needs no exception. Built in slices 11a and 11b.
 - **Why:** One timer state and one writer (D-81): the pop-out is just another view of it. Keys and focus behave as in the main tab, so Space always means start or pause. The notification exists for when you can't see the timer (D-113), and with the pop-out open you always can.
 - **Alternatives:** Show the notification with the pop-out open too (a second signal for the same end); a separate page loaded in the window (needs messages between windows and a second copy of the timer state).
 - **Refined in the PR #17 review (2026-12-19):** the discard question (D-74) belongs to the window it was asked in. Pausing or resuming from the other window leaves it open: it is still true (a session under 15 minutes would still be discarded), and Keep going or Discard still do the right thing; a step that ends or discards the session closes it in both windows. D-74's "the timer is unchanged while the question is open" holds within one window. Accepted rather than closing the question from the other window (one more cross-window rule for a rare case).
+- **Changed by D-157 (redesign):** E and N also work in the pop-out. After a step, focus moves to the main button only from the timer's own controls, never out of the task name or the note, as D-77 does in the main window. Otherwise a session ending while you type would turn your next keys into shortcuts.
 
 ---
 
 ## 2026-12-19 — Phase 1, slice 11b planning (pop-out expanded section)
 
 ### D-121 The pop-out's expanded section: a greyed switcher that stays reachable, growing only what's missing, 44 px controls
+- **Superseded by D-157.** One rule stays: only a click or key press resizes the window, always to a size worked out from its size with nothing open, never by an amount, so it doesn't creep.
 - **What:** The details of D-118 (answers A, A, A and the stated defaults, 2026-12-19). Built in slice 11b.
   - **The greyed preset switcher:** while presets can't change (D-90), the switcher, a native select, stays focusable and is marked `aria-disabled`, greyed out like the chips (`text-inactive` text, Lines outline; D-96), with the chips' reason ("Stop or finish the session to change presets." / "Skip or finish the break to change presets.") as its description and the page's tooltip on hover and keyboard focus, inside the window. A native select ignores `aria-disabled`, so Logbook stops every press and key that would open or change it (Tab and Shift+Tab still move on), and the timer logic refuses the switch as well (D-90); if the browser changes it anyway, it goes back to the selected preset. Space on it starts or pauses, as on a greyed chip (D-99), and does nothing with shortcuts off (D-115).
   - **Switching:** the switcher is named "Preset" and lists the presets as the chips label them, in the chips' order (D-94), following any change in any tab. Choosing one does what a chip switch does (D-90). Keyboard focus stays on the switcher afterwards, even when the switch turns the break on offer from short to long or back, and nothing extra is announced: the select reads out its new value, so the chips' "Deep work selected" (D-99) isn't made for a switch from here. A switch from the pop-out closes the main tab's time edit popover or preset editor without applying, if one is open, as Use here does (D-98), since what it was opened for has changed. Timer steps still move focus to the pop-out's Start/Pause from anywhere in the pop-out (D-120, as built).
@@ -799,6 +868,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** D-118 says the pop-out always opens collapsed, and a tall, empty window breaks that. Logbook can't shrink the window as it opens or closes: a resize needs a click or key press in the pop-out, and the press that opens it is used up by opening it.
 - **Alternatives:** Keep the browser's memory of size and place (you keep your spot, but a pop-out closed with its section open comes back tall and empty). Reset only when the last pop-out closed with its section open, remembered in the page (keeps your spot most of the time, but a reload, which always closes the pop-out, forgets it, so a pop-out open at a reload still comes back tall).
 - **Cost:** Chrome and Edge forget where you put the window, so each opening is in the browser's default place. The phase 6 desktop app has its own window and can remember it (D-117).
+- **Changed by D-157 (redesign):** the size is 380 by 110.
 
 ---
 
@@ -809,12 +879,14 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** My call: start phase 2 now. Screenshots taken after phase 2 show the app's main feature, the stats.
 - **Alternatives:** Finish slice 12 first.
 - **Known gap:** the public README describes the app as of slice 7b until slice 17.
+- **Extended by D-138 (2026-12-20):** slice 17 was dropped; the README rewrite and the manual test checklist move to phase 5.
 
 ---
 
 ## 2026-12-19 — Phase 2 planning (stats, streaks and heat map)
 
 ### D-123 The heat map shows one calendar year, with arrows to earlier years
+- **Superseded by D-153.**
 - **What:** The Stats heat map shows a calendar year, January 1 to December 31, titled with the year ("2026"), as in mockup A. It opens on the current year (by the device's current local date). ‹ and › buttons (44 px press areas, named "Previous year" and "Next year") move between years, from the year of the earliest session to the current year (or a later year, if a session's local date falls in one, D-127); at either end of that range the button does nothing (its look is decided with mockups). Columns are weeks starting Sunday (D-31), so the first and last columns hold a few days of the neighboring years, drawn blank; days after today are blank too, unless a session is dated on one (D-127). The year shown changes only the heat map: the totals, the chart and the streak list stay as they are. The year isn't remembered: each visit starts on the current year. Built in slice 15.
 - **Why:** It matches the mockup and the "This year" total, so the grid and the number above it describe the same days. The arrows keep last year reachable after January 1.
 - **Alternatives:** The last 12 months ending today (GitHub's style; never empty in January, but a different span from "This year"); the current year only (simplest; last year disappears on January 1).
@@ -829,8 +901,10 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Known limitation:** someone who focuses 4+ hours most days sees mostly the darkest step.
 - **Resolves:** spec 15.1 (open since the mockups).
 - **Clarified (slice 15 plan, 2026-12-20):** the legend is read as one image named for its steps, "Shades: no focus, up to 30 minutes, 31 to 60 minutes, 61 to 120 minutes, over 120 minutes", with no tooltips on its squares: the mockup's `title` tooltips can't be reached with the keyboard, and each day's own time is available as text (D-126). Stated default in the slice 15 plan.
+- **Changed by D-153 (redesign):** same steps, no legend.
 
 ### D-125 The Stats tag filter applies to every stat, streaks included, with a "No tag" option
+- **Superseded by D-154.** A tag's own streak still counts only that tag's sessions.
 - **What:** The filter's options are **All tags** (the default), each tag in use A–Z (D-102), and **No tag** last. Choosing one recalculates every stat on the page from those sessions alone: the totals, Last 7 days, the heat map, both streaks, the completion rate and the counted sessions. With a tag chosen, a streak day is a day with at least one counted session with that tag ("Current streak 9 days" for AZ-104 study). No tag covers sessions saved with no tag and those whose tag ID names a deleted or unknown tag (D-102): everything not under a tag in use. If the chosen tag is deleted (here or in another tab), the filter goes back to All tags. The choice isn't remembered: each visit to Stats starts at All tags (nothing stored or synced). The timer footer and the pop-out always count all sessions. The control's look is decided with mockups, since the mockup's pills would wrap into many rows at 30 tags. Built in slices 13 (rules) and 14 (the control).
 - **Why:** Spec 5 says any stat can be filtered, and per-tag numbers are why tags exist (D-09): a study streak is a useful number while preparing for an exam. No tag shows how much focus isn't tagged.
 - **Alternatives:** Everything except streaks (a streak always means "I showed up", D-12); no No tag option.
@@ -841,6 +915,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** A shade can't say a day's minutes, and a tooltip on hover alone leaves out keyboard users (WCAG 2.1.1) and screen readers. One Tab stop keeps 365 days from becoming 365 Tab presses. With every day available as text, color is never the only carrier (1.4.1), which also covers the lighter shades (D-124).
 - **Alternatives:** A picture with hover tooltips plus a table of monthly totals for screen readers (keyboard users without a screen reader can't reach a day's time); a picture with a one-sentence summary.
 - **Clarified (slice 15 plan, 2026-12-20):** the grid's rows are the weekdays and its columns the weeks, as drawn, so Left and Right move a week. Up and Down move one day, across a week's edge too: Down from a Saturday goes to the Sunday after, Up from a Sunday to the Saturday before, as the day keys of the WAI-ARIA date picker do, so the year can be walked day by day. An arrow key onto a blank day or off the grid does nothing (it doesn't skip ahead to the next day that can be focused), and Home and End go to the first and last day that can be focused, which replaces "the first and last day shown" above. In a year after the current one (a session dated in a later year, D-127), focus starts on its first day with focus; if it has none (possible with a tag filter), the grid is no Tab stop. A year change puts the grid back on its starting day; a filter change or a session saved in any tab keeps the grid's day, unless it can no longer be focused. A day that gets keyboard focus becomes the grid's day, so a date change at midnight while the grid has focus doesn't move the Tab stop and the tooltip away from the focused day. A click on a day changes nothing, the grid's day included. The focus ring is 1.5 px of the background, then 3 px of the accent (the mockup drew 1.5 px of accent), drawn above the neighboring days so none of it is covered. A day with no focus has the tooltip "Sat, Dec 19 · No focus". The pointer can move onto the tooltip without it closing (WCAG 1.4.13), and one tooltip shows at a time, for the day last hovered or moved to. The heat map's box adds no Tab stop of its own: the grid is the Tab stop, and moving through it scrolls the box. Stated defaults in the slice 15 plan. **Refined in the PR #23 review:** Up and Down across a week's edge (as first built they stayed inside the week's column, like a plain data grid, so from a Saturday no single key reached the Sunday after, and from Saturday, December 19 there was none to today; alternative: keep that), the focus rule (as first built, a grid entered with Tab and not moved kept "the starting day", which moved to the new day at midnight while focus stayed on the old one), and the ring drawn above its neighbors (as first built, the day to the right and the row below covered its outer 1.5 px).
+- **Changed by D-153 (redesign):** same keyboard grid over 26 weeks. Tooltips read "Dec 4, 50m" and "Dec 5, no sessions", and the weekday labels go.
 
 ### D-127 How stats are calculated
 - **What:** The rules behind every number on the Stats page, the footer streak and the pop-out's This week and Streak. Built in slice 13 as pure, tested logic with no screen (D-69).
@@ -856,6 +931,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Daily counters updated at each save (faster to show, but they can drift and every rule change needs a migration); overlap left to phase 3; overlap merged across all sessions whatever their date (exact in UTC, but time could land on a day other than its session's); the rate rounded to the nearest percent.
 - **Extended by D-135 (slice 14a):** the warning for records that fail their checks is one per page load, with how many and which checks, and a new one only when that changes.
 - **Refined in the PR #20 review (2026-12-19):** a future-dated day counts as today for the current streak only up to 2 days ahead. As first built, any future date did, so one session saved with a clock set weeks ahead filled "today" every day until its date and the streak couldn't break. The longest streak is never shorter than the current one (Claude Code's call, accepted: otherwise "Current 3, Longest 2" could show). Alternatives for future dates: any future date (as first built); never (flying west after a late session shows the streak at risk for a day).
+- **Changed by D-153 (redesign):** same math. This month, All time and the completion rate are no longer shown.
 
 ### D-128 The Stats page stays current, hides what it can't read, and never scrolls sideways
 - **What:**
@@ -870,6 +946,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Read the sessions once when the page opens (an open Stats page goes stale); show the last numbers read, with a warning, as the Tags page does with its last list (D-106; in a tab that stepped aside the numbers could be days old); a chart library (less drawing code, more dependencies to trust and patch).
 - **Clarified by D-135 (slice 14 planning):** the "sessions changed" notice is the existing `session_saved` message (D-82), which every tab already sends and handles; no new message is added.
 - **Clarified (slice 14b plan, 2026-12-20):** the chart's box is a Tab stop only while it scrolls (a narrow window), named by its heading, "Last 7 days"; at full width it adds no Tab stop, since there is nothing to scroll.
+- **Changed by D-153 and D-162 (redesign):** the bars and the grid shrink to fit a narrow window instead of scrolling in their own box.
 
 ---
 
@@ -878,30 +955,35 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at risk · the pop-out's five numbers", drawn in the D-79 colors with a shared `StatsPage.dc.html` component. Picks: C, A, beside the year, A.
 
 ### D-130 The Stats tag filter is the timer's tag pill and picker, without Create
+- **Superseded by D-154.**
 - **What:** Mockup C. At the right of the page title, a pill like the timer's tag pill (D-101): "All tags" in quiet secondary text when nothing is filtered, or the chosen name ("AZ-104 study", "No tag") in a filled pill (the Lines color, primary text, as D-101), with the tag icon and a small chevron, a 44 px press area, and the accessible name "Filter by tag: All tags" (it contains the visible words, D-108). Pressing it opens the timer's 248 px picker (D-101, D-107) below it, right-aligned: a "Find a tag" field (focus starts there), then All tags, the tags in use A–Z (D-102) and No tag, each 44 px, with a check on the current choice. It has no Create row: a filter only picks. It behaves as the timer's picker: typing filters the tags (All tags and No tag hide while typing, as "No tag" does there); the highlight starts on the current choice; Up and Down move, Enter picks; Esc, Tab, Shift+Tab or a click outside closes it with no change. A pick applies at once (D-125), is announced politely ("Showing AZ-104 study", "Showing all tags", "Showing sessions with no tag"), and returns focus to the pill, since this page has no timer. A change to the tags in another tab refreshes the open list, and a chosen tag that is deleted puts the filter back to All tags (D-125). While tags can't be read (D-106), the pill keeps its current choice and the picker shows only "Tags can't be read in this tab right now." Built in slice 14 from the timer's picker code, with the Create row switched off.
 - **Why:** At 30 tags a list needs search, and this one is already built and tested, keyboard and screen reader handling included. One tag control across the app means one thing to learn.
 - **Alternatives:** A, pills for every tag (the mockup as first drawn: every choice in view, but 2 rows at 12 tags and 4 at 30); B, an outlined menu button with a plain list (the usual filter control, but new list handling to build, and no search).
 - **Clarified (slice 14b plan, 2026-12-20):** typed text that matches no tag shows one line, "No tags match", in place of the list, read out politely; Enter does nothing then (the timer's picker offers Create there). A chosen tag deleted in another tab puts the filter back to All tags without an announcement: nothing was picked, and the pill's words show it. The picker opens right-aligned under the pill and keeps 16 px from the window's edges (D-109). The timer's picker doesn't change. Stated defaults in the 14b plan.
 
 ### D-131 An at-risk streak says what to do
+- **Superseded by D-159.** For a tag's own page, the reminder isn't designed yet (D-145).
 - **What:** Mockup A. While the current streak is at risk (the last streak day was yesterday, D-12, D-127), the Stats page adds "Focus today to keep it going." under the streak, in 13 px secondary text, right-aligned; the timer footer adds "· focus today" after the streak (slice 16); and the pop-out's label reads "Streak · focus today" (slice 16, D-133). The number stays in the accent color, and nothing extra shows while the streak is going or is 0. Screen readers hear the same words with the number ("Current streak, 11 days, at risk. Focus today to keep it going."). The streak with a tag chosen (D-125) gets the same line on the Stats page.
 - **Why:** The words say what is happening and what to do about it, without a symbol to learn, and they reach screen readers as they are. Color stays a reinforcement, never the only signal (WCAG 1.4.1).
 - **Alternatives:** B, a small "at risk" tag beside the number (short, but it names the state and not the fix); C, a ring before the number, filled once today counts and hollow until then (the quietest, but its meaning has to be learned and it needs a tooltip and spoken text).
 - **Extended by D-137 (slice 16 planning):** in the footer and the pop-out, a streak of 0 shows in primary text; the words go only when a session dated today is saved; screen readers hear the Stats page's sentence with the label "Streak".
 
 ### D-132 The heat map's year arrows sit beside the year
+- **Superseded by D-153.**
 - **What:** "‹ 2026 ›": the Previous year and Next year buttons (D-123) on either side of the year title, 44 px each, with the chevrons in secondary text; the legend stays at the right edge (D-37). At either end of the range a button is greyed (`text-inactive`, D-96) but stays focusable (`aria-disabled`), with the tooltip "No earlier years" or "This is the current year"; a press there does nothing. Built in slice 15.
 - **Why:** The arrows sit next to what they change, and the legend keeps its place, aligned with the heat map's right edge. Greyed but focusable follows the app's pattern for controls that can't act right now (D-90, D-96), so a keyboard user hears why.
 - **Alternatives:** Both arrows at the right, after the legend (the title stays alone, but the arrows are far from the year they change); hide an arrow at the end of the range (the title would shift).
 - **Clarified (slice 15 plan, 2026-12-20):** when the range ends in a year after the current one (a session dated in a later year, D-123), the greyed Next year button's tooltip is "No later years". Stated default in the slice 15 plan.
 
 ### D-133 The pop-out shows five numbers in two rows
+- **Superseded by D-157.**
 - **What:** Mockup A. The pop-out's expanded section (D-118, D-121) shows its numbers in two rows of three columns: Today, This week and Streak on the first, Sessions today and To long break on the second. This week is Sunday to Saturday, as on the Stats page; This week and Streak always count all tags (D-125); Streak's label reads "Streak · focus today" while it is at risk (D-131). Values keep the colors they have now (the accent for focus time, Sessions today and Streak; the text color for To long break, D-121). Today, This week, Streak and Sessions today hide while saved sessions can't be read; To long break always shows. Show more grows the window by what the section needs (D-121), now about 255 px open in Chrome and Edge. Built in slice 16.
 - **Why:** The running totals and the streak read together on one line, and every number keeps the size it has now.
 - **Alternatives:** B, one row of five (the shortest window, about 220 px, but cramped: smaller numbers and labels on two lines); C, a list with the label left and the value right (the easiest to read, but the tallest window, about 320 px).
 - **Extended by D-137 (slice 16 planning):** the first row's third column is wider than the other two, so "Streak · focus today" fits on one line and the section never changes height with the streak's state (the mockup's equal columns, about 92 px, would wrap the 99 px label); a streak of 0 is in primary text; while sessions can't be read, To long break takes the first spot.
 
 ### D-134 Stats page details from the mockups
+- **Superseded by D-153, D-162 and D-165.**
 - **What:** Settled by the mockups, for slices 14 to 16.
   - **One column:** the title and tag filter, the totals row, the chart with the streak list, and the heat map all line up on one 826 px column (D-37), which the totals row in mockup A didn't.
   - **No sessions yet:** every number shows zero ("0m", "0 days", "—" for the completion rate, 0 counted sessions), the chart's bars are empty, the heat map shows empty days, and a line under the title says "Your stats fill in as you finish focus sessions of 15 minutes or more."
@@ -923,12 +1005,14 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Alternatives:** Keep Today on its own read of today's sessions until slice 16 (two sources that could disagree when a record is broken); read the sessions only while the Stats page is open (the footer streak in slice 16 needs them anyway); a new `sessions_changed` message (two messages for one event).
 - **Cost:** every tab keeps the whole list in memory: about 400 bytes a session, roughly 1.5 MB after a year of heavy use. Phase 3 (sync) can revisit.
 - **Refined in the PR #21 review (2026-12-20):** **the take-over read** is kept: Claude Code first removed it, and an existing test showed that a tab that was frozen misses `session_saved` messages and catches up only when it takes the timer; the cost is a second read at start-up in the tab running the timer. **A tab that a Use here turned away (D-95)** keeps its list while its connection is open, as Today has since 8b: sessions are append-only, so what it shows stays true. **A read that fails** keeps the last list and numbers and gives one console warning, "Couldn't read the saved sessions.", until a read works again, as for tags (D-103); as first built it said nothing, which would leave stale numbers with no clue in the console. **Known limitation:** if every stored record fails its checks, the Stats page shows the empty state ("Your stats fill in as you finish…"); only hand-editing or a future bug in the checks can do that, and the console warning names how many records and which checks. Alternative: a separate state saying saved sessions couldn't be used (one more state and wording for a case normal use never reaches).
+- **Changed by D-148 and D-163 (redesign):** editing or deleting a session sends the same message, so every tab reads again. An out-of-date tab hides its sessions: what it shows could now be old, because sessions can change.
 
 ---
 
 ## 2026-12-20 — Phase 2, slice 15 planning (heat map)
 
 ### D-136 In a 54-week year, the heat map's weekday labels become single letters
+- **Superseded by D-153.**
 - **What:** The heat map fills the page's 826 px column (D-37, D-134): a 28 px column of weekday labels ("Mon", "Wed", "Fri"), a 6 px gap, then 53 weeks of 12 px squares with 3 px gaps (792 px). A leap year that starts on a Saturday spans 54 weeks, from the Sunday on or before January 1 to the Saturday on or after December 31 (D-123): 807 px of squares, 15 px too wide. In such a year (2028, then 2056 and 2084), the labels become "M", "W" and "F" in a 13 px column, so the heat map is still 826 px and lines up with the rest of the page. Every other year looks as drawn. The labels are hidden from screen readers either way (D-126). Built in slice 15.
 - **Why:** 2028 is the next such year, and the heat map opens on the current year (D-123), so it would be the default view for all of 2028. One-letter labels keep every edge on the 826 px column with no scrollbar in a wide window, and the change shows only in the rare year that needs it.
 - **Alternatives:** Let the heat map's box scroll by 15 px in a 54-week year (no special case, but a scrollbar in a wide window all through 2028, with January 1 hidden until scrolled); one-letter labels in every year (one look for all years, but not the approved mockup); a wider column for the whole page (the heat map would then stop 15 px short of the right edge in every other year).
@@ -938,6 +1022,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 ## 2026-12-20 — Phase 2, slice 16 planning (footer streak and pop-out numbers)
 
 ### D-137 The footer streak and the pop-out's five numbers: one source, 0 in primary text, a wider third column
+- **Superseded by D-159.**
 - **What:** The details of D-131 and D-133 (answers A, A, A, A and the stated defaults, 2026-12-20). Built in slice 16, in one PR.
   - **One source:** the footer's Today and Streak and the pop-out's five numbers come from one pure function over the checked sessions (D-135), always counting all tags (D-125). This week and Streak are worked out with the same code as the Stats page on All tags (D-127), so they always match it. The numbers are worked out again only when the sessions or the local date change, never at each tick of the running timer.
   - **Footer:** after Today comes a "·" (hidden from screen readers), then "Streak" and its value, styled like Today: the label in secondary text, the value in the accent while the streak is going or at risk. While it is at risk, "· focus today" follows on the same line in 13 px secondary text (D-131). Values read "1 day" or "12 days", as on the Stats page. In a narrow window the footer wraps: Today and Streak move under the shortcut list as a pair, each label stays with its value, the "·" between them never starts or ends a line, and nothing scrolls sideways at 320 px (WCAG 1.4.10). The streak is plain text, not a link to Stats, and it shows and hides with Today (D-82).
@@ -948,3 +1033,209 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Why:** One function behind the footer, the pop-out and the Stats page means they can't disagree (D-135). Primary text at 0 matches the Stats page: the accent marks a streak worth keeping, and a grey zero is calm. Changing only on a save keeps one rule for every number: nothing moves during a session, and the running session isn't in the checked sessions the Stats page uses, so an open Stats page in another tab says the same. A page can resize the pop-out only from a click (D-121), so a section that changed height by itself at midnight or after a save would scroll or leave a gap; a sized column avoids both. Speech has no width limit, so screen readers get the full sentence rather than the footer's shorthand.
 - **Alternatives:** For the pop-out label: two label lines always reserved in the first row (nothing moves, but the window is about 13 px taller and the rows unevenly spaced); letting it wrap (simplest, but after the day's first session about 13 px of empty space stays at the bottom of the window, and at midnight with the section open it scrolls by a line). For 0: always the accent (as the footer mockup drew it); hiding the streak at 0 (the footer changes shape when a streak starts). For the words: clear them once the running session has 15 minutes focused (it will count, but it mixes the live timer into the stats, and an open Stats page in another tab would still say at risk). For the work: two PRs, the footer, then the pop-out.
 - **Found by:** slice 16 planning, measuring the approved mockup: three equal columns of about 92 px, where the at-risk label needs about 99 px.
+- **As built (PR #24 review, 2026-12-20):** the pop-out's columns take fixed shares, 3 : 3 : 4 (83, 83 and 110 px at 320 px), and the section is 165 px tall whether the streak is going, at risk or 0. Show more measures the section with the pop-out page's scrollbar taken out of the layout: the window is still 60 px tall at that moment, so the page scrolls, and on Windows the scrollbar takes 15 px of the 320, which wrapped "Sessions today" and would have opened the window 14 px too tall (found by Claude Code's browser check). The footer's "·" sits in the gap to the left of the streak and is clipped away when the streak starts a line of its own. **Accepted:** a failed Chime save's message takes the place of both rows of numbers, so about 65 px stays empty under it until the next press; it needs a setting's save to fail. Alternative: the message under the numbers (the section would grow with no click, so the window would scroll until the next press). The pop-out's can't-read state can't be reached with the step-aside trick, since an out-of-date tab closes the pop-out (D-120); it was checked by deleting the database from another tab.
+
+---
+
+## 2026-12-20 — Phase 2 closed
+
+### D-138 Phase 2 closed without its wrap-up slice
+- **What:** Phase 2 is complete as of 2026-12-20: slices 13 to 16 merged (PRs #20 to #24), with every phase 2 line in spec 14 tested in CI. Slice 17 is dropped. The README rewrite with screenshots and `docs/manual-test-checklist.md` move to phase 5, which already rewrites the README with an architecture diagram. The end-of-phase interview questions are skipped, as for phase 1 (D-129). Two small items ride with phase 3's first docs commit: D-137's "As built" note (uncommitted on local `main`) and a fix to `CLAUDE.md`, whose "next free: D-130" is stale (drop the number; the next free number always comes from the project chat).
+- **Why:** My call: start phase 3 now, and rewrite the README once, at the end, with the architecture it describes.
+- **Alternatives:** Finish slice 17 first (README, checklist, interview questions).
+- **Known gaps:** the public README describes the app as of slice 7b until phase 5, so a visitor to the repo sees an out-of-date description until then; `docs/test-helpers.md` links to `docs/manual-test-checklist.md`, which doesn't exist until phase 5.
+
+---
+
+## 2026-12-20 — Phase 3 planning (accounts and sync)
+
+### D-139 The API is written in TypeScript on Node.js
+- **What:** The phase 3 API is TypeScript on Node.js 26 LTS (D-43), in the same repository as the web app, with the same lint, typecheck, test and build tools and the same `ci` check. The rules the API must check again (spec 9: sessions, presets, tags and settings; D-63, D-89, D-91, D-102, D-114) are shared code that both use, not a second copy. Resolves open question 1 (spec 15).
+- **Why:** Spec 9 requires the API to apply the same rules as the client. Sharing the tested code means one implementation and one set of tests, so the two can't disagree. One language and one toolchain keep CI and Dependabot simple, and Container Apps runs any container, so the language doesn't limit phase 4.
+- **Alternatives:** C# with ASP.NET Core (the most common choice in Azure enterprise shops, and Microsoft.Identity.Web validates tokens and authentication-context claims with little code, but every rule would be written and tested twice); Python with FastAPI (no shared code, and no better fit with the Microsoft stack).
+
+### D-140 Phase 3 develops against SQL Server 2025 in a local container; Azure SQL arrives in phase 4
+- **What:** Development and CI use SQL Server 2025 Developer edition in a container (`mcr.microsoft.com/mssql/server:2025-latest`): on my machine through Docker Desktop, and in GitHub Actions as a fresh service container for each run of the integration tests. The schema uses only what Azure SQL Database supports (no cross-database queries, no SQL Agent jobs, no server-level settings). The local container's `sa` password lives in a gitignored `.env`, for development only. Azure SQL Database (the free offer, with Entra-only authentication through a managed identity and no passwords) is created by Terraform in phase 4, and the first deployment runs the same migrations against it.
+- **Why:**
+  - **Cost:** the free offer's 100,000 vCore-seconds a month (about 28 hours of one vCore) count every minute the database is awake, and development keeps it awake. Once they're used up, the database is locked until the next month, or it starts billing.
+  - **CI:** a fresh container for each run is isolated, free, and needs no firewall rule or credentials. CI against Azure SQL would need the firewall opened to GitHub's changing addresses, workflow credentials (phase 4's OIDC federation), and one database shared by every run.
+  - **Security:** nothing is exposed to the internet in phase 3, and connecting to Azure SQL properly (Entra-only, managed identity) is phase 4's job.
+  - **Precedent:** Microsoft's own dev container templates for Azure SQL use the same SQL Server 2025 container (Azure SQL Edge was retired on September 30, 2025).
+  - **Interview angle:** dev/prod parity, weighed against cost and isolation.
+- **Alternatives:** The Azure SQL free offer from the start (the real target early, but the monthly allowance, a firewall rule for my home IP and SQL credentials until phase 4, one database shared by CI runs, and a wake-up delay of several seconds after its fixed 15-minute auto-pause).
+- **Known gaps:** the first contact with Azure SQL is in phase 4; small engine differences are caught there by running the migrations and the smoke test (D-69). Docker Desktop (free for personal use, on WSL 2) is a new tool on my machine, and SQL Server wants about 2 GB of RAM while it runs.
+
+### D-141 The budget alert, the external tenant and its app registrations are set up by hand at the start of phase 3, with a runbook
+- **What:** Phase 3 starts by creating, by hand in the Azure portal and the Microsoft Entra admin center:
+  1. The budget alert on the subscription, before anything else (spec 12).
+  2. The External ID external tenant, created from the subscription. Not the 30-day trial tenant: it is deleted after 30 days and has no Conditional Access or MFA, which step-up (D-05) needs.
+  3. Its email-and-password user flow.
+  4. The app registrations (the web app and the API).
+
+  Each step goes into a runbook in the repo (`docs/runbooks/`), with what was chosen and why. In phase 4, Terraform takes over what it can manage, and the runbook keeps the rest. Cost: $0 (budgets are free; External ID is free for the first 50,000 monthly active users).
+- **Why:** The cost rule needs the budget alert before any Azure resource, and the external tenant is the first one, since sign-in is the core of phase 3. Writing each step down keeps it repeatable without pulling phase 4's Terraform setup (state storage, provider authentication) into phase 3.
+- **Who:** I do these steps myself in the portal, following step-by-step instructions from the project chat (the runbook's first draft). Claude Code gets no rights on the subscription or the tenant; it only commits the runbook. Least privilege: an AI coding session never holds Owner on the subscription or an admin role in the tenant.
+- **Alternatives:** Terraform from the start for the app registrations (infrastructure as code earlier, but phase 4's setup moves into phase 3). Claude Code running the setup with the Azure CLI (faster, but it would need Owner on the subscription and an admin role in the tenant).
+- **Changed by D-146 (redesign):** the external tenant is named Wellspent, with a sign-in domain to match, because people see both when they sign in and the domain can't be changed later. `logbook-api`, `logbook-web` and the resource group keep their names.
+
+### D-142 At the first sign-in on a device, sessions already saved there are added only if you say so
+- **What:** The first time someone signs in on a device that already has saved sessions (from phases 1 and 2, before accounts), Logbook asks once: "Add the 412 sessions saved on this device to your account?", with **Add to my account** and **Delete from this device**. Add uploads them under the sync rules; Delete clears the device's data, as sign-out does (D-18). Once a device's data belongs to an account, the question isn't asked again. The details are settled in the sync slice: the wording, what happens to the presets, tags and settings saved there, and a different account signing in on the same device.
+- **Why:** D-25 avoided a merge from anonymous use, but phases 1 and 2 ran without accounts, so a device can hold real history from before. Asking keeps that history, and on a shared computer it keeps someone else's sessions out of whichever account signs in first.
+- **Alternatives:** Upload automatically to the first account that signs in (simplest, but a shared computer's sessions go to the wrong account); clear local data at the first sign-in (simple and safe, but the history from phases 1 and 2 is lost).
+- **Changed by D-166 (redesign):** new words, and "Delete from this device" asks once more, because there's no other copy.
+
+### D-143 The API uses Fastify
+- **What:** The API's HTTP framework is Fastify (MIT), using its built-in JSON schema validation for the shape of requests and its built-in structured JSON logging (pino). The record rules stay in the shared code (D-139): a request schema checks only shape (types, required fields, sizes), and the shared checks decide whether a record is valid. Logs never include tokens, emails or request bodies (D-22, spec 8.1), so request logging leaves out the Authorization header. Added in slice 19 and covered by Dependabot (D-51); any further package is asked for first.
+- **Why:** Fastify is widely used for new Node.js APIs and actively maintained, and request validation and structured logs come built in rather than as extra packages. JSON logs with a request ID on every line feed Application Insights in phase 4, so a failed request can be traced from the browser to the API.
+- **Alternatives:** Express 5 (the most common Node framework; validation and structured logging need extra packages); Hono (no dependencies and built on web standards; a smaller Node community, and logging is ours to add).
+
+### D-144 Database schema changes are numbered SQL files applied by a small runner
+- **What:** Each schema change is a plain `.sql` file with a number (`0001_users.sql`, `0002_sessions.sql`, and so on), applied in order by a small runner in the API's code, one transaction per file. The runner records each applied file (number, name, checksum, time applied) in a `schema_migrations` table. An applied file is never edited: a checksum that doesn't match stops the run, and a change is always a new file. The same files run in the local container, in CI's fresh container for each run, and against Azure SQL in phase 4. No new dependency.
+- **Why:** It is the same idea as the IndexedDB upgrades (D-85): one versioned step per change, tested from the version before. Plain SQL is easy to review in a pull request and shows exactly what runs against the database. Running migrations as their own step also leaves room for least privilege in phase 4: the app's identity can read and write data without the right to change the schema.
+- **Alternatives:** A SQL Database Project (Microsoft's state-based tooling: a `.sqlproj` built into a dacpac and deployed with SqlPackage or `azure/sql-action`; very Azure-native, but it adds the .NET SDK to the toolchain and CI, and the changes it works out are harder to review); an ORM's migrations, such as Prisma (generated migrations and typed queries, but a large dependency that hides the SQL).
+
+---
+
+## 2026-12-22 — Redesign
+
+### D-145 New design: today's session is a card on top of today's list
+- **What:** The Timer page becomes Today: the session is a card, with the day's finished sessions listed under it. Every page shares one 640 px column. Rules, prototype and pictures are in `design/`. For anything on screen, and how it behaves, `design/` wins over the spec and this log, except where an entry below says it changes the handoff (D-147, D-152, D-168). The spec still decides what you can't see: how time is kept, which sessions count, streaks, saving, accessibility and tests. If neither covers something, it's asked, not filled in. The old design canvas is kept as history. Built in slices R1 to R12, before phase 3.
+- **Why:** You see what you're doing and what you've done in one place. It follows Things 3 more closely: the work itself is on the page, not controls and numbers around it.
+- **Alternatives:** B, Stage: a centered clock with the room changing around it. C, Day: sessions land on a timeline of the day, colored by tag.
+- **Not drawn yet** (to be designed before the slice that needs it): the tab running the timer goes out of date (D-85, D-95); the tag pill and its list while tags can't be read (D-106); Settings while settings can't be read (D-114); a tag's streak at risk (D-131); a session dated after today (D-127); entering a new address for Change email (D-05, phase 3).
+
+### D-146 The name becomes Wellspent
+- **What:** Wellspent, as in time well spent. Only words on screen change. The repo (`focus-logbook`), the database (`logbook`) and the names of storage keys, locks and channels stay, because a renamed database would leave everyone's sessions behind. The name is kept in one place in the code. The sign-in tenant's name and domain count as words on screen (D-141).
+- **Why:** It says what the app is for.
+- **Alternatives:** Keep Logbook (D-38); pick another name.
+- **Checked:** an iPhone app called Wellspent already exists, from a company with the same name, Wellspent GmbH (https://apps.apple.com/us/app/id1643980844). It's about cutting screen time, and this app is about tracking focus time, so the name is kept.
+
+### D-147 Sessions have a task name and a note
+- **What:** A session can have a task name (up to 120 characters) and a note (plain text, up to 5,000). A task has one living note, found by its name with the same comparison as tags and presets. Each finished session keeps its own copy if the note changed. The name and tag stay on the card for the next session, through a reload and overnight, as the tag already does (D-100). [4.2, 4.4]
+- **Changes the handoff (2026-12-22):**
+  - **No task name:** the session saves its note like any other, and the next session without a name starts with an empty note.
+  - **Matching a name:** the card looks for an earlier task with that name only when you finish typing it (Enter, leaving the field, or Start), never letter by letter.
+- **Why:** A list of tags can't tell you what you did. Your note is there when you pick the task up again, and History stays true to the day. The two changes stop lost text: in the prototype, a note without a task name never reached its session, and typing "Reply to emails from Dana" passed through an earlier task, "Reply to emails", which switched the tag and dropped the note already written.
+- **Alternatives:** A notes box that's always open on the card; notes that disappear with the session; showing every note in History instead of an icon.
+- **Found by:** checking the design against this log, by running the prototype's own rules.
+
+### D-148 What happened stays fixed; what you called it can change
+- **What:** A session's times, length, day, running stretches and ending never change. Its task name, tag and note can change at any time, and a session can be deleted (kept as a tombstone). There's still no adding sessions by hand and no changing times. [4.5]
+- **Why:** A note written in the break already changes a finished session, so sessions can't be strictly append-only any more. Fixing a wrong name or tag makes History truer, and moves no time.
+- **Alternatives:** Keep D-08 as it was, with notes only while the session runs; allow changing times too, which would make History less trustworthy.
+- **Sync:** the changeable part syncs like a tag (D-16): the most recent change wins, per session, by server time. Uploading the same session twice still never makes a duplicate, and must not undo an edit or bring back a deleted session.
+- **Known limitation:** a note edited on two devices while one is offline keeps only the later version. The other version's text is lost.
+
+### D-149 Stopping early offers Undo instead of asking first
+- **What:** Under 15 minutes, Stop resets the timer at once and says "Sessions under 15 minutes aren't saved." with Undo, which brings the session back, paused. The paused timer waits in memory only, so a reload or another tab taking over ends the chance. How long Undo lasts is in D-152; it does nothing once a new session has started. In the pop-out, "Not saved" and Undo take the place of the dots. From 15 minutes on, Stop works as before: the session is saved, fills a dot and offers the break. [4.2, 4.12]
+- **Why:** The same rule as deleting (D-152), and a stray S still costs nothing. Nothing was saved, so Undo only has to put the paused timer back.
+- **Alternatives:** Keep the question (D-74); offer Undo after 15 minutes too, which would mean un-saving a session and taking back a break.
+
+### D-150 Presets live under the card
+- **What:** The preset's name is on the card. Clicking it, or E, slides the presets out from under it: their names in a row, the four numbers of the one in use, and a strip that shows one round. Changes count right away. A number outside its range is held to the nearest limit when you leave the field. Clicking the clock sets one session or one break, "Just this once", in the ranges of spec 3.3. [4.3]
+- **Why:** You pick a preset right as you start, and it works the way notes do.
+- **Alternatives:** Presets as rows in Settings; buttons above the card; a page where each preset reads like a sentence; a page where presets share a timeline.
+
+### D-151 Up to 12 presets, in your own order
+- **What:** 12 instead of 8. Drag a name to move it, or Alt with the arrow keys. The order is saved and syncs. At 12 the plus goes away. Pomodoro keeps its fixed ID and its rules (D-91).
+- **Why:** 12 names fit in three rows, which is where it starts to feel crowded.
+- **Alternatives:** 8, in the order they were added; no limit.
+
+### D-152 Deleting happens at once, with Undo
+- **What:** Tags, presets and sessions go right away, with a message and Undo. Undo puts back only that one thing. Two things still ask first, because they can't be undone: deleting an account, and deleting a device's sessions at the first sign-in. [4.11]
+- **Changes the handoff (2026-12-22):** the message still shows for 7 seconds, but the countdown pauses while the pointer or keyboard focus is on it, and Ctrl+Z (Cmd+Z) keeps working after it has gone, until your next change. This also covers Undo after an early stop (D-149) and after moving a session off a tag's page. Nothing looks different.
+- **Why:** Faster than asking, and tombstones (D-16) already make it possible. For a deleted session, Undo is the only way back, and 7 seconds is too short for some people: WCAG 2.2.1 (level A) says a time limit must be possible to extend or avoid.
+- **Alternatives:** Ask first, with the safe answer focused; a fixed 7 seconds, as first designed.
+
+### D-153 History replaces Stats
+- **What:** A sentence (this week, the streak), the last 7 days, a grid of half a year with arrows that also move the list below, one line with this year's time, its sessions and the longest streak, then every session by day. Gone from the page on purpose: This month, All time, the completion rate, the full-year view, the legend and the weekday labels. How each session ended is still stored, so a completion rate can come back. [4.6]
+- **Why:** You look back to see what you did, not only how much. Bigger squares are easier to read and fit the 640 px column.
+- **Alternatives:** Keep the row of totals and the full-year heat map on an 826 px column.
+
+### D-154 Tags live in the sidebar, and each has its own page
+- **What:** The sidebar lists your tags with their time today, and New tag is at the bottom. Clicking one opens its page: this week, its streak, its total, the last 7 days and its sessions. You rename it in its title. Tags unused for a month tuck under "Show more". Tags stay in A to Z order (D-102): the pictures show them in the order they were added, but tags store nothing to sort that by. [4.7]
+- **Why:** One less page to visit, and a tag's numbers and sessions are one click away.
+- **Alternatives:** Keep the Tags page; keep a tag filter on History. With the filter go the "No tag" view and a tag's month, year, longest streak and grid.
+
+### D-155 Settings is one short page, and the theme moves there
+- **What:** Alerts, Appearance, Keyboard and Your data on one page, behind an icon at the bottom of the sidebar. The theme is Light, Dark or Auto. Auto follows the device and is the default. It's still saved per device and applied before the page draws (D-53). What Your data shows before accounts is in D-168. [4.8]
+- **Why:** You change these rarely, so they don't need room in the main menu.
+- **Alternatives:** Settings in the main menu; a theme button in the sidebar.
+
+### D-156 Distraction-free, and a page that goes quiet
+- **What:** D shows only the task name, clock, bar, dots and buttons. Everywhere else, everything but the card fades while the clock runs, and comes back when you pause, point at it or tab into it. Quiet text drops to about 3:1 while the clock runs, which is below our 4.5:1 rule (D-58) on purpose. Nothing fades for people whose system asks for more contrast. [3.1, 4.2, 4.9]
+- **Why:** Focus without hiding the rest.
+- **Alternatives:** Distraction-free that keeps the card; fading nothing.
+
+### D-157 The pop-out is the card on its own
+- **What:** 380 by 110 px: task name, clock, dots, buttons and bar. Notes and preset names slide out from under it. Dragged taller it becomes the distraction-free layout; dragged smaller it drops the least useful things first. No Chime button and no numbers, for now. [4.12]
+- **Why:** Nothing new to learn, and it holds only what you need during a session.
+- **Alternatives:** Keep the slim bar and its expanded section (D-117, D-118) in the new colors.
+- **Accepted exception (2026-12-22):** in the pop-out, the note icon turning blue is the only sign that there's a note, and the blue and the grey are almost equally bright (about 1.1:1). That goes against our rule that color is never the only signal (D-33, WCAG 1.4.1). Kept as designed: opening the note shows it, and on the main card the paper's edge shows too. Alternative: an empty page icon without a note, and lines on it with one.
+
+### D-158 Keys work on every page
+- **What:** Space, S, E, T, N (notes) and D (distraction-free) work everywhere; E, T and N go to Today first. E now opens presets instead of editing the time. Esc closes what's on top, one thing at a time. The guards in D-75 stay, and the switch in Settings turns off all six (D-76). Keys are listed in Settings and in tooltips. [4.10]
+- **Why:** The timer runs whatever page you're on.
+- **Alternatives:** The Timer page only (D-75).
+
+### D-159 No footer; the streak is in History, with a reminder until the day's first session
+- **What:** Today's total is in the page's header and beside Today in the sidebar. The streak is in History, from 2 days up. Until a session dated today is saved, Today and History say "3 days in a row. Focus today to keep it going." [4.6, 4.13]
+- **Why:** It nudges you once, then gets out of the way.
+- **Alternatives:** Keep Today, Streak and the keys in a footer (D-137).
+
+### D-160 In a narrow window the sidebar slides over the page
+- **What:** Under 796 px wide it tucks behind a button at the top left. Down to 320 px, nothing scrolls sideways. [4.14]
+- **Why:** The card gets the room, and tags need their names.
+- **Alternatives:** The strip of icons (D-56).
+
+### D-161 The 44 px rule is for touchscreens
+- **What:** On a touchscreen (`pointer: coarse`) every control has a press area of at least 44 px. With a mouse, rows can be shorter: 37 px in the sidebar, 42 px in lists. [3.3]
+- **Why:** The rule is about fingers. WCAG 2.2 asks for 24 px at level AA (2.5.8); 44 px is level AAA (2.5.5).
+- **Alternatives:** 44 px everywhere, which makes the sidebar and every list longer.
+
+### D-162 One quiet line says when something is wrong or empty
+- **What:** It's always in the same place: under the card on Today, under the title on other pages. Where trying again can help, it has a Try again button. A change that can't be saved goes back, and the message at the bottom says so. Empty pages get one line too, and there's no welcome tour. The timer works in every one of these. [4.13]
+- **Why:** One place to look, and nothing shifts.
+- **Alternatives:** "Not saving" in the sidebar (D-85); boxed notices (D-134); a message beside each control (D-105).
+
+### D-163 When this tab doesn't have the timer, the card says so
+- **What:** Open in another tab, out of date, or waiting for an update: the message and its button take the timer's place on the card. The lock, the handover and the checks behind it don't change (D-81, D-88, D-89, D-95), apart from what the handover carries (D-89). [4.15]
+- **Why:** The rest of the page keeps working around it.
+- **Alternatives:** A page of its own for the notice.
+
+### D-164 New addresses
+- **What:** `/` is Today, `/history`, `/tag/ID`, `/settings`, `/privacy`. `/stats` goes to `/history`, and `/tags` goes to `/`. [4.17]
+- **Why:** Old bookmarks keep working.
+- **Alternatives:** Keep the old addresses under new page names.
+
+### D-165 New colors and type
+- **What:** White and dark grey pages, blue for focus, green for breaks, amber and teal for the two page icons. The clock is 60 px semibold on the card. Every text pair passes 4.5:1 and every progress, outline and greyed-out pair passes 3:1, in both themes. Quiet text is the one exception (D-156). [3.1, 3.2]
+- **Why:** The card needs a page that's quieter than it is.
+- **Alternatives:** Keep the D-79 palette.
+
+### D-166 The account screens are designed before phase 3 builds them
+- **What:** Signed out, waking up, beta is full, adding a device's sessions, account settings, deleting an account, and privacy. They belong to phase 3's slices, not the redesign's. [4.16]
+- **Why:** So nothing has to be made up while building sign-in and sync.
+- **Alternatives:** Design them as phase 3 reaches them.
+
+### D-167 Task names and notes are stored like everything else, for now
+- **What:** Names and notes go into the database as typed, with no encryption of our own. Azure SQL's built-in encryption (on by default) covers the database files and backups. The privacy page says that names and notes are stored as you type them. They never go in logs, error reports, console warnings or notifications.
+- **Why:** Nothing extra to build, and no key to look after or lose. Until the app is public, the only names and notes in it are mine.
+- **Alternatives:** The API encrypts both before storing them, with a key in Key Vault that only its managed identity can use, so a copy of the database alone doesn't show them (stronger; more code, and losing the key loses every name and note). Keep notes on the device and don't sync them (names would still be in the cloud, notes wouldn't reach other devices, and signing out would erase them, D-18).
+- **Known gap:** anyone who can query the database, or gets an exported copy, can read names and notes, and they can say who someone is. D-22 no longer holds for them.
+- **Revisit:** at the start of phase 4, before the app is public. Key Vault arrives then, and mine would be the only data to convert. Encryption in the API would also need a keyed fingerprint of each task name, because the server matches living notes by name.
+
+### D-168 Export waits for phase 3, and there's no Import
+- **What:** Export is built in phase 3, as already planned (D-21), behind the emailed code (D-05). Import isn't built at all. This changes the handoff: slice R9 leaves both out, and until phase 3 the Your data section says only "Saved in this browser" and "Clearing your browser's data erases it.", with no buttons. [4.8, 4.16]
+- **Why:** Import would only be useful until accounts exist: after that, sessions come from the server, and a device's own sessions are added at the first sign-in (D-142). Export matters once other people's data is stored, and most of it would be redone in phase 3, when the data comes from the server.
+- **Alternatives:** Build both in R9 (a backup sooner, but Import needs its own rules for clashing tags, limits and notes, and would then be deleted); build only Export in R9 (a safety copy with no button to load it back).
+- **Known limitation:** until sync works, the browser holds the only copy of the sessions (D-83). A Console snippet saves a copy to a file before R1 changes the database.
+
+### D-169 Small rules the design leaves open: focus, tucked tags, short sessions without a name, plain text
+- **What:**
+  - **Keyboard focus:** after a delete it goes to the next item in that list, else the previous one, else the page's title. After Undo it goes to what came back. After picking a preset in the panel it stays on that preset's name, because the panel stays open. In the pop-out, where the names close, it goes to the main button.
+  - **Tucked-away tags (D-154):** "unused for a month" means no session in the last 30 days. A tag with no sessions counts from when it was last changed, so a new one doesn't tuck away at once.
+  - **A session under 15 minutes with no task name:** the session isn't saved, but its note stays on the card. With a name, the note stays with the task (D-147).
+  - **Free text:** task names and notes are always shown as plain text, never as HTML. The API lets an edit change only a session's name, tag, note and deleted flag, and refuses anything else (D-148).
+- **Why:** Neither the design nor the spec covered these. Without them, someone on a keyboard or a screen reader loses their place after a delete, a tag vanishes the moment it's added, a note is lost with a stopped session, and a note could carry a script. The API can't trust that a changed session came from our own app.
+- **Alternatives:** Settle each one in the slice that meets it (they'd be decided while coding).

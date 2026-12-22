@@ -19,3 +19,6 @@
 *.ttf   binary
 *.otf   binary
 *.eot   binary
+
+# The redesign's reference files: GitHub leaves them out of the repo's languages.
+design/** linguist-documentation
