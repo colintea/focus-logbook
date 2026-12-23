@@ -592,6 +592,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Switch at any time, with changes applying from the next run (more flexible; editing or deleting the preset in use mid-run becomes possible); hide the chip row during a run (calmer, but the timer moves).
 - **Refined in the PR #10 review (2026-12-11):** saving the selected preset always applies like a switch, even when only the name changed, so a pending one-off edit is dropped. One rule ("saving the selected preset resets the ready timer to it") rather than keeping the one-off edit unless the length it overrides changed (more natural, more rules and tests); it only matters if you edit the time and then open the preset editor before starting. Switching to the preset already selected, or saving an edit that changes nothing, changes nothing.
 - **Changed by D-150 (redesign):** presets change only before a session, no longer while a break is on offer. The preset's name fades out instead of being greyed out with a reason. The timer logic still refuses other changes.
+- **Changed by D-177:** changing or deleting the preset in use keeps a length set for just this once. Only picking a preset drops it.
 
 ### D-91 Preset rules; Pomodoro has a fixed ID on every device
 - **What:** Up to **8** presets. Names are 1–24 characters after removing spaces at the ends, and unique ignoring upper and lower case (one comparison function, which tags reuse in slice 9). Lengths as in spec 3.3. Any preset can be edited or deleted, except the last one. The default **Pomodoro** has the fixed ID `33388577-12b5-4dfb-988c-96b3f9950429` on every device. It is added once, in the database upgrade step that creates the `presets` store (D-85), never "if missing", so a deleted Pomodoro stays deleted; otherwise it is an ordinary preset. Presets are stored in the spec 10.1 shape; a deleted one is kept with its deleted flag set (a tombstone), hidden, and not counted toward the limit or the name check. Presets are listed in the order they were added. Presets read from storage are untrusted (spec 9): each is checked with the same rules, one that fails is left out with a console warning that names the check (never the record), and if none pass, Pomodoro is used and saved again. Built in slice 8a.
@@ -600,6 +601,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Refined in the PR #10 review (2026-12-11):** a preset record that fails its checks stays in storage, hidden, not counted toward the limit or the name check, with a console warning at each load; it isn't deleted like a broken timer record (D-87). The one exception: when no preset in use passes, the Pomodoro put back (above) is saved under its fixed ID, so it replaces a broken Pomodoro record; other failing records stay. A preset is your own data, not short-lived timer state: a later version may be able to read a record this one can't (for example after a range changes), and a deletion can't be undone. If presets can't be read at all, Pomodoro is used in memory and isn't saved, so stored presets are never overwritten. Names are compared after Unicode normalization (NFC), ignoring case; accented letters count as different letters; length is counted in Unicode characters (code points), so some emoji count as more than one. Alternative: delete a failing record (quieter, can't be undone).
 - **Phase 3 note:** the Pomodoro a device adds by itself must never upload as a change. Otherwise a new device could overwrite an edit made on another device, because its local "updated at" isn't a real change; the server's copy wins for it.
 - **Changed by D-151 (redesign):** 12 presets.
+- **Extended by D-177:** what the panel shows while presets can't be read, and what the saved timer keeps then.
 
 ### D-92 Preset editor: new, edit and delete
 - **Superseded by D-150, D-151 and D-152.**
@@ -1119,7 +1121,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Alternatives:** B, Stage: a centered clock with the room changing around it. C, Day: sessions land on a timeline of the day, colored by tag.
 - **Not drawn yet** (to be designed before the slice that needs it): the tab running the timer goes out of date (D-85, D-95); the tag pill and its list while tags can't be read (D-106); Settings while settings can't be read (D-114); a tag's streak at risk (D-131); a session dated after today (D-127); entering a new address for Change email (D-05, phase 3).
 - **Drawn since:** the first two of these, the tab running the timer going out of date and the tag and its list while tags can't be read (D-170).
-- **Also changes the handoff:** when "Start a session" and "Work on this again" are hidden (D-172), and what the task name's field does on Enter, on Esc and when a session ends (D-174).
+- **Also changes the handoff:** when "Start a session" and "Work on this again" are hidden (D-172), what the task name's field does on Enter, on Esc and when a session ends (D-174), and what happens to a preset change that can't be saved (D-177).
 
 ### D-146 The name becomes Wellspent
 - **What:** Wellspent, as in time well spent. Only words on screen change. The repo (`focus-logbook`), the database (`logbook`) and the names of storage keys, locks and channels stay, because a renamed database would leave everyone's sessions behind. The name is kept in one place in the code. The sign-in tenant's name and domain count as words on screen (D-141).
@@ -1155,17 +1157,20 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **What:** The preset's name is on the card. Clicking it, or E, slides the presets out from under it: their names in a row, the four numbers of the one in use, and a strip that shows one round. Changes count right away. A number outside its range is held to the nearest limit when you leave the field. Clicking the clock sets one session or one break, "Just this once", in the ranges of spec 3.3. [4.3]
 - **Why:** You pick a preset right as you start, and it works the way notes do.
 - **Alternatives:** Presets as rows in Settings; buttons above the card; a page where each preset reads like a sentence; a page where presets share a timeline.
+- **Extended by D-177:** "Just this once", new presets, focus, and presets that can't be saved or read.
 
 ### D-151 Up to 12 presets, in your own order
 - **What:** 12 instead of 8. Drag a name to move it, or Alt with the arrow keys. The order is saved and syncs. At 12 the plus goes away. Pomodoro keeps its fixed ID and its rules (D-91).
 - **Why:** 12 names fit in three rows, which is where it starts to feel crowded.
 - **Alternatives:** 8, in the order they were added; no limit.
+- **Extended by D-177:** dragging on a touchscreen, and what is read out after a move.
 
 ### D-152 Deleting happens at once, with Undo
 - **What:** Tags, presets and sessions go right away, with a message and Undo. Undo puts back only that one thing. Two things still ask first, because they can't be undone: deleting an account, and deleting a device's sessions at the first sign-in. [4.11]
 - **Changes the handoff (2026-12-22):** the message still shows for 7 seconds, but the countdown pauses while the pointer or keyboard focus is on it, and Ctrl+Z (Cmd+Z) keeps working after it has gone, until your next change. This also covers Undo after an early stop (D-149) and after moving a session off a tag's page. Nothing looks different.
 - **Why:** Faster than asking, and tombstones (D-16) already make it possible. For a deleted session, Undo is the only way back, and 7 seconds is too short for some people: WCAG 2.2.1 (level A) says a time limit must be possible to extend or avoid.
 - **Alternatives:** Ask first, with the safe answer focused; a fixed 7 seconds, as first designed.
+- **Extended by D-177:** what Undo brings back for a preset after other changes.
 
 ### D-153 History replaces Stats
 - **What:** A sentence (this week, the streak), the last 7 days, a grid of half a year with arrows that also move the list below, one line with this year's time, its sessions and the longest streak, then every session by day. Gone from the page on purpose: This month, All time, the completion rate, the full-year view, the legend and the weekday labels. How each session ended is still stored, so a completion rate can come back. [4.6]
@@ -1221,6 +1226,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Alternatives:** "Not saving" in the sidebar (D-85); boxed notices (D-134); a message beside each control (D-105).
 - **Changed by D-170:** in the tab running the timer, once it's out of date, one line takes the place of every other, and changes to names, notes and presets are kept for Use here instead of going back.
 - **Extended by D-176:** which line shows when several apply, what each one means, and what Try again does.
+- **Changed by D-177:** a preset change that can't be saved doesn't go back. It waits with the timer.
 
 ### D-163 When this tab doesn't have the timer, the card says so
 - **What:** Open in another tab, out of date, or waiting for an update: the message and its button take the timer's place on the card. The lock, the handover and the checks behind it don't change (D-81, D-88, D-89, D-95), apart from what the handover carries (D-89). [4.15]
@@ -1264,6 +1270,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Why:** Neither the design nor the spec covered these. Without them, someone on a keyboard or a screen reader loses their place after a delete, a tag vanishes the moment it's added, a note is lost with a stopped session, and a note could carry a script. The API can't trust that a changed session came from our own app.
 - **Alternatives:** Settle each one in the slice that meets it (they'd be decided while coding).
 - **Changed by D-171:** a tag that was changed in the last 30 days doesn't tuck away either, whatever its sessions.
+- **Changed by D-177:** after picking or deleting a preset, or Undo of that, focus goes to the main button.
 
 ### D-170 The tab with the timer goes out of date, and tags that can't be read
 - **What:** The last two screens slice R4 was waiting for. [4.7, 4.13, 4.15]
@@ -1325,6 +1332,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Known limitations:** the task name stays in an emptied note's record (spec 15, question 5). The dots can be short that day, so the long break comes later, and you pick your preset and tag again.
 - **Found by:** slice R1 planning, running D-172 against the code. The same path also overwrote a changed Pomodoro, and never saved a session finished in that tab.
 - **Built in:** the note's record and the hand-over in R1; emptying and deleting notes in R6. Reaches the repo with R2's docs commit.
+- **Changed by D-177:** nothing can be added in a tab that couldn't read the presets. One that was handed changed presets still passes them on.
 
 ### D-174 The task name while you type it, and Undo after an hour
 - **What:** Three rules the card needed (slice R3a).
@@ -1378,5 +1386,30 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Why:** The list, the totals, History and other tabs all count the same saved sessions, so a number never covers something a closed tab would lose. For the timer: "I couldn't read it" isn't "there is nothing" (D-172), and one typed letter used to replace a session still running in storage. The order puts first what you would lose by closing the tab.
 - **Alternatives:** Show an unsaved session right away, as in the picture (then the total can go down after a reload). For the timer: leave it as built since slice 7b (simpler, and loses the session), or wait until it can be read (then the new session isn't saved either).
 - **Known limitation:** a name, tag or preset you change before that first Start is lost if you reload first.
+- **Known limitation (PR #31 review):** only the first page that waits for an older tab says "Close other Wellspent tabs to finish updating", because the browser tells only that one. A page loaded after it says "Loading your sessions", or offers Use here if another tab has the timer. It still carries on by itself. It takes a tab from before slice 7a, since every later build steps aside.
+- **As built (PR #31 review):**
+  - After the browser cleared the database, Try again also saves the tag on the card, unless a tag with its ID is stored there, a deleted one included.
+  - A line about saving also goes when nothing is left to save, as when the saved timer comes onto the card.
 - **Found by:** slice R4 planning, with a rough build in Chrome. A try that failed at once showed "Saving" for 1 ms, and one that worked put a length you had just set back to the preset's.
 - **Built in:** R4. Reaches the repo with R4's docs commit.
+
+### D-177 Presets: what can't be saved or read, where focus goes, and what Undo brings back
+- **What:** The rules slice R5 needed where the documents disagreed or said nothing.
+  - **A preset change that can't be saved** stays, and waits for the next timer step or Try again. The line under the card says "Your sessions aren't being saved right now." (D-176). This changes the handoff (4.11), for presets only.
+  - **Presets that can't be read:** the panel is one line, "Presets can't be changed right now.", like the tag list (D-170). The timer runs on a stand-in Pomodoro, and "Just this once" still works. The stand-in is never saved, and the saved timer keeps naming the preset that was in use.
+  - **Keyboard focus** goes to the main button after picking or deleting a preset, after Undo of that, and after a drag. So the next Space starts. This changes D-169.
+  - **Undo after Delete** puts the preset back in its place. It's in use again only if it was, no other preset was picked since, and no session has started since. The same idea as for a tag (spec 3.6).
+- **Stated defaults in the R5 plan:**
+  - **A new preset nobody touched** is never saved or handed over, so a reload or Use here drops it. The first change makes it yours, and so does Start.
+  - **"Just this once"** stays when the preset in use is changed or deleted, and after a Stop under 15 minutes, because that session didn't finish. It ends when the session finishes, after an hour on pause, when you pick a preset, or when you type the preset's own length.
+  - **In every field here,** Enter keeps and Esc puts back what was there before, as in the task name (D-174). A preset's name is saved as you type it, but never while it's empty or taken.
+  - **A name taken since the delete:** the preset comes back as "Short 2". Undo of a preset works on every page and stays on it.
+  - **On a touchscreen,** hold a name for 0.4 seconds, then drag. Moving sooner scrolls the page. The order is saved once, on letting go, and Esc puts it back.
+  - **Read out:** picks, moves ("Short, 2 of 4"), E opening or closing the panel, and the number after minus or plus.
+  - **A minus or plus at its limit** keeps focus, and Space there does nothing.
+  - **Tooltips on the names:** the whole name, only when it's cut short. On the one in use, "Click to rename, or drag to reorder", gone while the cursor is in it.
+- **Why:** Presets are saved in one transaction with the timer (D-93), and R4 already saves them with Try again (D-176), so taking one back would need a second way of saving. For focus: the name of the preset in use is a text field, so with D-169 the next Space or E was typed into the name. For presets that can't be read: "I couldn't read it" isn't "there is nothing" (D-172).
+- **Alternatives:** For saving: put the change back with "Couldn't save that. Try again.", as in the handoff (then presets could never change in a tab without a database). For reading: let the panel work on the stand-in (its changes are lost when the real presets are back). For focus: keep it on the name; or make the name a field only when it's pressed. For Undo: always put it back in use, as in the prototype.
+- **Known limitations:** With all site data blocked, presets can never be read, so none can be added. On a Mac, Option with Left or Right moves the preset, so it doesn't jump by a word in its name.
+- **Found by:** slice R5 planning, with a rough build in Chrome. It also found two bugs on `main`, there since slice 8a. While presets can't be read but saving works, the first change on the card saves the timer with Pomodoro as the preset in use, and changing the stand-in saves it over the real Pomodoro.
+- **Built in:** R5. Reaches the repo with R5's docs commit.

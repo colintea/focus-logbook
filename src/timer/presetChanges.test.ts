@@ -53,10 +53,10 @@ const view = (state: TimerState, now: number) => viewTimer(state, ctx(now))
 
 const READING: PresetDraft = { name: 'Reading', focusMinutes: 40, shortBreakMinutes: 8, longBreakMinutes: 20, longBreakAfter: 3 }
 
-/** Completes `count` focus sessions from at(0), skipping the short breaks between them; the last break is left on offer. */
-function sessionsDone(state: TimerState, count: number): { state: TimerState; now: number } {
+/** Completes `count` focus sessions from `from`, skipping the short breaks between them; the last break is left on offer. */
+function sessionsDone(state: TimerState, count: number, from = at(0)): { state: TimerState; now: number } {
   let current = state
-  let now = at(0)
+  let now = from
   for (let i = 0; i < count; i += 1) {
     if (current.timer.mode !== 'focus') {
       current = ok(skipBreak(current, ctx(now)))
@@ -68,7 +68,13 @@ function sessionsDone(state: TimerState, count: number): { state: TimerState; no
   return { state: current, now }
 }
 
-/** Each state where a run is under way, with the time it was reached and the words that refuse a preset change there. */
+/** The same with the last break skipped too: before a focus session, when presets can change (D-150). */
+function readyAfter(state: TimerState, count: number): { state: TimerState; now: number } {
+  const done = sessionsDone(state, count)
+  return { state: ok(skipBreak(done.state, ctx(done.now))), now: done.now }
+}
+
+/** Each state where presets can't change (W1), with the time it was reached and the words that refuse a preset change there. */
 function underWay(): readonly [string, TimerState, number, string][] {
   const ready = createTimerState(POMODORO_AND_DEEP_WORK)
   const running = ok(startTimer(ready, ctx(at(0))))
@@ -79,12 +85,13 @@ function underWay(): readonly [string, TimerState, number, string][] {
   return [
     ['a running focus session', running, at(1), PRESET_WORDS.focusUnderWay],
     ['a paused focus session', paused, at(6), PRESET_WORDS.focusUnderWay],
+    ['a break on offer', offered, at(20.5), PRESET_WORDS.breakUnderWay],
     ['a running break', onBreak, at(21.5), PRESET_WORDS.breakUnderWay],
     ['a paused break', breakPaused, at(23), PRESET_WORDS.breakUnderWay],
   ]
 }
 
-describe('changing presets only when no run is under way (D-90)', () => {
+describe('changing presets only before a focus session (W1; D-90, D-150)', () => {
   it('words the refusals as D-90 does', () => {
     expect(PRESET_WORDS.focusUnderWay).toBe('Stop or finish the session to change presets.')
     expect(PRESET_WORDS.breakUnderWay).toBe('Skip or finish the break to change presets.')
@@ -109,14 +116,17 @@ describe('changing presets only when no run is under way (D-90)', () => {
     expect(ok(deletePreset(ready, DEEP_WORK.id, ctx(at(0)))).presets[1].deleted).toBe(true)
   })
 
-  it('allows them when a break is on offer', () => {
+  it('allows them again once the break on offer is skipped, or over', () => {
     const offered = stopFocus(ok(startTimer(createTimerState(POMODORO_AND_DEEP_WORK), ctx(at(0)))), ctx(at(20))).state
     expect(offered.timer).toMatchObject({ mode: 'short_break', countdown: { status: 'idle' } })
-    expect(presetChangeRefusal(offered)).toBeNull()
-    expect(ok(switchPreset(offered, DEEP_WORK.id, ctx(at(21)))).presetId).toBe(DEEP_WORK.id)
-    expect(ok(addPreset(offered, READING, ctx(at(21)))).presetId).toBe(NEW_ID)
-    expect(ok(editPreset(offered, POMODORO_ID, { ...POMODORO_PRESET, shortBreakMinutes: 7 }, ctx(at(21)))).preset.shortBreakMinutes).toBe(7)
-    expect(ok(deletePreset(offered, DEEP_WORK.id, ctx(at(21)))).presets[1].deleted).toBe(true)
+    const over = advanceTimer(ok(startTimer(offered, ctx(at(20)))), ctx(at(25))).state
+    for (const ready of [ok(skipBreak(offered, ctx(at(20)))), over]) {
+      expect(presetChangeRefusal(ready)).toBeNull()
+      expect(ok(switchPreset(ready, DEEP_WORK.id, ctx(at(26)))).presetId).toBe(DEEP_WORK.id)
+      expect(ok(addPreset(ready, READING, ctx(at(26)))).presetId).toBe(NEW_ID)
+      expect(ok(editPreset(ready, POMODORO_ID, { ...POMODORO_PRESET, shortBreakMinutes: 7 }, ctx(at(26)))).preset.shortBreakMinutes).toBe(7)
+      expect(ok(deletePreset(ready, DEEP_WORK.id, ctx(at(26)))).presets[1].deleted).toBe(true)
+    }
   })
 
   it('refuses a change once the run has ended meanwhile, as every action does', () => {
@@ -141,35 +151,42 @@ describe('switchPreset (D-90)', () => {
     expect(view(ok(switchPreset(edited, DEEP_WORK.id, ctx(at(0)))), at(0)).plannedMinutes).toBe(50)
   })
 
-  it('keeps the dots: 3 done with a long break after 4, switched to a preset with 2, offers the long break and shows 2 dots', () => {
-    const three = sessionsDone(createTimerState(POMODORO_AND_DEEP_WORK), 3)
-    expect(view(three.state, three.now)).toMatchObject({ mode: 'short_break', status: 'idle', plannedMinutes: 5, dots: 3 })
+  it('keeps the dots: 3 done with a long break after 4, switched to a preset with 2, shows 2 dots, and the next session offers the long break', () => {
+    const three = readyAfter(createTimerState(POMODORO_AND_DEEP_WORK), 3)
+    expect(view(three.state, three.now)).toMatchObject({ mode: 'focus', status: 'idle', dots: 3 })
 
     const switched = ok(switchPreset(three.state, DEEP_WORK.id, ctx(three.now)))
     expect(switched.cycle).toEqual(three.state.cycle)
-    expect(view(switched, three.now)).toMatchObject({ mode: 'long_break', status: 'idle', plannedMinutes: 20, dots: 2 })
+    expect(view(switched, three.now)).toMatchObject({ mode: 'focus', status: 'idle', plannedMinutes: 50, dots: 2 })
+    const next = sessionsDone(switched, 1, three.now)
+    expect(view(next.state, next.now)).toMatchObject({ mode: 'long_break', status: 'idle', plannedMinutes: 20, dots: 2 })
   })
 
-  it('keeps the count, so switching back offers the short break and shows the 3 dots again', () => {
-    const three = sessionsDone(createTimerState(POMODORO_AND_DEEP_WORK), 3)
-    const there = ok(switchPreset(three.state, DEEP_WORK.id, ctx(three.now)))
-    const back = ok(switchPreset(there, POMODORO_ID, ctx(three.now)))
-    expect(view(back, three.now)).toMatchObject({ mode: 'short_break', plannedMinutes: 5, dots: 3 })
+  it('keeps the count, so switching back shows the dots again, and the next session offers the break it would have', () => {
+    const two = readyAfter(createTimerState(POMODORO_AND_DEEP_WORK), 2)
+    const there = ok(switchPreset(two.state, DEEP_WORK.id, ctx(two.now)))
+    const back = ok(switchPreset(there, POMODORO_ID, ctx(two.now)))
+    expect(view(back, two.now)).toMatchObject({ mode: 'focus', plannedMinutes: 25, dots: 2 })
+    const next = sessionsDone(back, 1, two.now)
+    expect(view(next.state, next.now)).toMatchObject({ mode: 'short_break', plannedMinutes: 5, dots: 3 })
   })
 
-  it('works out a long break on offer again as a short one under a larger "long break after"', () => {
+  it('a session that would have earned the long break offers a short one under a larger "long break after"', () => {
     const presets = [presetRecord(DEEP_WORK.id, 'Deep work', DEEP_WORK_LENGTHS, 0), presetRecord(POMODORO_ID, 'Pomodoro', POMODORO, 1)]
-    const two = sessionsDone(createTimerState(presets), 2)
-    expect(view(two.state, two.now)).toMatchObject({ mode: 'long_break', plannedMinutes: 20, dots: 2 })
+    const one = readyAfter(createTimerState(presets), 1)
+    const stayed = sessionsDone(one.state, 1, one.now)
+    expect(view(stayed.state, stayed.now)).toMatchObject({ mode: 'long_break', plannedMinutes: 20, dots: 2 })
 
-    const switched = ok(switchPreset(two.state, POMODORO_ID, ctx(two.now)))
-    expect(view(switched, two.now)).toMatchObject({ mode: 'short_break', plannedMinutes: 5, dots: 2 })
+    const switched = sessionsDone(ok(switchPreset(one.state, POMODORO_ID, ctx(one.now))), 1, one.now)
+    expect(view(switched.state, switched.now)).toMatchObject({ mode: 'short_break', plannedMinutes: 5, dots: 2 })
   })
 
-  it('changes nothing when switching to the preset already selected', () => {
-    const edited = ok(setPlannedMinutes(createTimerState(POMODORO_AND_DEEP_WORK), 90, ctx(at(0))))
-    const step = switchPreset(edited, POMODORO_ID, ctx(at(0)))
-    expect(step).toEqual({ state: edited, ended: null, error: null })
+  it('picking the preset already in use changes nothing but a one-off length, which it ends (O3)', () => {
+    const ready = createTimerState(POMODORO_AND_DEEP_WORK)
+    expect(switchPreset(ready, POMODORO_ID, ctx(at(0)))).toEqual({ state: ready, ended: null, error: null })
+
+    const edited = ok(setPlannedMinutes(ready, 90, ctx(at(0))))
+    expect(ok(switchPreset(edited, POMODORO_ID, ctx(at(0))))).toEqual(ready)
   })
 
   it('refuses a preset that is not in use: missing or deleted', () => {
@@ -189,8 +206,8 @@ describe('switchPreset (D-90)', () => {
 
 describe('addPreset (D-90, D-91)', () => {
   it('adds the preset last, with the ID from the context and the times now, and selects it', () => {
-    const offered = stopFocus(ok(startTimer(createTimerState(POMODORO_AND_DEEP_WORK), ctx(at(0)))), ctx(at(20))).state
-    const added = ok(addPreset(offered, { ...READING, name: '  Reading  ' }, ctx(at(21) + 500)))
+    const one = readyAfter(createTimerState(POMODORO_AND_DEEP_WORK), 1)
+    const added = ok(addPreset(one.state, { ...READING, name: '  Reading  ' }, ctx(at(26) + 500)))
 
     expect(added.presets).toEqual([
       POMODORO_PRESET,
@@ -203,14 +220,16 @@ describe('addPreset (D-90, D-91)', () => {
         longBreakMinutes: 20,
         longBreakAfter: 3,
         deleted: false,
-        order: Date.parse('2026-12-10T14:21:00.000Z') / 1000,
-        createdAt: '2026-12-10T14:21:00.000Z',
-        updatedAt: '2026-12-10T14:21:00.000Z',
+        order: Date.parse('2026-12-10T14:26:00.000Z') / 1000,
+        createdAt: '2026-12-10T14:26:00.000Z',
+        updatedAt: '2026-12-10T14:26:00.000Z',
       },
     ])
     expect(added.presetId).toBe(NEW_ID)
-    // The break on offer is worked out again with the new preset.
-    expect(view(added, at(21))).toMatchObject({ mode: 'short_break', status: 'idle', plannedMinutes: 8, dots: 1 })
+    // The session on offer has its length, and the break after it too.
+    expect(view(added, at(26))).toMatchObject({ mode: 'focus', status: 'idle', plannedMinutes: 40, dots: 1 })
+    const next = sessionsDone(added, 1, at(27))
+    expect(view(next.state, next.now)).toMatchObject({ mode: 'short_break', status: 'idle', plannedMinutes: 8, dots: 2 })
   })
 
   it('refuses a name that clashes, ignoring case, or breaks a rule, with the first message in the editor', () => {
@@ -243,7 +262,7 @@ describe('addPreset (D-90, D-91)', () => {
     }
     expect(presetsInUse(state.presets)).toHaveLength(12)
     refused(state, addPreset(state, { ...READING, name: 'Preset 13' }, ctx(at(13), nextId)), PRESET_WORDS.tooMany)
-    expect(PRESET_WORDS.tooMany).toBe('You can have up to 8 presets.')
+    expect(PRESET_WORDS.tooMany).toBe('You can have up to 12 presets.')
 
     const fewer = ok(deletePreset(state, POMODORO_ID, ctx(at(14))))
     expect(fewer.presets).toHaveLength(12)
@@ -265,19 +284,26 @@ describe('addPreset (D-90, D-91)', () => {
 })
 
 describe('editPreset (D-90, D-91)', () => {
-  it('editing the selected preset applies like a switch: the run on offer takes the new length, a one-off edit is dropped', () => {
-    const edited = ok(setPlannedMinutes(createTimerState(POMODORO_AND_DEEP_WORK), 90, ctx(at(0))))
-    const saved = ok(editPreset(edited, POMODORO_ID, { ...POMODORO_PRESET, name: 'Classic', focusMinutes: 30 }, ctx(at(1))))
-
+  it('editing the selected preset: the run on offer takes the new length; a one-off one stays, and the runs after it take the new one (O2)', () => {
+    const ready = createTimerState(POMODORO_AND_DEEP_WORK)
+    const draft = { ...POMODORO_PRESET, name: 'Classic', focusMinutes: 30 }
+    const saved = ok(editPreset(ready, POMODORO_ID, draft, ctx(at(1))))
     expect(saved.presets[0]).toEqual({ ...POMODORO_PRESET, name: 'Classic', focusMinutes: 30, updatedAt: '2026-12-10T14:01:00.000Z' })
     expect(saved).toMatchObject({ presetId: POMODORO_ID, preset: { ...POMODORO, focusMinutes: 30 } })
     expect(view(saved, at(1)).plannedMinutes).toBe(30)
+
+    const edited = ok(editPreset(ok(setPlannedMinutes(ready, 90, ctx(at(0)))), POMODORO_ID, draft, ctx(at(1))))
+    expect(edited).toMatchObject({ presets: saved.presets, preset: { ...POMODORO, focusMinutes: 30 } })
+    expect(view(edited, at(1)).plannedMinutes).toBe(90)
+    const after = readyAfter(edited, 1)
+    expect(view(after.state, after.now)).toMatchObject({ mode: 'focus', plannedMinutes: 30 })
   })
 
-  it('editing the selected preset with a break on offer works the break out again', () => {
-    const three = sessionsDone(createTimerState(POMODORO_AND_DEEP_WORK), 3)
-    const saved = ok(editPreset(three.state, POMODORO_ID, { ...POMODORO_PRESET, longBreakAfter: 3 }, ctx(three.now)))
-    expect(view(saved, three.now)).toMatchObject({ mode: 'long_break', plannedMinutes: 15, dots: 3 })
+  it('a changed "long break after" counts for the break the next session earns', () => {
+    const two = readyAfter(createTimerState(POMODORO_AND_DEEP_WORK), 2)
+    const saved = ok(editPreset(two.state, POMODORO_ID, { ...POMODORO_PRESET, longBreakAfter: 3 }, ctx(two.now)))
+    const next = sessionsDone(saved, 1, two.now)
+    expect(view(next.state, next.now)).toMatchObject({ mode: 'long_break', plannedMinutes: 15, dots: 3 })
   })
 
   it('editing another preset leaves the selection and the run on offer as they are', () => {
@@ -324,12 +350,15 @@ describe('deletePreset (D-90, D-91)', () => {
     refused(oneLeft, deletePreset(oneLeft, DEEP_WORK.id, ctx(at(1))), PRESET_WORDS.onlyPreset)
   })
 
-  it('deleting the selected preset selects the first remaining one, as a switch would', () => {
+  it('deleting the selected preset selects the first remaining one; a one-off length stays (D1, O2)', () => {
     const third: Preset = presetRecord(NEW_ID, 'Reading', { focusMinutes: 40, shortBreakMinutes: 8, longBreakMinutes: 20, longBreakAfter: 3 }, 2)
     const ready = createTimerState([POMODORO_PRESET, DEEP_WORK, third], third.id)
     const edited = ok(setPlannedMinutes(ready, 90, ctx(at(0))))
+    const oneOff = ok(deletePreset(edited, third.id, ctx(at(1))))
+    expect(oneOff).toMatchObject({ presetId: POMODORO_ID, preset: POMODORO })
+    expect(view(oneOff, at(1)).plannedMinutes).toBe(90)
 
-    const deleted = ok(deletePreset(edited, third.id, ctx(at(1))))
+    const deleted = ok(deletePreset(ready, third.id, ctx(at(1))))
     expect(deleted).toMatchObject({ presetId: POMODORO_ID, preset: POMODORO })
     expect(view(deleted, at(1)).plannedMinutes).toBe(25)
 
@@ -386,9 +415,11 @@ describe('movePreset (P5, D-151)', () => {
     expect(presets[0].name).toBe('B')
   })
 
-  it('works with a break on offer', () => {
-    const offered = stopFocus(ok(startTimer(createTimerState(LIST), ctx(at(0)))), ctx(at(40))).state
-    expect(names(ok(movePreset(offered, D.id, 0, ctx(at(41)))))).toBe('DABC')
+  it('works after a session, once its break is skipped, and keeps the dots', () => {
+    const one = readyAfter(createTimerState(LIST), 1)
+    const after = ok(movePreset(one.state, D.id, 0, ctx(one.now)))
+    expect(names(after)).toBe('DABC')
+    expect(view(after, one.now).dots).toBe(1)
   })
 
   it('moving it to where it already is changes nothing', () => {

@@ -27,11 +27,11 @@ function swallowNextClick(): void {
 }
 
 /**
- * The popover shell's part that every popover shares (D-78): `root`, a
- * popover="manual" element, is shown in the top layer before the first paint,
- * and a press outside it calls `onDismiss` and swallows the click it makes,
- * so the press does nothing else. The page renders the popover only while it
- * is open. The tag picker uses this alone, with its own keys (D-107).
+ * The tag picker's popover (D-78, D-107): `root`, a popover="manual" element,
+ * is shown in the top layer before the first paint, and a press outside it
+ * calls `onDismiss` and swallows the click it makes, so the press does nothing
+ * else. The page renders the popover only while it is open. Not for "Just this
+ * once", where that press does what it is on (D-177).
  */
 export function useTopLayerPopover(root: RefObject<HTMLElement | null>, onDismiss: () => void): void {
   const dismiss = useEffectEvent(() => onDismiss())

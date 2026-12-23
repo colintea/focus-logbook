@@ -52,7 +52,7 @@
 /*
  * The filter's pill (D-130). A tag chosen: a small soft pill, 28 px tall, fully rounded, with no outline:
  * primary text on the Lines color (D-101). It looks 28 px tall but takes a
- * press 44 px tall (::before), as in the edit popover (D-80). Its place, and
+ * press 44 px tall (::before; D-80). Its place, and
  * the picker's, are in StatsPage.css.
  *
  * A name wider than the line, a long one without spaces in a narrow window,
@@ -131,7 +131,7 @@
  * The picker: 248 px wide, or the window less 32 px, with the border-strong
  * outline, a 10 px radius and no shadow, like the other popovers (D-101). A
  * browser without anchor positioning keeps its own place for a popover: the
- * middle of the window, as the time popover does.
+ * middle of the window.
  */
 .tag-picker {
   width: min(15.5rem, 100% - var(--space-7));

@@ -22,7 +22,7 @@ import { DEEP_WORK, ONLY_POMODORO, POMODORO_AND_DEEP_WORK } from './testing/pres
 import { sessionOn } from './testing/sessions.ts'
 import { AZ_104, tagRecord, WRITING } from './testing/tags.ts'
 import { chimeToggleStep, chimeToggleView, popOutNumbers, presetSwitcherView } from './timer/popOut.ts'
-import { presetStep, runPresetCommand } from './timer/presetScreen.ts'
+import { panelStep, PANEL_CLOSED, PANEL_WORDS, presetButton, runPanelCommands } from './timer/presetPanel.ts'
 import { clockTimeIn } from './timer/localTime.ts'
 import { SETTINGS_WORDS } from './timer/settings.ts'
 import type { NotificationState } from './timer/alerts.ts'
@@ -66,8 +66,8 @@ function storeWithClock({ loaded = true } = {}) {
 /**
  * A started session log on a stand-in database that holds `todaySeconds` of
  * sessions on the date the timer shows, whose saves fail if `failSaves`, and whose
- * saved timer is `savedTimer`, and whose tags and setting records are `tags` and `settings`; with `failOpen`, the database can't be opened
- * at all; with `closeWith`, the connection then closes under the app for that
+ * saved timer is `savedTimer`, and whose tags and setting records are `tags` and `settings`; with `failPresets`, its presets can't
+ * be read; with `failOpen`, the database can't be opened at all; with `closeWith`, the connection then closes under the app for that
  * reason. With `tabs`, it runs on those tab fakes; otherwise uncoordinated.
  * With `sessions`, the database holds those instead of `todaySeconds`.
  */
@@ -76,6 +76,7 @@ async function startedLog(
   {
     todaySeconds = 0,
     failSaves = false,
+    failPresets = false,
     failOpen = false,
     closeWith = undefined as ClosedReason | undefined,
     savedTimer = undefined as unknown,
@@ -93,7 +94,12 @@ async function startedLog(
     },
     saveSessions: async () => undefined,
     readTimer: async () => savedTimer,
-    readPresets: async () => [...ONLY_POMODORO],
+    readPresets: async () => {
+      if (failPresets) {
+        throw new DOMException('The data is damaged.', 'DataError')
+      }
+      return [...ONLY_POMODORO]
+    },
     readTags: async () => [...tags],
     changeTags: async () => undefined,
     readSettings: async () => [...settings],
@@ -159,7 +165,7 @@ async function startedLog(
 /** Server-renders the whole shell at an address, on the given timer store and session log, with a stand-in pop-out if given. */
 function renderShell(location: string, store: TimerStore, log: SessionLog = openingLog(store), popOut?: Pick<PopOutControls, 'buttonShown' | 'open'>): string {
   const controls: PopOutControls | null =
-    popOut === undefined ? null : { ...popOut, toggle: () => undefined, isOpen: () => popOut.open, onPresetSwitch: () => () => undefined }
+    popOut === undefined ? null : { ...popOut, toggle: () => undefined, isOpen: () => popOut.open }
   return renderToString(
     <StaticRouter location={location}>
       <TimerStoreContext value={store}>
@@ -191,9 +197,20 @@ function shownLines(html: string): string[] {
   )
 }
 
-/** The line right after the card, or null without one there. */
+/** The presets' panel, right after the card (slice R5): up to its line under the strip and Delete, its last parts. */
+const PANEL = /<\/button><\/div><\/div><\/div>(<div id="presets" class="presets"(?:(?!<\/p>).)*<\/p>(?:<button type="button" class="presets-delete">Delete<\/button><\/div><\/div>|<\/div><\/div>|)<\/div><\/div><\/div>)/
+
+/** The preset's name on the card, or the presets under it. */
+const NO_PRESETS = /card-preset|class="presets"/
+
+/** The line right after the card and the presets under it, or null without one there. */
 function lineUnderCard(html: string): string | null {
-  return html.match(/<\/button><\/div><\/div><\/div><div class="trouble"><p class="trouble-words" tabindex="-1">([^<]*)<\/p>/)?.[1] ?? null
+  return html.match(new RegExp(`${PANEL.source}<div class="trouble"><p class="trouble-words" tabindex="-1">([^<]*)</p>`))?.[2] ?? null
+}
+
+/** The presets' panel (PresetPanel.tsx), or null without one under the card. */
+function presetsOf(html: string): string | null {
+  return html.match(PANEL)?.[1] ?? null
 }
 
 /** The message in the card's place: its title, a real heading, its text and its button's words in brackets; null without one. The whole of a page (renderShell) also holds it in a status region, once. */
@@ -312,7 +329,7 @@ describe('App', () => {
     expect(buttonsOf(html)).toEqual(['Start focus'])
     // During focus the tag pill is under the name, not Up next (D-101).
     expect(html).not.toContain('Up next')
-    expect(html).toMatch(/<div class="card-side"><input [^>]*\/><button type="button" class="card-tag has-tooltip"/)
+    expect(html).toMatch(/<div class="card-side"><input [^>]*\/><div class="card-choices"><button type="button" class="card-tag has-tooltip"/)
   })
 
   it('puts the quiet "Add a tag" pill under the name with no tag chosen: named "Add a tag", a timer control that opens a closed dialog (D-101, D-108)', () => {
@@ -344,97 +361,80 @@ describe('App', () => {
     expect(html.match(/AZ-104 study chosen/g)).toHaveLength(1)
   })
 
-  it('puts the preset chips above the timer, in a group labelled "Presets", with the selected one pressed (spec 6.1, D-97)', () => {
+  it('puts the preset’s name beside the tag, named "Preset: Pomodoro", with what it holds in its tooltip (C1 to C3)', () => {
     const html = renderTimerPage(storeWithClock().store)
-    const row = html.indexOf('<div class="preset-row" role="group" aria-label="Presets" data-timer-control="">')
-    expect(row).toBeGreaterThan(0)
-    expect(row).toBeLessThan(html.indexOf('<div class="card">'))
-    expect(html).toContain('aria-label="Pomodoro, 25 minute focus, 5 minute break" aria-pressed="true">Pomodoro · 25 / 5</button>')
-    expect(html).toContain('aria-label="New preset"')
-    // The editor is in the page only while it is open.
-    expect(html).not.toContain('preset-editor')
+    const button = html.match(/<\/button>(<button type="button" class="card-preset .*?<\/button>)<\/div><\/div><button type="button" class="card-clock/)?.[1]
+    expect(button).toMatch(
+      /^<button type="button" class="card-preset has-tooltip" data-shown="true" aria-label="Preset: Pomodoro" aria-expanded="false" aria-controls="presets" aria-describedby="card-preset-tooltip" data-timer-control="" data-preset-control="">/,
+    )
+    expect(button).toContain('<span class="card-preset-text">Pomodoro</span>')
+    expect(button).toContain('aria-hidden="true">Preset: 25 min focus, 5 min break, 15 min long break after 4 sessions (E)</span>')
   })
 
-  it('reads a preset switch out politely, from the timer’s status region: "Deep work selected", never as an alert (D-99)', () => {
+  it('it reads "Just this once" while such a length is set, and its tooltip has no "(E)" with the keys off (C2, C3)', async () => {
+    const timer = storeWithClock({ loaded: false })
+    const log = await startedLog(timer, { settings: [{ name: 'keyboardShortcuts', value: false, updatedAt: '2026-12-08T13:00:00.000Z' }] })
+    timer.store.editLength(40)
+    const html = renderTimerPage(timer.store, log)
+    expect(html).toContain('aria-label="Preset: Just this once"')
+    expect(html).toContain('<span class="card-preset-text">Just this once</span>')
+    expect(html).toContain(`aria-hidden="true">${presetButton(timer.store.getSnapshot().state, false).tooltip}</span>`)
+    expect(html).not.toContain('(E)')
+  })
+
+  it('once a session starts it is still there, but nothing can reach it; on a break it is gone (C1)', () => {
+    const { store, clock } = storeWithClock()
+    store.act('start')
+    expect(renderTimerPage(store)).toMatch(/class="card-preset has-tooltip" data-shown="false" inert=""/)
+    store.act('pause')
+    expect(renderTimerPage(store)).toMatch(/class="card-preset has-tooltip" data-shown="false" inert=""/)
+    store.act('resume')
+    clock.now += 25 * 60 * 1000
+    store.tick()
+    expect(renderTimerPage(store)).not.toContain('card-preset')
+  })
+
+  it('has the presets under the card, closed, where nothing in them can be focused or read out (P3)', () => {
+    const presets = presetsOf(renderTimerPage(storeWithClock().store))
+    expect(presets).toMatch(/^<div id="presets" class="presets" data-open="false" data-timer-control="" data-preset-control=""><div class="presets-roll" inert="">/)
+  })
+
+  it('in them: the one in use as a field, the others as buttons, a plus, the four numbers, and Delete, but not with one left (P4)', () => {
     const { store } = storeWithClock({ loaded: false })
     store.load(null, POMODORO_AND_DEEP_WORK)
-    const step = presetStep(null, { type: 'chip', presetId: DEEP_WORK.id }, store.getSnapshot().state)
-    expect(runPresetCommand(store, step.command)).toBeNull()
+    const two = presetsOf(renderTimerPage(store))
+    expect(two).toMatch(/<div class="presets-names" role="group" aria-label="Preset">.*<input [^>]*aria-label="Preset name"[^>]*value="Pomodoro"\/>.*<span class="presets-cut">Deep work<\/span><\/button><button [^>]*aria-label="New preset"/)
+    expect([...(two ?? '').matchAll(/<span class="presets-label">([^<]*)<\/span>/g)].map(([, label]) => label)).toEqual(['Focus', 'Short break', 'Sessions', 'Long break'])
+    expect(two).toContain('<span aria-hidden="true">4 sessions with breaks take 2h 10m.</span><span class="visually-hidden">4 sessions with breaks take 2 hours 10 minutes.</span>')
+    expect(two).toContain('class="presets-delete"')
+
+    const one = presetsOf(renderTimerPage(storeWithClock().store))
+    expect(one).toContain('aria-label="Preset name"')
+    expect(one).not.toContain('presets-delete')
+  })
+
+  it('is one line while the presets can’t be read: no names, no numbers and no plus, and the clock still opens "Just this once" (U1)', async () => {
+    const timer = storeWithClock({ loaded: false })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const html = renderTimerPage(timer.store, await startedLog(timer, { failPresets: true }))
+    expect(html).toContain(`<div class="presets-content"><p class="presets-unread">${escaped(PANEL_WORDS.unread)}</p></div></div></div>`)
+    expect(html).not.toMatch(/presets-(name|number|strip|foot)|Preset name|New preset/)
+    expect(html).toMatch(/<button type="button" class="card-clock card-clock-button[^>]*aria-haspopup="dialog"/)
+  })
+
+  it('reads a pick out politely, from the timer’s status region: "Deep work selected", never as an alert (D-99)', () => {
+    const { store } = storeWithClock({ loaded: false })
+    store.load(null, POMODORO_AND_DEEP_WORK)
+    const pick = panelStep({ ...PANEL_CLOSED, open: true }, { type: 'pick', presetId: DEEP_WORK.id }, { state: store.getSnapshot().state, unread: false })
+    runPanelCommands(store, pick.commands)
     const html = renderTimerPage(store)
     expect(html).toContain('<p class="visually-hidden" role="status">Deep work selected</p>')
     expect(html.match(/Deep work selected/g)).toHaveLength(1)
-    expect(html).toContain('aria-label="Deep work, 50 minute focus, 10 minute break" aria-pressed="true"')
+    expect(html).toContain('aria-label="Preset: Deep work"')
   })
 
-  it('shows no preset chips before the saved timer is read (D-88)', () => {
-    expect(renderTimerPage(storeWithClock({ loaded: false }).store)).not.toContain('preset-row')
-  })
-
-  it('makes the time a button that opens the edit popover before the timer starts (D-29, D-78)', () => {
-    const html = renderTimerPage(storeWithClock().store)
-
-    // Named "Focus length 25:00"; it opens a dialog, closed for now.
-    expect(html).toMatch(
-      /<button type="button" class="card-clock card-clock-button[^"]*" aria-haspopup="dialog" aria-expanded="false" data-timer-control="">/,
-    )
-    expect(html).toMatch(/<span class="visually-hidden">Focus length <\/span>25:00/)
-    // The popover is in the page only while it is open.
-    expect(html).not.toContain('role="dialog"')
-  })
-
-  it('has no footer: the keys are described on the Settings page, not here (H2)', async () => {
-    const timer = storeWithClock()
-    const html = renderTimerPage(timer.store, await startedLog(timer))
-    expect(html).not.toMatch(/<footer|<kbd|Keyboard shortcuts|Start \/ pause|Edit time/)
-    expect(renderSettingsPage(await startedLog(storeWithClock()))).toContain('Keyboard shortcuts')
-  })
-
-  it('shows a running time as a timer, not a button', () => {
-    const { store, clock } = storeWithClock()
-    store.act('start')
-    clock.now += 61 * 1000
-    store.tick()
-
-    const html = renderTimerPage(store)
-
-    expect(html).toMatch(/<p class="card-clock tabular-nums" role="timer">23:59<\/p>/)
-    expect(html).not.toContain('card-clock-button')
-  })
-
-  it('renders the timer page with a break on offer and what comes next under its name', () => {
-    // The real store on a clock the test moves: one 25-minute focus session, run to the end.
-    const { store, clock } = storeWithClock()
-    store.act('start')
-    clock.now += 25 * 60 * 1000
-    store.tick()
-
-    const html = renderTimerPage(store)
-
-    expect(html).toContain('<p class="card-break">Short break</p>')
-    expect(html).toContain('<p class="card-sessions-label">1 of 4 done</p>')
-    expect(html).toMatch(/>05:00</)
-    expect(upNextLine(html)).toBe('Up next: session 2')
-    expect(buttonsOf(html)).toEqual(['Skip break', 'Start break'])
-    // Breaks have no tag: Up next takes the pill's place (D-101), and the break's name the field's.
-    expect(html).not.toContain('card-tag')
-    expect(html).not.toContain('card-name')
-  })
-
-  it('names the task in Up next, not its tag, which the pill shows again after the break (C5)', async () => {
-    const timer = storeWithClock()
-    const log = await startedLog(timer, { tags: [AZ_104, WRITING] })
-    expect(timer.store.setTag(AZ_104.id)).toBeNull()
-    timer.store.setTaskName('Write landing page copy')
-    timer.store.act('start')
-    timer.clock.now += 25 * 60 * 1000
-    timer.store.tick()
-
-    const html = renderTimerPage(timer.store, log)
-    expect(upNextLine(html)).toBe('Up next: Write landing page copy')
-    expect(html).not.toContain('card-tag')
-    expect(html).not.toContain('AZ-104 study')
-    timer.store.act('skip')
-    expect(renderTimerPage(timer.store, log)).toContain('aria-label="Tag: AZ-104 study. Change tag"')
+  it('shows no presets before the saved timer is read (D-88)', () => {
+    expect(renderTimerPage(storeWithClock({ loaded: false }).store)).not.toMatch(NO_PRESETS)
   })
 
   it('keeps Up next in one element, with all of a long name for screen readers: the "…" is only drawn (C7)', async () => {
@@ -472,7 +472,7 @@ describe('App', () => {
     const timer = storeWithClock({ loaded: false })
     const log = await startedLog(timer)
     expect(log.getSnapshot().todaySeconds).toBe(0)
-    expect(renderTimerPage(timer.store, log)).not.toMatch(/timer-today|focused|0m/)
+    expect(renderTimerPage(timer.store, log)).not.toMatch(/timer-today|focused|\b0m/)
   })
 
   // The streak left with the footer: it is on History and in the pop-out (H2). Today only has the reminder (D-159, slice R3b).
@@ -521,10 +521,10 @@ describe('App', () => {
     it('hides the total while the saved sessions can’t be read, and never shows "0m" then', async () => {
       const dates = { sessions: [sessionOn('2026-12-07'), sessionOn('2026-12-08', { start: '2026-12-08T10:00:00.000Z' })] }
       const opening = storeWithClock()
-      expect(renderTimerPage(opening.store)).not.toMatch(/timer-today|focused|0m/)
+      expect(renderTimerPage(opening.store)).not.toMatch(/timer-today|focused|\b0m/)
       for (const why of [{ failOpen: true }, { closeWith: 'newer_version' }, { closeWith: 'closed_by_browser' }] as const) {
         const timer = storeWithClock({ loaded: false })
-        expect(renderTimerPage(timer.store, await startedLog(timer, { ...dates, ...why }))).not.toMatch(/timer-today|focused|0m/)
+        expect(renderTimerPage(timer.store, await startedLog(timer, { ...dates, ...why }))).not.toMatch(/timer-today|focused|\b0m/)
       }
     })
   })
@@ -632,8 +632,8 @@ describe('App', () => {
     expect(html).not.toContain('role="timer"')
     expect(html).not.toContain('Start focus')
     expect(html).not.toContain('Keyboard shortcuts')
-    // The chips come with the timer (D-90): presets change only in the tab that runs it.
-    expect(html).not.toContain('preset-row')
+    // The presets come with the timer (D-90): they change only in the tab that runs it.
+    expect(html).not.toMatch(NO_PRESETS)
     expect(html).toContain('<p class="timer-today">')
 
     // Use here, and no answer within about 3 seconds: say to close that tab.
@@ -660,7 +660,7 @@ describe('App', () => {
     expect(html).not.toContain(TAB_WORDS.useHere)
     expect(html).not.toContain('role="timer"')
     expect(html).not.toContain('Keyboard shortcuts')
-    expect(html).not.toContain('preset-row')
+    expect(html).not.toMatch(NO_PRESETS)
     expect(html).not.toContain('timer-today')
     // The message says it all: "aren't being saved" is only for the tab that has the timer.
     expect(shownLines(html)).toEqual([])
@@ -900,7 +900,7 @@ function renderPopOutBar(store: TimerStore): string {
   return renderToString(
     <TimerStoreContext value={store}>
       <SessionLogContext value={openingLog(store)}>
-        <PopOutBar window={popOutWindow} onPresetSwitched={() => undefined} />
+        <PopOutBar window={popOutWindow} />
       </SessionLogContext>
     </TimerStoreContext>,
   )
@@ -1596,7 +1596,7 @@ describe('the pop-out’s expanded section (spec 6.5; D-118, D-121)', () => {
     expect(html).not.toContain('popout-section')
   })
 
-  it('the switcher: a native select named "Preset", the chip labels in the chips’ order, the selected preset as its value; then the Chime toggle', () => {
+  it('the switcher: a native select named "Preset", the presets in their order, the one in use as its value; then the Chime toggle', () => {
     const html = renderSection(twoPresets().store)
     expect(html).toContain('<div id="popout-section" class="popout-section"><div class="popout-controls"><div class="popout-switcher has-tooltip" data-greyed="false"><select class="popout-switcher-select" aria-label="Preset">')
     expect(html).toMatch(/<option value="[^"]+" selected="">Pomodoro · 25 \/ 5<\/option><option value="0b9d2f4e-6a1c-4c3e-9f57-2d8e1a7b3c40">Deep work · 50 \/ 10<\/option><\/select>/)
@@ -1608,7 +1608,7 @@ describe('the pop-out’s expanded section (spec 6.5; D-118, D-121)', () => {
     expect(html).toContain('<span class="tooltip tooltip-end" aria-hidden="true">Chime on</span>')
   })
 
-  it('greyed during a run: aria-disabled, never disabled, the chips’ reason as its tooltip and description (D-90, D-121)', () => {
+  it('greyed during a run: aria-disabled, never disabled, the reason as its tooltip and description (D-90, D-121)', () => {
     const { store } = twoPresets()
     store.act('start')
     const html = renderSection(store)

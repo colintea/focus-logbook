@@ -29,7 +29,7 @@ const HOVER_RULES = RULES.filter(({ selector }) => /:hover|\[aria-expanded='true
 
 describe('hover', () => {
   it('finds the hover rules in the stylesheets', () => {
-    expect(HOVER_RULES.map(({ file }) => file)).toEqual(expect.arrayContaining(['pages/PresetRow.css', 'pages/TagPicker.css', 'pages/TagsPage.css']))
+    expect(HOVER_RULES.map(({ file }) => file)).toEqual(expect.arrayContaining(['pages/PresetPanel.css', 'pages/TagPicker.css', 'pages/TagsPage.css']))
   })
 
   it('never turns a control the color of the page or the card, which are both white in light', () => {

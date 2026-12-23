@@ -127,13 +127,21 @@ describe('Undo brings the session back paused (U2)', () => {
     expect(t.snapshot().view.remainingSeconds).toBe(16 * 60)
   })
 
-  it('a one-off length comes back with it, though the timer after the stop was the preset’s', () => {
+  it('a one-off length comes back with it, and is on the card after the stop too (O2)', () => {
     const t = timer()
     t.store.editLength(40)
     t.stopAfter(10 * MINUTE)
-    expect(t.snapshot().view.plannedMinutes).toBe(25)
+    expect(t.snapshot().view).toMatchObject({ plannedMinutes: 40, remainingSeconds: 40 * 60 })
     t.store.undoStop()
     expect(t.snapshot().view).toMatchObject({ plannedMinutes: 40, remainingSeconds: 30 * 60 })
+
+    // Also when the card has the preset's length again by then: the session has its own.
+    t.store.stopWithUndo()
+    expect(t.store.switchPreset(t.snapshot().state.presetId)).toBeNull()
+    expect(t.snapshot().view.plannedMinutes).toBe(25)
+    expect(t.store.undoStop()).toBe(true)
+    expect(t.snapshot().view).toMatchObject({ plannedMinutes: 40, remainingSeconds: 30 * 60 })
+    expect(t.snapshot().state.justOnce).toBe(true)
   })
 
   it('the name, the tag, the preset and the dots stay as they are by now', () => {

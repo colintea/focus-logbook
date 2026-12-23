@@ -1,0 +1,87 @@
+/*
+ * "Just this once" under the clock (handoff 4.2; D-150, D-177): a menu with
+ * one row. Sizes follow the prototype; colors come from tokens only. A browser
+ * without anchor positioning keeps its own place for a popover: the middle of
+ * the window (D-78).
+ */
+.just-once {
+  --just-once-width: min(292px, 100% - var(--space-7));
+
+  width: var(--just-once-width);
+  padding: 6px;
+  border: none;
+  border-radius: 12px;
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-menu);
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-normal);
+  position-anchor: --timer-clock;
+}
+
+/*
+ * 4 px under the clock, their right edges in line. In a narrow window the
+ * clock is under the name, at the left, and there isn't room for that: then
+ * their left edges are in line. Always 16 px from both sides of the window
+ * (D-109).
+ *
+ * --from-right is where it starts with the right edges in line. The clamp adds
+ * nothing to it while that is at least 16 px, and otherwise all it takes to
+ * start where the clock does.
+ */
+@supports (left: anchor(left)) {
+  .just-once {
+    --from-right: (anchor(right) - var(--just-once-width));
+
+    top: calc(anchor(bottom) + 4px);
+    right: auto;
+    bottom: auto;
+    left: clamp(
+      var(--space-4),
+      var(--from-right) + clamp(0px, (var(--space-4) - var(--from-right)) * 9999, anchor(left) - var(--from-right)),
+      100% - var(--space-4) - var(--just-once-width)
+    );
+    margin: 0;
+  }
+}
+
+/* The whole row is the field's label, so a press beside the field keeps the cursor in it. */
+.just-once-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 54px;
+  padding: 0 12px;
+}
+
+.just-once-words {
+  flex: 1;
+}
+
+.just-once-limits,
+.just-once-unit {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm); /* 13 px */
+}
+
+.just-once-limits {
+  display: block;
+  line-height: 1.45;
+}
+
+.just-once-field {
+  width: 58px;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+}
+
+@media (pointer: coarse) {
+  .just-once-field {
+    min-height: var(--size-hit);
+  }
+}

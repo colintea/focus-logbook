@@ -26,8 +26,6 @@ interface OpenPopOut {
  * another tab, D-81) or goes out of date (D-95); the browser closes it when
  * the main tab is closed or reloaded. Sits inside SessionLogProvider, and
  * around AlertsProvider, which asks it whether the pop-out is open (D-120).
- * A preset switch made in the pop-out is passed on to the Timer page, which
- * closes its edit popover and preset editor (D-121).
  */
 export function PopOutProvider({ children }: { children: ReactNode }) {
   const { snapshot } = useTimer()
@@ -100,36 +98,20 @@ export function PopOutProvider({ children }: { children: ReactNode }) {
 
   const isOpen = useCallback(() => current.current !== null, [])
 
-  // A switch from the pop-out's preset switcher closes the Timer page's edit popover and preset editor (D-121).
-  const switchListeners = useRef(new Set<() => void>())
-  const onPresetSwitch = useCallback((listener: () => void) => {
-    const listeners = switchListeners.current
-    listeners.add(listener)
-    return () => {
-      listeners.delete(listener)
-    }
-  }, [])
-  const presetSwitched = useCallback(() => {
-    for (const listener of switchListeners.current) {
-      listener()
-    }
-  }, [])
-
   const controls = useMemo<PopOutControls>(
     () => ({
       buttonShown,
       open: popOut !== null,
       toggle: () => (current.current === null ? open() : close()),
       isOpen,
-      onPresetSwitch,
     }),
-    [buttonShown, popOut, open, close, isOpen, onPresetSwitch],
+    [buttonShown, popOut, open, close, isOpen],
   )
 
   return (
     <PopOutContext value={controls}>
       {children}
-      {popOut !== null && allowed && createPortal(<PopOutBar window={popOut.window} onPresetSwitched={presetSwitched} />, popOut.window.document.body)}
+      {popOut !== null && allowed && createPortal(<PopOutBar window={popOut.window} />, popOut.window.document.body)}
     </PopOutContext>
   )
 }

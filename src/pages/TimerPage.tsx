@@ -1,10 +1,8 @@
-import { type ChangeEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { type ChangeEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
 import { focusIsLost, pageTitleElement } from '../components/focus.ts'
 import { TodayIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
-import { PopoverDialog } from '../components/PopoverDialog.tsx'
 import { useStatusRegion } from '../components/useStatusRegion.ts'
-import { usePopOut } from '../popout/usePopOut.ts'
 import { AROUND_CARD_WORDS, aroundCard, type CardLine } from '../shell/aroundCard.ts'
 import { cardMessage } from '../shell/cardMessage.ts'
 import { PAGE_WORDS } from '../shell/pages.ts'
@@ -14,18 +12,19 @@ import { type FinishedFrom, type FinishedList as FinishedListView, finishedList,
 import { headerTotal } from '../stats/today.ts'
 import { timerPagePhase } from '../storage/sessionLog.ts'
 import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
-import { type DotState, dotStates, formatClock, modeName, progressLabel, sessionLabel, timerControls, upNext } from '../timer/display.ts'
+import { type DotState, dotStates, formatClock, lengthName, modeName, progressLabel, sessionLabel, timerControls, upNext } from '../timer/display.ts'
 import {
-  currentPresetEditor,
-  type PresetEditor,
-  type PresetEvent,
-  type PresetFocus,
-  presetEditorView,
-  presetRow,
-  presetStep,
-  runPresetCommand,
-} from '../timer/presetScreen.ts'
-import { mainTabAfterPopOutSwitch } from '../timer/popOut.ts'
+  currentPanel,
+  PANEL_CLOSED,
+  type PanelContext,
+  type PanelEvent,
+  type PanelFocus,
+  type PanelState,
+  panelStep,
+  panelView,
+  presetButton,
+  runPanelCommands,
+} from '../timer/presetPanel.ts'
 import { settingsInEffect } from '../timer/settings.ts'
 import { keyTargetOf, shortcutFor } from '../timer/shortcuts.ts'
 import {
@@ -44,10 +43,7 @@ import {
 } from '../timer/tagPicker.ts'
 import type { Tag } from '../timer/tags.ts'
 import { type NameContext, type NameEdit, type NameEvent, nameFieldShown, nameKey, nameStep, runNameStep, TASK_NAME_WORDS } from '../timer/taskName.ts'
-import { EDIT_WORDS, lengthFieldName, lengthName, lengthRangeText } from '../timer/timeEdit.ts'
 import {
-  currentScreen,
-  EDIT_POPOVER_ID,
   type FocusTarget,
   focusOnTimerChange,
   focusToMove,
@@ -55,14 +51,14 @@ import {
   SCREEN_AT_REST,
   runScreenCommand,
   type ScreenEvent,
-  type ScreenState,
   screenStep,
 } from '../timer/timerScreen.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { typedTaskName } from '../timer/validation.ts'
 import { FinishedList } from './FinishedList.tsx'
+import { JUST_ONCE_ID, JustOnce } from './JustOnce.tsx'
 import { MessageCard } from './MessageCard.tsx'
-import { PresetRow, type PresetRowHandle } from './PresetRow.tsx'
+import { PresetButton, PresetPanel } from './PresetPanel.tsx'
 import { TagPicker, type TagPickerHandle } from './TagPicker.tsx'
 import './TimerPage.css'
 
@@ -79,12 +75,17 @@ function SessionDot({ state }: { readonly state: DotState }) {
   )
 }
 
+/** The clock, the preset's name, the panel or "Just this once" has keyboard focus: each of them can go while it does. */
+function presetControlWithFocus(): Element | null {
+  return document.activeElement?.closest('[data-preset-control]') ?? null
+}
+
 /**
- * The preset row and the card with the session on it (handoff 4.2). Display
- * only (D-69): every rule and every word shown comes from src/timer. The
- * task name's field follows taskName.ts, the time edit popover and where
- * focus goes timerScreen.ts, the preset chips and the preset editor
- * presetScreen.ts, the tag pill and the tag picker tagPicker.ts, and the
+ * The card with the session on it, and the presets under it (handoff 4.2,
+ * 4.3). Display only (D-69): every rule and every word shown comes from
+ * src/timer. The task name's field follows taskName.ts, the presets and "Just
+ * this once" presetPanel.ts, the timer's buttons and where focus goes after a
+ * step timerScreen.ts, the tag pill and the tag picker tagPicker.ts, and the
  * shortcuts shortcuts.ts; this component renders their state, runs the timer
  * commands they return, creates a tag through the session log, and moves
  * keyboard focus.
@@ -94,43 +95,41 @@ function SessionDot({ state }: { readonly state: DotState }) {
  * page opens.
  *
  * It is in the page only while this tab runs a loaded timer (D-81, D-88).
- * Whenever it leaves, its state goes with it: an open edit popover, preset
- * editor or tag picker closes without applying anything (D-98, D-101), the
- * name still being typed counts as finished, and the shortcuts stop
- * listening.
+ * Whenever it leaves, its state goes with it: an open tag picker closes
+ * without applying anything (D-101), a name or a number still being typed
+ * counts as finished, a new preset nobody touched goes away (D-177), and the
+ * shortcuts stop listening.
  *
  * The Keyboard shortcuts setting (D-115) is read from the session log at
  * each key press, so a change in another tab applies at once.
  *
  * The pop-out is drawn by PopOutProvider, above the pages, so it carries on
- * while another page is open. A preset switch made in it closes the edit
- * popover and the preset editor here (D-121).
- *
- * The preset row above the card stays until slice R5.
+ * while another page is open. What a start or a pick in it closes here follows
+ * from the timer (currentPanel).
  */
 function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<boolean> }) {
   const { snapshot, store } = useTimer()
   const { state, view } = snapshot
-  const popOut = usePopOut()
-  const [storedScreen, setStoredScreen] = useState<ScreenState>(SCREEN_AT_REST)
-  // The latest screen state, for a key or a timer change that comes before React re-renders.
-  const latestScreen = useRef<ScreenState>(SCREEN_AT_REST)
-  const screen = currentScreen(storedScreen, view)
 
-  const editField = useRef<HTMLInputElement>(null)
-  const timeButton = useRef<HTMLButtonElement>(null)
+  const clockButton = useRef<HTMLButtonElement>(null)
   const primaryButton = useRef<HTMLButtonElement>(null)
   const nameField = useRef<HTMLInputElement>(null)
   const [nameEdit, setStoredNameEdit] = useState<NameEdit | null>(null)
   // The latest state of the name's field, for a key or a timer change that comes before React re-renders.
   const latestNameEdit = useRef<NameEdit | null>(null)
   const pendingFocus = useRef<FocusTarget | null>(null)
-  const [storedPresetEditor, setStoredPresetEditor] = useState<PresetEditor | null>(null)
-  // The latest preset editor, for a key or a timer change that comes before React re-renders.
-  const latestPresetEditor = useRef<PresetEditor | null>(null)
-  const presetEditor = currentPresetEditor(storedPresetEditor, state)
-  const presetRowHandle = useRef<PresetRowHandle>(null)
-  const pendingPresetFocus = useRef<PresetFocus | null>(null)
+  const [storedPanel, setStoredPanel] = useState<PanelState>(PANEL_CLOSED)
+  // The latest state of the panel and "Just this once", for a key or a timer change that comes before React re-renders.
+  const latestPanel = useRef<PanelState>(PANEL_CLOSED)
+  const panel = currentPanel(storedPanel, state)
+  const presetName = useRef<HTMLButtonElement>(null)
+  const presetNameField = useRef<HTMLInputElement>(null)
+  const onceField = useRef<HTMLInputElement>(null)
+  const pendingPanelFocus = useRef<Exclude<PanelFocus, 'preset_name_from_panel'> | null>(null)
+  // Focus moves after a render. A name put back where it was changes nothing else, so this asks for one.
+  const [, renderForFocus] = useReducer((count: number) => count + 1, 0)
+  // The timer changed with focus on a part of the presets: if that part goes, focus goes to the main button.
+  const mayLoseFocus = useRef(false)
   const lastView = useRef(view)
   // A user event's own command is running: the event already said where focus goes.
   const runningCommand = useRef(false)
@@ -170,10 +169,20 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
     }
   }, [focusOnShowRef])
 
+  /** Runs a user event's own change. One inside another, a field finished by a start, say, is still part of the first. */
+  function runCommand(change: () => void): void {
+    const outer = runningCommand.current
+    runningCommand.current = true
+    try {
+      change()
+    } finally {
+      runningCommand.current = outer
+    }
+  }
+
   /**
    * Queues a focus move for after the next render, if it applies: decided
-   * now, while focus is still where the user left it (D-77). Focus on the
-   * preset row counts as on the timer (D-99).
+   * now, while focus is still where the user left it (D-77).
    */
   function queueFocus(target: FocusTarget | null): void {
     const move = focusToMove(target, isFocusOnTimer(document.activeElement))
@@ -182,43 +191,60 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
     }
   }
 
-  /** Runs a user event: the next screen state, the timer command, and where focus goes after the render. */
+  /** Runs a press on the timer's buttons, or its key: the timer command, and where focus goes after the render. */
   function dispatch(event: ScreenEvent): void {
     // Catch up with the clock first, so the event meets the timer as it is right now.
     store.tick()
-    const result = screenStep(latestScreen.current, event, store.getSnapshot().view)
-    latestScreen.current = result.screen
-    setStoredScreen(result.screen)
+    // Nothing is ever open here that the timer's buttons know about: only the pop-out asks before it discards (D-149).
+    const result = screenStep(SCREEN_AT_REST, event, store.getSnapshot().view)
     queueFocus(result.focus)
-    runningCommand.current = true
-    try {
-      runScreenCommand(store, result.command)
-    } finally {
-      runningCommand.current = false
+    runCommand(() => runScreenCommand(store, result.command))
+  }
+
+  /** The timer and the presets as the panel sees them right now. */
+  function panelContextNow(): PanelContext {
+    return { state: store.getSnapshot().state, unread: storageSnapshot().presetsUnread }
+  }
+
+  function setPanel(next: PanelState): void {
+    if (next !== latestPanel.current) {
+      latestPanel.current = next
+      setStoredPanel(next)
     }
+    // While something is being typed the store can finish it, before anything that ends the edit (D-177).
+    store.holdField(next.field === null && next.once === null ? null : () => dispatchPanel({ type: 'finish' }))
   }
 
   /**
-   * Runs a press on the chips or in the preset editor: the editor's next
-   * state, the preset change, and where focus goes after the render (D-99).
-   * The timer logic has the last word on a change (D-90): if it refuses,
-   * nothing changes.
+   * Runs a press or a key on the preset's name, in the panel, on the clock or
+   * in "Just this once" (D-150, D-177): what is open next, the changes to the
+   * presets and the timer, and where focus goes after the render. The timer
+   * logic has the last word on a change (D-90).
    */
-  function dispatchPreset(event: PresetEvent): void {
+  function dispatchPanel(event: PanelEvent): void {
     store.tick()
-    const result = presetStep(latestPresetEditor.current, event, store.getSnapshot().state)
-    latestPresetEditor.current = result.editor
-    setStoredPresetEditor(result.editor)
-    if (result.focus !== null) {
-      pendingPresetFocus.current = result.focus
+    const result = panelStep(latestPanel.current, event, panelContextNow())
+    setPanel(result.panel)
+    if (result.focus !== 'preset_name_from_panel') {
+      pendingPanelFocus.current = result.focus ?? pendingPanelFocus.current
+    } else if (presetControlWithFocus() !== null) {
+      // The panel closes: focus in it goes back to the name that opened it, and stays anywhere else (P2).
+      pendingPanelFocus.current = 'preset_name'
     }
-    runningCommand.current = true
-    try {
-      runPresetCommand(store, result.command)
-    } finally {
-      runningCommand.current = false
+    if (pendingPanelFocus.current !== null) {
+      renderForFocus()
     }
+    runCommand(() => runPanelCommands(store, result.commands))
   }
+
+  // Another page opens, or another tab takes the timer: what is being typed finishes, and an untouched preset goes (D-177).
+  const onLeavingPanel = useEffectEvent(() => {
+    const result = panelStep(latestPanel.current, { type: 'leave_page' }, panelContextNow())
+    latestPanel.current = result.panel
+    store.holdField(null)
+    runPanelCommands(store, result.commands)
+  })
+  useEffect(() => () => onLeavingPanel(), [])
 
   function setNameEdit(next: NameEdit | null): void {
     if (next !== latestNameEdit.current) {
@@ -313,12 +339,7 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
     }
     const { command } = result
     if (command?.type === 'choose') {
-      runningCommand.current = true
-      try {
-        runTagChoice(store, command)
-      } finally {
-        runningCommand.current = false
-      }
+      runCommand(() => runTagChoice(store, command))
     } else if (command?.type === 'create') {
       void addTag(command.name).then((created) => dispatchTag({ type: 'created', session: command.session, result: created }))
     }
@@ -346,33 +367,34 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
   useEffect(() => subscribeStorage(() => onStorageChange()), [subscribeStorage])
 
   // Whenever the timer changes: a change by itself (a run that ended) moves
-  // focus as timerScreen.ts says, and the stored state keeps in step (once the
-  // run starts the edit is gone; the preset editor closes if presets can no
-  // longer change; the tag picker closes when a run ends or a break comes,
-  // D-107; a start from the pop-out finishes the name being typed, D-174).
+  // focus as timerScreen.ts says, and the stored state keeps in step (a session
+  // that starts closes the presets, D-177; the tag picker closes when a run ends
+  // or a break comes, D-107; a start from the pop-out finishes the name being
+  // typed, D-174).
   const onTimerChange = useEffectEvent(() => {
     const snapshotNow = store.getSnapshot()
     const after = snapshotNow.view
     if (!runningCommand.current) {
-      queueFocus(focusOnTimerChange(latestScreen.current, lastView.current, after))
+      queueFocus(focusOnTimerChange(SCREEN_AT_REST, lastView.current, after))
     }
     setTagPicker(tagPickerOnTimerChange(latestTagPicker.current, lastView.current, after))
     const hasStarted = lastView.current.status === 'idle' && after.status !== 'idle'
+    // Decided now, while they are still in the page. A start takes them all away; a pick in the pop-out can take the
+    // name you are in, or "Just this once" (D-177).
+    const onPresets = presetControlWithFocus() !== null
+    if (hasStarted && onPresets) {
+      pendingFocus.current = 'primary'
+    }
+    mayLoseFocus.current = onPresets && !runningCommand.current
     lastView.current = after
     // The field goes with a break unless the cursor is in it. It can still be what has focus, in a window behind
     // another one: then focus goes to the main button, so it is never lost (D-174).
     if (document.activeElement !== null && document.activeElement === nameField.current && !nameFieldShown(latestNameEdit.current, after.mode)) {
       pendingFocus.current = 'primary'
     }
-    const inStep = currentScreen(latestScreen.current, after)
-    if (inStep !== latestScreen.current) {
-      latestScreen.current = inStep
-      setStoredScreen(inStep)
-    }
-    const editorInStep = currentPresetEditor(latestPresetEditor.current, snapshotNow.state)
-    if (editorInStep !== latestPresetEditor.current) {
-      latestPresetEditor.current = editorInStep
-      setStoredPresetEditor(editorInStep)
+    const panelInStep = currentPanel(latestPanel.current, snapshotNow.state)
+    if (panelInStep !== latestPanel.current) {
+      setPanel(panelInStep)
     }
     if (hasStarted && latestNameEdit.current !== null) {
       dispatchName({ type: 'started' })
@@ -380,46 +402,29 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
   })
   useEffect(() => store.subscribe(() => onTimerChange()), [store])
 
-  // A switch from the pop-out's preset switcher: the edit popover and the preset editor close
-  // without applying, as with Use here, since what they were opened for has changed (D-121).
-  // Focus isn't moved here: the press was in the pop-out.
-  const onPopOutSwitch = useEffectEvent(() => {
-    const open = mainTabAfterPopOutSwitch({ screen: latestScreen.current, editor: latestPresetEditor.current })
-    if (open.screen !== latestScreen.current) {
-      latestScreen.current = open.screen
-      setStoredScreen(open.screen)
-    }
-    if (open.editor !== latestPresetEditor.current) {
-      latestPresetEditor.current = open.editor
-      setStoredPresetEditor(open.editor)
-    }
-  })
-  const onPresetSwitch = popOut?.onPresetSwitch
-  useEffect(() => onPresetSwitch?.(() => onPopOutSwitch()), [onPresetSwitch])
-
-  function moveFocus(target: FocusTarget): void {
-    if (target === 'edit_field') {
-      editField.current?.focus()
-      editField.current?.select()
-    } else if (target === 'time') {
-      timeButton.current?.focus()
+  function movePanelFocus(target: Exclude<PanelFocus, 'preset_name_from_panel'>): void {
+    if (target === 'name') {
+      // A new preset: its name is selected, so what you type takes its place.
+      presetNameField.current?.focus()
+      presetNameField.current?.select()
     } else {
-      primaryButton.current?.focus()
+      const element = { primary: primaryButton, once: onceField, clock: clockButton, preset_name: presetName }[target]
+      element.current?.focus()
     }
   }
 
   useEffect(() => {
     const target = pendingFocus.current
     pendingFocus.current = null
-    if (target !== null) {
-      moveFocus(target)
-    }
-    const presetTarget = pendingPresetFocus.current
-    pendingPresetFocus.current = null
-    if (presetTarget === 'primary') {
+    const panelTarget = pendingPanelFocus.current
+    pendingPanelFocus.current = null
+    const lost = mayLoseFocus.current && focusIsLost()
+    mayLoseFocus.current = false
+    if (target !== null || (lost && panelTarget === null)) {
       primaryButton.current?.focus()
-    } else if (presetTarget !== null) {
-      presetRowHandle.current?.focus(presetTarget)
+    }
+    if (panelTarget !== null) {
+      movePanelFocus(panelTarget)
     }
     const tagTarget = pendingTagFocus.current
     pendingTagFocus.current = null
@@ -431,14 +436,12 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
   // Shortcuts work while the timer is shown on this page, and only then (D-75, D-81).
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const { state: stateNow, view: now } = store.getSnapshot()
-    const open = currentScreen(latestScreen.current, now)
     const result = shortcutFor(event, {
-      // A greyed-out chip's aria-disabled is read from the element (D-99).
+      // Whether a minus or plus is greyed out is read from the element (D-177).
       target: keyTargetOf(event.target instanceof HTMLElement ? event.target : null),
-      editOpen: open.edit !== null,
       // Only the pop-out asks before it discards (D-149).
       promptOpen: false,
-      presetEditorOpen: currentPresetEditor(latestPresetEditor.current, stateNow) !== null,
+      presetsOpen: currentPanel(latestPanel.current, stateNow).open,
       tagPickerOpen: currentTagPicker(latestTagPicker.current, tagContextNow()) === null ? false : latestTags.current === null ? 'one_line' : true,
       // As the session log has it now: another tab's change applies at once, with no reload (D-114, D-115).
       shortcutsOn: settingsInEffect(storageSnapshot()).keyboardShortcuts,
@@ -452,6 +455,10 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
     } else if (result.event?.type === 'close_tag_picker') {
       // As Esc: focus goes back to the pill.
       dispatchTag({ type: 'close', how: 'escape' })
+    } else if (result.event?.type === 'toggle_presets') {
+      dispatchPanel({ type: 'toggle', by: 'key' })
+    } else if (result.event?.type === 'close_presets') {
+      dispatchPanel({ type: 'close' })
     } else if (result.event !== null) {
       dispatch(result.event)
     }
@@ -461,23 +468,30 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const { edit } = screen
+  const { once } = panel
+  const { keyboardShortcuts } = settingsInEffect(storage)
   const time = formatClock(view.remainingSeconds)
 
   let timeElement: ReactNode
   if (view.status === 'idle') {
-    // Before the run starts, the clock is a button that opens the edit popover
-    // (D-78). The digits stay as they are until a new length is saved.
+    // Before the run starts, the clock is a button that opens "Just this once" (D-150). It shows the length as you type it.
     timeElement = (
       <button
-        ref={timeButton}
+        ref={clockButton}
         type="button"
         className="card-clock card-clock-button tabular-nums"
         aria-haspopup="dialog"
-        aria-expanded={edit !== null}
-        aria-controls={edit !== null ? EDIT_POPOVER_ID : undefined}
+        aria-expanded={once !== null}
+        aria-controls={once !== null ? JUST_ONCE_ID : undefined}
         data-timer-control=""
-        onClick={() => dispatch({ type: 'open_edit' })}
+        data-preset-control=""
+        onMouseDown={(event) => {
+          // The press that closes the box mustn't close it by taking focus first: the click would open it again.
+          if (once !== null) {
+            event.preventDefault()
+          }
+        }}
+        onClick={() => dispatchPanel({ type: 'clock' })}
       >
         <span className="visually-hidden">{`${lengthName(view.mode)} `}</span>
         {time}
@@ -494,16 +508,9 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
 
   return (
     <>
-      <PresetRow
-        ref={presetRowHandle}
-        row={presetRow(state)}
-        editor={presetEditor}
-        editorView={presetEditor === null ? null : presetEditorView(presetEditor, state)}
-        onEvent={dispatchPreset}
-      />
       <div className="card">
         <div className="card-top">
-          {/* The name and the tag; on a break, which break it is and what comes next, in the same places. */}
+          {/* The name, the tag and the preset; on a break, which break it is and what comes next, in the same places. */}
           <div className="card-side">
             {nameFieldShown(nameEdit, view.mode) ? (
               // Keyed, so it stays the same element, cursor and all, when the session ends while you type (D-174).
@@ -529,15 +536,23 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
               </p>
             )}
             {next === null ? (
-              <TagPicker
-                key="tag"
-                ref={tagPickerHandle}
-                pill={tagPill(tagName)}
-                tooltip={settingsInEffect(storage).keyboardShortcuts ? TAG_PICKER_WORDS.tooltipWithKey : TAG_PICKER_WORDS.tooltip}
-                picker={tagPicker === null ? null : tagPickerView(tagPicker, tagContext)}
-                onOpen={openTagPicker}
-                onEvent={dispatchTag}
-              />
+              <div key="tag" className="card-choices">
+                <TagPicker
+                  ref={tagPickerHandle}
+                  pill={tagPill(tagName)}
+                  tooltip={keyboardShortcuts ? TAG_PICKER_WORDS.tooltipWithKey : TAG_PICKER_WORDS.tooltip}
+                  picker={tagPicker === null ? null : tagPickerView(tagPicker, tagContext)}
+                  onOpen={openTagPicker}
+                  onEvent={dispatchTag}
+                />
+                <PresetButton
+                  ref={presetName}
+                  view={presetButton(state, keyboardShortcuts)}
+                  open={panel.open}
+                  shown={view.status === 'idle'}
+                  onPress={() => dispatchPanel({ type: 'toggle', by: 'press' })}
+                />
+              </div>
             ) : (
               <p key="next" className="card-next">
                 {next}
@@ -547,47 +562,7 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
           {timeElement}
         </div>
 
-        {edit !== null && (
-          <PopoverDialog
-            id={EDIT_POPOVER_ID}
-            label={lengthName(view.mode)}
-            className="timer-edit-popover"
-            okLabel={EDIT_WORDS.ok}
-            cancelLabel={EDIT_WORDS.cancel}
-            onOk={() => dispatch({ type: 'edit_ok' })}
-            onCancel={() => dispatch({ type: 'edit_cancel' })}
-            onDismiss={() => dispatch({ type: 'edit_dismiss' })}
-          >
-            {/* The whole row is the label, so a press beside the field or on "min" goes to the field (PopoverDialog.css). */}
-            <label htmlFor="timer-edit-field" className="popover-field-row">
-              <span className="visually-hidden">{lengthFieldName(view.mode)}</span>
-              <input
-                ref={editField}
-                id="timer-edit-field"
-                className="popover-field tabular-nums"
-                type="text"
-                inputMode="numeric"
-                enterKeyHint="done"
-                autoComplete="off"
-                spellCheck={false}
-                value={edit.text}
-                aria-invalid={edit.error !== null}
-                aria-describedby="timer-edit-range"
-                onChange={(event) => dispatch({ type: 'edit_text', text: event.target.value })}
-              />
-              <span className="popover-unit" aria-hidden="true">
-                {EDIT_WORDS.unit}
-              </span>
-            </label>
-            <p id="timer-edit-range" className="popover-hint" data-error={edit.error !== null}>
-              {edit.error ?? lengthRangeText(view.mode)}
-            </p>
-            {/* What's wrong after OK or Enter, read out at once. Empty otherwise, so typing again isn't announced. */}
-            <p className="visually-hidden" role="alert">
-              {edit.error}
-            </p>
-          </PopoverDialog>
-        )}
+        {once !== null && <JustOnce mode={once.mode} text={once.text} field={onceField} clock={clockButton} onEvent={dispatchPanel} />}
 
         <div
           className="card-bar"
@@ -638,6 +613,13 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
           </div>
         </div>
       </div>
+      <PresetPanel
+        open={panel.open}
+        view={panelView(panel, { state, unread: storage.presetsUnread })}
+        naming={panel.field?.kind === 'name'}
+        nameField={presetNameField}
+        onEvent={dispatchPanel}
+      />
     </>
   )
 }
@@ -734,7 +716,7 @@ export function TimerPage({ slow = NOTHING_SLOW }: TimerPageProps) {
       {cardShown && list !== null && list.rows.length > 0 && <FinishedList list={list} onDropped={onDropped} />}
 
       {/* Always in the page, so each message is read out when it appears. */}
-      {/* Changes of state only: session ended, break started, paused (spec 6.3), a preset switched (D-99), a tag chosen (D-107). */}
+      {/* Changes of state only: session ended, break started, paused (spec 6.3), a preset picked or its number changed (D-177), a tag chosen (D-107). */}
       <p className="visually-hidden" role="status">
         {spoken}
       </p>

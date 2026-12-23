@@ -9,18 +9,23 @@
  * - Undo, by its button or Ctrl+Z, works as long as the message shows. Once
  *   it has gone, Ctrl+Z works until your next change.
  *
- * One message at a time. Each kind has its own words here, and its own Undo
- * in useMessage.ts; slices R5 to R8 add theirs.
+ * One message at a time. Each kind has its own words and its own Undo here;
+ * slices R6 to R8 add theirs. One that says a name is taken has no Undo, and
+ * while it is the last one Ctrl+Z does nothing: it took the place of the one
+ * before, whose Undo went with it (D-177).
  */
 
 import type { SessionLogSnapshot } from '../storage/sessionLog.ts'
-import type { TimerSnapshot } from '../timer/timerStore.ts'
+import type { TimerSnapshot, TimerStore } from '../timer/timerStore.ts'
 
 /** The messages, by what they are about. */
-export type MessageKind = 'stopped_early'
+export type MessageKind = 'stopped_early' | 'preset_deleted' | 'name_taken'
 
-export const MESSAGE_TEXTS: { readonly [K in MessageKind]: string } = {
-  stopped_early: "Sessions under 15 minutes aren't saved.",
+/** Each message's words, with the name it is about, for those that name something. */
+const MESSAGE_TEXTS: { readonly [K in MessageKind]: (name: string) => string } = {
+  stopped_early: () => "Sessions under 15 minutes aren't saved.",
+  preset_deleted: (name) => `Deleted ${name}.`,
+  name_taken: (name) => `You already have a preset called ${name}.`,
 }
 
 export const UNDO_WORD = 'Undo'
@@ -34,6 +39,8 @@ export type Holder = 'pointer' | 'focus'
 export interface Message {
   /** The last message, shown or gone, as long as it can still be undone; null for none. */
   readonly kind: MessageKind | null
+  /** The preset it is about, as its name is written; empty for one that names nothing. */
+  readonly name: string
   readonly shown: boolean
   /** What holds it now. */
   readonly held: readonly Holder[]
@@ -47,11 +54,11 @@ export interface Message {
   readonly count: number
 }
 
-export const NO_MESSAGE: Message = { kind: null, shown: false, held: [], left: 0, since: null, changed: false, count: 0 }
+export const NO_MESSAGE: Message = { kind: null, name: '', shown: false, held: [], left: 0, since: null, changed: false, count: 0 }
 
 /** Times (`at`) are in milliseconds, from a clock that only goes forward. */
 export type MessageEvent =
-  | { readonly type: 'say'; readonly kind: MessageKind; readonly at: number }
+  | { readonly type: 'say'; readonly kind: MessageKind; readonly name?: string; readonly at: number }
   | { readonly type: 'hold'; readonly by: Holder; readonly at: number }
   | { readonly type: 'let_go'; readonly by: Holder; readonly at: number }
   /** Its countdown ran out: the one of message number `count`, at `at`. */
@@ -68,6 +75,30 @@ function over({ count }: Message): Message {
   return { ...NO_MESSAGE, count }
 }
 
+/** What it says, or nothing once it has gone. */
+export function messageText({ kind, name, shown }: Pick<Message, 'kind' | 'name' | 'shown'>): string {
+  return shown && kind !== null ? MESSAGE_TEXTS[kind](name) : ''
+}
+
+/** There is something for its Undo and Ctrl+Z to bring back, whether it still shows or not. */
+export function offersUndo({ kind }: Pick<Message, 'kind'>): boolean {
+  return kind !== null && kind !== 'name_taken'
+}
+
+/** What Undo brought back: a session, which is on Today, or a preset, which leaves you on the page you're on (D-177). */
+export type BroughtBack = 'session' | 'preset'
+
+/** Runs the message's own Undo on the store. Null when nothing came back. */
+export function undoMessage({ kind }: Pick<Message, 'kind'>, store: Pick<TimerStore, 'undoStop' | 'undoDelete'>): BroughtBack | null {
+  if (kind === 'stopped_early') {
+    return store.undoStop() ? 'session' : null
+  }
+  if (kind === 'preset_deleted') {
+    return store.undoDelete() ? 'preset' : null
+  }
+  return null
+}
+
 /** What is left of the countdown at `at`. */
 export function timeLeft({ left, since }: Pick<Message, 'left' | 'since'>, at: number): number {
   return since === null ? left : Math.max(0, left - (at - since))
@@ -79,7 +110,7 @@ export function messageStep(message: Message, event: MessageEvent): Message {
     case 'say': {
       // One that takes another's place is already under the pointer or has focus, so it is held as that one was.
       const held = message.shown ? message.held : []
-      return { kind: event.kind, shown: true, held, left: MESSAGE_MS, since: held.length === 0 ? event.at : null, changed: false, count: message.count + 1 }
+      return { kind: event.kind, name: event.name ?? '', shown: true, held, left: MESSAGE_MS, since: held.length === 0 ? event.at : null, changed: false, count: message.count + 1 }
     }
     case 'hold':
       return !message.shown || message.held.includes(event.by)
@@ -112,16 +143,20 @@ export function messageStep(message: Message, event: MessageEvent): Message {
 
 /**
  * What a change of the timer store means for the message: Stop threw a
- * session away, a preset was added, or any other timer step. Null for a tick,
- * which changes only what the clock shows.
+ * session away, a preset was deleted or can't have the name it was given, one
+ * was added, or any other timer step. Null for a tick, which changes only
+ * what the clock shows.
  */
 export function messageFromTimer(
-  before: Pick<TimerSnapshot, 'state' | 'undoableStops'>,
-  after: Pick<TimerSnapshot, 'state' | 'undoableStops'>,
+  before: Pick<TimerSnapshot, 'state' | 'undoableStops' | 'presetNews'>,
+  after: Pick<TimerSnapshot, 'state' | 'undoableStops' | 'presetNews'>,
   at: number,
 ): MessageEvent | null {
   if (after.undoableStops > before.undoableStops) {
     return { type: 'say', kind: 'stopped_early', at }
+  }
+  if (after.presetNews !== null && after.presetNews !== before.presetNews) {
+    return { type: 'say', kind: after.presetNews.kind, name: after.presetNews.name, at }
   }
   if (after.state === before.state) {
     return null

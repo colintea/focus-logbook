@@ -2,8 +2,8 @@ import type { PresetLengths } from './validation.ts'
 
 /**
  * Defaults, in one place, so the default preset is written only once: the
- * database upgrade that creates the presets store adds it (D-91), and the
- * preset editor fills in its lengths for a new preset (D-92).
+ * database upgrade that creates the presets store adds it (D-91), and a new
+ * preset starts with its lengths (handoff 4.3).
  */
 
 /** The default preset, Pomodoro: 25 min focus, 5 min short break, 15 min long break after 4 sessions (spec 6.1, D-30). */

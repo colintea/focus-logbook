@@ -345,12 +345,13 @@ describe('nextLine', () => {
   })
 
   it('uses the selected preset’s focus length and cycle', () => {
-    const switched = ok(switchPreset(shortBreakOffered(), DEEP_WORK.id, ctx(at(25))))
-    expect(next(switched, at(25))).toBe('Up next: Focus · Session 2 · 50:00')
+    // Picked before the session: presets can't change on a break (D-150).
+    const on = (presetId: string) => completeSessions(ok(switchPreset(fresh(), presetId, ctx(at(0)))), at(0), 1)
+    const deepWork = on(DEEP_WORK.id)
+    expect(next(deepWork.state, deepWork.now)).toBe('Up next: Focus · Session 2 · 50:00')
 
-    expect(next(ok(switchPreset(shortBreakOffered(), LONG_FOCUS.id, ctx(at(25)))), at(25))).toBe(
-      'Up next: Focus · Session 2 · 120:00',
-    )
+    const longFocus = on(LONG_FOCUS.id)
+    expect(next(longFocus.state, longFocus.now)).toBe('Up next: Focus · Session 2 · 120:00')
   })
 
   it('names session 1 once a break runs past midnight, as the next focus timer will', () => {
@@ -445,10 +446,11 @@ describe('upNext: what the card says comes after a break', () => {
   })
 
   it('follows a switch to a shorter cycle', () => {
-    // Three sessions done, then on the break a switch to a preset with a long break after 2.
-    const three = completeSessions(fresh(), at(0), 3)
-    const switched = ok(switchPreset(three.state, DEEP_WORK.id, ctx(three.now)))
-    const shown = view(switched, three.now)
+    // Two sessions done, then before the next a switch to a preset with a long break after 2.
+    const two = completeSessions(fresh(), at(0), 2)
+    const switched = ok(switchPreset(ok(skipBreak(two.state, ctx(two.now))), DEEP_WORK.id, ctx(two.now)))
+    const third = completeSessions(switched, two.now, 1)
+    const shown = view(third.state, third.now)
     expect(upNext(shown, '')).toBe(`Up next: session ${shown.focusSession}`)
     expect(shown.focusSession).toBeLessThanOrEqual(2)
   })

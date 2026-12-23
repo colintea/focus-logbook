@@ -16,8 +16,9 @@
  * no longer in use is dropped (D-103).
  *
  * A session that Stop threw away is kept here, in memory only, for Undo
- * (D-149): never in the state, so it is never saved, and a reload or another
- * tab taking the timer ends the chance.
+ * (D-149), and so is a preset that was deleted (D-152): never in the state, so
+ * neither is ever saved, and a reload or another tab taking the timer ends the
+ * chance.
  *
  * No timer rules live here. Each button press or tick runs one timer.ts
  * operation with the device inputs from `contextAt`, and the words come from
@@ -36,10 +37,15 @@ import {
   advanceTimer,
   bringBackTag,
   createTimerState,
+  type DeletedPreset,
+  deletedPreset,
   deletePreset,
   dropMissingTag,
+  dropUntouched,
   editPreset,
+  keptState,
   movePreset,
+  newPreset,
   pauseTimer,
   resumeTimer,
   setPlannedMinutes,
@@ -56,13 +62,30 @@ import {
   type TimerContext,
   type TimerState,
   type TimerView,
+  undoDelete,
   undoStop,
   viewTimer,
   withStoredPresets,
 } from './timer.ts'
 
+/** What the message at the bottom says about a preset (handoff 4.3, 4.11). */
+export interface PresetNews {
+  /** One more with each, so the shell shows each once. */
+  readonly count: number
+  /** It was deleted, which Undo takes back; or a name you typed is taken, by the preset called `name`. */
+  readonly kind: 'preset_deleted' | 'name_taken'
+  readonly name: string
+}
+
 export interface TimerSnapshot {
   readonly state: TimerState
+  /**
+   * The same timer without a new preset nobody touched (keptState): the only
+   * state the session log ever looks at, so that preset is in nothing it
+   * saves, hands over or counts as unsaved (D-177). The very same object as
+   * `state` when there is no such preset.
+   */
+  readonly kept: TimerState
   /** What to show, as of the last button press or tick. */
   readonly view: TimerView
   /** The latest change of state, for the screen reader status region; empty until the first one. */
@@ -96,6 +119,8 @@ export interface TimerSnapshot {
    * It goes up by one with each, so the shell shows the message once for each.
    */
   readonly undoableStops: number
+  /** The latest message about a preset, or null until the first. */
+  readonly presetNews: PresetNews | null
 }
 
 export interface TimerStore {
@@ -126,23 +151,46 @@ export interface TimerStore {
    */
   readonly undoStop: () => boolean
   /**
-   * The inline time edit (D-35, D-73): this run's length in whole minutes,
-   * before it starts. The preset is not changed, so the next run uses it again.
-   * Does nothing until the timer is loaded.
+   * "Just this once" (D-35, D-73, D-150): this run's length in whole minutes,
+   * before it starts. The preset is not changed. `justOnce` only to put back
+   * what Esc undoes, marked as it was (setPlannedMinutes). Does nothing until
+   * the timer is loaded.
    */
-  readonly editLength: (minutes: number) => void
+  readonly editLength: (minutes: number, justOnce?: boolean) => void
   /**
-   * The preset changes (D-90, D-91): select a preset, add one (it is
-   * selected), save changes to one, delete one, move one to another place in
-   * the list (D-151). Each is a timer step, and is refused while a run is
-   * under way. Returns why it was refused, in the words the screen shows, or
-   * null once applied.
+   * The preset changes (D-90, D-91): pick a preset, add one (it is in use at
+   * once), save changes to one, delete one, move one to another place in the
+   * list (D-151). Each is a timer step, and is refused at any time but before
+   * a focus session (D-150). Returns why it was refused, or null once applied.
+   *
+   * `newPreset` is the plus: one that isn't yours until you touch it (D-177).
+   * `addPreset` adds one that is, with everything filled in.
    */
   readonly switchPreset: (presetId: string) => string | null
+  readonly newPreset: () => string | null
   readonly addPreset: (draft: PresetDraft) => string | null
   readonly editPreset: (presetId: string, draft: PresetDraft) => string | null
   readonly deletePreset: (presetId: string) => string | null
   readonly movePreset: (presetId: string, toIndex: number) => string | null
+  /** The panel has closed, or the page with it: a new preset nobody touched goes away (D-177). */
+  readonly dropUntouched: () => void
+  /**
+   * Undo after Delete (D-152, D-177): the preset is back, as a timer step, at
+   * any time, a session included. Returns false, with nothing changed, when
+   * there is none to bring back. Each deleted preset comes back once.
+   */
+  readonly undoDelete: () => boolean
+  /** The name just typed is the preset `name`'s, so the old one is back: the message at the bottom says so. */
+  readonly sayNameTaken: (name: string) => void
+  /**
+   * The cursor is in a preset's name, one of its numbers or "Just this once":
+   * `finish` finishes it as leaving the field would; null once it is finished.
+   * The store runs it before anything that ends the edit wherever it comes
+   * from: a start, a pick, plus, Delete, Undo, the panel closing, or another
+   * tab taking the timer (D-177). A field that goes with its page, or while
+   * another window has focus, fires no blur, so none of these can rely on one.
+   */
+  readonly holdField: (finish: (() => void) | null) => void
   /**
    * Chooses a tag, or no tag (null), during focus, before or during the
    * session (D-09, D-100): a timer step. Refused during a break, and for an
@@ -200,12 +248,16 @@ export interface TimerStore {
   /**
    * Stops running the timer here, because another tab takes it over (D-81):
    * input is ignored from now on, and the store holds a fresh, idle timer
-   * that ticks can't end. Returns the state it had, to save for that tab.
+   * that ticks can't end. Returns the state it had, to save for that tab:
+   * without a new preset nobody touched (keptState).
    */
   readonly unload: () => TimerState
 }
 
 type Operation = (state: TimerState, context: TimerContext) => Step
+
+/** What a step leaves for Undo. */
+type Offer = { readonly type: 'stop' } | { readonly type: 'delete'; readonly presetId: string }
 
 const OPERATIONS: { readonly [A in TimerAction]: Operation } = {
   start: startTimer,
@@ -229,6 +281,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
   const initial = createTimerState([pomodoroPreset(contextAt().now)])
   let snapshot: TimerSnapshot = {
     state: initial,
+    kept: initial,
     view: viewTimer(initial, contextAt()),
     announcement: '',
     announcementCount: 0,
@@ -237,14 +290,27 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     endCount: 0,
     lastEnd: null,
     undoableStops: 0,
+    presetNews: null,
   }
   const listeners = new Set<() => void>()
   /** The tags in use as of the last setTagsInUse, or null while they can't be read (or haven't been yet). */
   let tags: readonly Tag[] | null = null
   /** The session Undo would bring back, or null. Gone once a run has started, or the timer was loaded or taken away. */
   let stopped: StoppedFocus | null = null
+  /** The preset Undo would bring back, or null. Only one of the two is ever kept: a new message replaces the last one. */
+  let deleted: DeletedPreset | null = null
+  /** Finishes the field the cursor is in, or null while it is in none (holdField). */
+  let finishField: (() => void) | null = null
 
-  function publish(next: TimerSnapshot): void {
+  /** Finishes the field the cursor is in, before something that ends the edit. */
+  function finishEdit(): void {
+    const finish = finishField
+    finishField = null
+    finish?.()
+  }
+
+  function publish(change: Omit<TimerSnapshot, 'kept'>): void {
+    const next: TimerSnapshot = { ...change, kept: change.state === snapshot.state ? snapshot.kept : keptState(change.state) }
     const unchanged =
       next.state === snapshot.state &&
       next.announcement === snapshot.announcement &&
@@ -252,6 +318,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       next.records === snapshot.records &&
       next.loaded === snapshot.loaded &&
       next.endCount === snapshot.endCount &&
+      next.presetNews === snapshot.presetNews &&
       sameView(next.view, snapshot.view)
     if (unchanged) {
       return // Keep the same snapshot, so nothing re-renders.
@@ -281,12 +348,14 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     return { endCount: snapshot.endCount + 1, lastEnd: { ended, endedAt: whenEnded(ended), noticedAt, replayed, next } }
   }
 
+  const news = (kind: PresetNews['kind'], name: string): PresetNews => ({ count: (snapshot.presetNews?.count ?? 0) + 1, kind, name })
+
   /**
    * Runs one operation on the loaded timer; returns why it was refused, or
-   * null once applied. With `offerUndo`, a session it throws away is kept
-   * for Undo.
+   * null once applied. With an `offer`, the session it throws away or the
+   * preset it deletes is kept for Undo.
    */
-  function apply(operation: Operation, offerUndo = false): string | null {
+  function apply(operation: Operation, offer: Offer | null = null): string | null {
     if (!snapshot.loaded) {
       return TIMER_ERRORS.notLoaded // No timer runs here yet, or any more (D-81, D-88).
     }
@@ -296,9 +365,15 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     // Once per step that says something; a tick with nothing to say keeps the last words, not read again.
     const said = announcement(snapshot.state, step)
     const view = viewTimer(step.state, context)
-    const discarded = offerUndo ? stoppedFocus(snapshot.state, step, context.now) : null
-    if (discarded !== null || view.status !== 'idle') {
+    const discarded = offer?.type === 'stop' ? stoppedFocus(snapshot.state, step, context.now) : null
+    const gone = offer?.type === 'delete' && step.error === null ? deletedPreset(snapshot.state, offer.presetId) : null
+    if (discarded !== null || gone !== null || view.status !== 'idle') {
       stopped = discarded // A newer one takes its place, and a run that has started ends the chance (D-149).
+    }
+    if (discarded !== null || gone !== null) {
+      deleted = gone
+    } else if (deleted !== null && view.mode === 'focus' && view.status !== 'idle') {
+      deleted = { ...deleted, backInUse: false } // A session has started since (D-177).
     }
     publish({
       state: step.state,
@@ -309,8 +384,24 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       loaded: true,
       ...endFields(step, view, context.now, false),
       undoableStops: discarded === null ? snapshot.undoableStops : snapshot.undoableStops + 1,
+      presetNews: gone === null ? snapshot.presetNews : news('preset_deleted', gone.preset.name),
     })
     return step.error
+  }
+
+  /** Adds a preset, which leaves nothing to undo (spec 3.8). Plus adds none while there is one nobody touched. */
+  function add(operation: Operation): string | null {
+    finishEdit()
+    const { presets, presetId } = snapshot.state
+    const refusal = apply(operation)
+    const { state } = snapshot
+    if (state.presets.length > presets.length) {
+      stopped = null
+      deleted = null
+    } else if (deleted !== null && state.presetId !== presetId) {
+      deleted = { ...deleted, backInUse: false } // Plus went back to that one, which is a pick.
+    }
+    return refusal
   }
 
   return {
@@ -330,10 +421,13 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       }
     },
     act: (action) => {
+      if (action === 'start') {
+        finishEdit()
+      }
       apply(OPERATIONS[action])
     },
     stopWithUndo: () => {
-      apply(stopFocus, true)
+      apply(stopFocus, { type: 'stop' })
     },
     undoStop: () => {
       const context = contextAt()
@@ -345,14 +439,48 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       publish({ ...snapshot, state, view: viewTimer(state, context) })
       return true
     },
-    editLength: (minutes) => {
-      apply((state, context) => setPlannedMinutes(state, minutes, context))
+    editLength: (minutes, justOnce) => {
+      apply((state, context) => setPlannedMinutes(state, minutes, context, justOnce))
     },
-    switchPreset: (presetId) => apply((state, context) => switchPreset(state, presetId, context)),
-    addPreset: (draft) => apply((state, context) => addPreset(state, draft, context)),
+    switchPreset: (presetId) => {
+      finishEdit()
+      const refusal = apply((state, context) => switchPreset(state, presetId, context))
+      if (refusal === null && deleted !== null) {
+        deleted = { ...deleted, backInUse: false } // Another was picked since (D-177).
+      }
+      return refusal
+    },
+    newPreset: () => add(newPreset),
+    addPreset: (draft) => add((state, context) => addPreset(state, draft, context)),
     editPreset: (presetId, draft) => apply((state, context) => editPreset(state, presetId, draft, context)),
-    deletePreset: (presetId) => apply((state, context) => deletePreset(state, presetId, context)),
+    deletePreset: (presetId) => {
+      finishEdit()
+      return apply((state, context) => deletePreset(state, presetId, context), { type: 'delete', presetId })
+    },
     movePreset: (presetId, toIndex) => apply((state, context) => movePreset(state, presetId, toIndex, context)),
+    dropUntouched: () => {
+      finishEdit()
+      apply(dropUntouched)
+    },
+    undoDelete: () => {
+      finishEdit()
+      const context = contextAt()
+      const state = deleted === null || !snapshot.loaded ? null : undoDelete(snapshot.state, deleted, context)
+      deleted = null
+      if (state === null) {
+        return false
+      }
+      publish({ ...snapshot, state, view: viewTimer(state, context) })
+      return true
+    },
+    sayNameTaken: (name) => {
+      if (snapshot.loaded) {
+        publish({ ...snapshot, presetNews: news('name_taken', name) })
+      }
+    },
+    holdField: (finish) => {
+      finishField = finish
+    },
     setTag: (tagId) => apply((state, context) => setTag(state, tagId, tags ?? [], context)),
     setTaskName: (typed) => {
       apply((state, context) => setTaskName(state, typed, context))
@@ -387,6 +515,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       const said = ended === null ? '' : (announcement(state, { state, ended, error: null }) ?? '')
       const view = viewTimer(state, context)
       stopped = null
+      deleted = null
       publish({
         state,
         view,
@@ -397,6 +526,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
         // Found while replaying, so it never alerts (D-66, D-111), however recent.
         ...endFields({ state, ended }, view, context.now, true),
         undoableStops: snapshot.undoableStops,
+        presetNews: snapshot.presetNews,
       })
       return restored.changed
     },
@@ -407,11 +537,13 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       }
     },
     unload: () => {
-      const { state } = snapshot
+      finishEdit()
+      const { kept } = snapshot
       stopped = null
-      const fresh = createTimerState(state.presets, state.presetId)
+      deleted = null
+      const fresh = createTimerState(kept.presets, kept.presetId)
       publish({ ...snapshot, state: fresh, view: viewTimer(fresh, contextAt()), announcement: '', loaded: false })
-      return state
+      return kept
     },
   }
 }

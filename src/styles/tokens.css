@@ -40,10 +40,7 @@
   --color-today: #D99000; /* the Today icon only */
   --color-history: #0F8F86; /* the History icon only */
   --color-dim: rgba(10, 14, 26, 0.36); /* over the page while the sidebar is a panel on top of it (handoff 3.3) */
-  --color-chip-selected-bg: #1C1F26;
-  --color-chip-selected-text: #FFFFFF;
-  --color-text-inactive: #868D9C; /* greyed-out chips and + Preset while presets can't change (D-96) */
-  --color-chip-selected-inactive-bg: #868D9C; /* the selected chip greyed out, under chip-selected-text (D-96) */
+  --color-text-inactive: #868D9C; /* what is greyed out: the pop-out's switcher, a full tag list, settings that can't be read (D-96) */
   /*
    * The Last 7 days bars other than today's (D-134). Not text, so it has no
    * contrast pair: each bar's time is printed above it, so the bar isn't
@@ -142,10 +139,7 @@
   --color-today: #F0B73E;
   --color-history: #4CC4BA;
   --color-dim: rgba(10, 14, 26, 0.36);
-  --color-chip-selected-bg: #ECEEF3;
-  --color-chip-selected-text: #21242B;
   --color-text-inactive: #7B8598;
-  --color-chip-selected-inactive-bg: #7B8598;
   --color-chart-bar: #4B669E;
   --color-heat-0: rgba(222, 230, 255, 0.085);
   --color-heat-1: #33456B;

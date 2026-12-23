@@ -197,7 +197,7 @@ describe('one tab runs the timer (D-81)', () => {
     expect(locks.holder(TIMER_LOCK)).toBe('A')
   })
 
-  it('Use here, with the edit popover open in the tab in charge: it closes without applying, the timer is saved and carries on in the other tab', async () => {
+  it('Use here before a session: the timer is saved and carries on in the other tab, and a length that the first tab would still set does nothing there', async () => {
     const a = tabNamed('A')
     await settle(a)
     completeFocus(a)
@@ -205,14 +205,13 @@ describe('one tab runs the timer (D-81)', () => {
     await settle(a)
     const b = tabNamed('B')
     await settle(a, b)
-    // In A, the time edit popover is open with 50 typed, not applied yet: nothing has reached the timer.
     const stateInA = a.timer.getSnapshot().state
 
     b.log.askForTimer()
     expect(b.log.getSnapshot().tab).toBe('asking')
     await settle(a, b)
 
-    // A shows the notice instead of the timer, so the popover is gone; anything it would still apply does nothing.
+    // A shows the notice instead of the timer, and "Just this once" has gone with it.
     expect(a.log.getSnapshot().tab).toBe('waiting')
     expect(phaseOf(a)).toBe('elsewhere')
     a.timer.editLength(50)

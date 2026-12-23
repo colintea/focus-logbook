@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest'
 // D-58: every text/background token pair must reach WCAG AA contrast (4.5:1)
 // in both themes, hover included. D-70: every progress bar fill/track pair
 // must reach 3:1, the WCAG minimum for non-text graphics, and so must the
-// outlines. D-96: greyed-out (inactive) chips must stay legible at 3:1: WCAG
-// sets no minimum for inactive controls, but they still say which preset is
-// in use. D-116: each part of a Settings switch (track, outline, knob) at 3:1
+// outlines and the strip in the presets' panel. D-96: greyed-out (inactive)
+// text must stay legible at 3:1: WCAG sets no minimum for inactive controls,
+// but the pop-out's switcher still says which preset is in use. D-116: each part of a Settings switch (track, outline, knob) at 3:1
 // (WCAG 1.4.11). D-124: the heat map's darkest shade at 3:1 on the
 // background. D-156: text gone quiet while a session runs at 3:1, the one
 // exception to the 4.5:1. The colors are read from tokens.css itself, so a
@@ -35,10 +35,7 @@ const COLOR_TOKENS = [
   'on-break',
   'break-tint',
   'segment',
-  'chip-selected-bg',
-  'chip-selected-text',
   'text-inactive',
-  'chip-selected-inactive-bg',
   // In no pair: listed so they are checked to be defined in both themes. The
   // chosen part of the Light, Dark, Auto control (slice R9), the two icons'
   // own colors (each beside its page's name), the dimming behind the
@@ -105,6 +102,8 @@ function withHover(foregrounds: readonly ColorToken[], backgrounds: readonly Col
 const TEXT_CHECKS: readonly Check[] = [
   ...withHover(['text', 'text-secondary'], ['bg', 'sidebar', 'surface', 'paper']),
   ...withHover(['accent', 'break'], ['bg', 'surface']),
+  // The plus in the presets' panel (handoff 4.3).
+  ...withHover(['accent'], ['paper']),
   ...(
     [
       ['accent', 'accent-tint'],
@@ -112,7 +111,6 @@ const TEXT_CHECKS: readonly Check[] = [
       ['on-break', 'break'],
       ['text', 'segment'],
       ['text-secondary', 'segment'],
-      ['chip-selected-text', 'chip-selected-bg'],
       // The message at the bottom, the page's colors turned around (handoff 4.11): its words, Undo, and Undo's focus ring.
       ['bg', 'text'],
       // The History filter's pill with a tag chosen, and on hover and while its picker is open (D-101).
@@ -131,15 +129,17 @@ const FILL_TRACK_CHECKS: readonly Check[] = [
   check('fill/track', 'break', 'break-tint', NON_TEXT_MIN_RATIO),
 ]
 
-/** Outlines: empty dots, field borders, a switch that's off (D-165). */
+/** The strip in the presets' panel, one round to scale: its focus sessions are `accent` on `paper`, checked as text above. */
+const STRIP_CHECKS: readonly Check[] = [check('strip', 'break', 'paper', NON_TEXT_MIN_RATIO)]
+
+/** Outlines: empty dots, field borders, a switch that's off (D-165), a minus or plus at its limit (D-177). */
 const OUTLINE_CHECKS: readonly Check[] = (['bg', 'sidebar', 'surface', 'paper'] as const).map((bg) =>
   check('outline', 'border-strong', bg, NON_TEXT_MIN_RATIO),
 )
 
-/** Greyed-out chips while presets can't change (D-96): their text on the page, and the selected chip's text on its greyed fill. */
+/** Greyed-out text on the page (D-96): the pop-out's preset switcher while presets can't change, say. */
 const INACTIVE_CHECKS: readonly Check[] = [
   check('inactive', 'text-inactive', 'bg', NON_TEXT_MIN_RATIO),
-  check('inactive', 'chip-selected-text', 'chip-selected-inactive-bg', NON_TEXT_MIN_RATIO),
 ]
 
 /**
@@ -193,6 +193,7 @@ const CHECKS = [
   ...TEXT_CHECKS,
   ...HEAT_CHECKS,
   ...FILL_TRACK_CHECKS,
+  ...STRIP_CHECKS,
   ...OUTLINE_CHECKS,
   ...INACTIVE_CHECKS,
   ...SWITCH_CHECKS,

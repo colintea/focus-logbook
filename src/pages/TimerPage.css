@@ -1,8 +1,8 @@
 /*
- * The Today page (handoff 4.2): the total beside the title, the preset row
- * (PresetRow.css, until slice R5), the card with the session on it, and the one
- * line under it. The Finished list has its own file (FinishedList.css). Sizes
- * follow the prototype. Colors come from tokens only: focus uses the accent,
+ * The Today page (handoff 4.2): the total beside the title, the card with the
+ * session on it, and the one line under it. The presets, "Just this once" and
+ * the Finished list have their own files (PresetPanel.css, JustOnce.css,
+ * FinishedList.css). Sizes follow the prototype. Colors come from tokens only: focus uses the accent,
  * breaks the break green (D-33), each through the --tone variables below.
  */
 
@@ -17,7 +17,7 @@
   flex-direction: column;
 }
 
-/* A break (D-33, D-80): its name, the clock, the main button, the bar and the edit popover's OK turn green. */
+/* A break (D-33, D-80): its name, the clock, the main button and the bar turn green. */
 .timer[data-mode='short_break'],
 .timer[data-mode='long_break'] {
   --tone: var(--color-break);
@@ -26,7 +26,7 @@
   --clock-color: var(--color-break);
 }
 
-/* The title, then the preset row, then the card. As in the prototype: as much space under the title as above it (App.css), and the total beside it down to 320 px. */
+/* The title, then the card. As in the prototype: as much space under the title as above it (App.css), and the total beside it down to 320 px. */
 .timer > .page-header {
   flex-wrap: nowrap;
   column-gap: var(--space-3);
@@ -37,10 +37,6 @@
   flex: none;
 }
 
-.timer > .preset-row {
-  margin-bottom: var(--space-5);
-}
-
 .timer-today {
   margin-left: auto;
   color: var(--color-text-secondary);
@@ -48,8 +44,10 @@
 
 /* --- The card ---------------------------------------------------------------- */
 
-/* It reaches 20 px past the page's text on each side, so what it holds lines up with that text. */
+/* It reaches 20 px past the page's text on each side, so what it holds lines up with that text. Over the presets' paper (PresetPanel.css). */
 .card {
+  position: relative;
+  z-index: 1;
   margin: 0 -20px;
   padding: 20px 20px 16px;
   border-radius: 12px;
@@ -57,7 +55,7 @@
   box-shadow: var(--shadow-card);
 }
 
-/* The name and the tag at the left, the clock at the right, or under them where there isn't room for both. */
+/* The name, the tag and the preset at the left, the clock at the right, or under them where there isn't room for both. */
 .card-top {
   display: flex;
   flex-wrap: wrap;
@@ -127,6 +125,15 @@
   white-space: nowrap;
 }
 
+/* The tag, and the preset's name beside it, or under it where there isn't room for both. */
+.card-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+}
+
 /* The clock: equal-width digits, so they don't move as the time runs down. Its padding is the button's before a start, so nothing moves then either. */
 .card-clock {
   flex: none;
@@ -141,26 +148,18 @@
   white-space: nowrap;
 }
 
-/* Before a start it opens the edit popover (D-78), just below it (PopoverDialog.css). */
+/* Before a start it opens "Just this once", just below it (JustOnce.css). */
 .card-clock-button {
   border: none;
   background-color: transparent;
   cursor: pointer;
-  anchor-name: --timer-time;
+  anchor-name: --timer-clock;
 }
 
 @media (hover: hover) {
   .card-clock-button:hover {
     background-color: var(--color-hover);
   }
-}
-
-/* Its OK button takes the mode's color, like Start: accent for focus, green for a break (D-80). */
-.timer-edit-popover {
-  --popover-ok: var(--tone);
-  --popover-on-ok: var(--on-tone);
-
-  position-anchor: --timer-time;
 }
 
 /* The progress bar (D-32, D-70): it fills from the left, on a light track of the same color. */

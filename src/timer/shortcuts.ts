@@ -1,6 +1,6 @@
 /**
  * Keyboard shortcuts on the Today page (spec 6.2, D-75): Space start / pause,
- * E edit time, S stop / skip break, T tag (D-101). The Keyboard shortcuts
+ * E presets, S stop / skip break, T tag (D-101). The Keyboard shortcuts
  * setting turns them off (D-76, D-115). Undo, Ctrl+Z or Cmd+Z, is at the end
  * (isUndoKey): it works on every page, and with the setting off (D-152).
  *
@@ -13,8 +13,17 @@ import { timerControls } from './display.ts'
 import type { ScreenEvent } from './timerScreen.ts'
 import type { TimerView } from './timer.ts'
 
-/** What a shortcut does: a timer screen event, or T opening the tag picker (D-101), or closing it while it is only one line (D-176). */
-export type ShortcutEvent = ScreenEvent | { readonly type: 'open_tag_picker' } | { readonly type: 'close_tag_picker' }
+/**
+ * What a shortcut does: a timer screen event, T opening the tag picker
+ * (D-101), or closing it while it is only one line (D-176), E opening or
+ * closing the presets, or Esc closing them (D-150).
+ */
+export type ShortcutEvent =
+  | ScreenEvent
+  | { readonly type: 'open_tag_picker' }
+  | { readonly type: 'close_tag_picker' }
+  | { readonly type: 'toggle_presets' }
+  | { readonly type: 'close_presets' }
 
 /**
  * What has keyboard focus, as far as shortcuts care: a field that takes
@@ -31,8 +40,10 @@ export interface FocusedElement {
   readonly type?: string
   readonly isContentEditable?: boolean
   readonly role?: string | null
-  /** "true" on a control that is greyed out but stays focusable, such as a chip while a run is under way (D-90). */
+  /** "true" on a control that is greyed out but stays focusable, such as the pop-out's preset switcher during a break. */
   readonly ariaDisabled?: string | null
+  /** data-keeps-space, on a control that keeps Space while it is greyed out too: a preset's minus and plus at their limit (D-177). */
+  readonly dataset?: { readonly keepsSpace?: string }
 }
 
 /** Inputs that Space presses or toggles. Every other input takes typing. */
@@ -46,8 +57,9 @@ export function keyTargetOf(element: FocusedElement | null): KeyTarget {
   }
   const tag = element.tagName.toLowerCase()
   const role = element.role ?? ''
-  // A greyed-out control's press does nothing, so Space there is the shortcut instead (D-99).
-  const pressable = element.ariaDisabled !== 'true'
+  // A greyed-out control's press does nothing, so Space there is the shortcut instead (D-99). Not on a minus or plus
+  // at its limit, where one press too many would start the session (D-177).
+  const pressable = element.ariaDisabled !== 'true' || element.dataset?.keepsSpace !== undefined
   if (tag === 'select') {
     // A select takes Space and the arrow keys to open and change; greyed out (the pop-out's preset
     // switcher while presets can't change), it never opens or changes, so Space starts or pauses (D-121).
@@ -79,12 +91,10 @@ export interface KeyPress {
 
 export interface ShortcutContext {
   readonly target: KeyTarget
-  /** The time edit popover is open (D-78). Its own keys (Enter, Esc, Tab) are handled by the popover. */
-  readonly editOpen: boolean
   /** The discard prompt is open (D-74). */
   readonly promptOpen: boolean
-  /** The preset editor, or its delete confirmation, is open (D-99). Its own keys (Enter, Esc, Tab) are handled by the editor. */
-  readonly presetEditorOpen: boolean
+  /** The presets are open under the card (D-150). The keys in their fields are handled by the fields. */
+  readonly presetsOpen: boolean
   /**
    * The tag picker is open (D-101). Its own keys (Up, Down, Enter, Esc, Tab)
    * are handled by the picker. 'one_line' while the tags can't be read: with
@@ -95,8 +105,8 @@ export interface ShortcutContext {
    * The Keyboard shortcuts setting (D-76, D-115). Off, Space, E, S and T do
    * nothing, Space on a greyed-out control included, and none of them is
    * kept from the browser: keys that act on the focused control work as
-   * usual. Esc in the discard prompt still keeps going: it is the prompt's
-   * own key, not a character shortcut (D-74).
+   * usual. Esc still closes the presets, and keeps going in the discard
+   * prompt: it isn't a character shortcut (D-74, D-150).
    */
   readonly shortcutsOn: boolean
   readonly view: Pick<TimerView, 'mode' | 'status'>
@@ -117,23 +127,27 @@ const IGNORED: ShortcutResult = Object.freeze({ event: null, preventDefault: fal
 /**
  * What a key press does on the Timer page (D-75). Ignored while typing in a
  * field, with Ctrl, Cmd or Alt held (browser shortcuts keep working), on key
- * auto-repeat, while the edit popover, the preset editor or the tag picker is
- * open (D-78, D-99, D-101: S on their buttons does nothing), all but T while
- * the picker is only one line (D-176), and while the discard prompt is open,
- * where Esc means Keep going. A key that does nothing
- * in the current state is ignored: T during a break, say (D-101).
+ * auto-repeat, while the tag picker is open (D-101), all but T while it is
+ * only one line (D-176), and while the discard prompt is open, where Esc means
+ * Keep going. A key that does nothing in the current state is ignored: T
+ * during a break, say (D-101), or E once a session runs, and while a break is
+ * on offer (D-150).
+ *
+ * Esc closes one thing at a time (handoff 4.10): the field you are in and an
+ * open list or box have their own, so it closes the presets only after those.
  *
  * Space on a focused button is left to the browser, which presses that
  * button: Space never acts twice. Space on a greyed-out control (aria-disabled)
  * is the shortcut instead, and the browser's own press is prevented, so it
- * starts or pauses exactly once (D-99). Anywhere else Space never scrolls the
+ * starts or pauses exactly once (D-99), all but on a preset's minus or plus at
+ * its limit, where it does nothing (D-177). Anywhere else Space never scrolls the
  * page, even when it is ignored.
  *
  * With the Keyboard shortcuts setting off (D-115), no key is a shortcut, and
  * nothing is prevented: Space on a focused button presses it, Space on a
  * greyed-out control presses it too (which does nothing, like a click), and
- * Space elsewhere does what the browser does. Only Esc in the discard prompt
- * still keeps going.
+ * Space elsewhere does what the browser does. Only Esc still closes the
+ * presets, and keeps going in the discard prompt.
  */
 export function shortcutFor(press: KeyPress, context: ShortcutContext): ShortcutResult {
   const isSpace = press.key === ' '
@@ -149,11 +163,14 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
   if (context.tagPickerOpen === 'one_line' && letter === 't' && context.shortcutsOn && !press.repeat) {
     return { event: { type: 'close_tag_picker' }, preventDefault: true }
   }
-  if (context.editOpen || context.presetEditorOpen || context.tagPickerOpen !== false) {
+  if (context.tagPickerOpen !== false) {
     return ignored
   }
   if (context.promptOpen) {
     return press.key === 'Escape' ? { event: { type: 'keep_going' }, preventDefault: true } : ignored
+  }
+  if (press.key === 'Escape' && context.presetsOpen && !press.repeat) {
+    return { event: { type: 'close_presets' }, preventDefault: true }
   }
   if (!context.shortcutsOn || press.repeat) {
     return ignored
@@ -162,8 +179,9 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
   let event: ShortcutEvent | null = null
   if (isSpace) {
     event = { type: 'act', action: primary.action }
-  } else if (letter === 'e' && context.view.status === 'idle') {
-    event = { type: 'open_edit' }
+  } else if (letter === 'e' && context.view.mode === 'focus' && context.view.status === 'idle') {
+    // Only before a focus session, as presets themselves (D-150).
+    event = { type: 'toggle_presets' }
   } else if (letter === 's' && secondary.enabled) {
     event = { type: 'act', action: secondary.action }
   } else if (letter === 't' && context.view.mode === 'focus') {

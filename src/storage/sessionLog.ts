@@ -178,6 +178,7 @@ import {
   sameOnReload,
   savedSessionTag,
   type SavedState,
+  type SavedTimer,
   toSavedTimer,
 } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
@@ -299,6 +300,12 @@ export interface SessionLogSnapshot {
   readonly trying: Trying | null
   /** The saved timer couldn't be restored, so a fresh one was loaded; true until the next Start (spec 3.2, D-87). */
   readonly restoreFailed: boolean
+  /**
+   * The presets couldn't be read when this tab took the timer, nor since: it
+   * runs on a stand-in Pomodoro, or on the ones it was handed, and none can be
+   * changed (D-177).
+   */
+  readonly presetsUnread: boolean
   /** Whether this tab runs the timer (D-81). */
   readonly tab: TabRole
   /**
@@ -734,6 +741,7 @@ export function createSessionLog({
     finishedHere: null,
     trying: null,
     restoreFailed: false,
+    presetsUnread: false,
     tab: 'starting',
     tags: null,
     lastReadTags: null,
@@ -764,7 +772,7 @@ export function createSessionLog({
   let lastEndCount = timer.getSnapshot().endCount
   /** How many of the timer's records have been taken into `pending`. */
   let taken = timer.getSnapshot().records.length
-  let lastState: TimerState = timer.getSnapshot().state
+  let lastState: TimerState = timer.getSnapshot().kept
   let lastLoaded = timer.getSnapshot().loaded
   let lastToday = timer.getSnapshot().view.today
   /** The timer state to save: the latest one while this tab runs the timer, null while it doesn't. */
@@ -773,7 +781,7 @@ export function createSessionLog({
   let savedPresets: readonly Preset[] = []
   /** The stored presets couldn't be read when this tab took the timer, so it doesn't know them (D-172). */
   let presetsUnread = false
-  /** Pomodoro is one this tab made up because it couldn't read the presets: never handed over (D-172). */
+  /** Pomodoro is one this tab made up because it couldn't read the presets, changed or not: never saved or handed over (D-172, D-177). */
   let madeUpPomodoro = false
   /** The deleted Pomodoro this tab was handed, while a made-up one runs in its place: passed on, so the deletion isn't lost (D-172). */
   let handedPomodoro: Preset | null = null
@@ -798,9 +806,9 @@ export function createSessionLog({
   /** While savedTimerUnread: when the first focus session was started since, here or in the tab before, or null (D-172). */
   let firstStart: number | null = null
   /**
-   * The selected preset of a timer this tab was handed, if it can't read the
-   * presets and doesn't know that one: passed on with the timer, unless
-   * another preset is chosen here (D-172).
+   * The preset that was in use, if this tab can't read the presets and doesn't
+   * know that one: the timer is saved and passed on with it, unless another
+   * preset is chosen here (D-172, D-177).
    */
   let unknownPresetId: string | null = null
   /** The last read of the tags failed: the console said so, and says it again only after a read that works. */
@@ -855,7 +863,7 @@ export function createSessionLog({
   function savingNow(
     status: StorageStatus = snapshot.status,
   ): Pick<SessionLogSnapshot, 'unsaved' | 'saveFailed' | 'pauseEnd' | 'unsavedHere' | 'finishedHere'> {
-    const { state, loaded } = timer.getSnapshot()
+    const { kept: state, loaded } = timer.getSnapshot()
     // It keeps the timer until Use here, and can't save any more (D-170).
     const keepsTimer = status === 'stepped_aside' && loaded
     return {
@@ -1061,7 +1069,7 @@ export function createSessionLog({
    * have ended in a saved timer that still has to be read.
    */
   function openedAgain(): void {
-    const { loaded, state } = timer.getSnapshot()
+    const { loaded, kept: state } = timer.getSnapshot()
     if (loaded && lostByBrowser) {
       savedState = null
       // The Pomodoro this tab made up still never replaces a stored one (D-172).
@@ -1114,13 +1122,13 @@ export function createSessionLog({
     const thisCharge = charge
     const storedPresets = presetsUnread ? await readStoredPresets(target) : null
     const stored = savedTimerUnread && firstStart === null ? await readStoredTimer(target) : null
-    const { state, loaded } = timer.getSnapshot()
+    const { kept: state, loaded } = timer.getSnapshot()
     if (thisRun !== run || thisCharge !== charge || !loaded) {
       return // The timer went to another tab meanwhile, with everything unsaved here.
     }
     let presets = state.presets
     if (storedPresets !== null) {
-      const merged = presetsToUse(storedPresets, changedPresets(state), 'A preset added in this tab')
+      const merged = presetsToUse(storedPresets, passedOnPresets(state), 'A preset added in this tab')
       presets = merged.presets
       takePresets(merged, true)
     }
@@ -1232,7 +1240,7 @@ export function createSessionLog({
     unknownPresetId = storedPresets === null && selected !== null && presetInUse(presets.presets, selected) === undefined ? selected : null
     const changed = timer.load(toLoad, presets.presets)
     // With no saved timer to go by, a reload gives a fresh one, as here.
-    savedState = received !== null || savedTimerUnread ? null : (saved?.state ?? timer.getSnapshot().state)
+    savedState = received !== null || savedTimerUnread ? null : (saved?.state ?? timer.getSnapshot().kept)
     update({ restoreFailed: failed })
 
     let isSaved = false
@@ -1367,6 +1375,7 @@ export function createSessionLog({
     madeUpPomodoro = presets.madeUpPomodoro
     handedPomodoro = presets.handedPomodoro
     presetsUnread = !read
+    update({ presetsUnread })
   }
 
   /** The handed-over sessions that pass the session checks (spec 9, D-89). The console names each failed check, never the session. */
@@ -1434,8 +1443,7 @@ export function createSessionLog({
    * D-172), or null for nothing:
    *
    * - The finished sessions still waiting, and the presets changed since the
-   *   last save. Never a Pomodoro this tab made up because it couldn't read
-   *   the presets, changed or not.
+   *   last save (changedPresets), with a deleted Pomodoro this tab was handed.
    * - The timer, if anything here is unsaved: one of those, or a timer that a
    *   reload wouldn't bring back as it is here. Once the browser has closed or
    *   cleared the database, the timer always counts as unsaved.
@@ -1447,7 +1455,7 @@ export function createSessionLog({
   function leftUnsaved(state: TimerState): HandedOver | null {
     const known = knownStored()
     const sessions = known.pending
-    const presets = changedPresets(state, known)
+    const presets = passedOnPresets(state, known)
     const more = sessions.length > 0 || presets.length > 0
     if (known.savedTimerUnread && known.firstStart === null) {
       return more ? { timer: null, sessions, presets } : null
@@ -1456,15 +1464,29 @@ export function createSessionLog({
     if (!more && !timerUnsaved) {
       return null
     }
-    const record = toSavedTimer(unknownPresetId === null ? state : { ...state, presetId: unknownPresetId }, now())
+    const record = timerRecord(state)
     return known.firstStart === null
       ? { timer: record, sessions, presets }
       : { timer: record, sessions, presets, firstStartedAt: new Date(known.firstStart).toISOString() }
   }
 
-  /** The presets here that aren't stored: added or changed since the last save, but never a Pomodoro this tab made up, changed or not (D-172). */
-  function changedPresets(state: TimerState, known: KnownStored = knownStored()): readonly Preset[] {
-    const changed = state.presets.filter((preset) => !known.savedPresets.includes(preset) && !(known.madeUpPomodoro && preset.id === POMODORO_ID))
+  /** The timer record to save or hand over: it names the preset that was in use, also while this tab can't read it (D-172, D-177). */
+  function timerRecord(state: SavedState): SavedTimer {
+    return toSavedTimer(unknownPresetId === null ? state : { ...state, presetId: unknownPresetId }, now())
+  }
+
+  /**
+   * The presets here that aren't stored: added or changed since the last save.
+   * Never a Pomodoro this tab made up, changed or not: the real one is in the
+   * database, only not to be read right now (D-172, D-177).
+   */
+  function changedPresets(state: TimerState, known: Pick<KnownStored, 'savedPresets' | 'madeUpPomodoro'>): readonly Preset[] {
+    return state.presets.filter((preset) => !known.savedPresets.includes(preset) && !(known.madeUpPomodoro && preset.id === POMODORO_ID))
+  }
+
+  /** The same, with the deleted Pomodoro this tab was handed, if there is one: for the next tab, and for the presets read at last. */
+  function passedOnPresets(state: TimerState, known: KnownStored = knownStored()): readonly Preset[] {
+    const changed = changedPresets(state, known)
     return known.handedPomodoro === null ? changed : [known.handedPomodoro, ...changed]
   }
 
@@ -1477,20 +1499,17 @@ export function createSessionLog({
   /**
    * What is stored once `save` has worked: its sessions, and, unless it left
    * the stored timer alone, the timer, with nothing older left to read or to
-   * end (D-172), and its presets. A changed Pomodoro among them is the real
-   * one from then on.
+   * end (D-172), and its presets, all but a Pomodoro this tab made up.
    */
   function onceSaved(known: KnownStored, { state, sessions }: SaveUnderWay): KnownStored {
     const waiting = known.pending.filter((record) => !sessions.includes(record))
     if (state === null) {
       return { ...known, pending: waiting }
     }
-    const realPomodoro = state.presets.some((preset) => preset.id === POMODORO_ID && !known.savedPresets.includes(preset))
     return {
+      ...known,
       pending: waiting,
       savedPresets: state.presets,
-      madeUpPomodoro: known.madeUpPomodoro && !realPomodoro,
-      handedPomodoro: realPomodoro ? null : known.handedPomodoro,
       savedState: state,
       savedTimerUnread: false,
       firstStart: null,
@@ -1704,7 +1723,7 @@ export function createSessionLog({
       const { made, added } = snapshot.tagChanges
       update({ tagChanges: { made: made + 1, added: adds ? added + 1 : added } })
     }
-    const before = timer.getSnapshot().state
+    const before = timer.getSnapshot().kept
     if (storage === target) {
       setTagsInUse(inUse)
     } else if (drop !== null) {
@@ -1728,7 +1747,7 @@ export function createSessionLog({
    * transaction has committed.
    */
   function droppingChosenTag(inUse: readonly Tag[]): TagDrop | null {
-    const { state, loaded } = timer.getSnapshot()
+    const { kept: state, loaded } = timer.getSnapshot()
     if (!loaded || (savedTimerUnread && firstStart === null)) {
       return null
     }
@@ -1736,8 +1755,8 @@ export function createSessionLog({
     if (dropped === state) {
       return null
     }
-    const presets = state.presets.filter((preset) => !savedPresets.includes(preset))
-    return { base: state, dropped, step: { timer: toSavedTimer(dropped, now()), sessions: [...pending], presets } }
+    const presets = changedPresets(state, { savedPresets, madeUpPomodoro })
+    return { base: state, dropped, step: { timer: timerRecord(dropped), sessions: [...pending], presets } }
   }
 
   /**
@@ -1750,7 +1769,7 @@ export function createSessionLog({
   async function savedWithTag(drop: TagDrop, before: TimerState): Promise<void> {
     const { sessions } = drop.step
     recordSaved({ state: drop.dropped, sessions })
-    if (before === drop.base && timer.getSnapshot().state !== before) {
+    if (before === drop.base && timer.getSnapshot().kept !== before) {
       savedSteps = steps
     }
     update(savingNow())
@@ -1937,8 +1956,8 @@ export function createSessionLog({
       if (held) {
         await target.saveSessions(sessions)
       } else {
-        const presets = state.presets.filter((preset) => !savedPresets.includes(preset))
-        await target.saveStep({ timer: toSavedTimer(state, now()), sessions, presets, ...(tag === undefined ? {} : { tag }) })
+        const presets = changedPresets(state, { savedPresets, madeUpPomodoro })
+        await target.saveStep({ timer: timerRecord(state), sessions, presets, ...(tag === undefined ? {} : { tag }) })
       }
     } catch {
       underWay = null
@@ -2021,7 +2040,8 @@ export function createSessionLog({
   }
 
   function onTimerChange(): void {
-    const { state, view, records, loaded, endCount, lastEnd } = timer.getSnapshot()
+    // Only ever what is kept: a new preset nobody touched is in no write, and nothing here knows of it (D-177).
+    const { kept: state, view, records, loaded, endCount, lastEnd } = timer.getSnapshot()
     const fresh = records.slice(taken)
     taken = records.length
     // A step is a change of state while the timer runs here. Loading or unloading the timer is not one.
