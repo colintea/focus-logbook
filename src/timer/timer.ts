@@ -17,6 +17,7 @@
  * end, so it is never lost.
  */
 
+import { copyForSession, type NotesOnCard, noteOfCard, withCopyIn, writeNote } from './cardNote.ts'
 import {
   afterBreak,
   addCountedSession,
@@ -80,6 +81,8 @@ export interface TimerContext {
   readonly timeZone: string
   /** Makes a UUID for a record an operation creates: a counted session (D-16) or a new preset (D-91). */
   readonly newId: () => string
+  /** The cursor is in the note on the card. One without a name then stays when its break ends, until you leave it (D-178). */
+  readonly inNote?: boolean
 }
 
 export interface FocusTimer {
@@ -96,8 +99,12 @@ export interface BreakTimer {
 
 export type Timer = FocusTimer | BreakTimer
 
-/** Everything the timer screen needs; plain data, so the app can keep it as it likes. */
-export interface TimerState {
+/**
+ * Everything the timer screen needs; plain data, so the app can keep it as it
+ * likes. The note on the card, and every living note, are part of it: the
+ * fields are explained in cardNote.ts, with the rules for them (D-178).
+ */
+export interface TimerState extends NotesOnCard {
   /** Every preset on this device, deleted ones included (D-91), in the list's order (D-151). */
   readonly presets: readonly Preset[]
   /** The selected preset's ID (D-93). */
@@ -272,6 +279,10 @@ export function createTimerState(presets: readonly Preset[], presetId?: string):
     preset: checked.value,
     tagId: null,
     taskName: '',
+    noteName: '',
+    waiting: null,
+    follows: null,
+    notes: [],
     timer: freshFocus(checked.value),
     cycle: NEW_CYCLE,
   }
@@ -362,23 +373,38 @@ export function advanceTimer(state: TimerState, context: TimerContext): Step {
 }
 
 /**
+ * You are typing in a note without a name: when its break ends, it stays on
+ * the card, and still goes to the session that ended, until you leave it
+ * (D-178).
+ */
+function staysInNote(state: TimerState, context: TimerContext): boolean {
+  return context.inNote === true && noteOfCard(state) !== null && state.taskName === ''
+}
+
+/**
  * A run has ended: save or discard a focus session, and put the next run in
  * place. A counted session that was completed or stopped early is followed by
  * the break that is due (D-61). One that auto-ended is not: its 60-minute
  * pause counts as that break, so a fresh focus timer follows (D-65).
+ *
+ * A counted session gets its copy of the note on the card (D-178), and what
+ * is written in its break goes to it too. One under 15 minutes copies nothing
+ * and leaves the note alone.
  */
 function finishRun(state: TimerState, countdown: EndedCountdown, context: TimerContext): Step {
   const { preset, timer, cycle } = state
   if (timer.mode !== 'focus') {
-    return finishBreak(state, timer.mode, BREAK_OUTCOME[countdown.endReason], countdown.endedAt)
+    return finishBreak(state, timer.mode, BREAK_OUTCOME[countdown.endReason], countdown.endedAt, context)
   }
   if (timer.timeZone === null) {
     throw new Error('A focus session that has started always has a time zone.')
   }
-  // Saved with the task name and the tag on the card now, as it ends (D-100, D-147).
+  // Saved with the task name, the tag and the note on the card now, as it ends (D-100, D-147).
+  const note = copyForSession(state)
   const ended = endFocusSession(countdown, {
     taskName: state.taskName,
     tagId: state.tagId,
+    note: note ?? '',
     timeZone: timer.timeZone,
     newSessionId: context.newId,
   })
@@ -388,18 +414,21 @@ function finishRun(state: TimerState, countdown: EndedCountdown, context: TimerC
     const next: FocusTimer = justOnce ? { mode: 'focus', countdown: idle(countdown.plannedMinutes), timeZone: null } : freshFocus(preset)
     return { state: settleSelection({ ...state, timer: next, justOnce }), ended, error: null }
   }
-  const after: TimerState = { ...state, justOnce: undefined }
+  const { id, taskName: followsName } = ended.record
+  const after: TimerState = { ...(note === null ? state : withCopyIn(state, id)), justOnce: undefined }
   const counted = addCountedSession(cycle, ended.record.localDate)
   const due = nextBreakMode(counted, preset.longBreakAfter)
   if (ended.record.outcome === 'auto_ended') {
-    return { state: settleSelection({ ...after, cycle: afterBreak(counted, due), timer: freshFocus(preset) }), ended, error: null }
+    const next = staysInNote(state, context) ? { ...after, follows: id, followsName } : { ...after, follows: null, followsName: undefined }
+    return { state: settleSelection({ ...next, cycle: afterBreak(counted, due), timer: freshFocus(preset) }), ended, error: null }
   }
-  return { state: settleSelection({ ...after, cycle: counted, timer: offeredBreak(preset, due) }), ended, error: null }
+  return { state: settleSelection({ ...after, follows: id, followsName, cycle: counted, timer: offeredBreak(preset, due) }), ended, error: null }
 }
 
-function finishBreak(state: TimerState, mode: BreakMode, outcome: BreakOutcome, endedAt: Instant): Step {
+function finishBreak(state: TimerState, mode: BreakMode, outcome: BreakOutcome, endedAt: Instant, context: TimerContext): Step {
+  const after = staysInNote(state, context) ? state : { ...state, follows: null, followsName: undefined }
   return {
-    state: settleSelection({ ...state, cycle: afterBreak(state.cycle, mode), timer: freshFocus(state.preset), justOnce: undefined }),
+    state: settleSelection({ ...after, cycle: afterBreak(state.cycle, mode), timer: freshFocus(state.preset), justOnce: undefined }),
     ended: { type: 'break_ended', mode, outcome, endedAt },
     error: null,
   }
@@ -538,7 +567,7 @@ export function skipBreak(state: TimerState, context: TimerContext): Step {
     const { countdown } = timer
     // A break that started ends as a stopped countdown would; one on offer ends now, in whole seconds.
     const endedAt = countdown.status === 'idle' ? Math.floor(now / 1000) * 1000 : stopCountdown(countdown, now).endedAt
-    return finishBreak(current, timer.mode, 'skipped', endedAt)
+    return finishBreak(current, timer.mode, 'skipped', endedAt, context)
   })
 }
 
@@ -585,7 +614,9 @@ export function setTag(state: TimerState, tagId: string | null, tags: readonly T
     if (tagId !== null && tagInUse(tags, tagId) === undefined) {
       return TAG_WORDS.unknownTag
     }
-    return tagId === current.tagId ? applied(current) : applied({ ...current, tagId })
+    // Picked while a name waits, it isn't replaced once that name is looked up (D-178).
+    const waiting = current.waiting === null || current.waiting.tagPicked ? current.waiting : { ...current.waiting, tagPicked: true }
+    return tagId === current.tagId && waiting === current.waiting ? applied(current) : applied({ ...current, tagId, waiting })
   })
 }
 
@@ -613,6 +644,23 @@ export function bringBackTag(state: TimerState, tagId: string, tags: readonly Ta
   return tagId === caughtUp.state.tagId || tagInUse(tags, tagId) === undefined
     ? caughtUp
     : { ...caughtUp, state: { ...caughtUp.state, tagId } }
+}
+
+/**
+ * Writes in the note on the card (D-147, D-178), in any mode: `typed` is what
+ * the field would say. A run that ended meanwhile ends first, so its session
+ * gets the note as it was at that moment, and what is written after it is
+ * written in its break.
+ */
+export function setNote(state: TimerState, typed: string, context: TimerContext): Step {
+  const caughtUp = advanceTimer(state, context)
+  const next = writeNote(caughtUp.state, typed, nowOf(context))
+  return next === caughtUp.state ? caughtUp : { ...caughtUp, state: next }
+}
+
+/** You left the note: what is written from now on no longer goes to a session whose break is over (D-178). */
+export function leaveNote(state: TimerState): TimerState {
+  return state.follows !== null && state.timer.mode === 'focus' ? { ...state, follows: null, followsName: undefined } : state
 }
 
 /**

@@ -17,8 +17,9 @@
  *   page asks you to close it.
  * - If something in the tab in charge isn't saved and can't be (it stepped
  *   aside for a newer database version, say), its hand-over message carries
- *   the timer, the sessions and the presets it couldn't save instead (D-89,
- *   D-93); otherwise it carries nothing, and the stored record is read.
+ *   the timer, the sessions, the presets and the notes it couldn't save
+ *   instead (D-89, D-93, D-178); otherwise it carries nothing, and the stored
+ *   record is read.
  *   A tab that never read the stored timer (its database couldn't be opened)
  *   sends its own only if a session was started there, with the moment the
  *   first one was; the tab taking over ends the stored timer at that moment.
@@ -172,6 +173,15 @@ export interface HandedOver {
   readonly sessions: readonly unknown[]
   /** The presets it changed since its last save (D-93; a 7b tab sends none). */
   readonly presets: readonly unknown[]
+  /**
+   * The living notes it couldn't save, each with the stored version it was
+   * made from (D-178): `{ note, madeFrom }`, with null for none stored, and no
+   * `madeFrom` if that isn't known. Missing when there are none, as from every
+   * tab before slice R6a.
+   */
+  readonly notes?: readonly unknown[]
+  /** What was written in a break and isn't in its session yet (D-178). Missing when there is nothing. */
+  readonly written?: readonly unknown[]
   /**
    * Only from a tab that never read the stored timer: when the first session
    * was started over it, UTC, ISO 8601. The stored timer ends at that moment
@@ -335,7 +345,17 @@ function readMessage(data: unknown): Message | null {
   const sessions = handed !== null && Object.hasOwn(handed, 'sessions') ? handed.sessions : undefined
   // A 7b tab sends no presets; any other tab sends a list.
   const presets = handed !== null && Object.hasOwn(handed, 'presets') ? handed.presets : []
-  if (handed === null || !Object.hasOwn(handed, 'timer') || !Array.isArray(sessions) || !Array.isArray(presets)) {
+  // A tab from before slice R6a sends neither of these, and any other only what it has (D-178).
+  const notes = handed !== null && Object.hasOwn(handed, 'notes') ? handed.notes : undefined
+  const written = handed !== null && Object.hasOwn(handed, 'written') ? handed.written : undefined
+  if (
+    handed === null ||
+    !Object.hasOwn(handed, 'timer') ||
+    !Array.isArray(sessions) ||
+    !Array.isArray(presets) ||
+    !(notes === undefined || Array.isArray(notes)) ||
+    !(written === undefined || Array.isArray(written))
+  ) {
     return null
   }
   // Only a tab that never read the stored timer sends this; one from before slice R1 never does (D-172).
@@ -343,7 +363,14 @@ function readMessage(data: unknown): Message | null {
   return {
     type,
     request,
-    state: { timer: handed.timer, sessions: sessions as readonly unknown[], presets: presets as readonly unknown[], ...moment },
+    state: {
+      timer: handed.timer,
+      sessions: sessions as readonly unknown[],
+      presets: presets as readonly unknown[],
+      ...(notes === undefined ? {} : { notes: notes as readonly unknown[] }),
+      ...(written === undefined ? {} : { written: written as readonly unknown[] }),
+      ...moment,
+    },
   }
 }
 

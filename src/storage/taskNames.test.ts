@@ -10,7 +10,7 @@ import { checkSavedTimer, type SavedTimer, toSavedTimer } from '../timer/savedTi
 import type { SessionRecord } from '../timer/session.ts'
 import { DB_NAME, DB_VERSION, openLogbook, TIMER_KEY } from './db.ts'
 
-// Spec 3.7 and 14, saved timer format 4 (D-147): the task name on the card
+// Spec 3.7 and 14, saved timer formats 4 and 5 (D-147, D-178): the task name on the card
 // through storage, reloads and Use here, what earlier formats read as, and
 // the name as the field saves it, letter by letter (D-174).
 
@@ -94,7 +94,7 @@ const EARLIER: readonly (readonly [string, (saved: SavedTimer) => unknown])[] = 
 ]
 
 describe('timers saved before task names (T2)', () => {
-  it.each(EARLIER)('a stored format %s timer carries on with its tag and no name, and is saved as format 4 at the next step, not before', async (_format, as) => {
+  it.each(EARLIER)('a stored format %s timer carries on with its tag and no name, and is saved as format 5 at the next step, not before', async (_format, as) => {
     const record = as(runningAt910())
     await writeTimer(record)
 
@@ -106,7 +106,7 @@ describe('timers saved before task names (T2)', () => {
     tab.timer.act('pause')
     await tab.log.settled()
     expect(await savedTimer()).toEqual(toSavedTimer(tab.timer.getSnapshot().state, clock.now))
-    expect(await savedTimer()).toMatchObject({ version: 4, state: { taskName: '', tagId: AZ_104.id } })
+    expect(await savedTimer()).toMatchObject({ version: 5, state: { taskName: '', tagId: AZ_104.id } })
   })
 })
 
@@ -134,7 +134,7 @@ describe('the task name on the card (S4, T3)', () => {
     b.timer.tick()
     await settle(a, b)
     expect(await savedSessions()).toMatchObject([{ taskName: NAME, note: '', deleted: false, changedAt: null, tagId: AZ_104.id, outcome: 'completed' }])
-    expect(await savedTimer()).toMatchObject({ version: 4, state: { taskName: NAME, timer: { mode: 'short_break' } } })
+    expect(await savedTimer()).toMatchObject({ version: 5, state: { taskName: NAME, timer: { mode: 'short_break' } } })
 
     // The next morning: a fresh focus timer, and the name is still there, as the tag is (D-100).
     clock.now += DAY
@@ -163,7 +163,7 @@ describe('the name as it is typed (N1, D-174)', () => {
     const tab = await openedTab({ clock })
     type(tab, 'Write the ')
     const reloaded = await reload(tab)
-    expect(await savedTimer()).toMatchObject({ version: 4, state: { taskName: 'Write the' } })
+    expect(await savedTimer()).toMatchObject({ version: 5, state: { taskName: 'Write the' } })
     expect(reloaded.log.getSnapshot().restoreFailed).toBe(false)
     expect(reloaded.timer.getSnapshot().state.taskName).toBe('Write the')
   })
@@ -232,6 +232,10 @@ describe('task names and notes never reach the console (X1)', () => {
       ['preset_id', { ...good, state: { ...state, presetId: MARKER } }],
       ['tag_id', { ...good, state: { ...state, tagId: MARKER } }],
       ['task_name', { ...good, state: { ...state, taskName: ` ${MARKER}` } }],
+      ['task_name', { ...good, state: { ...state, noteName: ` ${MARKER}` } }],
+      ['fields', { ...good, state: { ...state, waiting: MARKER } }],
+      ['note', { ...good, state: { ...state, waiting: { text: MARKER.repeat(10_000), notesUnread: false, tagPicked: false } } }],
+      ['session_id', { ...good, state: { ...state, timer: { mode: 'short_break', countdown: started, follows: MARKER } } }],
       ['future', { ...good, savedAt: at(600) }],
       ['stretch_overlap', withCountdown({ stretches: [{ start: at(2), end: at(1) }] })],
       ['stretch_outside', withCountdown({ stretches: [{ start: at(-5), end: at(1) }] })],
@@ -246,7 +250,7 @@ describe('task names and notes never reach the console (X1)', () => {
     return [
       ['fields', { ...good, id: id(), deleted: MARKER }],
       ['task_name', { ...good, id: id(), taskName: `${MARKER} ` }],
-      ['note', { ...good, id: id(), note: MARKER.repeat(1000) }],
+      ['note', { ...good, id: id(), note: MARKER.repeat(10_000) }],
       ['timestamps', { ...good, id: id(), changedAt: MARKER }],
       ['tag_id', { ...good, id: id(), tagId: MARKER }],
       ['time_zone', { ...good, id: id(), timeZone: MARKER }],
@@ -345,7 +349,7 @@ describe('task names and notes never reach the console (X1)', () => {
     expect(await tab.log.changeSession('3f2c9a4e-0000-4000-8000-000000000001', { note: `${MARKER}!` })).toEqual({ type: 'failed' })
     expect(await tab.log.readNotes()).toBeNull()
     expect(await tab.log.saveNote(MARKER, MARKER)).toEqual({ type: 'failed' })
-    expect(await tab.log.saveNote(MARKER, MARKER.repeat(1000))).toEqual({ type: 'refused', check: 'note' })
+    expect(await tab.log.saveNote(MARKER, MARKER.repeat(10_000))).toEqual({ type: 'refused', check: 'note' })
 
     const lines = printed(logged)
     expect(lines.length).toBeGreaterThan(0)
@@ -371,9 +375,10 @@ describe('task names and notes never reach the console (X1)', () => {
       for (const note of [
         { ...good, key: `${MARKER}1`, text: 5 },
         { ...good, key: `${MARKER}2`, name: ` ${MARKER}2` },
-        { ...good, key: `${MARKER}3`, name: `${MARKER}3`, text: MARKER.repeat(1000) },
+        { ...good, key: `${MARKER}3`, name: `${MARKER}3`, text: MARKER.repeat(10_000) },
         { ...good, key: `${MARKER}4` },
         { ...good, key: `${MARKER}5`, name: `${MARKER}5`, updatedAt: MARKER },
+        { ...good, key: `${MARKER}6`, name: `${MARKER}6`, copiedTo: MARKER },
       ]) {
         await db.put('notes', note)
       }
@@ -382,6 +387,6 @@ describe('task names and notes never reach the console (X1)', () => {
     const logged = watchConsole()
     expect(await tab.log.readNotes()).toEqual([])
     const lines = printed(logged)
-    expect(lines).toEqual(['fields', 'task_name', 'note', 'key', 'timestamps'].map((check) => JSON.stringify(`A saved note was left out: it failed the "${check}" check.`)))
+    expect(lines).toEqual(['fields', 'task_name', 'note', 'key', 'timestamps', 'copied_to'].map((check) => JSON.stringify(`A saved note was left out: it failed the "${check}" check.`)))
   })
 })

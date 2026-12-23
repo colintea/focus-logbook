@@ -36,13 +36,29 @@ export const DEEP_WORK: Preset = presetRecord('0b9d2f4e-6a1c-4c3e-9f57-2d8e1a7b3
 /** Pomodoro, then Deep work. */
 export const POMODORO_AND_DEEP_WORK: readonly Preset[] = [POMODORO_PRESET, DEEP_WORK]
 
+/** A run as every version before 5 saved it: a break without the session it follows (D-178). */
+function olderRun(timer: SavedTimer['state']['timer']): object {
+  return timer.mode === 'focus' ? timer : { mode: timer.mode, countdown: timer.countdown }
+}
+
+/**
+ * A timer record in the format slices R1 to R5 saved (version 4, D-147): the
+ * same timer, with nothing about the note on the card (D-178). Older tabs and
+ * databases hold these.
+ */
+export function asVersion4(saved: SavedTimer): unknown {
+  const { noteName: _noteName, waiting: _waiting, timer, ...state } = saved.state
+  return { version: 4, savedAt: saved.savedAt, state: { ...state, timer: olderRun(timer) } }
+}
+
 /**
  * A timer record in the format slices 9a to 16 saved (version 3, D-104): the
  * same timer with no task name (D-147). Older tabs and databases hold these.
  */
 export function asVersion3(saved: SavedTimer): unknown {
-  const { taskName: _taskName, ...state } = saved.state
-  return { version: 3, savedAt: saved.savedAt, state }
+  const { state } = asVersion4(saved) as { readonly state: Record<string, unknown> }
+  const { taskName: _taskName, ...older } = state
+  return { version: 3, savedAt: saved.savedAt, state: older }
 }
 
 /**
@@ -53,7 +69,7 @@ export function asVersion3(saved: SavedTimer): unknown {
  */
 export function asVersion2(saved: SavedTimer): unknown {
   const { tagId, timer, presetId, preset, cycle } = saved.state
-  const run = timer.mode === 'focus' ? { mode: timer.mode, countdown: timer.countdown, tagId, timeZone: timer.timeZone } : timer
+  const run = timer.mode === 'focus' ? { mode: timer.mode, countdown: timer.countdown, tagId, timeZone: timer.timeZone } : olderRun(timer)
   return { version: 2, savedAt: saved.savedAt, state: { presetId, preset, timer: run, cycle } }
 }
 

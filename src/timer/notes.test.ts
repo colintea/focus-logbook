@@ -16,6 +16,7 @@ describe('a living note record (N1, N2)', () => {
       name: 'Reply to emails',
       text: ' - Ask Sam\n',
       updatedAt: '2026-12-19T15:00:00.000Z',
+      copiedTo: null,
     })
   })
 
@@ -73,9 +74,19 @@ describe('checkNoteRecord: a stored note is untrusted input (N3, spec 9)', () =>
     ['no text', 'Plan', ''],
     ['a text of 5,000 characters', 'Plan', 'a'.repeat(5000)],
     ['a text of 5,000 emoji', 'Plan', '📚'.repeat(5000)],
+    ['a text of 5,001 characters: two that were kept as one can be longer than one you typed (D-178)', 'Plan', 'a'.repeat(5001)],
+    ['a text of 100,000 characters', 'Plan', 'a'.repeat(100_000)],
+    ['a text of 100,000 emoji', 'Plan', '📚'.repeat(100_000)],
   ])('passes %s', (_what, name, text) => {
     const note = livingNote(name, text, NOW)
     expect(checkNoteRecord(note)).toEqual({ ok: true, value: note })
+  })
+
+  it('says which session has a copy of exactly this text: a UUID, or null, which is also what a record from before says (V3, D-178)', () => {
+    const copied = { ...EMAILS, copiedTo: '3f2c9a4e-0000-4000-8000-000000000001' }
+    expect(checkNoteRecord(copied)).toEqual({ ok: true, value: copied })
+    expect(checkNoteRecord(without('copiedTo'))).toEqual({ ok: true, value: { ...EMAILS, copiedTo: null } })
+    expect(checkNoteRecord(broken({ copiedTo: undefined }))).toEqual({ ok: true, value: { ...EMAILS, copiedTo: null } })
   })
 
   const BAD: readonly [NoteCheck, string, unknown][] = [
@@ -92,13 +103,17 @@ describe('checkNoteRecord: a stored note is untrusted input (N3, spec 9)', () =>
     ['task_name', 'a name of 121 characters', livingNote('a'.repeat(121), 'x', NOW)],
     ['task_name', 'a name of 121 emoji', livingNote('📚'.repeat(121), 'x', NOW)],
     ['task_name', 'a name with a space at the end', broken({ name: 'Reply to emails ' })],
-    ['note', 'a text of 5,001 characters', livingNote('Plan', 'a'.repeat(5001), NOW)],
-    ['note', 'a text of 5,001 emoji', livingNote('Plan', '📚'.repeat(5001), NOW)],
+    ['note', 'a text of 100,001 characters', livingNote('Plan', 'a'.repeat(100_001), NOW)],
+    ['note', 'a text of 100,001 emoji', livingNote('Plan', '📚'.repeat(100_001), NOW)],
     ['key', "another task's key", broken({ key: 'plan the week' })],
     ['key', 'the name as typed instead of its key', broken({ key: 'Reply to emails' })],
     ['key', 'an empty key on a named note', broken({ key: '' })],
     ['timestamps', 'a time without milliseconds', broken({ updatedAt: '2026-12-19T15:00:00Z' })],
     ['timestamps', 'a time that is not a whole second', broken({ updatedAt: '2026-12-19T15:00:00.500Z' })],
+    ['copied_to', 'a copy in something that is no session ID', broken({ copiedTo: 'session-1' })],
+    ['copied_to', 'a copy in an empty ID', broken({ copiedTo: '' })],
+    ['copied_to', 'a copy in a number', broken({ copiedTo: 7 })],
+    ['copied_to', 'a copy marked as true', broken({ copiedTo: true })],
   ]
 
   it.each(BAD)('fails "%s": %s', (check, _what, input) => {
@@ -106,7 +121,7 @@ describe('checkNoteRecord: a stored note is untrusted input (N3, spec 9)', () =>
   })
 
   it('has a bad note for every check', () => {
-    const checks: readonly NoteCheck[] = ['fields', 'task_name', 'note', 'key', 'timestamps']
+    const checks: readonly NoteCheck[] = ['fields', 'task_name', 'note', 'key', 'timestamps', 'copied_to']
     expect(new Set(BAD.map(([check]) => check))).toEqual(new Set(checks))
   })
 

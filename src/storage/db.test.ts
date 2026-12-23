@@ -73,12 +73,12 @@ function timerRecord(): SavedTimer {
 }
 
 describe('the logbook database (D-85)', () => {
-  it('creates version 6: a sessions store keyed by id and indexed on the local date, a meta store, a timer store, a presets store keyed by id holding Pomodoro, an empty tags store keyed by id, an empty settings store keyed by name, and an empty notes store keyed by key', async () => {
+  it('creates version 7: a sessions store keyed by id and indexed on the local date, a meta store, a timer store, a presets store keyed by id holding Pomodoro, an empty tags store keyed by id, an empty settings store keyed by name, and an empty notes store keyed by key', async () => {
     const storage = await open()
     storage.close()
 
     const db = await openDB(DB_NAME)
-    expect(db.version).toBe(6)
+    expect(db.version).toBe(7)
     expect([...db.objectStoreNames]).toEqual(['meta', 'notes', 'presets', 'sessions', 'settings', 'tags', 'timer'])
     const notes = db.transaction('notes').store
     expect(notes.keyPath).toBe('key')
@@ -110,7 +110,7 @@ describe('the logbook database (D-85)', () => {
 
   it('has one upgrade step per version', () => {
     expect(DB_VERSION).toBe(UPGRADES.length)
-    expect(DB_VERSION).toBe(6)
+    expect(DB_VERSION).toBe(7)
   })
 
   it('saving the same session twice leaves one record (put, keyed by the UUID)', async () => {
@@ -540,7 +540,7 @@ describe('upgrading from version 4 to 5 (D-85, D-114)', () => {
     const presets = [brokenPreset, DEEP_WORK, { ...deletedPomodoro, order: OPENED_AT / 1000 }].map((preset) => [preset.id, preset])
     expect(upgraded).toEqual({ ...before, presets, settings: [], notes: [] })
     const db = await openDB(DB_NAME)
-    expect(db.version).toBe(6)
+    expect(db.version).toBe(7)
     expect([...db.objectStoreNames]).toEqual(['meta', 'notes', 'presets', 'sessions', 'settings', 'tags', 'timer'])
     db.close()
   })
@@ -641,7 +641,7 @@ describe('upgrading from version 5 to 6 (U1, P2, D-147, D-151)', () => {
     expect(upgraded).toEqual({ ...before, presets, notes: [] })
 
     const db = await openDB(DB_NAME)
-    expect(db.version).toBe(6)
+    expect(db.version).toBe(7)
     expect([...db.objectStoreNames]).toEqual(['meta', 'notes', 'presets', 'sessions', 'settings', 'tags', 'timer'])
     db.close()
   })
@@ -656,11 +656,11 @@ describe('upgrading from version 5 to 6 (U1, P2, D-147, D-151)', () => {
     expect(leftOut.map(({ check }) => check)).toEqual(['fields'])
   })
 
-  it('a version 5 connection left open (slice 16, which steps aside) closes at once, and the version 6 open completes', async () => {
+  it('a version 5 connection left open (slice 16, which steps aside) closes at once, and the open of this version completes', async () => {
     const onClosed = vi.fn<(reason: ClosedReason) => void>()
     await open({ version: 5, onClosed })
     const onBlocked = vi.fn()
-    const upgraded = await within(open({ onBlocked }), 'Opening version 6')
+    const upgraded = await within(open({ onBlocked }), 'Opening this version')
     expect(onClosed).toHaveBeenCalledExactlyOnceWith('newer_version')
     expect(onBlocked).not.toHaveBeenCalled()
     upgraded.close()

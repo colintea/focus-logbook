@@ -27,6 +27,11 @@ export function nameLength(name: string): number {
 /** Line breaks a paste can carry. */
 const LINE_BREAKS = /\r\n|[\r\n\u2028\u2029]/g
 
+/** The text on one line: each line break becomes a space. */
+export function oneLine(text: string): string {
+  return text.replace(LINE_BREAKS, ' ')
+}
+
 /**
  * What a name's field keeps of what was typed or pasted: one line, cut at
  * `max` characters as nameLength counts them, never refused. The spaces at
@@ -34,7 +39,7 @@ const LINE_BREAKS = /\r\n|[\r\n\u2028\u2029]/g
  * before the name don't count.
  */
 export function cutName(text: string, max: number): string {
-  const line = text.replace(LINE_BREAKS, ' ')
+  const line = oneLine(text)
   const name = line.trimStart()
   if (nameLength(name) <= max) {
     return line

@@ -53,8 +53,8 @@ import {
   type ScreenEvent,
   screenStep,
 } from '../timer/timerScreen.ts'
+import { takeTaskName } from '../timer/typedText.ts'
 import { useTimer } from '../timer/useTimer.ts'
-import { typedTaskName } from '../timer/validation.ts'
 import { FinishedList } from './FinishedList.tsx'
 import { JUST_ONCE_ID, JustOnce } from './JustOnce.tsx'
 import { MessageCard } from './MessageCard.tsx'
@@ -137,7 +137,7 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
   // The tags come from the session log (D-103). Its changes are followed as they happen, before
   // React re-renders, so the picker can close while focus is still inside it (D-107).
   const storage = useSessionLog()
-  const { getSnapshot: storageSnapshot, subscribe: subscribeStorage } = useSessionLogSource()
+  const { getSnapshot: storageSnapshot, subscribe: subscribeStorage, earlierTasks } = useSessionLogSource()
   const { addTag } = useSessionLogActions()
   const latestTags = useRef<readonly Tag[] | null>(storage.tags)
   const [storedTagPicker, setStoredTagPicker] = useState<TagPickerState | null>(null)
@@ -271,14 +271,14 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
     if (result.focus !== null) {
       pendingFocus.current = result.focus
     }
-    runNameStep(store, result, storageSnapshot())
+    runNameStep(store, result, earlierTasks())
   }
 
   function onNameChange({ target }: ChangeEvent<HTMLInputElement>): void {
-    const text = typedTaskName(target.value)
+    const before = latestNameEdit.current?.text ?? store.getSnapshot().state.taskName
+    const { text, caret } = takeTaskName(before, target.value, target.selectionStart ?? undefined)
     if (text !== target.value) {
-      // Cut at the limit (or a line break became a space): put it in the field here, so the cursor keeps its place.
-      const caret = Math.min(target.selectionStart ?? text.length, text.length)
+      // Full (or a line break became a space): put it in the field here, so the cursor keeps its place and the name its end (D-178).
       target.value = text
       target.setSelectionRange(caret, caret)
     }
@@ -304,7 +304,7 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
   const onLeavingPage = useEffectEvent(() => {
     const result = nameStep(latestNameEdit.current, { type: 'leave', focusMoved: true }, nameContextNow())
     latestNameEdit.current = null
-    runNameStep(store, result, storageSnapshot())
+    runNameStep(store, result, earlierTasks())
   })
   useEffect(() => () => onLeavingPage(), [])
 

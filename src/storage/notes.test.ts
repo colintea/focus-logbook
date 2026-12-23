@@ -48,7 +48,7 @@ describe('living notes through the session log (N2 to N5)', () => {
 
     const notes = (await tab.log.readNotes()) as readonly LivingNote[]
     expect(notes).toHaveLength(3)
-    expect(noteFor(notes, 'REPLY TO EMAILS')).toEqual({ key: 'reply to emails', name: 'reply to EMAILS', text: ' two\n', updatedAt: '2026-12-10T14:01:00.000Z' })
+    expect(noteFor(notes, 'REPLY TO EMAILS')).toEqual({ key: 'reply to emails', name: 'reply to EMAILS', text: ' two\n', updatedAt: '2026-12-10T14:01:00.000Z', copiedTo: null })
     expect(noteFor(notes, 'CAFE\u0301 MENU')?.text).toBe('soup')
     expect(noteFor(notes, '')?.text).toBe('no name yet')
 
@@ -92,7 +92,7 @@ describe('living notes through the session log (N2 to N5)', () => {
   it('a name or text over the limit is refused, and nothing is written', async () => {
     const tab = await openedTab({ clock })
     expect(await tab.log.saveNote('a'.repeat(121), 'x')).toEqual({ type: 'refused', check: 'task_name' })
-    expect(await tab.log.saveNote('Plan', '📚'.repeat(5001))).toEqual({ type: 'refused', check: 'note' })
+    expect(await tab.log.saveNote('Plan', '📚'.repeat(100_001))).toEqual({ type: 'refused', check: 'note' })
     expect(await storedNotes()).toEqual([])
   })
 

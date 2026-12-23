@@ -234,7 +234,7 @@ describe('tags in the database, in every tab (D-81, D-102, D-103)', () => {
     expect(await storedTags()).toEqual([tag])
     expect(tagNotices()).toHaveLength(1)
     // The change ran in its transaction, which put nothing.
-    expect(writes).toEqual([['presets', 'sessions', 'tags', 'timer']])
+    expect(writes).toEqual([['notes', 'presets', 'sessions', 'tags', 'timer']])
   })
 
   it.each<[string, (tab: Tab) => Promise<TagChangeResult>, string]>([
@@ -330,11 +330,11 @@ describe('deleting the chosen tag (D-100, D-103)', () => {
     appliedTag(await tab.log.deleteTag(tag.id))
     await tab.log.settled()
 
-    expect(writes).toEqual([['presets', 'sessions', 'tags', 'timer']])
+    expect(writes).toEqual([['notes', 'presets', 'sessions', 'tags', 'timer']])
     expect(tab.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'running', remainingSeconds: 15 * 60, tagId: null })
     expect(await storedTags()).toEqual([{ ...tag, deleted: true, updatedAt: '2026-12-10T14:10:00.000Z' }])
     expect(await savedTimerRecord()).toEqual(toSavedTimer(tab.timer.getSnapshot().state, clock.now))
-    expect(await savedTimerRecord()).toMatchObject({ version: 4, state: { tagId: null } })
+    expect(await savedTimerRecord()).toMatchObject({ version: 5, state: { tagId: null } })
   })
 
   it('one transaction: if the timer record write fails, the tag is not deleted either, and stays chosen', async () => {
@@ -371,7 +371,7 @@ describe('deleting the chosen tag (D-100, D-103)', () => {
     await settle(a, b)
 
     expect(a.timer.getSnapshot().view).toMatchObject({ status: 'running', remainingSeconds: 15 * 60, tagId: null })
-    expect(await savedTimerRecord()).toMatchObject({ version: 4, state: { tagId: null } })
+    expect(await savedTimerRecord()).toMatchObject({ version: 5, state: { tagId: null } })
     expect(await savedTimerRecord()).toEqual(toSavedTimer(a.timer.getSnapshot().state, clock.now))
   })
 
@@ -445,7 +445,7 @@ describe('the chosen tag carries on (D-100)', () => {
     expect(b.timer.getSnapshot().view).toMatchObject({ status: 'running', tagId: tag.id })
   })
 
-  it('a stored version 2 record restores with the tag from its focus run, and is saved as version 4 at the next step', async () => {
+  it('a stored version 2 record restores with the tag from its focus run, and is saved as version 5 at the next step', async () => {
     await writeTags([AZ_104])
     await writeTimerRecord(asVersion2(runningWithTag(AZ_104)))
     clock.now = AT_9 + 5 * MINUTE
@@ -457,7 +457,7 @@ describe('the chosen tag carries on (D-100)', () => {
     tab.timer.act('pause')
     await tab.log.settled()
     expect(await savedTimerRecord()).toEqual(toSavedTimer(tab.timer.getSnapshot().state, clock.now))
-    expect(await savedTimerRecord()).toMatchObject({ version: 4, state: { tagId: AZ_104.id, timer: { mode: 'focus' } } })
+    expect(await savedTimerRecord()).toMatchObject({ version: 5, state: { tagId: AZ_104.id, timer: { mode: 'focus' } } })
     expect(await savedTimerRecord()).not.toHaveProperty('state.timer.tagId')
   })
 
@@ -467,7 +467,7 @@ describe('the chosen tag carries on (D-100)', () => {
 
     const tab = await openedTab({ clock })
     expect(tab.timer.getSnapshot().view).toMatchObject({ status: 'running', tagId: null })
-    expect(await savedTimerRecord()).toMatchObject({ version: 4, state: { tagId: null } })
+    expect(await savedTimerRecord()).toMatchObject({ version: 5, state: { tagId: null } })
   })
 })
 

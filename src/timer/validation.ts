@@ -102,15 +102,22 @@ export function validatePresetLengths(input: unknown): PresetValidation {
 /** The longest task name, in characters as nameLength counts them. */
 export const TASK_NAME_MAX_CHARACTERS = 120
 
-/** The longest note, a session's or a living one, in characters as nameLength counts them. */
+/** The longest note you can type, in characters as nameLength counts them (takeNote, typedText.ts). */
 export const NOTE_MAX_CHARACTERS = 5000
+
+/**
+ * The longest note that can be stored, a session's or a living one: two notes
+ * of one task are kept as one in full, so it can be over what you can type
+ * (D-178).
+ */
+export const STORED_NOTE_MAX_CHARACTERS = 100_000
 
 /** A task name as it is kept: no spaces at its ends, and not too long. '' is no name. */
 export function isTaskName(value: string): boolean {
   return trimName(value) === value && nameLength(value) <= TASK_NAME_MAX_CHARACTERS
 }
 
-/** What the task name's field keeps of what was typed or pasted: one line, cut at 120 characters (cutName). */
+/** A task name on one line, cut at 120 characters (cutName). The field itself never cuts off the end of a full one (takeTaskName, typedText.ts). */
 export function typedTaskName(text: string): string {
   return cutName(text, TASK_NAME_MAX_CHARACTERS)
 }
@@ -120,9 +127,9 @@ export function keptTaskName(text: string): string {
   return trimName(typedTaskName(text))
 }
 
-/** A note as it is kept: exactly as typed, spaces and all, if it isn't too long. '' is no note. */
+/** A note that can be stored: exactly as typed, spaces and all, if it isn't too long (D-178). '' is no note. */
 export function isNote(value: string): boolean {
-  return nameLength(value) <= NOTE_MAX_CHARACTERS
+  return nameLength(value) <= STORED_NOTE_MAX_CHARACTERS
 }
 
 // --- Stored times and session records (spec 9, spec 10.1) ----------------
@@ -177,7 +184,7 @@ export type SessionCheck =
   | 'tag_id'
   /** The task name is over 120 characters, or has spaces at its ends (D-147). */
   | 'task_name'
-  /** The note is over 5,000 characters (D-147). */
+  /** The note is over 100,000 characters (D-147, D-178). */
   | 'note'
   /** A time doesn't parse: not an exact UTC time in whole seconds. */
   | 'timestamps'
