@@ -252,6 +252,63 @@ describe('the Finished list and the session log', () => {
     expect(page.joined()).toEqual(['Meanwhile'])
   })
 
+  it('a later read that fails hides it, with the total; the next one that works brings it back, and nothing drops in (R4: L1)', async () => {
+    const failing = { reads: false }
+    const tab = tabNamed('A', {
+      open: async (events) => {
+        const storage = await openLogbook({ ...events, now: () => clock.now })
+        return { ...storage, readSessions: () => (failing.reads ? Promise.reject(new DOMException('Can’t read.', 'UnknownError')) : storage.readSessions()) }
+      },
+    })
+    const page = todayPage(tab)
+    await settle(tab)
+    finish(tab, 'Write')
+    await settle(tab)
+    expect(page.rows()).toEqual(['Write'])
+
+    failing.reads = true
+    finish(tab, 'Read')
+    await settle(tab)
+    expect(page.rows()).toBeNull()
+    expect(page.line()).toBeNull()
+    expect(tab.log.getSnapshot().todaySeconds).toBeNull()
+    failing.reads = false
+    finish(tab, 'Plan')
+    await settle(tab)
+    expect(page.rows()).toEqual(['Plan', 'Read', 'Write'])
+    expect(page.joined()).toEqual([])
+    expect(tab.log.getSnapshot().todaySeconds).toBe(3 * 25 * 60)
+  })
+
+  it('out of date with the timer, it has only what finished there and isn’t saved, and the next one drops in (R4: O2)', async () => {
+    const control: { events?: OpenEvents } = {}
+    const tab = tabNamed('A', {
+      open: (events) => {
+        control.events = events
+        return openLogbook({ ...events, now: () => clock.now })
+      },
+    })
+    const page = todayPage(tab)
+    await settle(tab)
+    finish(tab, 'Saved')
+    await settle(tab)
+    expect(page.rows()).toEqual(['Saved'])
+    tab.timer.act('skip')
+    tab.timer.setTaskName('Unsaved')
+    tab.timer.act('start')
+    await settle(tab)
+
+    control.events?.onClosed('newer_version')
+    await settle(tab)
+    expect(page.rows()).toEqual([])
+    clock.now += 25 * MINUTE
+    tab.timer.tick()
+    await settle(tab)
+    expect(page.rows()).toEqual(['Unsaved'])
+    expect(page.joined()).toEqual(['Unsaved'])
+    expect(page.line()).toBeNull()
+  })
+
   it('one finished in another tab joins here too', async () => {
     const a = tabNamed('A')
     await settle(a)

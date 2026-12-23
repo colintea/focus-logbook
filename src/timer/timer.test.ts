@@ -27,6 +27,7 @@ import {
   type TimerContext,
   type TimerState,
   viewTimer,
+  withStoredPresets,
 } from './timer.ts'
 
 const SECOND = 1000
@@ -1102,5 +1103,36 @@ describe('the device clock going backwards', () => {
     const running = ok(startTimer(createTimerState(ONLY_POMODORO), ctx(at(10))))
 
     expect(stopFocus(running, ctx(at(5))).ended).toEqual({ type: 'focus_discarded', outcome: 'stopped_early', focusedSeconds: 0 })
+  })
+})
+
+describe('the presets read only later (D-172, D-176)', () => {
+  /** A timer loaded without its stored presets, on Pomodoro as it comes. */
+  const madeUp = createTimerState(ONLY_POMODORO)
+  const LONGER = { ...POMODORO_PRESET, focusMinutes: 45 }
+
+  it('a run nobody touched takes the stored length', () => {
+    const state = withStoredPresets(madeUp, [LONGER, DEEP_WORK], POMODORO_ID)
+    expect(viewTimer(state, ctx(T0)).plannedMinutes).toBe(45)
+    expect(state.presets).toEqual([LONGER, DEEP_WORK])
+    expect(viewTimer(withStoredPresets(madeUp, POMODORO_AND_DEEP_WORK, DEEP_WORK.id), ctx(T0)).plannedMinutes).toBe(DEEP_WORK_LENGTHS.focusMinutes)
+  })
+
+  it('a length set for just this once stays, and so does a run under way (A3)', () => {
+    const once = ok(setPlannedMinutes(madeUp, 40, ctx(T0)))
+    const kept = withStoredPresets(once, [LONGER, DEEP_WORK], POMODORO_ID)
+    expect(viewTimer(kept, ctx(T0)).plannedMinutes).toBe(40)
+    expect(kept.preset.focusMinutes).toBe(45)
+
+    const running = ok(startTimer(once, ctx(T0)))
+    const paused = ok(pauseTimer(running, ctx(at(5))))
+    for (const state of [running, paused]) {
+      expect(withStoredPresets(state, [LONGER, DEEP_WORK], POMODORO_ID).timer).toBe(state.timer)
+    }
+  })
+
+  it('changes nothing when they are the ones it already has', () => {
+    const tagged = ok(setTag(madeUp, AZ_104.id, TAGS, ctx(T0)))
+    expect(withStoredPresets(tagged, ONLY_POMODORO, POMODORO_ID)).toEqual(tagged)
   })
 })

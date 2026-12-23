@@ -297,3 +297,33 @@
   padding: var(--space-3);
   color: var(--color-text);
 }
+
+/*
+ * The card's list while the tags can't be read (handoff 4.7; D-176): one line
+ * on a menu as the prototype draws it, 272 px wide, 6 px under the pill and
+ * starting 6 px left of it. The filter's on History keeps the line above.
+ */
+.tag-picker.tag-picker-one-line {
+  width: min(17rem, 100% - var(--space-7));
+  padding: 6px;
+  border: none;
+  border-radius: 12px;
+  box-shadow: var(--shadow-menu);
+  font-size: var(--font-size-md);
+}
+
+.tag-picker-one-line > .tag-picker-message {
+  padding: 10px 12px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+/* It starts at the pill instead of centered on it, still 16 px from the window's sides (D-109). */
+@supports (position-area: bottom) {
+  .tag-picker.tag-picker-one-line {
+    top: anchor(bottom);
+    left: max(var(--space-4), min(anchor(left) - 6px, 100% - var(--space-4) - 17rem));
+    margin-inline: 0;
+    position-area: none;
+  }
+}

@@ -545,7 +545,7 @@ describe('a read of the sessions that fails (D-135, refined in the PR #21 review
     await settle(tab)
   }
 
-  it('keeps the last list and Today', async () => {
+  it('hides the list and every number, a later one like the first, until a read works again (L1, D-171)', async () => {
     watchWarnings()
     const storage = countedStorage()
     const { tab, saved } = await readOnce(storage)
@@ -556,8 +556,22 @@ describe('a read of the sessions that fails (D-135, refined in the PR #21 review
     await readAgain(tab)
 
     expect(storage.readSessions.mock.calls.length).toBe(reads + 1)
-    expect(idsOf(tab)).toEqual(sorted(saved))
-    expect(tab.log.getSnapshot()).toMatchObject({ status: 'ready', todaySeconds: 25 * 60, todaySessions: 1 })
+    expect(tab.log.getSnapshot()).toMatchObject({
+      status: 'ready',
+      sessions: null,
+      sessionsPending: false,
+      todaySeconds: null,
+      todaySessions: null,
+      weekSeconds: null,
+      streak: null,
+      tagSecondsToday: null,
+    })
+
+    storage.failing = null
+    await readAgain(tab)
+    expect(idsOf(tab)).toHaveLength(2)
+    expect(idsOf(tab)).toEqual(expect.arrayContaining([saved.id]))
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'ready', todaySeconds: 55 * 60, todaySessions: 2 })
   })
 
   it('warns once for two failed reads in a row: "Couldn\'t read the saved sessions."', async () => {

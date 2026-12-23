@@ -39,7 +39,7 @@ interface Where {
   readonly editOpen?: boolean
   readonly promptOpen?: boolean
   readonly presetEditorOpen?: boolean
-  readonly tagPickerOpen?: boolean
+  readonly tagPickerOpen?: boolean | 'one_line'
   /** The Keyboard shortcuts setting (D-115); on unless given. */
   readonly shortcutsOn?: boolean
 }
@@ -348,6 +348,31 @@ describe('keyTargetOf', () => {
     { name: 'nothing', element: null },
   ])('$name is neither', ({ element }) => {
     expect(keyTargetOf(element)).toBe('other')
+  })
+})
+
+// R4: P2 (D-176): with no field to type in, the key that opened the list closes it.
+describe('T while the tag list is only one line', () => {
+  it.each(FOCUS_STATES)('closes it, %s, from the list or the page', (state) => {
+    for (const key of ['t', 'T']) {
+      expect(shortcut(state, press(key), { tagPickerOpen: 'one_line' })).toEqual({ event: { type: 'close_tag_picker' }, preventDefault: true })
+    }
+  })
+
+  it('not held down, with Ctrl, in a field, or with the shortcuts off; and no other key does anything', () => {
+    const open = { tagPickerOpen: 'one_line' } as const
+    expect(shortcut('ready', press('t', { repeat: true }), open)).toEqual(IGNORED)
+    expect(shortcut('ready', press('t', { ctrlKey: true }), open)).toEqual(IGNORED)
+    expect(shortcut('ready', press('t'), { ...open, target: 'field' })).toEqual(IGNORED)
+    expect(shortcut('ready', press('t'), { ...open, shortcutsOn: false })).toEqual(IGNORED)
+    for (const key of ['e', 's']) {
+      expect(shortcut('running', press(key), open)).toEqual(IGNORED)
+    }
+    expect(shortcut('ready', press(' '), open)).toEqual(IGNORED_NO_SCROLL)
+  })
+
+  it('a list with its field still takes T as a letter', () => {
+    expect(shortcut('ready', press('t'), { tagPickerOpen: true })).toEqual(IGNORED)
   })
 })
 

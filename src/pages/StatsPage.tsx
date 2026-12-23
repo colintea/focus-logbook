@@ -17,6 +17,9 @@ import {
   statsPageView,
   type TotalView,
 } from '../stats/statsPage.ts'
+import { shownSessions } from '../shell/aroundCard.ts'
+import type { TroubleLine } from '../shell/troubleLine.ts'
+import { TroubleRow } from '../shell/TroubleRow.tsx'
 import { useSessionLog, useSessionLogSource } from '../storage/useSessionLog.ts'
 import type { PickerListEvent } from '../timer/pickerList.ts'
 import { useTimer } from '../timer/useTimer.ts'
@@ -245,6 +248,10 @@ export interface StatsPageContentProps {
   /** Nothing to show yet but the title (statsPageLoading). */
   readonly loading: boolean
   readonly view: StatsPageView
+  /** The line about trouble under the title (TroubleRow), or none. */
+  readonly trouble?: ReactNode
+  /** `trouble` says something, so the empty page's own line doesn't show too: only one at a time (spec 6.10). */
+  readonly hasTrouble?: boolean
   /** The tag filter, shown with the numbers; none on a tag's page. */
   readonly filter: ReactNode
   /** The heat map, under the chart and the streak list (slice 15). */
@@ -254,14 +261,13 @@ export interface StatsPageContentProps {
 }
 
 /**
- * What the page shows in each state (D-128, D-134): only the title while
- * loading; the title and the boxed notice while the sessions can't be read,
- * the notice's words read from a status region that is always in the page,
- * as on the Tags page; otherwise the title with the filter, the empty line
- * when there are no sessions, the totals, Last 7 days, the streak list and
- * the heat map.
+ * What the page shows in each state (D-128, D-134, D-176): only the title
+ * while loading, or while the sessions can't be read; otherwise the title
+ * with the filter, the empty line when there are no sessions, the totals,
+ * Last 7 days, the streak list and the heat map. The line about trouble is
+ * right under the title in every state.
  */
-export function StatsPageContent({ tagName, loading, view, filter, heatMap, spoken }: StatsPageContentProps) {
+export function StatsPageContent({ tagName, loading, view, trouble, hasTrouble = false, filter, heatMap, spoken }: StatsPageContentProps) {
   const shown = loading || view.state === 'unreadable' ? null : view
   return (
     <div className="stats-page">
@@ -269,15 +275,9 @@ export function StatsPageContent({ tagName, loading, view, filter, heatMap, spok
         <PageHeader title={tagName ?? STATS_WORDS.title} icon={tagName === undefined ? <HistoryIcon size={26} /> : <TagPageIcon size={26} />}>
           {shown !== null && filter}
         </PageHeader>
-        {shown?.state === 'empty' && <p className="stats-empty">{shown.message}</p>}
+        {trouble}
+        {shown?.state === 'empty' && !hasTrouble && <p className="stats-empty">{shown.message}</p>}
       </div>
-
-      {/* Read out from the status region below when it appears. */}
-      {!loading && view.state === 'unreadable' && (
-        <p className="page-notice" aria-hidden="true">
-          {view.message}
-        </p>
-      )}
 
       {shown !== null && (
         <>
@@ -299,26 +299,27 @@ export function StatsPageContent({ tagName, loading, view, filter, heatMap, spok
       <p className="visually-hidden" role="status">
         {spoken}
       </p>
-      <p className="visually-hidden" role="status">
-        {!loading && view.state === 'unreadable' ? view.message : ''}
-      </p>
     </div>
   )
 }
 
-/** A tag's page: the tag, and whether the tags can be read. */
+/** A tag's page: the tag, with its name now, or while the tags can't be read the name last read, else "Tag". */
 export interface StatsPageTag {
   readonly tagId: string
   readonly name: string
-  readonly readable: boolean
+}
+
+export interface StatsPageProps {
+  readonly tag?: StatsPageTag
+  /** What is wrong, in one line under the title (troubleLine.ts), or null. The shell reads it out. */
+  readonly trouble: TroubleLine | null
 }
 
 /**
  * The old Stats page (spec 5; D-125, D-127, D-128, D-130, D-131, D-134), which
  * is History, and with `tag` that tag's page until slice R7: the same numbers
- * the filter gives for it, with no filter to change them. While the tags can't
- * be read, a tag's page says it can't be shown, like the page itself. Display
- * only (D-69): every number and word comes from statsPage.ts, the filter's
+ * the filter gives for it, with no filter to change them, whether or not the
+ * tags can be read (D-176). Display only (D-69): every number and word comes from statsPage.ts, the filter's
  * picker from filterPicker.ts; this component renders them, holds the chosen
  * filter (each visit starts at All tags, D-125) and moves keyboard focus.
  *
@@ -328,7 +329,7 @@ export interface StatsPageTag {
  * worked out only when one of them changes, not at each second of a running
  * timer.
  */
-export function StatsPage({ tag }: { readonly tag?: StatsPageTag }) {
+export function StatsPage({ tag, trouble }: StatsPageProps) {
   const log = useSessionLog()
   const { getSnapshot: logSnapshot, subscribe: subscribeLog } = useSessionLogSource()
   const today = useTimer().snapshot.view.today
@@ -336,8 +337,12 @@ export function StatsPage({ tag }: { readonly tag?: StatsPageTag }) {
   const tagId = tag?.tagId
   const filter = useMemo<TagFilter>(() => (tagId === undefined ? picked : { kind: 'tag', tagId }), [tagId, picked])
   const { tags, lastReadTags } = log
-  const sessions = tag?.readable === false ? null : log.sessions
-  const view = useMemo(() => statsPageView({ sessions, today, filter, tags, lastReadTags }), [sessions, today, filter, tags, lastReadTags])
+  const sessions = shownSessions(log)
+  const onTagPage = tagId !== undefined
+  const view = useMemo(
+    () => statsPageView({ sessions, today, filter, onTagPage, tags, lastReadTags }),
+    [sessions, today, filter, onTagPage, tags, lastReadTags],
+  )
   const loading = statsPageLoading(log)
 
   // Each pick and each year shown, read out even when it repeats the last (D-109, D-123, D-130).
@@ -400,7 +405,7 @@ export function StatsPage({ tag }: { readonly tag?: StatsPageTag }) {
   // longer show its numbers. Decided now, while the picker is still in the page.
   const onLogChange = useEffectEvent(() => {
     const before = latestPicker.current
-    const now = logSnapshot().sessions === null ? null : currentFilterPicker(before, filterNow())
+    const now = shownSessions(logSnapshot()) === null ? null : currentFilterPicker(before, filterNow())
     if (before !== null && now === null && (panel.current?.contains(document.activeElement) ?? false)) {
       pendingFocus.current = 'pill'
     }
@@ -426,6 +431,8 @@ export function StatsPage({ tag }: { readonly tag?: StatsPageTag }) {
       tagName={tag?.name}
       loading={loading}
       view={view}
+      trouble={<TroubleRow line={trouble} />}
+      hasTrouble={trouble !== null}
       spoken={spoken}
       heatMap={heatMap === null ? null : <StatsHeatMap view={heatMap} onYear={onHeatYear} />}
       filter={

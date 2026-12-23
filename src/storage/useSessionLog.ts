@@ -38,8 +38,8 @@ export function useSessionLogSource(): Pick<SessionLog, 'getSnapshot' | 'subscri
  */
 export function useSessionLogActions(): Pick<
   SessionLog,
-  'askForTimer' | 'addTag' | 'renameTag' | 'deleteTag' | 'readSessionTag' | 'changeSetting' | 'markNotificationsAsked'
+  'askForTimer' | 'tryAgain' | 'addTag' | 'renameTag' | 'deleteTag' | 'readSessionTag' | 'changeSetting' | 'markNotificationsAsked'
 > {
-  const { askForTimer, addTag, renameTag, deleteTag, readSessionTag, changeSetting, markNotificationsAsked } = useLog()
-  return { askForTimer, addTag, renameTag, deleteTag, readSessionTag, changeSetting, markNotificationsAsked }
+  const { askForTimer, tryAgain, addTag, renameTag, deleteTag, readSessionTag, changeSetting, markNotificationsAsked } = useLog()
+  return { askForTimer, tryAgain, addTag, renameTag, deleteTag, readSessionTag, changeSetting, markNotificationsAsked }
 }

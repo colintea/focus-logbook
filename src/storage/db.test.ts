@@ -259,6 +259,30 @@ describe('the timer record and presets (D-86, D-87, D-93)', () => {
     storage.close()
   })
 
+  it('saves sessions on their own and leaves the timer record alone, whatever it is (D-176)', async () => {
+    const storage = await open()
+    const db = await openDB(DB_NAME)
+    await db.put('timer', { not: 'a timer' }, TIMER_KEY)
+    db.close()
+    await storage.saveSessions([record('a'), record('b')])
+    expect(await rawAll('sessions')).toEqual([record('a'), record('b')])
+    expect(await storage.readTimer()).toEqual({ not: 'a timer' })
+    storage.close()
+  })
+
+  it('puts the tag on the card back with a step only if none is stored under its ID (D-176)', async () => {
+    const storage = await open()
+    const step = { timer: timerRecord(), sessions: [], presets: [] }
+    await storage.saveStep({ ...step, tag: AZ_104 })
+    expect(await storage.readTags()).toEqual([AZ_104])
+    const db = await openDB(DB_NAME)
+    await db.put('tags', { ...AZ_104, deleted: true })
+    db.close()
+    await storage.saveStep({ ...step, tag: AZ_104 })
+    expect(await storage.readTags()).toEqual([{ ...AZ_104, deleted: true }])
+    storage.close()
+  })
+
   it('reads back every preset record as stored, deleted ones and broken ones included, unchecked', async () => {
     const storage = await open()
     const db = await openDB(DB_NAME)

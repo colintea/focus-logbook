@@ -57,6 +57,8 @@ export interface TabOptions {
   readonly storageManager?: PersistentStorageManager
   /** Locks, channel and timeouts; none by default, so the tab runs the timer without coordination. */
   readonly tabs?: TabDevice
+  /** How long Try again shows that it tries. By default it is over as soon as the try is. */
+  readonly after?: (ms: number, run: () => void) => void
 }
 
 /** Opens a tab: its session log starts at once, and its storage work (open, read the saved timer) is under way. */
@@ -66,9 +68,10 @@ export function openTab({
   open = (events) => openLogbook({ ...events, now: () => clock.now }),
   storageManager,
   tabs,
+  after = (_ms, run) => run(),
 }: TabOptions = {}): Tab {
   const timer = timerOn(clock)
-  const log = createSessionLog({ timer, open, storageManager, now: () => clock.now, tabs })
+  const log = createSessionLog({ timer, open, storageManager, now: () => clock.now, tabs, after })
   const stop = log.start()
   return { clock, timer, log, stop }
 }

@@ -297,6 +297,24 @@ export function settleSelection(state: TimerState): TimerState {
   return target.id === state.presetId && sameLengths(target, state.preset) ? state : selectPreset(state, target)
 }
 
+/** Has the run on offer been given a length for just this once, before Start (D-73)? */
+function hasOneOffLength({ timer, preset }: TimerState): boolean {
+  const { countdown } = timer
+  const usual = { focus: preset.focusMinutes, short_break: preset.shortBreakMinutes, long_break: preset.longBreakMinutes }[timer.mode]
+  return countdown.status === 'idle' && countdown.plannedMinutes !== usual
+}
+
+/**
+ * The same timer on the presets as they are stored, read only now, because
+ * they couldn't be read when it was loaded (D-172, D-176): `presetId` is the
+ * one selected. The run on the card stays as it is, a length set for just
+ * this once included; one nobody touched takes its preset's real length.
+ */
+export function withStoredPresets(state: TimerState, presets: readonly Preset[], presetId: string): TimerState {
+  const settled = settleSelection({ ...state, presets, presetId })
+  return hasOneOffLength(state) ? { ...settled, timer: state.timer } : settled
+}
+
 /**
  * Catches up with the current time. Call it on every tick: it reports a run
  * that reached zero, or whose pause ran out, with the time it really ended.

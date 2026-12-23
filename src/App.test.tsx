@@ -91,6 +91,7 @@ async function startedLog(
         throw new DOMException('The disk is full.', 'QuotaExceededError')
       }
     },
+    saveSessions: async () => undefined,
     readTimer: async () => savedTimer,
     readPresets: async () => [...ONLY_POMODORO],
     readTags: async () => [...tags],
@@ -177,18 +178,38 @@ function renderShell(location: string, store: TimerStore, log: SessionLog = open
 /** Text as React's server renderer escapes it. */
 const escaped = (text: string): string => text.replaceAll("'", '&#x27;')
 
-/** The messages under the Today page's card; each must be in a status region too, once. */
-function shownMessages(html: string): string[] {
-  const shown = [...html.matchAll(/<p class="timer-message" aria-hidden="true">([^<]*)<\/p>/g)].map((match) => match[1])
-  for (const words of shown) {
-    expect(html.split(`<p class="visually-hidden" role="status">${words}</p>`)).toHaveLength(2)
-  }
-  return shown.map((words) => words.replaceAll('&#x27;', "'"))
+/** Text as it was before React's server renderer escaped it. */
+const plain = (html: string): string => html.replaceAll('&#x27;', "'")
+
+/** The lines about trouble on a whole page (renderShell), each with its button's words in brackets; each must be in a status region too, once. */
+function shownLines(html: string): string[] {
+  return [...html.matchAll(/<div class="trouble"><p class="trouble-words" tabindex="-1">([^<]*)<\/p>(?:<button type="button" class="trouble-button">([^<]*)<\/button>)?<\/div>/g)].map(
+    ([, words, button]) => {
+      expect(html.split(`<p class="visually-hidden" role="status">${words}</p>`)).toHaveLength(2)
+      return plain(button === undefined ? words : `${words} [${button}]`)
+    },
+  )
 }
 
-/** The message right after the card, or null without one there. */
-function messageUnderCard(html: string): string | null {
-  return html.match(/<\/button><\/div><\/div><\/div><p class="timer-message" aria-hidden="true">([^<]*)<\/p>/)?.[1] ?? null
+/** The line right after the card, or null without one there. */
+function lineUnderCard(html: string): string | null {
+  return html.match(/<\/button><\/div><\/div><\/div><div class="trouble"><p class="trouble-words" tabindex="-1">([^<]*)<\/p>/)?.[1] ?? null
+}
+
+/** The message in the card's place: its title, a real heading, its text and its button's words in brackets; null without one. The whole of a page (renderShell) also holds it in a status region, once. */
+function messageOnCard(html: string): string | null {
+  const [, title, detail, button] =
+    html.match(
+      /<div class="card message-card"><div class="message-card-words"><h2 class="message-card-title">([^<]*)<\/h2><p class="message-card-detail">([^<]*)<\/p><\/div>(?:<button type="button" class="message-card-button">([^<]*)<\/button>)?<\/div>/,
+    ) ?? []
+  if (title === undefined) {
+    return null
+  }
+  if (html.includes('class="app"')) {
+    const spoken = html.match(/<p class="visually-hidden" role="status">([^<]*)<\/p>/g)?.filter((region) => region.includes(title)) ?? []
+    expect(spoken).toEqual([`<p class="visually-hidden" role="status">${title}. ${detail}${button === TAB_WORDS.moving ? ` ${button}.` : ''}</p>`])
+  }
+  return plain(`${title}. ${detail}${button === undefined ? '' : ` [${button}]`}`)
 }
 
 /** The browser tab's title at an address, with no timer running and nothing read yet. */
@@ -276,8 +297,8 @@ describe('App', () => {
     expect(html).not.toContain('25:00')
     expect(html).not.toContain('Start focus')
     expect(html).not.toContain('Keyboard shortcuts')
-    // A spinner only if reading takes over 300 ms.
-    expect(html).not.toContain('timer-spinner')
+    // The line that it is loading comes only after half a second (R4: C7).
+    expect(html).not.toContain(STORAGE_WORDS.loading)
     expect(html).not.toContain(TAB_WORDS.elsewhere)
   })
 
@@ -430,7 +451,7 @@ describe('App', () => {
     const html = renderAt('/')
 
     expect(html).not.toContain('timer-today')
-    expect(html).not.toContain('timer-message')
+    expect(html).not.toContain('class="trouble"')
     expect(html).not.toContain('On this device')
     expect(html).not.toContain('Not saving')
   })
@@ -516,10 +537,10 @@ describe('App', () => {
     store.tick()
     await log.settled()
 
-    const html = renderTimerPage(store, log)
+    const html = renderShell('/', store, log)
 
-    expect(messageUnderCard(html)).toBe(escaped(STORAGE_WORDS.saveFailed))
-    expect(html).toContain(`<p class="visually-hidden" role="status">${escaped(STORAGE_WORDS.saveFailed)}</p>`)
+    expect(lineUnderCard(html)).toBe(escaped(STORAGE_WORDS.saveFailed))
+    expect(shownLines(html)).toEqual(["Your last session isn't saved yet. Keep this tab open. [Try again]"])
   })
 
   it('says on the Today page that sessions aren’t saved, and hides Today, when the database cannot be opened (D-82, D-85)', async () => {
@@ -527,22 +548,22 @@ describe('App', () => {
     const { store } = timer
     const log = await startedLog(timer, { todaySeconds: 75 * 60, failOpen: true })
 
-    expect(shownMessages(renderTimerPage(store, log))).toEqual(["This browser's storage can't be opened, so sessions aren't saved. The timer still works."])
+    expect(shownLines(renderShell('/', store, log))).toEqual(["Your sessions aren't being saved right now. [Try again]"])
     expect(renderTimerPage(store, log)).not.toContain('timer-today')
     // A fresh timer runs.
     expect(renderTimerPage(store, log)).toMatch(/>25:00</)
   })
 
   it.each([
-    ['newer_version', 'Wellspent was updated in another tab. Reload this tab to keep saving sessions.'],
-    ['closed_by_browser', "This browser closed Wellspent's storage. Reload this tab to keep saving sessions."],
+    ['newer_version', 'Wellspent was updated. Reload this tab and your timer carries on. [Reload tab]', "This tab can't save your time. Press Use here in a new one. [Open a new tab]"],
+    ['closed_by_browser', "Your sessions aren't being saved right now. [Try again]", "Your last session isn't saved yet. Keep this tab open. [Try again]"],
   ] as const)(
     'after the connection closes (%s): the reason on the Today page, Today hidden, and a session ending afterwards is reported not saved, alone (D-85)',
-    async (reason, sentence) => {
+    async (reason, sentence, afterwards) => {
       const { store, clock } = storeWithClock({ loaded: false })
       const log = await startedLog({ store, clock }, { todaySeconds: 75 * 60, closeWith: reason })
 
-      expect(shownMessages(renderTimerPage(store, log))).toEqual([sentence])
+      expect(shownLines(renderShell('/', store, log))).toEqual([sentence])
       expect(renderTimerPage(store, log)).not.toContain('timer-today')
 
       store.act('start')
@@ -550,28 +571,25 @@ describe('App', () => {
       store.tick()
       await log.settled()
 
-      const html = renderTimerPage(store, log)
-      expect(html).toContain(`<p class="timer-message" aria-hidden="true">${escaped(STORAGE_WORDS.stoppedSaving)}</p>`)
-      expect(html).toContain(`<p class="visually-hidden" role="status">${escaped(STORAGE_WORDS.stoppedSaving)}</p>`)
-      expect(shownMessages(html)).toHaveLength(1)
-      expect(html).not.toContain('Trying again')
+      const html = renderShell('/', store, log)
+      expect(shownLines(html)).toEqual([afterwards])
       expect(html).not.toContain('timer-today')
     },
   )
 
-  it("says \"Couldn't restore the last timer.\" in words and in a status region, until the next Start: a letter in the name leaves it (D-87, T1)", async () => {
+  it("says \"Couldn't restore your last timer.\" in words and in a status region, until the next Start: a letter in the name leaves it (D-87, T1)", async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const timer = storeWithClock({ loaded: false })
     const log = await startedLog(timer, { savedTimer: { version: 99 } })
 
     const words = escaped(STORAGE_WORDS.restoreFailed)
-    const html = renderTimerPage(timer.store, log)
-    expect(messageUnderCard(html)).toBe(words)
-    expect(html).toContain(`<p class="visually-hidden" role="status">${words}</p>`)
+    const html = renderShell('/', timer.store, log)
+    expect(lineUnderCard(html)).toBe(words)
+    expect(shownLines(html)).toEqual(["Couldn't restore your last timer."])
     expect(html).toMatch(/>25:00</)
 
     timer.store.setTaskName('R')
-    expect(messageUnderCard(renderTimerPage(timer.store, log))).toBe(words)
+    expect(lineUnderCard(renderShell('/', timer.store, log))).toBe(words)
     timer.store.act('start')
     expect(renderTimerPage(timer.store, log)).not.toContain(words)
   })
@@ -590,15 +608,14 @@ describe('App', () => {
     log.start()
     await vi.waitFor(() => expect(log.getSnapshot().status).toBe('upgrade_blocked'))
 
-    const html = renderTimerPage(store, log)
-    const words = escaped(STORAGE_WORDS.upgradeBlocked)
-    expect(html).toContain(`<p class="timer-notice-title" aria-hidden="true">${words}</p>`)
-    expect(html).toContain(`<p class="visually-hidden" role="status">${words}</p>`)
+    const html = renderShell('/', store, log)
+    expect(messageOnCard(html)).toBe("Close other Wellspent tabs to finish updating. This one carries on by itself once they're closed.")
+    expect(shownLines(html)).toEqual([])
     expect(html).not.toContain('role="timer"')
     expect(html).not.toContain('Keyboard shortcuts')
   })
 
-  it('in a tab that waits, shows the notice with Use here instead of the timer and the shortcuts; Today stays (D-81)', async () => {
+  it('in a tab that waits, shows the message with Use here instead of the timer and the shortcuts; Today stays (D-81)', async () => {
     // Another tab holds the lock.
     const locks = new FakeLocks()
     void locks.forTab('other').request(TIMER_LOCK, {}, () => new Promise(() => undefined))
@@ -610,10 +627,8 @@ describe('App', () => {
     })
     await vi.waitFor(() => expect(log.getSnapshot().tab).toBe('waiting'))
 
-    const html = renderTimerPage(timer.store, log)
-    expect(html).toContain(
-      `<div class="timer-notice"><p class="timer-notice-title">${TAB_WORDS.elsewhere}</p><button type="button" class="timer-button timer-primary">${TAB_WORDS.useHere}</button></div>`,
-    )
+    const html = renderShell('/', timer.store, log)
+    expect(messageOnCard(html)).toBe('Wellspent is open in another tab. The timer is in that tab. [Use here]')
     expect(html).not.toContain('role="timer"')
     expect(html).not.toContain('Start focus')
     expect(html).not.toContain('Keyboard shortcuts')
@@ -623,11 +638,10 @@ describe('App', () => {
 
     // Use here, and no answer within about 3 seconds: say to close that tab.
     log.askForTimer()
+    expect(messageOnCard(renderShell('/', timer.store, log))).toBe('Wellspent is open in another tab. The timer is in that tab. [Moving it here]')
     timeouts.advance(ANSWER_TIMEOUT_MS)
     expect(log.getSnapshot().tab).toBe('no_answer')
-    const noAnswer = renderTimerPage(timer.store, log)
-    expect(noAnswer).toContain(`<p class="timer-notice-detail" aria-hidden="true">${escaped(TAB_WORDS.noAnswer)}</p>`)
-    expect(noAnswer).toContain(`<p class="visually-hidden" role="status">${escaped(TAB_WORDS.noAnswer)}</p>`)
+    expect(messageOnCard(renderShell('/', timer.store, log))).toBe("The other tab isn't answering. Close it to use the timer here.")
   })
 
   it('in a tab that is out of date, says to reload with a Reload tab button, and offers no Use here, timer or shortcuts (D-95)', async () => {
@@ -641,19 +655,15 @@ describe('App', () => {
     })
     await vi.waitFor(() => expect(log.getSnapshot().tab).toBe('out_of_date'))
 
-    const html = renderTimerPage(timer.store, log)
-    const words = escaped(TAB_WORDS.outOfDate)
-    expect(html).toContain(
-      `<div class="timer-notice"><p class="timer-notice-title" aria-hidden="true">${words}</p><button type="button" class="timer-button timer-primary">${TAB_WORDS.reloadTab}</button></div>`,
-    )
-    expect(html).toContain(`<p class="visually-hidden" role="status">${words}</p>`)
+    const html = renderShell('/', timer.store, log)
+    expect(messageOnCard(html)).toBe('Wellspent was updated in another tab. Reload this tab to use the timer here. [Reload tab]')
     expect(html).not.toContain(TAB_WORDS.useHere)
     expect(html).not.toContain('role="timer"')
     expect(html).not.toContain('Keyboard shortcuts')
     expect(html).not.toContain('preset-row')
     expect(html).not.toContain('timer-today')
-    // The notice says it all: "isn't saving" is only for the tab that has the timer.
-    expect(html).not.toContain('timer-message')
+    // The message says it all: "aren't being saved" is only for the tab that has the timer.
+    expect(shownLines(html)).toEqual([])
   })
 
   it('marks only the current page in the sidebar', () => {
@@ -729,7 +739,7 @@ describe('App', () => {
     expect(tagNames(html)).toHaveLength(30)
   })
 
-  it('in a tab that went out of date, shows the last list read under "Tags can’t be changed in this tab right now.", in words and in a status region, with no field and no buttons (D-106)', async () => {
+  it('in a tab that went out of date, shows the last list read under "Tags can’t be changed right now.", in words and in a status region, with no field and no buttons (D-106)', async () => {
     const timer = storeWithClock()
     const log = await startedLog(timer, { tags: [AZ_104, WRITING], closeWith: 'newer_version' })
     expect(log.getSnapshot()).toMatchObject({ tags: null, lastReadTags: [AZ_104, WRITING] })
@@ -898,10 +908,10 @@ function renderPopOutBar(store: TimerStore): string {
 
 // Handoff 4.2, 4.5, 4.13 (D-175): the list, the line and going quiet, from the real store and session log.
 describe('around the card (slice R3b)', () => {
-  /** What shows under Today's title, in order: the card or the notice in its place, the line, and the list with its rows. */
+  /** What shows under Today's title, in order: the card or the message in its place, the line, and the list with its rows. */
   function under(html: string): string[] {
-    const parts = html.matchAll(/<div class="(card|timer-notice)"|<p class="(timer-message|timer-line)"[^>]*>(.*?)<\/p>|<h2 class="finished-heading">([^<]*)|<span class="visually-hidden">([^<]*)<\/span><\/li>/g)
-    return [...parts].map(([, place, line, words, heading, row]) => place ?? heading ?? row ?? `${line}: ${words}`.replaceAll('&#x27;', "'"))
+    const parts = html.matchAll(/<div class="(card(?: message-card)?)"|<p class="(trouble-words|timer-line)"[^>]*>(.*?)<\/p>|<h2 class="finished-heading">([^<]*)|<span class="visually-hidden">([^<]*)<\/span><\/li>/g)
+    return [...parts].map(([, place, line, words, heading, row]) => place ?? heading ?? row ?? plain(`${line}: ${words}`))
   }
 
   /** Start times as this machine's Node writes them: the app leaves it to the browser. */
@@ -971,7 +981,7 @@ describe('around the card (slice R3b)', () => {
   })
 
   it('a message about trouble comes between the card and the list, and takes the place of either line (E4, S10)', async () => {
-    const message = `timer-message: ${STORAGE_WORDS.restoreFailed}`
+    const message = `trouble-words: ${STORAGE_WORDS.restoreFailed}`
     const broken = { savedTimer: { version: 999 } }
     expect(under((await page({ ...broken, sessions: TODAYS })).html)).toEqual(['card', message, 'Finished', ...ROWS])
     expect(under((await page({ ...broken, sessions: AT_RISK })).html)).toEqual(['card', message])
@@ -982,7 +992,7 @@ describe('around the card (slice R3b)', () => {
     for (const why of [{ failOpen: true }, { closeWith: 'newer_version' }, { closeWith: 'closed_by_browser' }] as const) {
       for (const sessions of [TODAYS, AT_RISK, []]) {
         const parts = under((await page({ ...why, sessions })).html)
-        expect(parts).toEqual(['card', expect.stringMatching(/^timer-message: /)])
+        expect(parts).toEqual(['card', expect.stringMatching(/^trouble-words: /)])
       }
     }
   })
@@ -996,16 +1006,16 @@ describe('around the card (slice R3b)', () => {
     expect(under(renderTimerPage(notLoaded, first.log))).toEqual([])
   })
 
-  it('in a tab that waits: the notice, then the list or the line', async () => {
-    expect(under((await page({ ...waiting(), sessions: TODAYS })).html)).toEqual(['timer-notice', 'Finished', ...ROWS])
-    expect(under((await page({ ...waiting(), sessions: AT_RISK })).html)).toEqual(['timer-notice', REMINDER])
-    expect(under((await page(waiting())).html)).toEqual(['timer-notice', FIRST_VISIT])
+  it('in a tab that waits: the message, then the list or the line', async () => {
+    expect(under((await page({ ...waiting(), sessions: TODAYS })).html)).toEqual(['card message-card', 'Finished', ...ROWS])
+    expect(under((await page({ ...waiting(), sessions: AT_RISK })).html)).toEqual(['card message-card', REMINDER])
+    expect(under((await page(waiting())).html)).toEqual(['card message-card', FIRST_VISIT])
   })
 
-  it('in a tab that is out of date: only the notice', async () => {
+  it('in a tab that is out of date: only the message', async () => {
     const { log, store } = await page({ ...waiting(), sessions: TODAYS, closeWith: 'newer_version' })
     await vi.waitFor(() => expect(log.getSnapshot().tab).toBe('out_of_date'))
-    expect(under(renderTimerPage(store, log))).toEqual(['timer-notice'])
+    expect(under(renderTimerPage(store, log))).toEqual(['card message-card'])
   })
 
   it('the shell goes quiet on Today while the clock runs, and on no other page (Q1)', async () => {
@@ -1019,6 +1029,194 @@ describe('around the card (slice R3b)', () => {
     }
     store.act('pause')
     expect(quiet('/')).toBe('false')
+  })
+})
+
+// Handoff 4.13 and 4.15 (D-170, D-176): the card and the line together with all the rest of the page, from the real
+// store and session log. The numbers in the names (W1 to H4) are slice R4's checks.
+describe('tabs and trouble on the page (slice R4)', () => {
+  const TODAYS = [sessionOn('2026-12-08', { start: '2026-12-08T10:00:00.000Z', taskName: 'Write', tagId: AZ_104.id })]
+  const AT_RISK = [sessionOn('2026-12-06'), sessionOn('2026-12-07')]
+  const TOTAL = '25m focused'
+  const FIRST_VISIT = 'Finished sessions show up here.'
+  const REMINDER = '2 days in a row. Focus today to keep it going.'
+  const NOT_SAVING = "Your sessions aren't being saved right now. [Try again]"
+  const NOT_SAVED_YET = "Your last session isn't saved yet. Keep this tab open. [Try again]"
+  const CANT_LOAD = "Your sessions can't be loaded right now. [Try again]"
+
+  /** All that shows on Today, in order: the total, the card or the message in its place, every line, and the list's names. */
+  function shownOn(html: string): string[] {
+    const page = html.match(/<main .*<\/main>/)?.[0] ?? ''
+    expect(shownLines(html).length).toBeLessThanOrEqual(1)
+    const lines = [...page.matchAll(/class="(?:trouble-words|timer-line|stats-empty)"/g)]
+    expect(lines.length).toBeLessThanOrEqual(1)
+    const parts = page.matchAll(
+      /<p class="timer-today"><span aria-hidden="true">([^<]*)|<div class="(card)">|<div class="card (message)-card">|<div class="(trouble)">|<p class="timer-line">(.*?)<\/p>|<span class="finished-name">([^<]*)/g,
+    )
+    return [...parts].map(([, total, card, message, trouble, line, row]) =>
+      message !== undefined ? (messageOnCard(html) ?? '') : trouble !== undefined ? shownLines(html)[0] : (total ?? card ?? row ?? plain(line).replace(/<\/?strong>/g, '')),
+    )
+  }
+
+  /** Reads fail from the start, or once `later` is set. */
+  async function tabWith(options: Parameters<typeof startedLog>[1] = {}) {
+    const timer = storeWithClock({ loaded: false })
+    const log = await startedLog(timer, { tags: [AZ_104], ...options })
+    return { ...timer, log, html: renderShell('/', timer.store, log) }
+  }
+
+  /** On the tab fakes, with the lock held by another tab. */
+  function secondTab() {
+    const locks = new FakeLocks()
+    void locks.forTab('other').request(TIMER_LOCK, {}, () => new Promise(() => undefined))
+    const timeouts = new FakeTimeouts()
+    return { timeouts, tabs: { locks: locks.forTab('this'), openChannel: () => undefined, after: timeouts.after, databaseVersion: DB_VERSION } }
+  }
+
+  /** One 25-minute session run to its end, named "Unsaved". */
+  async function finish({ store, clock, log }: { store: TimerStore; clock: { now: number }; log: SessionLog }): Promise<void> {
+    store.setTaskName('Unsaved')
+    store.act('start')
+    clock.now += 25 * 60 * 1000
+    store.tick()
+    await log.settled()
+  }
+
+  it.each([
+    ['with sessions today', TODAYS, [TOTAL, 'card', 'Write'], [TOTAL, 'card', NOT_SAVED_YET, 'Write']],
+    ['on the first visit', [], ['card', FIRST_VISIT], ['card', NOT_SAVED_YET]],
+    ['with a streak at risk', AT_RISK, ['card', REMINDER], ['card', NOT_SAVED_YET]],
+  ])('in the tab with the timer, %s: the line takes the place of the quiet one, and a session that isn’t saved is in no list and no total (W1, D-176)', async (_when, sessions, fine, troubled) => {
+    const tab = await tabWith({ sessions, failSaves: true })
+    expect(shownOn(tab.html)).toEqual(fine)
+    await finish(tab)
+    expect(shownOn(renderShell('/', tab.store, tab.log))).toEqual(troubled)
+  })
+
+  it('a pause that couldn’t be saved says so, and the list and the total stay (W5)', async () => {
+    const tab = await tabWith({ sessions: TODAYS, failSaves: true })
+    tab.store.act('start')
+    tab.store.act('pause')
+    await tab.log.settled()
+    expect(shownOn(renderShell('/', tab.store, tab.log))).toEqual([TOTAL, 'card', NOT_SAVING, 'Write'])
+  })
+
+  it('without a database: the card and the line, on Today and on History (W1, H1)', async () => {
+    const { store, log, html } = await tabWith({ sessions: TODAYS, failOpen: true })
+    expect(shownOn(html)).toEqual(['card', NOT_SAVING])
+    expect(shownLines(renderShell('/history', store, log))).toEqual([NOT_SAVING])
+  })
+
+  it('in every phase without the card (C6, S9): the message with the list, the total and the lines as usual, or alone in the last two', async () => {
+    const elsewhere = 'Wellspent is open in another tab. The timer is in that tab. [Use here]'
+    for (const [sessions, rest] of [
+      [TODAYS, ['Write']],
+      [[], [FIRST_VISIT]],
+      [AT_RISK, [REMINDER]],
+    ] as const) {
+      const { timeouts, tabs } = secondTab()
+      const waiting = await tabWith({ sessions: [...sessions], tabs })
+      const total = sessions === TODAYS ? [TOTAL] : []
+      const shown = (): string[] => shownOn(renderShell('/', waiting.store, waiting.log))
+      expect(shown()).toEqual([...total, elsewhere, ...rest])
+      waiting.log.askForTimer()
+      expect(shown()).toEqual([...total, elsewhere.replace('Use here', 'Moving it here'), ...rest])
+      timeouts.advance(ANSWER_TIMEOUT_MS)
+      expect(shown()).toEqual([...total, "The other tab isn't answering. Close it to use the timer here.", ...rest])
+
+      const outOfDate = await tabWith({ sessions: [...sessions], tabs: secondTab().tabs, closeWith: 'newer_version' })
+      await vi.waitFor(() => expect(outOfDate.log.getSnapshot().tab).toBe('out_of_date'))
+      expect(shownOn(renderShell('/', outOfDate.store, outOfDate.log))).toEqual(['Wellspent was updated in another tab. Reload this tab to use the timer here. [Reload tab]'])
+    }
+  })
+
+  it('a tab without the timer that can’t read says so under the message, and nothing about saving (W2)', async () => {
+    const { log, store } = await tabWith({ failOpen: true, tabs: secondTab().tabs })
+    await vi.waitFor(() => expect(log.getSnapshot().tab).toBe('waiting'))
+    expect(shownOn(renderShell('/', store, log))).toEqual(['Wellspent is open in another tab. The timer is in that tab. [Use here]', CANT_LOAD])
+    expect(shownLines(renderShell('/history', store, log))).toEqual([CANT_LOAD])
+  })
+
+  it('out of date with the timer: the line, and only what finished here since, with no total and no reminder (O2)', async () => {
+    const tab = await tabWith({ sessions: TODAYS, closeWith: 'newer_version' })
+    expect(shownOn(renderShell('/', tab.store, tab.log))).toEqual(['card', 'Wellspent was updated. Reload this tab and your timer carries on. [Reload tab]'])
+    await finish(tab)
+    const line = "This tab can't save your time. Press Use here in a new one. [Open a new tab]"
+    expect(shownOn(renderShell('/', tab.store, tab.log))).toEqual(['card', line, 'Unsaved'])
+    // History has no list of its own: the line, and no numbers.
+    const history = renderShell('/history', tab.store, tab.log)
+    expect(shownLines(history)).toEqual([line])
+    expect(history).not.toContain('stats-totals')
+  })
+
+  it('while the database opens there is neither a card nor a line, on any page (W9, C7)', () => {
+    const { store } = storeWithClock({ loaded: false })
+    for (const path of ['/', '/history', `/tag/${AZ_104.id}`]) {
+      const html = renderShell(path, store)
+      expect(html).not.toMatch(/class="(card|trouble|timer-line)/)
+      expect(html).not.toContain(STORAGE_WORDS.loading)
+    }
+  })
+
+  it('once that has taken half a second the line comes where the card will be, with nothing else (C7)', () => {
+    const { store } = storeWithClock({ loaded: false })
+    const html = renderToString(
+      <TimerStoreContext value={store}>
+        <SessionLogContext value={openingLog(store)}>
+          <TimerPage slow={{ timer: true, sessions: true, tags: true }} />
+        </SessionLogContext>
+      </TimerStoreContext>,
+    )
+    expect(html).toContain('Today</h1></div></header><div class="trouble"><p class="trouble-words" tabindex="-1">Loading your sessions</p></div>')
+    expect(html).not.toMatch(/class="(card|timer-line|finished|timer-spinner)/)
+  })
+
+  it('on History and a tag’s page the line is right under the title, above the numbers; Settings, the old Tags page and "Nothing here" have none (H1, H4)', async () => {
+    const tab = await tabWith({ sessions: TODAYS, failSaves: true })
+    await finish(tab)
+    for (const path of ['/history', `/tag/${AZ_104.id}`]) {
+      const html = renderShell(path, tab.store, tab.log)
+      expect(shownLines(html)).toEqual([NOT_SAVED_YET])
+      expect(html).toMatch(/<\/header><div class="trouble">.*?<\/div><\/div><section class="stats-totals"/)
+    }
+    for (const path of ['/settings', '/tags', '/no-such-page']) {
+      expect(shownLines(renderShell(path, tab.store, tab.log))).toEqual([])
+    }
+  })
+
+  it('History with no sessions: the line takes the place of the empty line (H1)', async () => {
+    const tab = await tabWith({ failSaves: true })
+    expect(renderShell('/history', tab.store, tab.log)).toContain('stats-empty')
+    tab.store.act('start')
+    await tab.log.settled()
+    const html = renderShell('/history', tab.store, tab.log)
+    expect(shownLines(html)).toEqual([NOT_SAVING])
+    expect(html).not.toContain('stats-empty')
+  })
+
+  it.each([
+    ['the name last read', false, '>AZ-104 study</h1>'],
+    ['"Tag" when none was', true, '>Tag</h1>'],
+  ])('while only the tags can’t be read, a tag’s page shows its numbers and no line, under %s (H2)', async (_name, neverRead, title) => {
+    const timer = storeWithClock({ loaded: false })
+    const others = sessionOn('2026-12-08', { start: '2026-12-08T12:00:00.000Z', focusedSeconds: 50 * 60 })
+    const log = await startedLog(timer, { sessions: [...TODAYS, others], tags: [AZ_104] })
+    // The log as it is when only its reads of the tags fail.
+    const snapshot = { ...log.getSnapshot(), tags: null, lastReadTags: neverRead ? null : [AZ_104], tagsPending: false }
+    const html = renderShell(`/tag/${AZ_104.id}`, timer.store, { ...log, getSnapshot: () => snapshot })
+    expect(html).toContain(title)
+    expect(shownLines(html)).toEqual([])
+    // The tag's own time, not every session's, which the sidebar has.
+    const page = html.match(/<main .*<\/main>/)?.[0]
+    expect(page).toContain('<p class="stats-total-value"><span aria-hidden="true">25m</span>')
+    expect(page).not.toContain('1h 15m')
+  })
+
+  it('the words of the message and of the line are read from regions that are in the page before any page is (C3, S3)', () => {
+    const { store } = storeWithClock({ loaded: false })
+    for (const path of ['/', '/history', '/settings']) {
+      expect(renderShell(path, store)).toMatch(/<div class="app" data-quiet="false"><p class="visually-hidden" role="status"><\/p><p class="visually-hidden" role="status"><\/p>/)
+    }
   })
 })
 
@@ -1230,11 +1428,13 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
     expect(sidebarOf(waiting)).toContain('Wellspent')
   })
 
-  it('a tag’s page in an out-of-date tab: the name last read above the notice, and no numbers', async () => {
+  it('a tag’s page in an out-of-date tab: the name last read above the line, and no numbers', async () => {
     const { store, log } = await tabWithTags({ closeWith: 'newer_version' })
-    const page = pageOf(renderShell(tagPath, store, log))
-    expect(page).toContain('>AZ-104 study</h1>')
-    expect(page).toContain('class="page-notice"')
+    const html = renderShell(tagPath, store, log)
+    const page = pageOf(html)
+    expect(page).toContain('>AZ-104 study</h1></div></header><div class="trouble">')
+    expect(shownLines(html)).toEqual(['Wellspent was updated. Reload this tab and your timer carries on. [Reload tab]'])
+    expect(page).not.toContain('page-notice')
     expect(page).not.toContain('stats-totals')
     // Never read here: "Tag".
     const never = await tabWithTags({ failOpen: true })

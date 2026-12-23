@@ -47,7 +47,11 @@
  *   asking tab then steps back as out of date (D-95).
  * - Where the browser has no Web Locks (an insecure context, such as the dev
  *   server opened from a phone over plain HTTP), the tab runs the timer
- *   without coordination (D-88), and being out of date changes nothing.
+ *   without coordination (D-88), and being out of date changes nothing. The
+ *   same goes when the browser refuses the first request for the lock (all
+ *   site data blocked): no tab can have it. A request that was only stopped
+ *   isn't a refusal, and one refused later changes nothing, because another
+ *   tab may have the timer.
  * - The tab in charge tells the others when it saves a session, so their
  *   Today's total follows (D-82).
  * - Any tab that changes a tag tells the others, so they read their tags
@@ -89,7 +93,7 @@ export const UNVERSIONED_REQUEST_VERSION = 3
  * - `asking`: Use here was pressed here; waiting for the tab in charge to hand over, and then for its hand-over message.
  * - `no_answer`: the tab in charge didn't hand over within about 3 seconds.
  * - `out_of_date`: a newer version of Logbook runs in another tab, so this one never takes the timer; reload it (D-95).
- * - `uncoordinated`: no Web Locks, so this tab runs the timer without the one-tab rule.
+ * - `uncoordinated`: no Web Locks, or the browser refused them, so this tab runs the timer without the one-tab rule.
  */
 export type TabRole =
   | 'starting'
@@ -101,16 +105,25 @@ export type TabRole =
   | 'out_of_date'
   | 'uncoordinated'
 
-/** The words of the notice in a tab that doesn't run the timer (D-81, D-95). */
+/** The words of the message on the card in a tab that doesn't run the timer, and of its button (handoff 4.15; D-163). */
 export const TAB_WORDS = {
   elsewhere: `${APP_NAME} is open in another tab`,
+  timerThere: 'The timer is in that tab.',
   useHere: 'Use here',
-  noAnswer: "That tab isn't responding. Close it to use the timer here.",
-  outOfDate: `${APP_NAME} was updated in another tab. Reload this tab to use the timer here.`,
+  /** Once Use here was pressed, until the timer is here. */
+  moving: 'Moving it here',
+  noAnswer: "The other tab isn't answering",
+  closeIt: 'Close it to use the timer here.',
+  outOfDate: `${APP_NAME} was updated in another tab`,
+  reloadHere: 'Reload this tab to use the timer here.',
   reloadTab: 'Reload tab',
+  /** Once Reload tab was pressed in the tab with the timer (D-176). */
+  reloading: 'Reloading',
+  upgrading: `Close other ${APP_NAME} tabs to finish updating`,
+  carriesOn: "This one carries on by itself once they're closed.",
 } as const
 
-/** Does this tab show the timer, or a notice that another tab has it? */
+/** Does this tab show the message that another tab has the timer? */
 export function timerIsElsewhere(role: TabRole): boolean {
   return role === 'handing_over' || role === 'waiting' || role === 'asking' || role === 'no_answer'
 }
@@ -269,6 +282,11 @@ function requestLock(locks: TabLocks, name: string, options: LockOptions): Promi
         (error: unknown) => reject(error),
       )
   })
+}
+
+/** Was the request only stopped (an AbortError)? The browser didn't refuse the lock then: another tab may have it. */
+function wasStopped(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
 }
 
 type Fields = Readonly<Record<string, unknown>>
@@ -459,7 +477,7 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
           void granted(locks, held, thisRun)
         }
       },
-      () => undefined, // Aborted: this start was stopped.
+      () => undefined, // Aborted, as this start was stopped, or refused now though not at first: this tab still waits (D-88).
     )
   }
 
@@ -501,9 +519,19 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
     if (thisRun !== run || outOfDate) {
       return
     }
-    const held = await requestLock(locks, TIMER_LOCK, { ifAvailable: true }).catch(() => null)
+    let refused = false
+    const held = await requestLock(locks, TIMER_LOCK, { ifAvailable: true }).catch((error: unknown) => {
+      refused = !wasStopped(error)
+      return null
+    })
     if (thisRun !== run || outOfDate) {
       held?.release()
+      return
+    }
+    if (refused) {
+      // No tab can have it, so this one runs the timer without the one-tab rule, as with no locks at all (D-88).
+      setRole('uncoordinated')
+      handlers.takeCharge(null)
       return
     }
     if (held !== null) {
@@ -675,7 +703,7 @@ export function createTabCoordinator(device: TabDevice, handlers: TabHandlers): 
     settingsChanged: () => post({ type: 'settings_changed' }),
     outOfDate: (runningTimer) => {
       outOfDate = true
-      if (locks === undefined || run === 0) {
+      if (locks === undefined || role === 'uncoordinated' || run === 0) {
         return false // Uncoordinated, it runs the timer as before (D-88); stopped, it steps back when started again.
       }
       if (role === 'handing_over' || (role === 'in_charge' && runningTimer)) {

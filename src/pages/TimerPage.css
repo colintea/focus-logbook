@@ -265,14 +265,20 @@
   }
 }
 
+/* What is wrong, 16 px under the card (TroubleRow.css), or where the card will be while it is loading. */
+.timer > .trouble {
+  margin-top: var(--space-4);
+}
+
+.timer > .page-header + .trouble {
+  margin-top: 0;
+}
+
 /*
- * The one line under the card, in line with the page's text. What is wrong: a
- * session that couldn't be saved yet (D-85), a saved timer that couldn't be
- * restored (D-87), or a tab that isn't saving. Or, only without one of those,
- * where sessions will show up, or the streak that needs you today (D-159). The
- * second kind goes quiet while the clock runs, the first never does (quiet.css).
+ * Only without a line about trouble, in the same place: where sessions will
+ * show up, or the streak that needs you today (D-159). It goes quiet while
+ * the clock runs (quiet.css).
  */
-.timer-message,
 .timer-line {
   margin-top: 28px;
   color: var(--color-text-secondary);
@@ -280,95 +286,4 @@
 
 .timer-line > strong {
   font-weight: var(--font-weight-semibold);
-}
-
-/* --- In the card's place (D-81, D-88) --------------------------------------- */
-
-/* Centered in the space that's left. The old look, until slice R4. */
-.timer-main {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-5);
-  padding: var(--space-8) 0;
-}
-
-/* With the list or a quiet line under it, only as tall as it needs to be: otherwise they would be at the bottom of the window. */
-.timer-main:has(~ .finished, ~ .timer-line) {
-  flex: none;
-}
-
-/*
- * In the timer's place when it isn't shown here (D-81, D-88): another tab
- * runs it (with Use here), or a database upgrade waits for an older tab.
- * Centered where the timer would be, in calm text.
- */
-.timer-notice {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-4);
-  max-width: 26.25rem; /* 420 px */
-  text-align: center;
-}
-
-.timer-notice-title {
-  color: var(--color-text);
-  font-size: var(--font-size-lg);
-  text-align: center;
-}
-
-.timer-notice-detail {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-md);
-}
-
-/* Use here, or Reload this tab. 52 px tall: above the 44 px minimum target (spec 6.3). */
-.timer-notice .timer-button {
-  min-height: 3.25rem;
-  margin-top: var(--space-2);
-  padding: 0 24px;
-  border: none;
-  border-radius: 12px;
-  background-color: var(--tone);
-  color: var(--on-tone);
-  font-size: 1rem;
-  font-weight: var(--font-weight-medium);
-  cursor: pointer;
-}
-
-/*
- * Shown only if reading the saved timer takes more than 300 ms (D-88): a ring
- * on the accent's tint track, its accent arc turning. Slower, not stopped,
- * with reduced motion, so it still says the page is working.
- */
-.timer-spinner {
-  width: 24px;
-  height: 24px;
-  border: 2px solid var(--color-accent-tint);
-  border-top-color: var(--color-accent);
-  border-radius: 50%;
-  animation: timer-spin 0.9s linear infinite;
-}
-
-@keyframes timer-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/* !important, to win over global.css, which turns every other animation off. */
-@media (prefers-reduced-motion: reduce) {
-  .timer-spinner {
-    animation: timer-spin 2.7s linear infinite !important;
-  }
-}
-
-/* Narrow windows. */
-@media (width < 720px) {
-  .timer-main {
-    padding: var(--space-6) 0;
-  }
 }

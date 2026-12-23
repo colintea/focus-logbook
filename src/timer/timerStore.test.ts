@@ -190,6 +190,28 @@ describe('loading the timer (D-81, D-86, D-88)', () => {
   })
 })
 
+describe('putStoredPresets (D-176)', () => {
+  it('puts the stored presets in the list and leaves the card, and Undo after Stop, as they are', () => {
+    const { store, clock } = storeWithClock()
+    store.act('start')
+    clock.now += 5 * MINUTE
+    store.stopWithUndo()
+    store.editLength(40)
+    store.putStoredPresets(POMODORO_AND_DEEP_WORK, POMODORO_ID)
+    expect(store.getSnapshot().state.presets).toBe(POMODORO_AND_DEEP_WORK)
+    expect(store.getSnapshot().view.plannedMinutes).toBe(40)
+    expect(store.undoStop()).toBe(true)
+    expect(store.getSnapshot().view).toMatchObject({ status: 'paused', plannedMinutes: 25, remainingSeconds: 20 * 60 })
+  })
+
+  it('does nothing while no timer is loaded here', () => {
+    const { store } = unloadedStore()
+    const before = store.getSnapshot()
+    store.putStoredPresets(POMODORO_AND_DEEP_WORK, DEEP_WORK.id)
+    expect(store.getSnapshot()).toBe(before)
+  })
+})
+
 describe('preset changes through the store (D-90, D-91)', () => {
   /** A store on a clock the test moves, whose new IDs are UUIDs, as in the app. */
   function presetStore() {

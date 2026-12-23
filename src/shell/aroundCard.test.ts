@@ -18,8 +18,14 @@ function logWith(dates: readonly string[], more: Partial<AroundCardLog> = {}): A
   return {
     status: 'ready',
     tab: 'in_charge',
+    sessionsPending: false,
     unsaved: null,
+    saveFailed: false,
     restoreFailed: false,
+    pauseEnd: null,
+    unsavedHere: false,
+    finishedHere: null,
+    trying: null,
     sessions: dates.map((date) => sessionOn(date)),
     streak: currentStreak(dates, TODAY),
     ...more,
@@ -59,15 +65,17 @@ describe('the line under the card', () => {
 
   it('never shows with a message about trouble, which wins (E4)', () => {
     for (const dates of [[], ['2026-12-06', '2026-12-07']]) {
-      const failed = aroundCard(logWith(dates, { unsaved: 'retrying' }), 'ready')
-      expect(failed).toMatchObject({ message: STORAGE_WORDS.saveFailed, line: null })
+      const failed = aroundCard(logWith(dates, { unsaved: 'retrying', saveFailed: true }), 'ready')
+      expect(failed).toMatchObject({ trouble: { text: STORAGE_WORDS.saveFailed }, line: null })
       const notRestored = aroundCard(logWith(dates, { restoreFailed: true }), 'ready')
-      expect(notRestored).toMatchObject({ message: STORAGE_WORDS.restoreFailed, line: null })
+      expect(notRestored).toMatchObject({ trouble: { text: STORAGE_WORDS.restoreFailed }, line: null })
+      const ended = aroundCard(logWith(dates, { pauseEnd: { focusedSeconds: 1080, saved: true } }), 'ready')
+      expect(ended).toMatchObject({ trouble: { text: 'Your session ended after an hour on pause. 18 minutes are saved.' }, line: null })
     }
   })
 
-  it('shows in a tab without the timer too, under the notice', () => {
-    expect(aroundCard(logWith([], { tab: 'waiting' }), 'elsewhere')).toMatchObject({ message: null, line: FIRST_VISIT })
+  it('shows in a tab without the timer too, under the message on the card', () => {
+    expect(aroundCard(logWith([], { tab: 'waiting' }), 'elsewhere')).toMatchObject({ trouble: null, line: FIRST_VISIT })
   })
 })
 
@@ -76,8 +84,11 @@ describe('the sessions for the list', () => {
 
   it('are the checked ones the total comes from, with a message about trouble or without', () => {
     const log = logWith(dates)
-    expect(aroundCard(log, 'ready').sessions).toBe(log.sessions)
-    expect(aroundCard({ ...log, restoreFailed: true }, 'ready').sessions).toBe(log.sessions)
+    for (const more of [{}, { restoreFailed: true }, { saveFailed: true }, { unsaved: 'retrying' as const, saveFailed: true }]) {
+      const around = aroundCard({ ...log, ...more }, 'ready')
+      expect(around.sessions).toBe(log.sessions)
+      expect(around.totalShown).toBe(true)
+    }
   })
 
   it.each([
@@ -91,9 +102,26 @@ describe('the sessions for the list', () => {
     const phases: readonly TimerPagePhase[] = ['ready', 'elsewhere', 'out_of_date', 'upgrading']
     for (const phase of phases) {
       for (const log of [logWith([], change), logWith(['2026-12-06', '2026-12-07'], change)]) {
-        expect(aroundCard(log, phase)).toMatchObject({ sessions: null, line: null })
+        expect(aroundCard(log, phase)).toMatchObject({ sessions: null, line: null, totalShown: false })
       }
     }
+  })
+
+  it('out of date with the timer, are only what finished here and isn’t saved, with no total (O2)', () => {
+    const finishedHere = [sessionOn(TODAY)]
+    for (const change of [{ status: 'stepped_aside', sessions: null, streak: null, finishedHere }, { tab: 'out_of_date', finishedHere }] as const) {
+      const around = aroundCard(logWith(['2026-12-07'], change), 'ready')
+      expect(around.sessions).toBe(finishedHere)
+      expect(around.totalShown).toBe(false)
+      // Handed over, or with nothing of its own, it has no list.
+      expect(aroundCard(logWith(['2026-12-07'], change), 'out_of_date').sessions).toBeNull()
+      expect(aroundCard(logWith(['2026-12-07'], { ...change, finishedHere: null }), 'ready').sessions).toBeNull()
+    }
+  })
+
+  it('wait while the line says they are being loaded, after Try again (W3)', () => {
+    expect(aroundCard(logWith(dates, { trying: 'loading' }), 'ready')).toMatchObject({ sessions: null, totalShown: false, line: null })
+    expect(aroundCard(logWith(dates, { trying: 'saving' }), 'ready').totalShown).toBe(true)
   })
 })
 

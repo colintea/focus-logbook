@@ -41,8 +41,8 @@ export const TAG_PICKER_WORDS = {
   noTag: 'No tag',
   /** Read after the current choice's name, which the eye gets from the check: "AZ-104 study, current". */
   current: 'current',
-  /** All the picker shows while the tags can't be read (D-106). */
-  unreadable: "Tags can't be changed in this tab right now.",
+  /** All the picker shows while the tags can't be read (D-106, D-176). */
+  unreadable: "Tags can't be changed right now.",
 } as const
 
 /** The chosen pill's accessible name (D-101): "Tag: AZ-104 study. Change tag". */

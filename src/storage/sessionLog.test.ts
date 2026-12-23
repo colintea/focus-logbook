@@ -19,18 +19,7 @@ import { AZ_104 } from '../testing/tags.ts'
 import { toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import { DB_NAME, DB_VERSION, type LogbookStorage, openLogbook, type StepToSave, TIMER_KEY } from './db.ts'
-import {
-  createSessionLog,
-  deviceStatus,
-  type OpenEvents,
-  PERSIST_RETRY_MS,
-  STORAGE_WORDS,
-  type StorageStatus,
-  timerPageMessage,
-  type TimerPagePhase,
-  type Unsaved,
-  unsavedMessage,
-} from './sessionLog.ts'
+import { createSessionLog, type OpenEvents, PERSIST_RETRY_MS, savingTrouble } from './sessionLog.ts'
 
 // A fresh, empty in-memory IndexedDB for every test.
 beforeEach(() => {
@@ -501,7 +490,7 @@ describe('a failed save (D-85, D-86)', () => {
 })
 
 describe('a database that cannot be opened (D-85, D-88)', () => {
-  it('says "Not saving", hides Today, runs a fresh timer and never tries to save', async () => {
+  it("isn't saving, hides Today, runs a fresh timer and never tries to save by itself; a finished session waits", async () => {
     const open = vi.fn(async (): Promise<LogbookStorage> => {
       throw new DOMException('IndexedDB is not available.', 'InvalidStateError')
     })
@@ -512,11 +501,7 @@ describe('a database that cannot be opened (D-85, D-88)', () => {
     // Sessions today hides with Today (D-121).
     expect(h.log.getSnapshot().todaySessions).toBeNull()
     expect(h.log.getSnapshot().restoreFailed).toBe(false)
-    expect(deviceStatus(h.log.getSnapshot().status)).toEqual({
-      label: 'Not saving',
-      tooltip: "This browser's storage can't be opened, so sessions aren't saved. The timer still works.",
-      saving: false,
-    })
+    expect(savingTrouble(h.log.getSnapshot())).toBe('timer')
     expect(h.timer.getSnapshot()).toMatchObject({ loaded: true, view: { mode: 'focus', status: 'idle', dots: 0 } })
 
     completeFocus(h)
@@ -525,17 +510,12 @@ describe('a database that cannot be opened (D-85, D-88)', () => {
 
     expect(h.timer.getSnapshot().records).toHaveLength(1)
     expect(h.timer.getSnapshot().view).toMatchObject({ mode: 'short_break', status: 'running', dots: 1 })
-    expect(storageOf(h)).toEqual({ status: 'unavailable', todaySeconds: null, unsaved: null })
+    // Kept for Try again, and said so (D-176).
+    expect(storageOf(h)).toEqual({ status: 'unavailable', todaySeconds: null, unsaved: 'retrying' })
+    expect(savingTrouble(h.log.getSnapshot())).toBe('session')
     expect(open).toHaveBeenCalledTimes(1)
     expect(manager.persisted).not.toHaveBeenCalled()
     expect(manager.persist).not.toHaveBeenCalled()
-  })
-
-  it('says "On this device" otherwise, including while the database is opening or its upgrade waits', () => {
-    const saving = { label: 'On this device', tooltip: 'Sessions are saved in this browser. Sync arrives with accounts.', saving: true }
-    expect(deviceStatus('opening')).toEqual(saving)
-    expect(deviceStatus('upgrade_blocked')).toEqual(saving)
-    expect(deviceStatus('ready')).toEqual(saving)
   })
 })
 
@@ -606,11 +586,8 @@ describe('an older tab steps aside for a newer version (D-85)', () => {
     expect(newer.db.version).toBe(DB_VERSION + 1)
     expect(storageOf(h)).toEqual({ status: 'stepped_aside', todaySeconds: null, unsaved: null })
     expect(h.log.getSnapshot().todaySessions).toBeNull()
-    expect(deviceStatus('stepped_aside')).toEqual({
-      label: 'Not saving',
-      tooltip: 'Wellspent was updated in another tab. Reload this tab to keep saving sessions.',
-      saving: false,
-    })
+    // Everything here is saved, so a reload carries on (D-170).
+    expect(h.log.getSnapshot()).toMatchObject({ unsavedHere: false, finishedHere: [] })
     // The timer is exactly as it was: same snapshot, still running.
     expect(h.timer.getSnapshot()).toBe(timerBefore)
     expect(h.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'running' })
@@ -623,9 +600,7 @@ describe('an older tab steps aside for a newer version (D-85)', () => {
     expect(storage.saveStep).toHaveBeenCalledTimes(savesBefore)
     expect(await newer.db.getAll('sessions')).toEqual([h.timer.getSnapshot().records[0]])
     expect(storageOf(h)).toEqual({ status: 'stepped_aside', todaySeconds: null, unsaved: 'stopped' })
-    expect(unsavedMessage('stopped')).toBe(
-      "This session wasn't saved because this tab has stopped saving. Reload it to save new sessions.",
-    )
+    expect(h.log.getSnapshot()).toMatchObject({ unsavedHere: true, finishedHere: [h.timer.getSnapshot().records[1]] })
 
     // Later steps don't try again.
     h.timer.act('start')
@@ -634,20 +609,20 @@ describe('an older tab steps aside for a newer version (D-85)', () => {
     newer.db.close()
   })
 
-  it('reports a session waiting for a retry as not saved, never "Trying again", and stops retrying', async () => {
+  it('reports a session waiting for a retry as not saved, and stops retrying', async () => {
     const storage = spiedStorage()
     const h = await openedTab({ open: storage.open })
     storage.control.failing = true
     completeFocus(h)
     await h.log.settled()
-    expect(unsavedMessage(h.log.getSnapshot().unsaved)).toBe(STORAGE_WORDS.saveFailed)
+    expect(h.log.getSnapshot()).toMatchObject({ unsaved: 'retrying', unsavedHere: false, finishedHere: null })
     const savesBefore = storage.saveStep.mock.calls.length
 
     const newer = await openNewerVersion()
     await h.log.settled()
     expect(newer.blocked).toBe(false)
     expect(storageOf(h)).toEqual({ status: 'stepped_aside', todaySeconds: null, unsaved: 'stopped' })
-    expect(unsavedMessage(h.log.getSnapshot().unsaved)).toBe(STORAGE_WORDS.stoppedSaving)
+    expect(h.log.getSnapshot()).toMatchObject({ unsavedHere: true, finishedHere: h.timer.getSnapshot().records })
 
     // The next step would have retried; it doesn't, even though saving would work now.
     storage.control.failing = false
@@ -658,7 +633,7 @@ describe('an older tab steps aside for a newer version (D-85)', () => {
     newer.db.close()
   })
 
-  it('stops saving the same way when the browser closes the connection (idb terminated), with its own words', async () => {
+  it('stops saving the same way when the browser closes the connection (idb terminated), and says it isn’t saving', async () => {
     const connections = captureConnections()
     const storage = spiedStorage()
     const h = await openedTab({ open: storage.open })
@@ -677,11 +652,7 @@ describe('an older tab steps aside for a newer version (D-85)', () => {
 
     expect(storageOf(h)).toEqual({ status: 'closed_by_browser', todaySeconds: null, unsaved: null })
     expect(h.log.getSnapshot().todaySessions).toBeNull()
-    expect(deviceStatus('closed_by_browser')).toEqual({
-      label: 'Not saving',
-      tooltip: "This browser closed Wellspent's storage. Reload this tab to keep saving sessions.",
-      saving: false,
-    })
+    expect(savingTrouble(h.log.getSnapshot())).toBe('timer')
     expect(h.timer.getSnapshot()).toBe(timerBefore)
 
     h.clock.now += 25 * MINUTE
@@ -691,44 +662,8 @@ describe('an older tab steps aside for a newer version (D-85)', () => {
     expect(storage.saveStep).toHaveBeenCalledTimes(savesBefore)
     expect(await savedSessions()).toEqual([])
     expect(storageOf(h)).toEqual({ status: 'closed_by_browser', todaySeconds: null, unsaved: 'stopped' })
-  })
-})
-
-describe('the one message on the Today page (D-85, D-87, slice R2)', () => {
-  const CANT_OPEN = "This browser's storage can't be opened, so sessions aren't saved. The timer still works."
-  const UPDATED = 'Wellspent was updated in another tab. Reload this tab to keep saving sessions.'
-  const CLOSED = "This browser closed Wellspent's storage. Reload this tab to keep saving sessions."
-  const message = (status: StorageStatus, options: { unsaved?: Unsaved; restoreFailed?: boolean; phase?: TimerPagePhase } = {}) =>
-    timerPageMessage({ status, unsaved: options.unsaved ?? null, restoreFailed: options.restoreFailed ?? false }, options.phase ?? 'ready')
-
-  it.each([
-    ['opening', null],
-    ['upgrade_blocked', null],
-    ['ready', null],
-    ['unavailable', CANT_OPEN],
-    ['stepped_aside', UPDATED],
-    ['closed_by_browser', CLOSED],
-  ] as const)('in the tab with the timer, says when it isn’t saving (%s)', (status, words) => {
-    expect(message(status)).toBe(words)
-  })
-
-  it.each(['upgrading', 'out_of_date', 'elsewhere', 'loading'] as const)('says nothing about it where the timer isn’t (%s)', (phase) => {
-    for (const status of ['opening', 'upgrade_blocked', 'ready', 'unavailable', 'stepped_aside', 'closed_by_browser'] as const) {
-      expect(message(status, { phase })).toBeNull()
-    }
-  })
-
-  it('a session that isn’t saved is said alone, before anything else', () => {
-    for (const status of ['ready', 'unavailable', 'stepped_aside', 'closed_by_browser'] as const) {
-      expect(message(status, { unsaved: 'stopped', restoreFailed: true })).toBe(STORAGE_WORDS.stoppedSaving)
-      expect(message(status, { unsaved: 'retrying', restoreFailed: true })).toBe(STORAGE_WORDS.saveFailed)
-    }
-    // It shows in a tab without the timer too, as before.
-    expect(message('ready', { unsaved: 'stopped', phase: 'elsewhere' })).toBe(STORAGE_WORDS.stoppedSaving)
-  })
-
-  it('then that the last timer couldn’t be restored, only with the timer here', () => {
-    expect(message('ready', { restoreFailed: true })).toBe(STORAGE_WORDS.restoreFailed)
-    expect(message('ready', { restoreFailed: true, phase: 'loading' })).toBeNull()
+    expect(savingTrouble(h.log.getSnapshot())).toBe('session')
+    // It isn't out of date: Try again can open the database again (D-176).
+    expect(h.log.getSnapshot()).toMatchObject({ unsavedHere: false, finishedHere: null })
   })
 })

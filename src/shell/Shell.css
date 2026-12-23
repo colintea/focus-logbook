@@ -44,6 +44,11 @@
   animation: page-in 0.4s ease;
 }
 
+/* A tag's address before its name is known: the line that it is loading is where it will be under the title (App.css): the space above a title, and the title's one line. */
+.app-waiting {
+  padding-top: calc(17px + var(--size-hit));
+}
+
 @keyframes page-in {
   from {
     opacity: 0;

@@ -380,13 +380,17 @@ describe('only what is unsaved is handed over (H1 to H4)', () => {
     expect(viewOf(a)).toMatchObject({ status: 'running', remainingSeconds: 15 * 60 })
   })
 
-  it('H4: the same tab, once it has saved a step, saves again at Use here', async () => {
+  it('H4: the same tab, once a Start has saved a step, saves again at Use here', async () => {
     await preload({ timer: RUNNING() })
     const handle = storageHandle()
     handle.control.timerReadFails = true
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const c = await opened('C', { open: handle.open })
+    // A tag is no longer enough: nothing is saved over a timer that couldn't be read before the first Start (D-176).
     c.timer.setTag(AZ_104.id)
+    await settle(c)
+    expect(handle.saved).toHaveLength(0)
+    c.timer.act('start')
     await settle(c)
     expect(handle.saved).toHaveLength(1)
     const a = await opened('A', {}, c)
@@ -620,8 +624,8 @@ describe('a tab without a database, with a session started there (H6, H8)', () =
     clock.now += 17 * MINUTE
     n.timer.act('stop')
     await settle(n)
-    // H8: the tab looks as it does today.
-    expect(n.log.getSnapshot()).toMatchObject({ status: 'unavailable', unsaved: null, sessions: null, todaySeconds: null, restoreFailed: false })
+    // H8: nothing is listed or counted there; the page says the sessions wait (D-176).
+    expect(n.log.getSnapshot()).toMatchObject({ status: 'unavailable', unsaved: 'retrying', sessions: null, todaySeconds: null, restoreFailed: false })
     const handle = storageHandle()
     const a = await opened('A', { open: handle.open }, n)
 
@@ -714,7 +718,8 @@ describe('a hand-over passed on (H9, H10)', () => {
     const { state, records } = s.timer.getSnapshot()
 
     await pressUseHere(n, s)
-    expect(n.log.getSnapshot()).toMatchObject({ status: 'unavailable', unsaved: null, restoreFailed: false })
+    // The session it was handed waits there too (D-176).
+    expect(n.log.getSnapshot()).toMatchObject({ status: 'unavailable', unsaved: 'retrying', restoreFailed: false })
     expect(viewOf(n)).toMatchObject({ status: 'idle', dots: 1 })
     const t = await opened('T', {}, n)
     await pressUseHere(t, n)

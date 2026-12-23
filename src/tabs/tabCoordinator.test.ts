@@ -8,6 +8,7 @@ import {
   MESSAGE_WAIT_MS,
   type TabChannel,
   type TabHandlers,
+  type TabLocks,
   type TabRole,
   TIMER_LOCK,
   timerIsElsewhere,
@@ -64,8 +65,12 @@ async function settle(): Promise<void> {
   }
 }
 
-/** A tab with the coordinator started, and spies for what it asks of the app. `version`: the database version its code opens. */
-function openTab(name: string, { withLocks = true, version = VERSION } = {}) {
+/**
+ * A tab with the coordinator started, and spies for what it asks of the app.
+ * `version`: the database version its code opens. `through`: what stands
+ * between the tab and its locks.
+ */
+function openTab(name: string, { withLocks = true, version = VERSION, through = (tabLocks: TabLocks): TabLocks => tabLocks } = {}) {
   const roles: TabRole[] = []
   const handlers = {
     takeCharge: vi.fn<TabHandlers['takeCharge']>(),
@@ -76,7 +81,7 @@ function openTab(name: string, { withLocks = true, version = VERSION } = {}) {
     onRole: (role: TabRole) => roles.push(role),
   }
   const coordinator = createTabCoordinator(
-    { locks: withLocks ? locks.forTab(name) : undefined, openChannel: channels.forTab(name), after: timeouts.after, databaseVersion: version },
+    { locks: withLocks ? through(locks.forTab(name)) : undefined, openChannel: channels.forTab(name), after: timeouts.after, databaseVersion: version },
     handlers,
   )
   const stop = coordinator.start()
@@ -1100,5 +1105,84 @@ describe('without Web Locks (D-88)', () => {
     expect(a.handlers.handOver).not.toHaveBeenCalled()
     expect(b.coordinator.role()).toBe('uncoordinated')
     expect(locks.requests).toEqual([])
+  })
+})
+
+describe('when the browser refuses the lock (L2, D-88)', () => {
+  /** Refuses the requests `refused` picks, by their number from 1, with an error of this name. */
+  const refusing =
+    (refused: (request: number) => boolean, name = 'SecurityError') =>
+    (tabLocks: TabLocks): TabLocks => {
+      let requests = 0
+      return {
+        request: (...args) => {
+          requests += 1
+          return refused(requests) ? Promise.reject(new DOMException('Access to the locks is denied.', name)) : tabLocks.request(...args)
+        },
+      }
+    }
+  const always = refusing(() => true)
+
+  it('at the first request, the tab runs the timer uncoordinated, and never says another tab has it', async () => {
+    const a = openTab('A', { through: always })
+    const b = openTab('B', { through: always })
+    await settle()
+    for (const tab of [a, b]) {
+      expect(tab.coordinator.role()).toBe('uncoordinated')
+      expect(tab.handlers.takeCharge.mock.calls).toEqual([[null]])
+      expect(tab.roles.some(timerIsElsewhere)).toBe(false)
+    }
+    // As with no locks at all: Use here does nothing, and being out of date changes nothing.
+    b.coordinator.askForTimer()
+    await settle()
+    expect(a.handlers.handOver).not.toHaveBeenCalled()
+    expect(a.coordinator.outOfDate(false)).toBe(false)
+    expect(a.coordinator.role()).toBe('uncoordinated')
+  })
+
+  it('a request that was only stopped isn’t a refusal: the tab waits, and takes the timer when it can', async () => {
+    const a = openTab('A')
+    await settle()
+    const b = openTab('B', { through: refusing((request) => request === 1, 'AbortError') })
+    await settle()
+    expect(b.coordinator.role()).toBe('waiting')
+    expect(b.handlers.takeCharge).not.toHaveBeenCalled()
+    a.crash()
+    await settle()
+    expect(b.coordinator.role()).toBe('in_charge')
+  })
+
+  it('a refusal that comes later changes nothing: another tab may have the timer', async () => {
+    const a = openTab('A')
+    await settle()
+    const b = openTab('B', { through: refusing((request) => request > 1) })
+    await settle()
+    expect(b.coordinator.role()).toBe('waiting')
+    expect(b.handlers.takeCharge).not.toHaveBeenCalled()
+    b.coordinator.askForTimer()
+    await settle()
+    expect(b.coordinator.role()).toBe('asking')
+    expect(a.coordinator.role()).toBe('in_charge')
+  })
+
+  it('stopped before the refusal arrives, or already out of date, the tab takes nothing', async () => {
+    const a = openTab('A', { through: always })
+    a.stop()
+    const b = openTab('B', { through: always })
+    b.coordinator.outOfDate(false)
+    await settle()
+    expect(a.handlers.takeCharge).not.toHaveBeenCalled()
+    expect(b.handlers.takeCharge).not.toHaveBeenCalled()
+    expect(b.coordinator.role()).toBe('out_of_date')
+  })
+
+  it('started again after a stop, as React does in development, it asks again and runs the timer', async () => {
+    const a = openTab('A', { through: always })
+    await settle()
+    a.stop()
+    a.coordinator.start()
+    await settle()
+    expect(a.coordinator.role()).toBe('uncoordinated')
+    expect(a.handlers.takeCharge).toHaveBeenCalledTimes(2)
   })
 })
