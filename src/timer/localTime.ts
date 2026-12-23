@@ -1,7 +1,7 @@
 /**
- * Local dates and UTC offsets in a named IANA time zone (spec 4, D-10), with
- * the built-in Intl API. Nothing here uses the machine's own time zone, so the
- * device zone is always passed in and tests can name any zone.
+ * Local dates, UTC offsets and times of day in a named IANA time zone (spec 4,
+ * D-10), with the built-in Intl API. Nothing here uses the machine's own time
+ * zone, so the device zone is always passed in and tests can name any zone.
  */
 
 const formatters = new Map<string, Intl.DateTimeFormat>()
@@ -85,4 +85,22 @@ export function utcOffsetMinutesIn(instant: number, timeZone: string): number {
   const localAsUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second)
   const wholeSecond = Math.floor(instant / 1000) * 1000
   return Math.round((localAsUtc - wholeSecond) / 60_000)
+}
+
+const clockFormatters = new Map<string, Intl.DateTimeFormat>()
+
+/**
+ * The time of day at an instant in a time zone, written the way `locale`
+ * writes it (D-175): "1:40 PM", "1:40 p.m.", "13:40". Undefined is the
+ * browser's own locale. Some locales put a narrow no-break space (U+202F)
+ * before PM. Throws a RangeError for an unknown zone.
+ */
+export function clockTimeIn(instant: number, timeZone: string, locale: string | undefined): string {
+  const key = `${locale ?? ''} ${timeZone}`
+  let formatter = clockFormatters.get(key)
+  if (formatter === undefined) {
+    formatter = new Intl.DateTimeFormat(locale, { timeZone, timeStyle: 'short' })
+    clockFormatters.set(key, formatter)
+  }
+  return formatter.format(instant)
 }

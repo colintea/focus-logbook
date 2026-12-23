@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isTimeZone, localDateIn, utcOffsetMinutesIn } from './localTime.ts'
+import { clockTimeIn, isTimeZone, localDateIn, utcOffsetMinutesIn } from './localTime.ts'
 
 const at = (iso: string): number => Date.parse(iso)
 
@@ -65,5 +65,33 @@ describe('isTimeZone', () => {
     expect(isTimeZone('')).toBe(false)
     expect(isTimeZone('+05:30')).toBe(false)
     expect(isTimeZone('-05:00')).toBe(false)
+  })
+})
+
+// D-175: a session's start time, in the time zone it started in.
+describe('clockTimeIn', () => {
+  /** Some locales put a narrow no-break space (U+202F) before PM; which ones depends on the version of the browser, or of Node. */
+  const plain = (text: string): string => text.replaceAll('\u202f', ' ')
+
+  it.each([
+    ['en-US', '1:40 PM', '9:05 AM'],
+    ['en-CA', '1:40 p.m.', '9:05 a.m.'],
+    ['de-DE', '13:40', '09:05'],
+  ])('writes the time as %s does: %s and %s', (locale, afternoon, morning) => {
+    expect(plain(clockTimeIn(at('2026-12-08T18:40:00Z'), 'America/Toronto', locale))).toBe(afternoon)
+    expect(plain(clockTimeIn(at('2026-12-08T14:05:59Z'), 'America/Toronto', locale))).toBe(morning)
+  })
+
+  it('in the zone it is given, daylight saving included', () => {
+    const instant = at('2026-12-08T18:40:00Z')
+    expect(clockTimeIn(instant, 'Asia/Tokyo', 'de-DE')).toBe('03:40')
+    expect(clockTimeIn(instant, 'Asia/Kolkata', 'de-DE')).toBe('00:10')
+    expect(clockTimeIn(at('2026-03-08T06:59:00Z'), 'America/Toronto', 'de-DE')).toBe('01:59')
+    expect(clockTimeIn(at('2026-03-08T07:00:00Z'), 'America/Toronto', 'de-DE')).toBe('03:00')
+  })
+
+  it('without a locale, writes it as the browser does', () => {
+    const own = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', timeStyle: 'short' }).format(at('2026-12-08T18:40:00Z'))
+    expect(clockTimeIn(at('2026-12-08T18:40:00Z'), 'UTC', undefined)).toBe(own)
   })
 })
