@@ -65,8 +65,8 @@
 
   /*
    * The opacity of everything but the card while a session runs (D-156); 1
-   * when the system asks for more contrast, at the end of this file. Nothing
-   * uses it until the page goes quiet (slice R3b).
+   * when the system asks for more contrast, at the end of this file. What
+   * fades, and when it comes back, is in src/shell/quiet.css.
    */
   --opacity-quiet: 0.79;
 

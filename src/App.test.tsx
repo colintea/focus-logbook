@@ -23,6 +23,7 @@ import { sessionOn } from './testing/sessions.ts'
 import { AZ_104, tagRecord, WRITING } from './testing/tags.ts'
 import { chimeToggleStep, chimeToggleView, popOutNumbers, presetSwitcherView } from './timer/popOut.ts'
 import { presetStep, runPresetCommand } from './timer/presetScreen.ts'
+import { clockTimeIn } from './timer/localTime.ts'
 import { SETTINGS_WORDS } from './timer/settings.ts'
 import type { NotificationState } from './timer/alerts.ts'
 import { NOTIFICATION_WORDS, SETTING_ROWS, SETTINGS_PAGE_AT_REST, type SettingsLog, type SettingsPage as SettingsPageState } from './timer/settingsPage.ts'
@@ -453,8 +454,8 @@ describe('App', () => {
     expect(renderTimerPage(timer.store, log)).not.toMatch(/timer-today|focused|0m/)
   })
 
-  // The streak left with the footer: it is on History and in the pop-out, and the reminder comes with slice R3b (H2).
-  describe('the Today page says nothing about the streak, whatever it is', () => {
+  // The streak left with the footer: it is on History and in the pop-out (H2). Today only has the reminder (D-159, slice R3b).
+  describe('the Today page speaks of the streak only while it is at risk', () => {
     /** The page with sessions on these dates; the timer shows Tuesday, December 8, 2026. */
     async function pageWith(...dates: string[]): Promise<{ readonly html: string; readonly streak: CurrentStreak | null }> {
       const timer = storeWithClock({ loaded: false })
@@ -469,10 +470,11 @@ describe('App', () => {
       expect(html).toContain('<p class="timer-today">')
     })
 
-    it('at risk: no "focus today"', async () => {
+    it('at risk: "2 days in a row. Focus today to keep it going.", and not the word "streak" (E2)', async () => {
       const { html, streak } = await pageWith('2026-12-06', '2026-12-07')
       expect(streak).toEqual({ days: 2, state: 'at_risk' })
-      expect(html).not.toMatch(/streak|2 days|focus today/i)
+      expect(html).toContain('<p class="timer-line"><strong>2 days</strong> in a row. Focus today to keep it going.</p>')
+      expect(html).not.toMatch(/streak/i)
     })
 
     it('0: never "0 days"', async () => {
@@ -893,6 +895,132 @@ function renderPopOutBar(store: TimerStore): string {
     </TimerStoreContext>,
   )
 }
+
+// Handoff 4.2, 4.5, 4.13 (D-175): the list, the line and going quiet, from the real store and session log.
+describe('around the card (slice R3b)', () => {
+  /** What shows under Today's title, in order: the card or the notice in its place, the line, and the list with its rows. */
+  function under(html: string): string[] {
+    const parts = html.matchAll(/<div class="(card|timer-notice)"|<p class="(timer-message|timer-line)"[^>]*>(.*?)<\/p>|<h2 class="finished-heading">([^<]*)|<span class="visually-hidden">([^<]*)<\/span><\/li>/g)
+    return [...parts].map(([, place, line, words, heading, row]) => place ?? heading ?? row ?? `${line}: ${words}`.replaceAll('&#x27;', "'"))
+  }
+
+  /** Start times as this machine's Node writes them: the app leaves it to the browser. */
+  const clockAt = (iso: string): string => clockTimeIn(Date.parse(iso), 'America/Toronto', undefined)
+
+  const TODAYS = [
+    sessionOn('2026-12-08', { start: '2026-12-08T10:00:00.000Z', taskName: 'Reply to emails' }),
+    sessionOn('2026-12-08', { start: '2026-12-08T11:00:00.000Z', taskName: 'Choose the tag colors', tagId: AZ_104.id }),
+  ]
+  const ROWS = [
+    `Choose the tag colors, AZ-104 study, ${clockAt('2026-12-08T11:00:00.000Z')}, 25 minutes`,
+    `Reply to emails, ${clockAt('2026-12-08T10:00:00.000Z')}, 25 minutes`,
+  ]
+  /** Two days in a row until yesterday. */
+  const AT_RISK = [sessionOn('2026-12-06'), sessionOn('2026-12-07')]
+  const FIRST_VISIT = 'timer-line: Finished sessions show up here.'
+  const REMINDER = 'timer-line: <strong>2 days</strong> in a row. Focus today to keep it going.'
+
+  async function page(options: Parameters<typeof startedLog>[1]) {
+    const timer = storeWithClock({ loaded: false })
+    const log = await startedLog(timer, { tags: [AZ_104, WRITING], ...options })
+    return { ...timer, log, html: renderTimerPage(timer.store, log) }
+  }
+
+  /** A tab that waits while another one has the timer. */
+  function waiting(): { readonly tabs: TabDevice } {
+    const locks = new FakeLocks()
+    void locks.forTab('other').request(TIMER_LOCK, {}, () => new Promise(() => undefined))
+    return { tabs: { locks: locks.forTab('this'), openChannel: () => undefined, after: new FakeTimeouts().after, databaseVersion: DB_VERSION } }
+  }
+
+  it('the list, under the card: its heading, and the newest first', async () => {
+    expect(under((await page({ sessions: TODAYS })).html)).toEqual(['card', 'Finished', ...ROWS])
+  })
+
+  it('a row for the eye: the check, the name and the tag, the start and the length; nothing to press or to Tab to, and none drops in when the page opens', async () => {
+    const { html } = await page({ sessions: TODAYS })
+    const list = html.match(/<section class="finished".*?<\/section>/)?.[0] ?? ''
+    expect(list).toMatch(/^<section class="finished" aria-label="Finished today"><h2 class="finished-heading">Finished<\/h2><ul class="finished-list" data-hours="false">/)
+    expect(list).toContain(
+      '<span class="finished-words" aria-hidden="true"><span class="finished-name">Choose the tag colors</span><span class="finished-tag">AZ-104 study</span></span>' +
+        `<span class="finished-start tabular-nums" aria-hidden="true">${clockAt('2026-12-08T11:00:00.000Z')}</span>` +
+        '<span class="finished-length tabular-nums" aria-hidden="true">25m</span>',
+    )
+    expect(list).toContain('<span class="finished-name">Reply to emails</span></span>')
+    expect(list.match(/<li class="finished-row" data-joined="false"><svg [^>]*aria-hidden="true">/g)).toHaveLength(2)
+    expect(list).not.toMatch(/<a\b|<button|tabindex|role=|aria-live|data-joined="true"/i)
+  })
+
+  it('the lengths get the wider column when one is an hour or more (S4)', async () => {
+    const long = sessionOn('2026-12-08', { start: '2026-12-08T10:00:00.000Z', focusedSeconds: 175 * 60 })
+    expect((await page({ sessions: [long] })).html).toContain('<ul class="finished-list" data-hours="true">')
+  })
+
+  it('with nothing finished today there is no heading (S5): the line for a first visit, the reminder, or only the card (E1 to E3)', async () => {
+    expect(under((await page({})).html)).toEqual(['card', FIRST_VISIT])
+    expect(under((await page({ sessions: AT_RISK })).html)).toEqual(['card', REMINDER])
+    expect(under((await page({ sessions: [sessionOn('2026-12-07')] })).html)).toEqual(['card'])
+  })
+
+  it('the reminder stays when a session starts, and while it runs or is paused (E5)', async () => {
+    const { store, log } = await page({ sessions: AT_RISK })
+    for (const action of ['start', 'pause'] as const) {
+      store.act(action)
+      expect(under(renderShell('/', store, log))).toEqual(['card', REMINDER])
+    }
+  })
+
+  it('a message about trouble comes between the card and the list, and takes the place of either line (E4, S10)', async () => {
+    const message = `timer-message: ${STORAGE_WORDS.restoreFailed}`
+    const broken = { savedTimer: { version: 999 } }
+    expect(under((await page({ ...broken, sessions: TODAYS })).html)).toEqual(['card', message, 'Finished', ...ROWS])
+    expect(under((await page({ ...broken, sessions: AT_RISK })).html)).toEqual(['card', message])
+    expect(under((await page(broken)).html)).toEqual(['card', message])
+  })
+
+  it('while the sessions can’t be read: the card and the message, and neither the list nor a line (E6)', async () => {
+    for (const why of [{ failOpen: true }, { closeWith: 'newer_version' }, { closeWith: 'closed_by_browser' }] as const) {
+      for (const sessions of [TODAYS, AT_RISK, []]) {
+        const parts = under((await page({ ...why, sessions })).html)
+        expect(parts).toEqual(['card', expect.stringMatching(/^timer-message: /)])
+      }
+    }
+  })
+
+  it('nothing before the card: not while the saved timer is being read, though the sessions are known (S9)', async () => {
+    const { log } = await page({ sessions: TODAYS })
+    const first = await page({})
+    const notLoaded = storeWithClock({ loaded: false }).store
+    expect(log.getSnapshot().sessions).toHaveLength(2)
+    expect(under(renderTimerPage(notLoaded, log))).toEqual([])
+    expect(under(renderTimerPage(notLoaded, first.log))).toEqual([])
+  })
+
+  it('in a tab that waits: the notice, then the list or the line', async () => {
+    expect(under((await page({ ...waiting(), sessions: TODAYS })).html)).toEqual(['timer-notice', 'Finished', ...ROWS])
+    expect(under((await page({ ...waiting(), sessions: AT_RISK })).html)).toEqual(['timer-notice', REMINDER])
+    expect(under((await page(waiting())).html)).toEqual(['timer-notice', FIRST_VISIT])
+  })
+
+  it('in a tab that is out of date: only the notice', async () => {
+    const { log, store } = await page({ ...waiting(), sessions: TODAYS, closeWith: 'newer_version' })
+    await vi.waitFor(() => expect(log.getSnapshot().tab).toBe('out_of_date'))
+    expect(under(renderTimerPage(store, log))).toEqual(['timer-notice'])
+  })
+
+  it('the shell goes quiet on Today while the clock runs, and on no other page (Q1)', async () => {
+    const { store, log } = await page({ sessions: TODAYS })
+    const quiet = (path: string): string | undefined => renderShell(path, store, log).match(/<div class="app" data-quiet="(true|false)">/)?.[1]
+    expect(quiet('/')).toBe('false')
+    store.act('start')
+    expect(quiet('/')).toBe('true')
+    for (const path of ['/history', `/tag/${AZ_104.id}`, '/settings', '/tags', '/no-such-page']) {
+      expect(quiet(path)).toBe('false')
+    }
+    store.act('pause')
+    expect(quiet('/')).toBe('false')
+  })
+})
 
 // Handoff 4.2 (C3 to C5): what the card says in every state, from the real store on a clock the test moves.
 describe('the card, in every timer state', () => {

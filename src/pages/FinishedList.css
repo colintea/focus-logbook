@@ -1,0 +1,121 @@
+/*
+ * The Finished list under the card on Today (handoff 3.3, 4.5). Sizes follow
+ * the prototype; colors come from tokens only. The color of the heading, the
+ * names and the lengths is the section's own (src/shell/quiet.css), so they
+ * all turn with it while the clock runs.
+ */
+
+.finished {
+  margin-top: 34px;
+}
+
+/* After a line about trouble (TimerPage.css): 12 px more, as under that line in the prototype. */
+.timer-message + .finished {
+  margin-top: 46px;
+}
+
+/* 30 px with its hairline. */
+.finished-heading {
+  margin-bottom: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--color-line);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.finished-list {
+  --length-width: 40px;
+
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* "2h 55m" takes 48 px. The whole list gets it, so the start times stay in line (D-175). */
+.finished-list[data-hours='true'] {
+  --length-width: 48px;
+}
+
+/* It reaches 10 px past the text on each side: from slice R6 it can be pressed. */
+.finished-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  margin: 0 -10px;
+  padding: 5px 10px;
+}
+
+/* A session that joins drops in from the card, once (handoff 3.4). Not with reduced motion (global.css). */
+.finished-row[data-joined='true'] {
+  animation: finished-drop 0.5s var(--ease);
+}
+
+@keyframes finished-drop {
+  from {
+    margin-top: -42px;
+    opacity: 0;
+  }
+}
+
+.finished-check {
+  flex: none;
+}
+
+.finished-check > circle {
+  fill: var(--color-accent);
+}
+
+.finished-check > path {
+  stroke: var(--color-surface);
+}
+
+/* The name, and the tag beside it, or under it where there isn't room for both. Long ones wrap and are never cut. */
+.finished-words {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.finished-name,
+.finished-tag {
+  min-width: 0;
+}
+
+.finished-tag,
+.finished-start {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm); /* 13 px */
+}
+
+.finished-start {
+  flex: none;
+  white-space: nowrap;
+}
+
+.finished-length {
+  flex: none;
+  width: var(--length-width);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* In a narrow window the tag is always under the name. */
+@media (width <= 560px) {
+  .finished-tag {
+    flex-basis: 100%;
+  }
+}
+
+@media (pointer: coarse) {
+  .finished-row {
+    min-height: 46px;
+  }
+}

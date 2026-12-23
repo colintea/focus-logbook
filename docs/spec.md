@@ -1,7 +1,7 @@
 # Wellspent — Specification
 
 **App name:** Wellspent ("Time well spent.") · **Repo:** `focus-logbook` (public, GitHub) [D-38, D-146]
-**Version:** 1.58
+**Version:** 1.59
 **Last updated:** 2026-12-22
 **Status:** Phases 0, 1 and 2 complete (2026-12-08, 2026-12-19 and 2026-12-20). The redesign (slices R1 to R12) comes before phase 3; phase status is tracked in section 13.
 **Design:** `design/` in the repo: `wellspent-design-handoff.md` (called "the handoff" here), a working prototype and pictures of every screen. The same screens to click through: https://claude.ai/artifact/9GcZgvhuqmdRLCGAvpJvSp#page-final. The old canvas (https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw) is kept as history.
@@ -178,7 +178,7 @@ What each page shows, in what order and in which words: handoff 4.5 to 4.7. This
 
 - **Where numbers show:** today's total in Today's header and the sidebar (blank at zero, and hidden while sessions can't be read) and each tag's time today in the sidebar [D-82, D-159]; this week, the streak, the last 7 days, the grid, the year's line and every session by day in History [D-153]; this week, the streak, the total ever and the last 7 days on a tag's page [D-154].
 - **Not shown, on purpose:** This month, All time (except on a tag's page), the completion rate, and sessions without a tag as a group. Each session's outcome is still stored, so a completion rate can come back. [D-153, D-154]
-- **Format:** `45m`, `1h`, `1h 15m`, summed in seconds and rounded down; from 100 hours, hours only (`312h`); each with a spoken form ("312 hours"). [D-82, D-127]
+- **Format:** `45m`, `1h`, `1h 15m`, summed in seconds and rounded down; from 100 hours, hours only (`312h`); each with a spoken form ("312 hours"). The length of one session in a list is written the same way. [D-82, D-127, D-175]
 - **Last 7 days:** a rolling 7 days ending today, with each day's time above its bar. Screen readers hear it as seven days with their times. The bars shrink to fit a narrow window. [D-34, D-128, D-153]
 - **The grid:** 26 weeks, one column a week, Sunday at the top, ending with the current week. The arrows move it by 26 weeks, back to the half year that holds the earliest session, and the list below starts at the end of the half year shown. The sentence and the bars stay on this week. With less than half a year of sessions there are no arrows. Opening History always starts at the latest. [D-153]
   - **Shading** by the day's focused time in whole minutes, rounded down (the number its tooltip shows): none, up to 30, 31–60, 61–120, over 120 minutes, the same for every half year. The darkest is at least 3:1 on the page. [D-124]
@@ -218,8 +218,8 @@ Looks, words and behavior on screen are in the handoff. Each part below names it
 - The remaining time and the progress bar are worked out from timestamps (3.3). The bar fills left to right.
 - **On a break**, "Short break" or "Long break" in words says so, not only the green. The dots stay as they were when the focus session ended, and update when the next session is offered. [D-33, D-67]
 - **Browser tab title:** the remaining time while a timer is running or paused (`24:13 · Focus`, `Paused · 24:13 · Focus`); otherwise the page's name, like `Today · Wellspent`. [D-68, D-164]
-- **The finished list** shows today's sessions by local date (section 4), newest first, from the same checked list as History.
-- **Going quiet:** while the clock runs, the sidebar, the page's header and the finished list fade. Pausing, pointing at a faded part or tabbing into it brings it back. Nothing fades when the system asks for more contrast. [D-156]
+- **The finished list** shows today's sessions by local date (section 4), the newest start first, from the same checked list as History, so a session joins it once it's saved. A start time is in the time zone the session started in, so it doesn't move when you travel. A session that joins while Today is open drops in from the card, wherever it was finished. [D-10, D-135, D-175]
+- **Going quiet:** on Today, while the clock runs, these fade: the sidebar, the page's header, the finished list, and the line that says where sessions show up or that a streak needs you. The buttons at the top, the trouble lines (6.10) and a sidebar open as a panel don't. Pausing, pointing at a faded part or tabbing into it brings it back. When the system asks for more contrast, nothing gets see-through: the text only turns to the second-level color, which is still at least 4.5:1. [D-156, D-175]
 - **Distraction-free** [handoff 4.9] hides everything but the timer: what's hidden can't be clicked or focused. Its buttons fade after 3 seconds without the mouse, but never while one of them shows keyboard focus. [D-156]
 
 ### 6.3 Visual design and accessibility [handoff 3; D-145, D-165]
@@ -436,7 +436,7 @@ GitHub: public repo, GitHub Actions on standard hosted runners, rulesets, secret
 | 0 | Interview, spec, design mockups | **Done** (2026-12-08) |
 | 1 | Core timer and settings, running locally (both themes) | **Done** (2026-12-19; slices 1–11b, 2026-12-08 to 2026-12-19: repo, CI, protected `main`, app shell, timer logic, timer screen, time edit popover and keyboard shortcuts, blue palette, saving sessions and Today's total, resume after reload and one tab in charge, presets, tags with the picker and the Tags page, settings, alerts and the pop-out mini timer). Includes the pop-out mini timer (D-71). The README rewrite and screenshots moved to phase 5 (D-129, D-138). |
 | 2 | Streaks and heat map (Stats page) | **Done** (2026-12-20; slices 13–16, planned 2026-12-19, D-123 to D-137: stats logic, the Stats page, the heat map, the streak in the footer and the pop-out's numbers). The wrap-up slice was dropped: the README rewrite and the manual test checklist moved to phase 5 (D-138). |
-| Redesign | The new design from `design/`: Today, History, tag pages, task names and notes, and the new name (D-145 to D-165, D-168 to D-174), in slices R1 to R12 | **Next** (planned 2026-12-22). Not live until phase 4, so the app can look half old and half new meanwhile |
+| Redesign | The new design from `design/`: Today, History, tag pages, task names and notes, and the new name (D-145 to D-165, D-168 to D-175), in slices R1 to R12 | **Next** (planned 2026-12-22). Not live until phase 4, so the app can look half old and half new meanwhile |
 | 3 | Accounts and database (sync), with the account screens from handoff 4.16 (D-166) | **Planned** (approved 2026-12-21), after the redesign. Runs locally against a SQL Server container (D-140); starts with the budget alert, then the external tenant and app registrations, set up by hand with a runbook (D-141) |
 | 4 | Azure deployment: Terraform, GitHub Actions, Key Vault, RBAC, monitoring | Starts by looking again at how task names and notes are protected (D-167). The budget alert is already there from phase 3 (D-141) |
 | 5 | Ops polish: README with architecture diagram and screenshots, `docs/manual-test-checklist.md`, security write-up, practice incident | Includes the README work moved from phases 1 and 2 (D-129, D-138) |
@@ -501,6 +501,7 @@ Platform notes:
 
 **History and numbers**
 - Today's total: only saved sessions with today's local date; seconds summed before rounding down (two 15:30 sessions = 31m); a session started at 23:55 counts toward its start day; blank at zero; refreshes when the date changes; hidden while sessions can't be read; overlapping time counts once. [D-82, D-135]
+- Today's finished list: only saved sessions with today's local date, the newest start first; "Focus" without a name; no tag when it was deleted; a start time in the session's own time zone, also after travelling; 59 minutes read `59m`, 60 `1h` and 90 `1h 30m`. A session that joins while Today is open drops in once, and a second read of the sessions doesn't cut that short; none does when the page opens. At midnight the list, its heading and the total go, also in a tab where nothing runs. [D-175]
 - Midnight crossing: session started 23:55 counts toward the start day.
 - Time zones: local date stored from the device's zone; DST days (23/25 hours); travel between zones.
 - Week boundary: "this week" runs Sunday 00:00 to Saturday 23:59 local; a Saturday-night session counts toward that week.
@@ -518,7 +519,7 @@ Platform notes:
 - Keys: each key does the right thing in each timer state and on each page, and nothing where it doesn't apply; E, T and N go to Today first; ignored in text fields, with Ctrl/Cmd/Alt held (except Undo and moving a preset) and on auto-repeat; Space never acts twice and never scrolls; Esc closes one thing at a time; all six off with the setting, in the pop-out too, while Esc and Undo still work; the setting applies in other tabs without a reload. [D-75, D-76, D-115, D-158]
 - Keyboard focus: after Stop, Skip break or a timer reaching zero with focus on the timer's controls, the next Space starts or pauses; with the cursor in the task name or a note, in the main window or the pop-out, a session ending leaves it there and the next letters are typed, not run as shortcuts, and the name's field goes only once you leave it [D-174]; after a delete or Undo, focus is on something sensible, never lost. [D-77, D-120]
 - Contrast test: every text pair at least 4.5:1, progress, outline, switch and greyed-out pairs at least 3:1, and quiet text at least 3:1 at its opacity, in both themes, hover included; the quiet opacity is 1 with `prefers-contrast: more`. [D-58, D-156, D-165]
-- Going quiet: only while the clock runs; pausing, pointing or tabbing brings a part back; nothing goes quiet when another tab's clock runs. In distraction-free, hidden parts can't be focused, and a focused button doesn't fade. [D-156]
+- Going quiet: only on Today, and only while the clock runs, on a break too; pausing, pointing or tabbing brings a part back; the buttons at the top, the trouble lines and an open sidebar panel never fade; nothing goes quiet when another tab's clock runs. In distraction-free, hidden parts can't be focused, and a focused button doesn't fade. [D-156]
 - Narrow windows: under 796 px the sidebar is a panel; opening it moves focus in and makes the page behind inert; Esc, a click beside it or picking a page closes it and returns focus. [D-160]
 - At 320 px, with a 24-character name without spaces in every place a tag or preset name shows and a 120-character task name, nothing scrolls sideways and menus keep 16 px to both sides. On a touchscreen every press area is at least 44 px. [D-109, D-161]
 - Themes: the first visit follows the device; Light or Dark wins over it and survives a reload with no flash; Auto removes the stored choice and follows the device live; an invalid stored value counts as Auto. [D-53, D-155]

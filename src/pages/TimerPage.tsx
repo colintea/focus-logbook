@@ -4,9 +4,11 @@ import { PageHeader } from '../components/PageHeader.tsx'
 import { PopoverDialog } from '../components/PopoverDialog.tsx'
 import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { usePopOut } from '../popout/usePopOut.ts'
+import { AROUND_CARD_WORDS, aroundCard, type CardLine } from '../shell/aroundCard.ts'
 import { PAGE_WORDS } from '../shell/pages.ts'
+import { type FinishedFrom, type FinishedList as FinishedListView, finishedList, rowDropped } from '../stats/finished.ts'
 import { headerTotal } from '../stats/today.ts'
-import { SPINNER_AFTER_MS, STORAGE_WORDS, timerPageMessage, type TimerPagePhase, timerPagePhase } from '../storage/sessionLog.ts'
+import { SPINNER_AFTER_MS, STORAGE_WORDS, type TimerPagePhase, timerPagePhase } from '../storage/sessionLog.ts'
 import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
 import { TAB_WORDS } from '../tabs/tabCoordinator.ts'
 import { type DotState, dotStates, formatClock, modeName, progressLabel, sessionLabel, timerControls, upNext } from '../timer/display.ts'
@@ -55,6 +57,7 @@ import {
 } from '../timer/timerScreen.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { typedTaskName } from '../timer/validation.ts'
+import { FinishedList } from './FinishedList.tsx'
 import { PresetRow, type PresetRowHandle } from './PresetRow.tsx'
 import { TagPicker, type TagPickerHandle } from './TagPicker.tsx'
 import './TimerPage.css'
@@ -664,20 +667,54 @@ function phaseNotice(phase: TimerPagePhase, details: { noAnswer: boolean; spinne
 }
 
 /**
- * The Today page (spec 3.2, 6.2; handoff 4.2): the day's total beside the
- * title, and the session on its card. The card shows only while this tab runs
- * the timer, and only once the saved timer has been read (D-88); until then the page
- * shows nothing, or a spinner if reading takes longer than 300 ms. In its
- * place the page says when a database upgrade waits for an older tab (D-88),
- * or that another tab runs the timer, with Use here (D-81). Which of these it
- * is comes from the session log (src/storage), as do the total and the one
- * message under the card about saving or restoring (D-82, D-85, D-87). The
- * day's finished sessions come under it with slice R3b.
+ * The Finished list for what it is made from now (null: nothing), which also
+ * knows what the list was before, so a row that joins can drop in. It follows
+ * the sessions from the moment the page opens, before the list shows, and
+ * starts over with the page: none drops in when you come back to it.
+ */
+function useFinishedList(from: FinishedFrom | null): { readonly list: FinishedListView | null; readonly onDropped: (id: string) => void } {
+  const [last, setLast] = useState<FinishedListView | null>(null)
+  // Worked out during the render, as React advises for state that follows props. The same list unless something changed.
+  const list = finishedList(last, from)
+  if (list !== last) {
+    setLast(list)
+  }
+  return { list, onDropped: (id) => setLast((now) => (now === null ? now : rowDropped(now, id))) }
+}
+
+/** The quiet line under the card: "Finished sessions show up here.", or the streak that needs you today. */
+function QuietLine({ line }: { readonly line: CardLine }) {
+  return (
+    <p className="timer-line">
+      {line.kind === 'first_visit' ? (
+        AROUND_CARD_WORDS.firstVisit
+      ) : (
+        <>
+          <strong>{line.days}</strong>
+          {` ${AROUND_CARD_WORDS.inARow}`}
+        </>
+      )}
+    </p>
+  )
+}
+
+/**
+ * The Today page (spec 3.2, 6.2; handoff 4.2, 4.5, 4.13): the day's total
+ * beside the title, the session on its card, one line under it when there is
+ * something to say, and the day's finished sessions. The card shows only while
+ * this tab runs the timer, and only once the saved timer has been read (D-88);
+ * until then the page shows nothing under its title, or a spinner if reading
+ * takes longer than 300 ms. In the card's place the page says when a database
+ * upgrade waits for an older tab (D-88), or that another tab runs the timer,
+ * with Use here (D-81). Which of these it is comes from the session log
+ * (src/storage), as does the total (D-82); the line and what waits for the card
+ * come from aroundCard.ts, and the list from finished.ts.
  */
 export function TimerPage() {
   const { snapshot } = useTimer()
   const { view, announcement, announcementCount, loaded } = snapshot
   const storage = useSessionLog()
+  const { tags, lastReadTags } = storage
   const { askForTimer } = useSessionLogActions()
   const phase = timerPagePhase(storage, loaded)
   const ready = phase === 'ready'
@@ -687,7 +724,9 @@ export function TimerPage() {
   // Use here was pressed, so focus follows into the timer when it arrives.
   const focusOnShowRef = useRef(false)
 
-  const message = timerPageMessage(storage, phase)
+  const { message, line, sessions, cardShown } = aroundCard(storage, phase)
+  // Start times as the browser writes them (D-175).
+  const { list, onDropped } = useFinishedList(sessions === null ? null : { sessions, today: view.today, tags, lastReadTags, locale: undefined })
   const noAnswer = phase === 'elsewhere' && storage.tab === 'no_answer'
   const notice = phaseNotice(phase, { noAnswer, spinner })
 
@@ -773,6 +812,8 @@ export function TimerPage() {
           {message}
         </p>
       )}
+      {line !== null && <QuietLine line={line} />}
+      {cardShown && list !== null && list.rows.length > 0 && <FinishedList list={list} onDropped={onDropped} />}
 
       {/* Always in the page, so each message is read out when it appears. */}
       {/* Changes of state only: session ended, break started, paused (spec 6.3), a preset switched (D-99), a tag chosen (D-107). */}

@@ -1,0 +1,60 @@
+/*
+ * Going quiet (handoff 3.1, 3.4, 4.2; D-156, D-175): on Today, while the clock
+ * runs, everything but the card fades, and its text turns to the second-level
+ * color. Shell.tsx says when (isQuiet, aroundCard.ts); which parts, and how, is
+ * all here.
+ *
+ * --quiet goes from 0 to 1, and the opacity and the color follow it. So it is
+ * the only thing that takes time: a change of theme still shows at once.
+ * Where a browser can't animate it, the page goes quiet at once.
+ *
+ * The text inside a part has no color of its own, unless it is second-level
+ * text already, so it all turns with the part.
+ */
+@property --quiet {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+/* With more contrast --opacity-quiet is 1 (tokens.css): nothing gets see-through, and only the text turns. */
+.sidebar,
+.timer > .page-header,
+.finished,
+.timer-line {
+  opacity: calc(1 - var(--quiet) * (1 - var(--opacity-quiet)));
+}
+
+/* The line under the card is second-level text, all but the streak in it. */
+.sidebar,
+.timer > .page-header,
+.finished,
+.timer-line > strong {
+  color: color-mix(in srgb, var(--color-text-secondary) calc(var(--quiet) * 100%), var(--color-text));
+}
+
+.timer > .page-header,
+.finished,
+.timer-line {
+  transition: --quiet 0.45s;
+}
+
+/* Pointing at a part, or focus in it, brings back that part and no other. */
+.app[data-quiet='true'] :is(.timer > .page-header, .finished, .timer-line):not(:hover, :focus-within) {
+  --quiet: 1;
+}
+
+/*
+ * The sidebar only beside the page. As a panel over it (Sidebar.css), it is
+ * open because you want it, so it never fades, and its transition there is the
+ * slide. The same width as panel.ts.
+ */
+@media (width >= 796px) {
+  .sidebar {
+    transition: --quiet 0.45s;
+  }
+
+  .app[data-quiet='true'] .sidebar:not(:hover, :focus-within) {
+    --quiet: 1;
+  }
+}

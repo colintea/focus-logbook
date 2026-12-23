@@ -1186,6 +1186,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **What:** D shows only the task name, clock, bar, dots and buttons. Everywhere else, everything but the card fades while the clock runs, and comes back when you pause, point at it or tab into it. Quiet text drops to about 3:1 while the clock runs, which is below our 4.5:1 rule (D-58) on purpose. Nothing fades for people whose system asks for more contrast. [3.1, 4.2, 4.9]
 - **Why:** Focus without hiding the rest.
 - **Alternatives:** Distraction-free that keeps the card; fading nothing.
+- **Clarified by D-175:** which parts fade, only on Today, and what happens with more contrast.
 
 ### D-157 The pop-out is the card on its own
 - **What:** 380 by 110 px: task name, clock, dots, buttons and bar. Notes and preset names slide out from under it. Dragged taller it becomes the distraction-free layout; dragged smaller it drops the least useful things first. No Chime button and no numbers, for now. [4.12]
@@ -1341,3 +1342,19 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
   - Ctrl+Y and Ctrl+Shift+Z stay the browser's. They can put letters back into the name, but they also move the cursor there, so you see it happen.
 - **Found by:** slice R3 planning, running the prototype.
 - **Built in:** R3a. Reaches the repo with R3a's docs commit.
+
+### D-175 The Finished list's lengths and times, what drops in, and what goes quiet
+- **What:** The rules slice R3b needed for the list on Today. History uses the same rows (R7).
+  - **A session of an hour or more** reads `1h 30m`, like every total. The length column is 40 px wide as drawn, and 48 in a list that has such a session, so the start times stay in line.
+  - **A start time** is in the time zone the session started in (D-10). The browser decides how it's written: 1:40 PM, 1:40 p.m., 13:40.
+- **Stated defaults in the R3b plan:**
+  - The newest start comes first.
+  - A session that joins the list while Today is open drops in from the card, also one finished in another tab, and one that ended while the app was closed. None does when the page opens.
+  - The list and the lines wait for the card, so nothing pushes the card down.
+  - **Going quiet** happens only on Today, on a break too. The sidebar, the header, the list, "Finished sessions show up here." and the streak reminder fade. The buttons at the top, the lines about trouble and a sidebar open as a panel don't.
+  - **With more contrast** nothing gets see-through, but the text still turns to the second-level color (5.9:1 in light, 6.7:1 in dark), as in the handoff (3.1). "Nothing fades" in D-156 is about the opacity.
+- **Why:** The design only draws sessions under an hour, and one length format in the whole app means a session and its day's total read alike. A start time in the zone it happened in belongs to the day it is listed under, and history never shifts (D-10).
+- **Alternatives:** `90m`, as the prototype's code writes it (it fits the drawn column, but the total beside it says `1h 30m`). Start times in the device's current time zone (they'd move when you travel).
+- **Known limitations:** A browser follows its own language for the clock format, not always the device's setting. If you click a link in the sidebar and press Space, the sidebar stays bright until focus moves, because focus is still in it.
+- **Found by:** slice R3b planning, with a rough build: "2h 55m" is 48 px wide and took two lines.
+- **Built in:** R3b. Reaches the repo with R3b's docs commit.
