@@ -621,7 +621,7 @@ describe('the chosen tag carries over to the next focus session (D-100)', () => 
 
 describe('the task name on the card (S4, T3, D-147)', () => {
   const TASK = 'Reply to emails'
-  /** A fresh timer with a task name. Nothing in the app sets one yet (slice R3). */
+  /** A fresh timer with a task name. */
   const ready = (): TimerState => ({ ...createTimerState(POMODORO_AND_DEEP_WORK), taskName: TASK })
 
   it('a new timer has no task name, and a session finished on it is saved without one', () => {

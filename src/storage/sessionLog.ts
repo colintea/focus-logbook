@@ -18,8 +18,8 @@
  *   none in use is left, Pomodoro is used and saved again. The console names
  *   the failed check, never the record.
  * - A saved timer that fails a check is deleted; a fresh timer is loaded, and
- *   the page says "Couldn't restore the last timer." until the next timer
- *   step. The console names the failed check, never the record (D-87).
+ *   the page says "Couldn't restore the last timer." until the next Start.
+ *   The console names the failed check, never the record (D-87).
  * - At each timer step (a change of the timer's state: start, pause, resume,
  *   stop, skip, discard, a saved edit, a preset change, a run ending), the
  *   timer record, any counted session not saved yet and any preset changed
@@ -231,8 +231,7 @@ export interface SessionLogSnapshot {
    */
   readonly weekSeconds: number | null
   /**
-   * The current streak, all tags (D-131, D-137): the footer's and the
-   * pop-out's Streak. Refreshed with todaySeconds, and null whenever it is,
+   * The current streak, all tags (D-131, D-137): the pop-out's Streak. Refreshed with todaySeconds, and null whenever it is,
    * so "0 days" never shows while the sessions can't be read.
    */
   readonly streak: CurrentStreak | null
@@ -243,7 +242,7 @@ export interface SessionLogSnapshot {
   readonly tagSecondsToday: ReadonlyMap<string, number> | null
   /** Why a counted session isn't saved, or null when there is none (or nothing tries to save). */
   readonly unsaved: Unsaved | null
-  /** The saved timer couldn't be restored, so a fresh one was loaded; true until the next timer step (D-87). */
+  /** The saved timer couldn't be restored, so a fresh one was loaded; true until the next Start (spec 3.2, D-87). */
   readonly restoreFailed: boolean
   /** Whether this tab runs the timer (D-81). */
   readonly tab: TabRole
@@ -267,6 +266,13 @@ export interface SessionLogSnapshot {
    * the tags can't be read, as the Timer page waits for the saved timer (D-88).
    */
   readonly tagsPending: boolean
+  /**
+   * The tag changes made in this tab and saved, since the app opened: how
+   * many in all, and how many of them added a tag. Another tab's don't count.
+   * Your next change ends Undo, and adding a tag clears the message at the
+   * bottom (spec 3.8).
+   */
+  readonly tagChanges: { readonly made: number; readonly added: number }
   /**
    * Every setting's value as last read from the database (D-114), missing or
    * failed records as their defaults; or null while they can't be read: the
@@ -439,7 +445,7 @@ export const STORAGE_WORDS = {
  */
 export const SPINNER_AFTER_MS = 300
 
-/** The message near the timer footer for a session that isn't saved, or null for none. */
+/** The message under the card for a session that isn't saved, or null for none. */
 export function unsavedMessage(unsaved: Unsaved | null): string | null {
   if (unsaved === 'retrying') {
     return STORAGE_WORDS.saveFailed
@@ -448,7 +454,7 @@ export function unsavedMessage(unsaved: Unsaved | null): string | null {
 }
 
 /**
- * The message in the Today page's footer, or null for none. Never two at once:
+ * The message under the Today page's card, or null for none. Never two at once:
  * a session that isn't saved comes first (D-85), then a saved timer that
  * couldn't be restored (D-87), then that this tab isn't saving at all, which
  * is said only in the tab that runs the timer.
@@ -518,7 +524,7 @@ function hasStoppedSaving(status: StorageStatus): boolean {
 
 /**
  * Whether sessions are being saved here (D-57, D-85): `saving`, and in words.
- * Only the longer sentence shows for now, in the Today page's footer while
+ * Only the longer sentence shows for now, under the Today page's card while
  * this tab isn't saving (timerPageMessage); the label comes back on the
  * Settings page (slice R9).
  */
@@ -651,6 +657,7 @@ export function createSessionLog({
     tags: null,
     lastReadTags: null,
     tagsPending: true,
+    tagChanges: { made: 0, added: 0 },
     settings: null,
     lastReadSettings: null,
     settingsPending: true,
@@ -1283,10 +1290,10 @@ export function createSessionLog({
   }
 
   /** Queues a tag change after the storage work already queued, and settles with what became of it. */
-  function changeTag(rule: TagRule): Promise<TagChangeResult> {
+  function changeTag(rule: TagRule, adds = false): Promise<TagChangeResult> {
     return new Promise<TagChangeResult>((resolve) => {
       enqueue(async () => {
-        resolve(await runTagChange(rule))
+        resolve(await runTagChange(rule, adds))
       })
     })
   }
@@ -1297,9 +1304,10 @@ export function createSessionLog({
    * again), never against this tab's copy. A delete that drops the chosen tag
    * in the tab running the timer saves the timer step with it. Once saved,
    * the other tabs are told and this tab's tags follow; a refusal also brings
-   * this tab's tags up to what is stored, as the rule saw them.
+   * this tab's tags up to what is stored, as the rule saw them. `adds`: the
+   * rule adds a tag.
    */
-  async function runTagChange(rule: TagRule): Promise<TagChangeResult> {
+  async function runTagChange(rule: TagRule, adds: boolean): Promise<TagChangeResult> {
     const target = storage
     if (target === null) {
       return { type: 'failed' }
@@ -1331,6 +1339,8 @@ export function createSessionLog({
     }
     if (change.changed) {
       tabCoordinator.tagsChanged()
+      const { made, added } = snapshot.tagChanges
+      update({ tagChanges: { made: made + 1, added: adds ? added + 1 : added } })
     }
     if (storage === target) {
       const before = timer.getSnapshot().state
@@ -1604,6 +1614,7 @@ export function createSessionLog({
     if (stepped && state.presetId !== lastState.presetId && lastState.presetId !== unknownPresetId) {
       unknownPresetId = null // Another preset was chosen here.
     }
+    const started = stepped && lastState.timer.countdown.status === 'idle' && state.timer.countdown.status !== 'idle'
     lastState = state
     lastLoaded = loaded
     if (loaded) {
@@ -1618,7 +1629,9 @@ export function createSessionLog({
     }
     if (stepped) {
       steps += 1
-      // The notice that the last timer couldn't be restored stays until the next timer step (D-87).
+    }
+    if (started) {
+      // The notice that the last timer couldn't be restored stays until then (spec 3.2, D-87): a letter typed in the task name is a step too.
       update({ restoreFailed: false })
     }
     pending.push(...fresh)
@@ -1674,7 +1687,7 @@ export function createSessionLog({
       }
     },
     askForTimer: () => tabCoordinator.askForTimer(),
-    addTag: (name) => changeTag((tags, at) => addTagRule(tags, name, newId(), at)),
+    addTag: (name) => changeTag((tags, at) => addTagRule(tags, name, newId(), at), true),
     renameTag: (tagId, name) => changeTag((tags, at) => renameTagRule(tags, tagId, name, at)),
     deleteTag: (tagId) => changeTag((tags, at) => deleteTagRule(tags, tagId, at)),
     changeSession: (sessionId, change) => queued(() => runSessionChange(sessionId, change)),

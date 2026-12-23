@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type KeyPress, type KeyTarget, keyTargetOf, type ShortcutEvent, shortcutFor, shortcutHints } from './shortcuts.ts'
+import { isUndoKey, type KeyPress, type KeyTarget, keyTargetOf, type ShortcutEvent, shortcutFor, type UndoKeyPress } from './shortcuts.ts'
 import type { ScreenEvent } from './timerScreen.ts'
 import type { TimerView } from './timer.ts'
 
@@ -9,9 +9,8 @@ import type { TimerView } from './timer.ts'
 // preset editor (or its delete confirmation), the tag picker or the discard
 // prompt is open (S with focus on the popover's OK button does nothing);
 // Space never acts twice; Space on a greyed-out chip starts or pauses; T opens
-// the tag picker during focus (ready, running, paused), never during a break;
-// the footer list is the same in every state. (Outside the Timer page there
-// is no listener at all: the page adds it.)
+// the tag picker during focus (ready, running, paused), never during a break.
+// (Outside the Today page there is no listener at all: the page adds it.)
 
 type TimerFacts = Pick<TimerView, 'mode' | 'status'>
 
@@ -352,30 +351,44 @@ describe('keyTargetOf', () => {
   })
 })
 
-describe('shortcutHints: the footer list', () => {
-  it('lists the shortcuts built so far: Space, E, S and T (D-75, D-101)', () => {
-    expect(shortcutHints({ mode: 'focus' })).toEqual([
-      { key: 'Space', label: 'Start / pause' },
-      { key: 'E', label: 'Edit time' },
-      { key: 'S', label: 'Stop' },
-      { key: 'T', label: 'Tag' },
-    ])
+// Spec 3.8, 6.8 (D-152): on every page, with the shortcuts off too; the shell listens for it.
+describe('isUndoKey: Ctrl+Z and Cmd+Z', () => {
+  const undo = (more: Partial<UndoKeyPress> = {}): UndoKeyPress => ({ ...press('z', { ctrlKey: true }), shiftKey: false, ...more })
+  const page = { tagName: 'BODY' }
+
+  it('are Undo on the page, a button, a link, a switch and a slider, with Caps Lock on too', () => {
+    for (const element of [null, page, { tagName: 'BUTTON' }, { tagName: 'A' }, { tagName: 'BUTTON', role: 'switch' }, { tagName: 'INPUT', type: 'range' }, { tagName: 'INPUT', type: 'checkbox' }]) {
+      expect(isUndoKey(undo(), element)).toBe(true)
+      expect(isUndoKey(undo({ ctrlKey: false, metaKey: true }), element)).toBe(true)
+    }
+    expect(isUndoKey(undo({ key: 'Z' }), page)).toBe(true)
   })
 
-  it('is the same in every timer state, E included while a timer runs and T during a break; only S’s label follows the mode', () => {
-    const lists = Object.fromEntries(
-      STATE_NAMES.map((name) => [name, shortcutHints(STATES[name]).map((hint) => `${hint.key} ${hint.label}`)]),
-    )
-    const duringFocus = ['Space Start / pause', 'E Edit time', 'S Stop', 'T Tag']
-    const duringBreak = ['Space Start / pause', 'E Edit time', 'S Skip break', 'T Tag']
-    expect(lists).toEqual({
-      ready: duringFocus,
-      running: duringFocus,
-      paused: duringFocus,
-      'break offered': duringBreak,
-      'break running': duringBreak,
-      'break paused': duringBreak,
-      'long break offered': duringBreak,
-    })
+  it.each([
+    { name: 'the task name’s field', element: { tagName: 'INPUT', type: 'text' } },
+    { name: 'an input with no type', element: { tagName: 'INPUT' } },
+    { name: 'the tag picker’s field', element: { tagName: 'INPUT', type: 'text', role: 'combobox' } },
+    { name: 'a text area', element: { tagName: 'TEXTAREA' } },
+    { name: 'editable text', element: { tagName: 'DIV', isContentEditable: true } },
+  ])('in $name they undo your typing', ({ element }) => {
+    expect(isUndoKey(undo(), element)).toBe(false)
+    expect(isUndoKey(undo({ ctrlKey: false, metaKey: true }), element)).toBe(false)
+  })
+
+  it('stay Undo while held down, so the repeats never reach the browser’s own undo', () => {
+    expect(isUndoKey(undo({ repeat: true }), page)).toBe(true)
+  })
+
+  it('are nothing without Ctrl or Cmd, with Shift (redo) or Alt, or with another letter', () => {
+    expect(isUndoKey(undo({ ctrlKey: false }), page)).toBe(false)
+    expect(isUndoKey(undo({ shiftKey: true }), page)).toBe(false)
+    expect(isUndoKey(undo({ altKey: true }), page)).toBe(false)
+    expect(isUndoKey(undo({ key: 'y' }), page)).toBe(false)
+  })
+
+  it('are no shortcut of the Today page, in any state', () => {
+    for (const state of STATE_NAMES) {
+      expect(shortcut(state, press('z', { ctrlKey: true }))).toEqual({ event: null, preventDefault: false })
+    }
   })
 })

@@ -199,6 +199,30 @@ describe('tags in the database, in every tab (D-81, D-102, D-103)', () => {
     expect(tagNotices().map(({ tab }) => tab)).toEqual(['A', 'A', 'B'])
   })
 
+  // Your next change ends Undo, and adding a tag clears the message (spec 3.8): the shell reads these counts.
+  it('counts the changes made in this tab, and which of them added a tag; not another tab’s, nor one that changed nothing or was refused', async () => {
+    const a = tabNamed('A')
+    await settle(a)
+    const b = tabNamed('B')
+    await settle(a, b)
+    const counts = () => [a.log.getSnapshot().tagChanges, b.log.getSnapshot().tagChanges]
+    expect(counts()).toEqual([{ made: 0, added: 0 }, { made: 0, added: 0 }])
+
+    const tag = appliedTag(await a.log.addTag('Writing'))
+    await settle(a, b)
+    expect(counts()).toEqual([{ made: 1, added: 1 }, { made: 0, added: 0 }])
+
+    await a.log.renameTag(tag.id, 'Writing')
+    await a.log.addTag('writing')
+    await settle(a, b)
+    expect(counts()).toEqual([{ made: 1, added: 1 }, { made: 0, added: 0 }])
+
+    await a.log.renameTag(tag.id, 'Drafts')
+    await a.log.deleteTag(tag.id)
+    await settle(a, b)
+    expect(counts()).toEqual([{ made: 3, added: 1 }, { made: 0, added: 0 }])
+  })
+
   it('a rename to the exact name it has changes nothing: nothing is written and no other tab is told', async () => {
     const tab = tabNamed('A')
     await settle(tab)

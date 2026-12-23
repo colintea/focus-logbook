@@ -66,13 +66,14 @@
   /*
    * The opacity of everything but the card while a session runs (D-156); 1
    * when the system asks for more contrast, at the end of this file. Nothing
-   * uses it until the card does (slice R3).
+   * uses it until the page goes quiet (slice R3b).
    */
   --opacity-quiet: 0.79;
 
-  /* Shadows: the card and the sidebar's panel, then papers and open rows (handoff 3.3) */
+  /* Shadows: the card and the sidebar's panel, papers and open rows, then the message at the bottom, the same in both themes (handoff 3.3) */
   --shadow-card: 0 1px 2px rgba(22, 28, 45, 0.1), 0 10px 28px rgba(22, 28, 45, 0.11);
   --shadow-paper: 0 1px 2px rgba(22, 28, 45, 0.12), 0 6px 18px rgba(22, 28, 45, 0.1);
+  --shadow-message: 0 10px 30px rgba(10, 14, 26, 0.3);
 
   /* Spacing: 4 px steps */
   --space-1: 0.25rem; /* 4 px */
@@ -99,8 +100,6 @@
   --font-size-lg: 1.125rem; /* 18 px */
   --font-size-xl: 1.25rem; /* 20 px */
   --font-size-2xl: 1.6875rem; /* 27 px: page titles (D-165) */
-  --font-size-timer: 10.5rem; /* 168 px: timer digits */
-  --font-weight-extralight: 200;
   --font-weight-light: 300; /* the pop-out's time (D-117) */
   --font-weight-regular: 400;
   --font-weight-medium: 500;

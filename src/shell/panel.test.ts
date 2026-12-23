@@ -35,6 +35,11 @@ describe('the sidebar as a panel (D-160, spec 14)', () => {
     expect(after({ type: 'narrowed', focusIn: 'elsewhere' })).toBe(PANEL_AT_REST)
   })
 
+  it('Undo, pressed over it, closes it and leaves focus to Undo, which puts it on the main button (M4, M7)', () => {
+    expect(after(OPEN, { type: 'undone' })).toEqual({ open: false, focus: null })
+    expect(after({ type: 'undone' })).toBe(PANEL_AT_REST)
+  })
+
   it('is asked to move focus again each time, not only the first', () => {
     const second = after(OPEN, { type: 'close' }, OPEN, { type: 'close' })
     expect(second).toEqual({ open: false, focus: 'button' })

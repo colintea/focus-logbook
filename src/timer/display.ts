@@ -41,21 +41,23 @@ export function formatClock(seconds: number, { padMinutes = true }: { padMinutes
 }
 
 /**
- * The label beside the dots, above the time. It names the mode (D-33) and
- * where the long-break cycle stands, in words as well as dots: during focus,
- * the session at hand ("Focus · Session 2 of 4"); during a break, the sessions
- * done ("Short break · 2 of 4 sessions done"), as the focus session left them
- * (D-67). The same while paused, so the label and dots stay put.
+ * The words beside the dots on the card (handoff 4.2), which say what the
+ * dots show: during focus, the session at hand ("Session 2 of 4"); on a
+ * break, the sessions done ("2 of 4 done"), as the focus session left them
+ * (D-67). The same while paused, so the words and dots stay put.
  */
-export function modeLabel(view: Pick<TimerView, 'mode' | 'dots' | 'longBreakAfter' | 'focusSession'>): string {
-  return view.mode === 'focus'
-    ? `Focus · Session ${view.focusSession} of ${view.longBreakAfter}`
-    : `${modeName(view.mode)} · ${dotsLabel(view)}`
+export function sessionLabel(view: Pick<TimerView, 'mode' | 'dots' | 'longBreakAfter' | 'focusSession'>): string {
+  return view.mode === 'focus' ? `Session ${view.focusSession} of ${view.longBreakAfter}` : `${view.dots} of ${view.longBreakAfter} done`
 }
 
-/** "Paused" while the timer is paused, shown above the mode label and dots; null otherwise. */
-export function pausedLabel(view: Pick<TimerView, 'status'>): string | null {
-  return view.status === 'paused' ? 'Paused' : null
+/**
+ * The line under a break's name on the card (handoff 4.2): the task the next
+ * session has, "Up next: Write landing page copy", or its number without
+ * one, "Up next: session 3", so session 1 after a long break or on a new day.
+ * Null during focus.
+ */
+export function upNext(view: Pick<TimerView, 'mode' | 'focusSession'>, taskName: string): string | null {
+  return view.mode === 'focus' ? null : `Up next: ${taskName === '' ? `session ${view.focusSession}` : taskName}`
 }
 
 /** The tab title on the Today page when no timer has started (D-68). Every other page has its own name then (src/shell/pages.ts). */
@@ -75,35 +77,19 @@ export function tabTitle(view: Pick<TimerView, 'mode' | 'status' | 'remainingSec
 }
 
 /**
- * During a break, the line where the tag pill sits during focus: what comes
- * next, as in the mockup ("Up next: Focus · Session 3 · 25:00"). A break is
- * always followed by a fresh focus timer of the preset's length (spec 3.2,
- * 6.2); its session number is the one its label will show, so session 1 after
- * a long break or on a new day. It ends with the tag the next session will
- * get, which carries over (D-100): "… · 25:00 · AZ-104 study", or "· Tag" for
- * a tag whose name was never read (tagPicker.ts's chosenTagName, D-106); with
- * no tag (null) it ends at the length. Null during focus.
+ * What comes after a break, in the notification that ends it (alerts.ts):
+ * "Up next: Focus · Session 3 · 25:00". A break is always followed by a fresh
+ * focus timer of the preset's length (spec 3.2, 6.2); its session number is
+ * the one its label will show, so session 1 after a long break or on a new
+ * day. With a tag name it ends with it, "… · 25:00 · AZ-104 study"; the
+ * notification passes none, and the line never has the task's name (D-113).
+ * Null during focus.
  */
 export function nextLine(
   view: Pick<TimerView, 'mode' | 'focusSession'>,
   preset: Pick<PresetLengths, 'focusMinutes'>,
   tagName: string | null,
 ): string | null {
-  return nextLineRuns(view, preset, tagName)?.join(' ') ?? null
-}
-
-/**
- * The Up next line (nextLine) in the runs the screen keeps whole (D-108):
- * each part with the "·" that follows it, so in a narrow window the line
- * breaks only after a "·", never inside the tag name or the time:
- * "Up next: Focus ·", "Session 3 ·", "25:00 ·", "AZ-104 study". Joined with
- * spaces they are nextLine. Null during focus.
- */
-export function nextLineRuns(
-  view: Pick<TimerView, 'mode' | 'focusSession'>,
-  preset: Pick<PresetLengths, 'focusMinutes'>,
-  tagName: string | null,
-): readonly string[] | null {
   if (view.mode === 'focus') {
     return null
   }
@@ -111,7 +97,7 @@ export function nextLineRuns(
   if (tagName !== null) {
     parts.push(tagName)
   }
-  return parts.map((part, index) => (index < parts.length - 1 ? `${part} ·` : part))
+  return parts.join(' · ')
 }
 
 export type DotState = 'done' | 'current' | 'todo'
@@ -128,11 +114,6 @@ export function dotStates(view: Pick<TimerView, 'mode' | 'dots' | 'longBreakAfte
     }
     return index === view.dots && view.mode === 'focus' ? 'current' : 'todo'
   })
-}
-
-/** The dots in words: "2 of 4 sessions done". Part of the label during a break. */
-export function dotsLabel(view: Pick<TimerView, 'dots' | 'longBreakAfter'>): string {
-  return `${view.dots} of ${view.longBreakAfter} sessions done`
 }
 
 /** The progress bar's accessible name: "Focus progress", "Short break progress". */
@@ -161,22 +142,10 @@ const STOP: TimerButtonFace = { action: 'stop', label: 'Stop' }
 const SKIP_BREAK: TimerButtonFace = { action: 'skip', label: 'Skip break' }
 
 /**
- * Every face each button can show, in any mode. The screen sizes each button
- * to fit its longest face, so a button never changes width when its label
- * changes (Start focus → Pause → Resume) or when the mode changes.
- */
-export const BUTTON_FACES: {
-  readonly primary: readonly TimerButtonFace[]
-  readonly secondary: readonly TimerButtonFace[]
-} = {
-  primary: [START_FOCUS, START_BREAK, PAUSE, RESUME],
-  secondary: [STOP, SKIP_BREAK],
-}
-
-/**
  * The two buttons (spec 6.2). The main one starts, pauses or resumes. The
- * other is Stop during focus, usable once the session has started, or Skip
- * break during a break, usable before or after the break starts.
+ * other is Stop during focus, once the session has started, or Skip break
+ * during a break, before or after the break starts; the card shows it only
+ * while it is enabled.
  */
 export function timerControls(view: Pick<TimerView, 'mode' | 'status'>): {
   readonly primary: TimerControl

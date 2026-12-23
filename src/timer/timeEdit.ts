@@ -8,12 +8,10 @@ import { modeName } from './display.ts'
 import { plannedLengthRange, type TimerMode, type Validation, validatePlannedMinutes } from './validation.ts'
 
 /**
- * The words of the edit: the tooltip on the time (D-29, D-80), the unit after
- * the field, the popover's buttons, and how to fix a value that can't be used
- * (D-80): "At least" and "At most" come before the mode's limit.
+ * The words of the edit: the unit after the field, the popover's buttons, and
+ * how to fix a value that can't be used (D-80): "At least" and "At most" come before the mode's limit.
  */
 export const EDIT_WORDS = {
-  tooltip: 'Click to edit',
   unit: 'min',
   ok: 'OK',
   cancel: 'Cancel',

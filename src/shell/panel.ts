@@ -26,6 +26,8 @@ export type PanelEvent =
   | { readonly type: 'close' }
   /** Any other change of page, like Back. */
   | { readonly type: 'page_changed' }
+  /** A message's Undo was used, which can be pressed over the panel (handoff 4.11). It says itself where focus goes. */
+  | { readonly type: 'undone' }
   /** The window went past 796 px, with focus in the sidebar, in the buttons at the top left, or elsewhere. */
   | { readonly type: 'widened' | 'narrowed'; readonly focusIn: 'sidebar' | 'menu' | 'elsewhere' }
 
@@ -42,6 +44,8 @@ export function panelStep(panel: Panel, event: PanelEvent): Panel {
     case 'close':
     case 'page_changed':
       return panel.open ? { open: false, focus: 'button' } : panel
+    case 'undone':
+      return panel.open ? { open: false, focus: null } : panel
     case 'widened':
       return panel.open || event.focusIn === 'menu' ? { open: false, focus: event.focusIn === 'menu' ? 'link' : null } : panel
     case 'narrowed':

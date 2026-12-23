@@ -91,7 +91,9 @@ function rowsAfter(on: TagPickerContext, ...events: TagPickerEvent[]): string[] 
 describe('the words of the pill and the picker (D-101, D-106, D-107)', () => {
   it('are word for word', () => {
     expect(TAG_PICKER_WORDS).toEqual({
-      addTag: 'Add tag',
+      addTag: 'Add a tag',
+      tooltip: 'Pick a tag',
+      tooltipWithKey: 'Pick a tag (T)',
       unknownTag: 'Tag',
       dialog: 'Choose a tag',
       field: 'Find or create a tag',
@@ -99,7 +101,6 @@ describe('the words of the pill and the picker (D-101, D-106, D-107)', () => {
       noTag: 'No tag',
       current: 'current',
       unreadable: "Tags can't be changed in this tab right now.",
-      shortcut: 'Tag',
     })
     expect(chosenAnnouncement('AZ-104 study')).toBe('AZ-104 study chosen')
     expect(chosenAnnouncement(null)).toBe('No tag chosen')
@@ -110,15 +111,15 @@ describe('the words of the pill and the picker (D-101, D-106, D-107)', () => {
 })
 
 describe('the pill (D-101, D-106, D-108)', () => {
-  it('with no tag: "Add tag", named "Add tag", the words it shows (D-108)', () => {
-    expect(tagPill(null)).toEqual({ chosen: false, text: 'Add tag', name: 'Add tag' })
+  it('with no tag: "Add a tag", named "Add a tag", the words it shows (D-108)', () => {
+    expect(tagPill(null)).toEqual({ chosen: false, text: 'Add a tag', name: 'Add a tag' })
   })
 
   it('with a tag: its name, named "Tag: AZ-104 study. Change tag"', () => {
     expect(tagPill('AZ-104 study')).toEqual({ chosen: true, text: 'AZ-104 study', name: 'Tag: AZ-104 study. Change tag' })
   })
 
-  // WCAG 2.5.3, Label in Name: a speech-control user says what they see ("click Add tag"), so the
+  // WCAG 2.5.3, Label in Name: a speech-control user says what they see ("click Add a tag"), so the
   // name contains the visible words in every state, whatever the wording becomes later.
   it.each([
     ['no tag', null],

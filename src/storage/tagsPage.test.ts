@@ -285,7 +285,7 @@ describe('a save that fails (D-105, D-109)', () => {
 })
 
 describe('the current-session sentence in another tab, from the saved timer record (D-102)', () => {
-  it('deleting the running session’s tag from the tab not running the timer: the sentence shows, the pill turns to "Add tag", and the session is saved with no tag', async () => {
+  it('deleting the running session’s tag from the tab not running the timer: the sentence shows, the pill turns to "Add a tag", and the session is saved with no tag', async () => {
     const { a, b } = await twoTabs()
     expect(a.timer.setTag(AZ_104.id)).toBeNull()
     a.timer.act('start')
@@ -307,7 +307,7 @@ describe('the current-session sentence in another tab, from the saved timer reco
     expect(screen.focus).toEqual({ to: 'pencil', tagId: PORTFOLIO.id })
     // The tab running the timer heard the notice, read the tags again and dropped the chosen tag.
     expect(a.timer.getSnapshot()).toMatchObject({ state: { tagId: null }, view: { status: 'running' } })
-    expect(pillOf(a)).toBe('Add tag')
+    expect(pillOf(a)).toBe('Add a tag')
 
     clock.now += 20 * MINUTE
     a.timer.tick()
@@ -329,7 +329,7 @@ describe('the current-session sentence in another tab, from the saved timer reco
     expect(screen.rows()[0]).toBe('? AZ-104 study +')
   })
 
-  it('with a ready timer or during a break, the sentence is left out: deleting just turns the pill back to "Add tag"', async () => {
+  it('with a ready timer or during a break, the sentence is left out: deleting just turns the pill back to "Add a tag"', async () => {
     const { a, b } = await twoTabs()
     expect(a.timer.setTag(AZ_104.id)).toBeNull()
     await settle(a, b)
@@ -355,7 +355,7 @@ describe('the current-session sentence in another tab, from the saved timer reco
 
     screen.dispatch({ type: 'confirm_delete' })
     await settle(a, b)
-    expect(pillOf(a)).toBe('Add tag')
+    expect(pillOf(a)).toBe('Add a tag')
   })
 
   it('a record that can’t be read leaves the sentence out', async () => {

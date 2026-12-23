@@ -24,6 +24,24 @@ export function nameLength(name: string): number {
   return [...name.normalize('NFC')].length
 }
 
+/** Line breaks a paste can carry. */
+const LINE_BREAKS = /\r\n|[\r\n\u2028\u2029]/g
+
+/**
+ * What a name's field keeps of what was typed or pasted: one line, cut at
+ * `max` characters as nameLength counts them, never refused. The spaces at
+ * its ends stay while you type, or no second word could be started; the ones
+ * before the name don't count.
+ */
+export function cutName(text: string, max: number): string {
+  const line = text.replace(LINE_BREAKS, ' ')
+  const name = line.trimStart()
+  if (nameLength(name) <= max) {
+    return line
+  }
+  return line.slice(0, line.length - name.length) + [...name.normalize('NFC')].slice(0, max).join('')
+}
+
 /**
  * The form two names are compared in: ends trimmed, one Unicode form, case
  * folded.

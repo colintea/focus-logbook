@@ -1,8 +1,12 @@
 /**
- * What the timer screen is doing besides showing the timer (spec 6.2; D-74,
- * D-77, D-78): whether the time edit popover is open and what it holds,
- * whether Stop is asking before it discards a session, and where keyboard
- * focus goes after each step.
+ * What the timer screen is doing besides showing the timer (spec 6.2; D-77,
+ * D-78): whether the time edit popover is open and what it holds, and where
+ * keyboard focus goes after each step.
+ *
+ * On the Today page Stop works at once, and a session under 15 minutes can
+ * come back with Undo (D-149). The old pop-out still asks "Discard this
+ * session?" first (D-74) until its own redesign (slice R11), so these rules
+ * serve both: `asks` says which.
  *
  * A pure reducer, so these rules are tested here and the screen stays thin
  * (D-69): each user event gives the next screen state, the timer command to
@@ -16,7 +20,7 @@ import { parseLengthInput } from './timeEdit.ts'
 import type { TimerView } from './timer.ts'
 import type { TimerStore } from './timerStore.ts'
 
-/** The words of the discard prompt (D-74). */
+/** The words of the pop-out's discard prompt (D-74). */
 export const DISCARD_PROMPT = {
   question: 'Discard this session?',
   keepGoing: 'Keep going',
@@ -33,7 +37,7 @@ export interface TimeEdit {
 export interface ScreenState {
   /** The time edit popover, or null when it is closed. */
   readonly edit: TimeEdit | null
-  /** Stop is asking "Discard this session?" (D-74). */
+  /** Stop is asking "Discard this session?" (D-74). Only in the pop-out: never on the Today page (D-149). */
   readonly askingStop: boolean
 }
 
@@ -58,6 +62,8 @@ export type ScreenEvent =
 
 export type ScreenCommand =
   | { readonly type: 'act'; readonly action: TimerAction }
+  /** Stop on the Today page while it throws the session away: the message offers Undo (D-149). */
+  | { readonly type: 'stop_with_undo' }
   /** The edit's new length for this run only (D-35). */
   | { readonly type: 'set_length'; readonly minutes: number }
 
@@ -97,6 +103,12 @@ export function currentScreen(screen: ScreenState, view: ScreenTimer): ScreenSta
   return edit === screen.edit && askingStop === screen.askingStop ? screen : { edit, askingStop }
 }
 
+/** How a screen that isn't the Today page differs. */
+export interface ScreenOptions {
+  /** Stop under 15 minutes asks before it discards the session (D-74): the old pop-out, until slice R11. */
+  readonly asks?: boolean
+}
+
 /** Is `action` one the timer buttons offer right now? A press meant for a state that has passed does nothing. */
 function isOffered(action: TimerAction, view: ScreenTimer): boolean {
   const { primary, secondary } = timerControls(view)
@@ -107,14 +119,14 @@ function step(screen: ScreenState, command: ScreenCommand | null = null, focus: 
   return { screen, command, focus }
 }
 
-function onAct(screen: ScreenState, action: TimerAction, view: ScreenTimer): ScreenStep {
+function onAct(screen: ScreenState, action: TimerAction, view: ScreenTimer, asks: boolean): ScreenStep {
   // While the popover or the prompt is open the timer is left exactly as it
   // is (D-74, D-78), and a press meant for a state that has passed does nothing.
   if (screen.edit !== null || screen.askingStop || !isOffered(action, view)) {
     return step(screen)
   }
   if (action === 'stop' && stopWouldDiscard(view)) {
-    return step({ ...screen, askingStop: true }, null, 'keep_going')
+    return asks ? step({ ...screen, askingStop: true }, null, 'keep_going') : step(screen, { type: 'stop_with_undo' }, 'primary')
   }
   // Stop and Skip break move the timer to a new step: focus to Start/Pause
   // (D-77). Skip break never asks: breaks aren't stored. Start, Pause and
@@ -124,16 +136,18 @@ function onAct(screen: ScreenState, action: TimerAction, view: ScreenTimer): Scr
 }
 
 /** Runs a step's timer command, if any, on the store. */
-export function runScreenCommand(store: Pick<TimerStore, 'act' | 'editLength'>, command: ScreenCommand | null): void {
+export function runScreenCommand(store: Pick<TimerStore, 'act' | 'editLength' | 'stopWithUndo'>, command: ScreenCommand | null): void {
   if (command?.type === 'act') {
     store.act(command.action)
+  } else if (command?.type === 'stop_with_undo') {
+    store.stopWithUndo()
   } else if (command?.type === 'set_length') {
     store.editLength(command.minutes)
   }
 }
 
 /** The next screen state after a user event, the timer command to run and where focus goes. */
-export function screenStep(previous: ScreenState, event: ScreenEvent, view: ScreenTimer): ScreenStep {
+export function screenStep(previous: ScreenState, event: ScreenEvent, view: ScreenTimer, { asks = false }: ScreenOptions = {}): ScreenStep {
   const screen = currentScreen(previous, view)
   const { edit } = screen
   switch (event.type) {
@@ -163,7 +177,7 @@ export function screenStep(previous: ScreenState, event: ScreenEvent, view: Scre
       // No change, and focus stays where the click put it.
       return edit === null ? step(screen) : step({ ...screen, edit: null })
     case 'act':
-      return onAct(screen, event.action, view)
+      return onAct(screen, event.action, view, asks)
     case 'keep_going':
       return screen.askingStop ? step({ ...screen, askingStop: false }, null, 'stop') : step(screen)
     case 'discard':
@@ -199,22 +213,21 @@ export interface FocusedControl {
 
 /**
  * Is keyboard focus on the timer's own controls (D-77, D-99, D-101)? The
- * time, the timer buttons, the discard prompt, the preset row (a chip, the
- * pencil or + Preset), the tag pill and the tag picker carry
- * data-timer-control, so whatever is inside them counts; the time edit
- * popover is found by its id. Anything else, such as a sidebar link or the
- * page itself, doesn't.
+ * time, the timer buttons, the preset row (a chip, the pencil or + Preset),
+ * the tag pill and the tag picker carry data-timer-control, so whatever is
+ * inside them counts; the time edit popover is found by its id. Anything
+ * else, such as the task name's field, a sidebar link or the page itself,
+ * doesn't: a step never takes focus from a field you're typing in (spec 6.8).
  */
 export function isFocusOnTimer(focused: FocusedControl | null): boolean {
   return focused?.closest(`[data-timer-control], #${EDIT_POPOVER_ID}`) != null
 }
 
 /**
- * Whether focus actually moves to `target` (D-77). The popover and the prompt
- * take focus when they open. Every other move happens only when focus is on
- * the timer's own controls (isFocusOnTimer: the time, the edit popover, the
- * timer buttons, the prompt, the preset row or the tag pill and picker, D-99,
- * D-101); focus elsewhere on the page, such as a sidebar link, is left alone.
+ * Whether focus actually moves to `target` (D-77). The popover and the
+ * pop-out's prompt take focus when they open. Every other move happens only
+ * when focus is on the timer's own controls (isFocusOnTimer); focus elsewhere
+ * on the page, such as a sidebar link, is left alone.
  */
 export function focusToMove(target: FocusTarget | null, focusOnTimer: boolean): FocusTarget | null {
   if (target === 'edit_field' || target === 'keep_going') {

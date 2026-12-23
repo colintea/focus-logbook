@@ -1,6 +1,6 @@
 /**
- * Today's total in the timer footer (spec 6.2, D-82): the focused time of the
- * sessions saved with today's local date. Pure functions: the sessions and
+ * Today's total beside the page's title (spec 6.2, D-82): the focused time of
+ * the sessions saved with today's local date. Pure functions: the sessions and
  * today's date are passed in, so tests pick both.
  *
  * Stats are calculated from stored sessions, never kept as running counters
@@ -73,7 +73,7 @@ function hoursAndMinutes(seconds: number): { readonly hours: number; readonly mi
 const HOURS_ONLY_FROM = 100
 
 /**
- * A total as shown in the footer and on Stats: whole minutes, rounded down.
+ * A total as shown on Today, in the sidebar and on Stats: whole minutes, rounded down.
  * `0m`, `59m`, `1h`, `1h 5m`, `1h 15m` (D-82), up to `99h 59m`; from 100
  * hours, hours only: `100h`, `312h` (D-127).
  */
@@ -98,4 +98,14 @@ export function spokenTotal(seconds: number): string {
     return count(minutes, 'minute')
   }
   return minutes === 0 || hours >= HOURS_ONLY_FROM ? count(hours, 'hour') : `${count(hours, 'hour')} ${count(minutes, 'minute')}`
+}
+
+/**
+ * Today's total at the right of the Today page's title (handoff 4.2): "1h 55m
+ * focused", read out as "1 hour 55 minutes focused". Null before the first
+ * finished session of the day, and while the sessions can't be read (D-82),
+ * so a wrong number never shows.
+ */
+export function headerTotal(seconds: number | null): { readonly text: string; readonly spoken: string } | null {
+  return seconds === null || seconds < 60 ? null : { text: `${formatTotal(seconds)} focused`, spoken: `${spokenTotal(seconds)} focused` }
 }

@@ -82,7 +82,7 @@ function tagged(state: TimerState, now: number): TimerState {
   return ok(setTag(state, AZ_104.id, TAGS, ctx(now)))
 }
 
-/** `state` with a task name on the card. Nothing in the app sets one yet (slice R3). */
+/** `state` with a task name on the card. */
 const TASK = 'Reply to emails'
 function named(state: TimerState, taskName = TASK): TimerState {
   return { ...state, taskName }

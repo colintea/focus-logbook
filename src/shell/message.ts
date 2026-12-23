@@ -1,0 +1,138 @@
+/**
+ * The message at the bottom of the page and its Undo (spec 3.8, handoff 4.11;
+ * D-149, D-152): what it says, how long it stays, and how long Undo works.
+ *
+ * A pure reducer over what happened and when, like panel.ts, so the rules are
+ * tested here and the shell stays thin (D-69). Two clocks run apart:
+ * - The message shows for 7 seconds. While the pointer or keyboard focus is
+ *   on it the countdown stops, then goes on with what was left.
+ * - Undo, by its button or Ctrl+Z, works as long as the message shows. Once
+ *   it has gone, Ctrl+Z works until your next change.
+ *
+ * One message at a time. Each kind has its own words here, and its own Undo
+ * in useMessage.ts; slices R5 to R8 add theirs.
+ */
+
+import type { SessionLogSnapshot } from '../storage/sessionLog.ts'
+import type { TimerSnapshot } from '../timer/timerStore.ts'
+
+/** The messages, by what they are about. */
+export type MessageKind = 'stopped_early'
+
+export const MESSAGE_TEXTS: { readonly [K in MessageKind]: string } = {
+  stopped_early: "Sessions under 15 minutes aren't saved.",
+}
+
+export const UNDO_WORD = 'Undo'
+
+/** How long a message shows, not counting the time it is held. */
+export const MESSAGE_MS = 7_000
+
+/** What can hold a message: the pointer on it, or keyboard focus on its Undo. */
+export type Holder = 'pointer' | 'focus'
+
+export interface Message {
+  /** The last message, shown or gone, as long as it can still be undone; null for none. */
+  readonly kind: MessageKind | null
+  readonly shown: boolean
+  /** What holds it now. */
+  readonly held: readonly Holder[]
+  /** How much of its time was left at `since`. */
+  readonly left: number
+  /** When its countdown last went on, or null while it is held or gone. */
+  readonly since: number | null
+  /** Something has changed since it came, so once it goes, Undo goes with it. */
+  readonly changed: boolean
+  /** One more with each message, so the same words are read out again (D-109) and an old countdown is ignored. */
+  readonly count: number
+}
+
+export const NO_MESSAGE: Message = { kind: null, shown: false, held: [], left: 0, since: null, changed: false, count: 0 }
+
+/** Times (`at`) are in milliseconds, from a clock that only goes forward. */
+export type MessageEvent =
+  | { readonly type: 'say'; readonly kind: MessageKind; readonly at: number }
+  | { readonly type: 'hold'; readonly by: Holder; readonly at: number }
+  | { readonly type: 'let_go'; readonly by: Holder; readonly at: number }
+  /** Its countdown ran out: the one of message number `count`, at `at`. */
+  | { readonly type: 'time_up'; readonly count: number; readonly at: number }
+  /** Your next change: any timer step, a letter in the task name included, or a tag changed in this tab. */
+  | { readonly type: 'changed' }
+  /** Undo was used, whether it brought anything back or not. */
+  | { readonly type: 'used' }
+  /** A preset or a tag was added, which leaves nothing to undo (spec 3.8). */
+  | { readonly type: 'cleared' }
+
+/** Nothing to show and nothing to undo; the count goes on. */
+function over({ count }: Message): Message {
+  return { ...NO_MESSAGE, count }
+}
+
+/** What is left of the countdown at `at`. */
+export function timeLeft({ left, since }: Pick<Message, 'left' | 'since'>, at: number): number {
+  return since === null ? left : Math.max(0, left - (at - since))
+}
+
+/** The message after something happened; the same object when nothing changes. */
+export function messageStep(message: Message, event: MessageEvent): Message {
+  switch (event.type) {
+    case 'say': {
+      // One that takes another's place is already under the pointer or has focus, so it is held as that one was.
+      const held = message.shown ? message.held : []
+      return { kind: event.kind, shown: true, held, left: MESSAGE_MS, since: held.length === 0 ? event.at : null, changed: false, count: message.count + 1 }
+    }
+    case 'hold':
+      return !message.shown || message.held.includes(event.by)
+        ? message
+        : { ...message, held: [...message.held, event.by], left: timeLeft(message, event.at), since: null }
+    case 'let_go': {
+      if (!message.shown || !message.held.includes(event.by)) {
+        return message
+      }
+      const held = message.held.filter((holder) => holder !== event.by)
+      return { ...message, held, since: held.length === 0 ? event.at : null }
+    }
+    case 'time_up':
+      if (!message.shown || message.since === null || event.count !== message.count || timeLeft(message, event.at) > 0) {
+        return message
+      }
+      return message.changed ? over(message) : { ...message, shown: false, held: [], left: 0, since: null }
+    case 'changed':
+      if (message.kind === null || message.changed) {
+        return message
+      }
+      return message.shown ? { ...message, changed: true } : over(message)
+    case 'used':
+    case 'cleared':
+      return message.kind === null ? message : over(message)
+  }
+}
+
+// --- What the stores say -----------------------------------------------------
+
+/**
+ * What a change of the timer store means for the message: Stop threw a
+ * session away, a preset was added, or any other timer step. Null for a tick,
+ * which changes only what the clock shows.
+ */
+export function messageFromTimer(
+  before: Pick<TimerSnapshot, 'state' | 'undoableStops'>,
+  after: Pick<TimerSnapshot, 'state' | 'undoableStops'>,
+  at: number,
+): MessageEvent | null {
+  if (after.undoableStops > before.undoableStops) {
+    return { type: 'say', kind: 'stopped_early', at }
+  }
+  if (after.state === before.state) {
+    return null
+  }
+  return after.state.presets.length > before.state.presets.length ? { type: 'cleared' } : { type: 'changed' }
+}
+
+/** What a change of the session log means for the message: a tag added, or changed in another way, in this tab. */
+export function messageFromTags(before: Pick<SessionLogSnapshot, 'tagChanges'>, after: Pick<SessionLogSnapshot, 'tagChanges'>): MessageEvent | null {
+  if (after.tagChanges.added > before.tagChanges.added) {
+    return { type: 'cleared' }
+  }
+  return after.tagChanges.made > before.tagChanges.made ? { type: 'changed' } : null
+}

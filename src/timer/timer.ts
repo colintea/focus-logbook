@@ -32,6 +32,7 @@ import {
   type IdleCountdown,
   type Instant,
   type OpenCountdown,
+  type PausedCountdown,
   pauseCountdown,
   resumeCountdown,
   settle,
@@ -59,6 +60,7 @@ import { type Tag, TAG_WORDS, tagInUse } from './tags.ts'
 import {
   type BreakMode,
   isUuid,
+  keptTaskName,
   type PresetLengths,
   type TimerMode,
   toUtcSecond,
@@ -114,7 +116,8 @@ export interface TimerState {
    * The task name on the card, or '' for none (D-147). Like the tag, it
    * belongs to the timer, not to one run, and every following focus session
    * keeps it. A focus session is saved with the name on the card when it ends.
-   * Nothing sets it yet: the field and its rules come in slice R3.
+   * It is set as you type it (setTaskName), and always as it is kept: no
+   * spaces at its ends, 120 characters at most (keptTaskName).
    */
   readonly taskName: string
   /** The current run. Never ended: when a run ends, the next one is put in its place. */
@@ -413,6 +416,52 @@ export function stopFocus(state: TimerState, context: TimerContext): Step {
   })
 }
 
+/**
+ * A focus session that Stop threw away, as Undo brings it back (D-149): its
+ * length, start and running stretches, paused. Nothing else of the timer is
+ * kept, so Undo leaves the name, the tag, the preset and the dots as they are
+ * by then.
+ */
+export interface StoppedFocus {
+  /** Paused since the stop, or since before it if it already was (D-174). */
+  readonly countdown: PausedCountdown
+  /** The device's time zone when the session started (D-10). */
+  readonly timeZone: string
+}
+
+/**
+ * What Undo would bring back after `step`, a Stop pressed at `now` on
+ * `before`; null when there is nothing to bring back: the session was saved,
+ * it had already ended by itself (an hour on pause), the stop was refused, or
+ * not a second had been focused yet, as in the prototype.
+ */
+export function stoppedFocus(before: TimerState, step: Step, now: Instant): StoppedFocus | null {
+  const { timer } = before
+  const { ended } = step
+  if (timer.mode !== 'focus' || timer.timeZone === null || ended?.type !== 'focus_discarded' || ended.outcome !== 'stopped_early' || ended.focusedSeconds === 0) {
+    return null
+  }
+  const { countdown } = timer
+  if (countdown.status === 'idle') {
+    return null
+  }
+  return { countdown: countdown.status === 'running' ? pauseCountdown(countdown, now) : countdown, timeZone: timer.timeZone }
+}
+
+/**
+ * Undo after an early stop (D-149, D-174): puts the stopped session back,
+ * paused, in place of the focus timer that hasn't started. Null when it can't
+ * be, and then nothing changes: another session or a break has taken that
+ * place, or the session has been paused for 60 minutes, which ends any
+ * session (D-13).
+ */
+export function undoStop(state: TimerState, stopped: StoppedFocus, context: TimerContext): TimerState | null {
+  if (state.timer.mode !== 'focus' || runUnderWay(state) || settle(stopped.countdown, nowOf(context)).status === 'ended') {
+    return null
+  }
+  return { ...state, timer: { mode: 'focus', countdown: stopped.countdown, timeZone: stopped.timeZone } }
+}
+
 /** Skip break: ends the break, whether it is idle, running or paused. */
 export function skipBreak(state: TimerState, context: TimerContext): Step {
   return act(state, context, (current, now) => {
@@ -461,6 +510,32 @@ export function setTag(state: TimerState, tagId: string | null, tags: readonly T
     }
     return tagId === current.tagId ? applied(current) : applied({ ...current, tagId })
   })
+}
+
+/**
+ * Puts the name typed on the card (D-147), as it is kept (keptTaskName), in
+ * any mode and status: the field stays open when a session ends while you
+ * type (D-174). A run that ended meanwhile ends first, so its session keeps
+ * the name as it was at that moment, and what is typed after it is the next
+ * session's. Never refused: a letter typed is never lost.
+ */
+export function setTaskName(state: TimerState, typed: string, context: TimerContext): Step {
+  const caughtUp = advanceTimer(state, context)
+  const taskName = keptTaskName(typed)
+  return taskName === caughtUp.state.taskName ? caughtUp : { ...caughtUp, state: { ...caughtUp.state, taskName } }
+}
+
+/**
+ * Brings back the tag of the task just named (D-147, D-174), in any mode,
+ * unlike setTag, which refuses a tag picked by hand on a break: the name can
+ * be finished then too. Only one of `tags` in use; otherwise the tag on the
+ * card stays. A run that ended meanwhile ends first, with its own tag.
+ */
+export function bringBackTag(state: TimerState, tagId: string, tags: readonly Tag[], context: TimerContext): Step {
+  const caughtUp = advanceTimer(state, context)
+  return tagId === caughtUp.state.tagId || tagInUse(tags, tagId) === undefined
+    ? caughtUp
+    : { ...caughtUp, state: { ...caughtUp.state, tagId } }
 }
 
 /**

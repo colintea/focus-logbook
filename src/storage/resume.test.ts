@@ -433,7 +433,7 @@ describe("a saved timer that fails a check isn't restored (D-87)", () => {
     expect(logged.flatMap((spy) => spy.mock.calls)).toEqual([])
   })
 
-  it.each(BAD_RECORDS)('"%s": deleted; a fresh focus timer, the notice until the next step, sessions untouched, the record never logged', async (check, changes) => {
+  it.each(BAD_RECORDS)('"%s": deleted; a fresh focus timer, the notice until the next Start, sessions untouched, the record never logged', async (check, changes) => {
     const kept = sessionOn(crypto.randomUUID(), '2026-12-10')
     await preload(kept)
     await writeTimerRecord(broken(goodRecord(), changes))
@@ -452,7 +452,7 @@ describe("a saved timer that fails a check isn't restored (D-87)", () => {
     expect(calls).toEqual([[`Couldn't restore the last timer: its saved record failed the "${check}" check.`]])
     expect(JSON.stringify(calls)).not.toContain(MARKER)
 
-    // The notice stays until the next timer step; ticks aren't steps.
+    // The notice stays until the next Start (spec 3.2), however many ticks pass.
     tab.clock.now += MINUTE
     tab.timer.tick()
     expect(tab.log.getSnapshot().restoreFailed).toBe(true)
@@ -460,6 +460,26 @@ describe("a saved timer that fails a check isn't restored (D-87)", () => {
     expect(tab.log.getSnapshot().restoreFailed).toBe(false)
     await tab.log.settled()
     expect(await savedTimerRecord()).toEqual(toSavedTimer(tab.timer.getSnapshot().state, tab.clock.now))
+  })
+
+  it('the notice stays through every other step, a letter in the task name included, until Start (T1)', async () => {
+    await writeTimerRecord(broken(goodRecord(), BAD_RECORDS[0][1]))
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const tab = await openedTab({ at: READ_AT })
+    const steps: readonly (() => unknown)[] = [
+      () => tab.timer.setTaskName('W'),
+      () => tab.timer.editLength(40),
+      () => tab.timer.addPreset({ name: 'Short', focusMinutes: 15, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakAfter: 4 }),
+    ]
+    for (const step of steps) {
+      const before = tab.timer.getSnapshot().state
+      step()
+      expect(tab.timer.getSnapshot().state).not.toBe(before)
+      await tab.log.settled()
+      expect(tab.log.getSnapshot().restoreFailed).toBe(true)
+    }
+    tab.timer.act('start')
+    expect(tab.log.getSnapshot().restoreFailed).toBe(false)
   })
 
   it('treats a record that cannot be read like a bad one: a fresh timer and the notice', async () => {

@@ -438,7 +438,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Extended by D-99 (slice 8b planning):** shortcuts are also ignored while the preset editor or its delete confirmation is open, and Space on a greyed-out preset control acts as the shortcut.
 - **Extended by D-101 (slice 9 planning):** T opens the tag picker during focus, before or during a session, and does nothing during a break; shortcuts are ignored while the picker is open. T is listed in the footer in every timer state, as this decision says, although the mockup hid it during breaks.
 - **Extended by D-115 (slice 10 planning):** with the Keyboard shortcuts setting off, Space, E, S and T do nothing and the footer list is hidden.
-- **Changed by D-151, D-152 and D-158 (redesign):** keys work on every page, N and D are new, and E opens presets. Two exceptions to "browser shortcuts keep working": Ctrl+Z undoes while Undo is available and you're not in a text field, and Alt with Left or Right moves a preset while its name has focus (Alt+Left is the browser's Back on Windows, so the app cancels it there).
+- **Changed by D-151, D-152 and D-158 (redesign):** keys work on every page, N and D are new, and E opens presets. Two exceptions to "browser shortcuts keep working": outside a text field, Ctrl+Z (Cmd+Z) is only ever the app's Undo, so the browser's own undo never runs there, also when there's nothing to undo (D-174); and Alt with Left or Right moves a preset while its name has focus (Alt+Left is the browser's Back on Windows, so the app cancels it there).
 
 ### D-76 Keyboard shortcuts can be turned off (WCAG 2.1.4), built in slice 10
 - **What:** A "Keyboard shortcuts" setting, on by default, built in slice 10 next to mute. It is stored and synced like other settings and also applies to the pop-out.
@@ -559,6 +559,13 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Show a fresh timer at once and swap in the saved one when it loads (a click in between could start a duplicate); refuse to run without Web Locks; give up on a blocked upgrade after a timeout and run without saving (one more state, little benefit).
 - **Note:** the Web Locks case was stated as a default in the 7b plan rather than asked; it can change.
 - **Changed by D-163 (redesign):** only how it looks.
+- **Extended (PR #28 review, 2026-12-22):** a tab lock the browser refuses counts as no tab lock.
+  - **The problem:** with all site data blocked, the browser has Web Locks but refuses every request. The code took that for "another tab has it", so the tab said the app is open in another tab, and Use here never worked.
+  - **The rule:** when a tab first asks for the lock and is refused, it runs the timer without the one-tab rule, as in (2) above. The database is blocked too, so it also says that sessions aren't being saved (D-162). A refusal that comes later changes nothing, because another tab may have the timer by then.
+  - **Why:** the timer works in every trouble state (spec 6.10). "Refused" and "taken" are different answers.
+  - **Alternatives:** a message of its own that site data is blocked (one more screen to design, and still no timer); a separate fix before R4 (R4 rebuilds the same message and its tests anyway).
+  - **Known limitation:** two tabs opened like this each run their own timer. Neither can save, so they can't overwrite each other.
+  - **Found by:** Claude Code in slice R2; in the code since 7b. **Built in** R4. Reaches the repo with R3's docs commit.
 
 ---
 
@@ -1111,7 +1118,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Alternatives:** B, Stage: a centered clock with the room changing around it. C, Day: sessions land on a timeline of the day, colored by tag.
 - **Not drawn yet** (to be designed before the slice that needs it): the tab running the timer goes out of date (D-85, D-95); the tag pill and its list while tags can't be read (D-106); Settings while settings can't be read (D-114); a tag's streak at risk (D-131); a session dated after today (D-127); entering a new address for Change email (D-05, phase 3).
 - **Drawn since:** the first two of these, the tab running the timer going out of date and the tag and its list while tags can't be read (D-170).
-- **Also changes the handoff:** when "Start a session" and "Work on this again" are hidden (D-172).
+- **Also changes the handoff:** when "Start a session" and "Work on this again" are hidden (D-172), and what the task name's field does on Enter, on Esc and when a session ends (D-174).
 
 ### D-146 The name becomes Wellspent
 - **What:** Wellspent, as in time well spent. Only words on screen change. The repo (`focus-logbook`), the database (`logbook`) and the names of storage keys, locks and channels stay, because a renamed database would leave everyone's sessions behind. The name is kept in one place in the code. The sign-in tenant's name and domain count as words on screen (D-141).
@@ -1128,6 +1135,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Alternatives:** A notes box that's always open on the card; notes that disappear with the session; showing every note in History instead of an icon.
 - **Found by:** checking the design against this log, by running the prototype's own rules.
 - **Extended by D-172:** what happens to the name, tag and note in a tab that can't read its sessions, and when one task ends up with two notes.
+- **Extended by D-174:** Enter and Esc in the name, a session that ends while you're typing it, and what's saved as you type.
 
 ### D-148 What happened stays fixed; what you called it can change
 - **What:** A session's times, length, day, running stretches and ending never change. Its task name, tag and note can change at any time, and a session can be deleted (kept as a tombstone). There's still no adding sessions by hand and no changing times. [4.5]
@@ -1140,6 +1148,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **What:** Under 15 minutes, Stop resets the timer at once and says "Sessions under 15 minutes aren't saved." with Undo, which brings the session back, paused. The paused timer waits in memory only, so a reload or another tab taking over ends the chance. How long Undo lasts is in D-152; it does nothing once a new session has started. In the pop-out, "Not saved" and Undo take the place of the dots. From 15 minutes on, Stop works as before: the session is saved, fills a dot and offers the break. [4.2, 4.12]
 - **Why:** The same rule as deleting (D-152), and a stray S still costs nothing. Nothing was saved, so Undo only has to put the paused timer back.
 - **Alternatives:** Keep the question (D-74); offer Undo after 15 minutes too, which would mean un-saving a session and taking back a break.
+- **Extended by D-174:** Undo ends once the session has been paused for an hour.
 
 ### D-150 Presets live under the card
 - **What:** The preset's name is on the card. Clicking it, or E, slides the presets out from under it: their names in a row, the four numbers of the one in use, and a strip that shows one round. Changes count right away. A number outside its range is held to the nearest limit when you leave the field. Clicking the clock sets one session or one break, "Just this once", in the ranges of spec 3.3. [4.3]
@@ -1312,3 +1321,23 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Known limitations:** the task name stays in an emptied note's record (spec 15, question 5). The dots can be short that day, so the long break comes later, and you pick your preset and tag again.
 - **Found by:** slice R1 planning, running D-172 against the code. The same path also overwrote a changed Pomodoro, and never saved a session finished in that tab.
 - **Built in:** the note's record and the hand-over in R1; emptying and deleting notes in R6. Reaches the repo with R2's docs commit.
+
+### D-174 The task name while you type it, and Undo after an hour
+- **What:** Three rules the card needed (slice R3a).
+  - **A session ends while you're typing its name:** the rest of the card turns into the break, but the field stays until you leave it, and only then does "Short break" take its place. The session is saved with the name as it is at that moment. What you type after that is the next session's name.
+  - **Enter and Esc in the name:** both move focus to the main button. Enter keeps the name, and Esc puts back the one from before you went into the field, as in a finished row.
+  - **Undo after an early stop (D-149)** ends once the session has been paused for an hour, counted from the stop, or from the pause if it was already paused.
+- **Stated defaults in the R3a plan:**
+  - The name is saved as you type, so a reload keeps it. Only the look-up of an earlier task waits until you finish, and it runs only if the name is another one than before.
+  - Another window coming to the front counts as leaving the field, as it does in the browser.
+  - If the earlier task's last session had no tag, or a deleted one, the tag on the card stays (as in the prototype).
+  - A tag that comes back with a name is read out, like a pick (D-107), because focus has moved to the main button. If that tag is on the card already, nothing changes and nothing is read out.
+- **Why:** The handoff says two things that can't both hold: on a break the name turns into "Short break", and focus never leaves a field you're typing in. In the prototype the field disappeared, and the next letter "s" skipped the break. For Undo, an hour on pause ends any session (D-13), and one under 15 minutes isn't saved, so nothing would come back.
+- **Alternatives:** For the field: remove it at once and move focus to Start break (the letters still being typed would run as shortcuts). For Esc: keep what was typed, as the prototype does. For Undo: start a new hour when Undo is pressed.
+- **Known limitation:** a session that ends mid-word keeps the half-typed name. It can be renamed from slice R6 on (D-148).
+- **Added while building R3a (2026-12-22):** outside a text field, Ctrl+Z (Cmd+Z) is only ever the app's Undo. The browser's own undo never runs there, also when there's nothing to undo.
+  - **Why:** the browser's undo takes back the last letters typed anywhere on the page. After Enter, a second Ctrl+Z, or one held down, emptied the finished task name.
+  - **Alternative:** stop the browser's undo only while the app has something to undo (the name still empties at the next press).
+  - Ctrl+Y and Ctrl+Shift+Z stay the browser's. They can put letters back into the name, but they also move the cursor there, so you see it happen.
+- **Found by:** slice R3 planning, running the prototype.
+- **Built in:** R3a. Reaches the repo with R3a's docs commit.

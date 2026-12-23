@@ -113,7 +113,9 @@ const TEXT_CHECKS: readonly Check[] = [
       ['text', 'segment'],
       ['text-secondary', 'segment'],
       ['chip-selected-text', 'chip-selected-bg'],
-      // The old tag pill with a tag chosen, and on hover and while its picker is open (D-101).
+      // The message at the bottom, the page's colors turned around (handoff 4.11): its words, Undo, and Undo's focus ring.
+      ['bg', 'text'],
+      // The History filter's pill with a tag chosen, and on hover and while its picker is open (D-101).
       ['text', 'line'],
       ['text', ['line', 'hover']],
       // The tag picker's rows on the highlight (D-101): a tag, "No tag" and the Create row (accent, above).
