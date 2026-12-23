@@ -420,11 +420,11 @@ describe('the discard question and focus in the pop-out (D-74, D-120)', () => {
     expect(popOutStep(SCREEN_AT_REST, { type: 'act', action: 'pause' }, t.view())).toEqual({ screen: SCREEN_AT_REST, command: null, focus: null })
   })
 
-  it('the question is per window: the pop-out asking leaves the main tab as it is, a pause there leaves it open, and ending the session closes it in both', () => {
+  it('the question is the pop-out’s alone: asking leaves the main tab as it is, a pause there leaves it open, and ending the session from either closes it', () => {
     const t = timer()
     t.store.act('start')
     t.pass(5 * MINUTE)
-    let main: ScreenState = SCREEN_AT_REST
+    const main: ScreenState = SCREEN_AT_REST
     let popOut = popOutStep(SCREEN_AT_REST, { type: 'act', action: 'stop' }, t.view()).screen
     expect(popOut.askingStop).toBe(true)
     expect(currentScreen(main, t.view()).askingStop).toBe(false)
@@ -436,13 +436,23 @@ describe('the discard question and focus in the pop-out (D-74, D-120)', () => {
     runScreenCommand(t.store, screenStep(main, { type: 'act', action: 'resume' }, t.view()).command)
     expect(currentScreen(popOut, t.view()).askingStop).toBe(true)
 
-    // The main tab asks too, then the pop-out's Discard ends the session: neither window still asks.
-    main = screenStep(main, { type: 'act', action: 'stop' }, t.view()).screen
+    // The pop-out's Discard ends the session: neither window asks.
     const discarded = popOutStep(popOut, { type: 'discard' }, t.view())
     runScreenCommand(t.store, discarded.command)
     popOut = discarded.screen
     expect(t.view().status).toBe('idle')
     expect(currentScreen(main, t.view()).askingStop).toBe(false)
+    expect(currentScreen(popOut, t.view()).askingStop).toBe(false)
+
+    // Stop in the main tab doesn't ask (D-149): it ends the session at once, which closes the pop-out's question.
+    t.store.act('start')
+    t.pass(5 * MINUTE)
+    popOut = popOutStep(popOut, { type: 'act', action: 'stop' }, t.view()).screen
+    expect(currentScreen(popOut, t.view()).askingStop).toBe(true)
+    const stopped = screenStep(main, { type: 'act', action: 'stop' }, t.view())
+    expect(stopped.screen.askingStop).toBe(false)
+    runScreenCommand(t.store, stopped.command)
+    expect(t.view().status).toBe('idle')
     expect(currentScreen(popOut, t.view()).askingStop).toBe(false)
   })
 

@@ -9,12 +9,12 @@
  * these rules are tested here and the pop-out stays thin (D-69), like the
  * Timer page and timerScreen.ts. The pop-out is drawn by the main tab's page
  * into the Picture-in-Picture window, from the same timer store: it is only
- * another view of the one timer (D-120). Its discard question uses
- * timerScreen.ts's screen state, one per window: each window asks for
- * itself. Pausing or resuming from the other window leaves the question
- * open; a step that ends or discards the session, or focused time reaching
- * 15:00, closes it in both (currentScreen; D-120, refined in the PR #17
- * review).
+ * another view of the one timer (D-120). Stop under 15 minutes still asks
+ * "Discard this session?" here, with timerScreen.ts's screen state, though
+ * the Today page doesn't any more (D-149); slice R11 changes it. Pausing or
+ * resuming from the main window leaves the question open; a step that ends
+ * or discards the session, or focused time reaching 15:00, closes it
+ * (currentScreen; D-120, refined in the PR #17 review).
  */
 
 import { APP_NAME } from '../appName.ts'
@@ -233,11 +233,12 @@ export function popOutShortcutFor(press: KeyPress, context: PopOutKeyContext): S
  * goes. The same rules as the main tab (timerScreen.ts), except that every
  * step moves focus to the pop-out's Start/Pause (D-120): Start, Pause and
  * Resume too, since in the pop-out they are often pressed with Space from
- * elsewhere in the window. Stop under 15 minutes asks first, with Keep going
- * focused; Keep going returns focus to Stop.
+ * elsewhere in the window. And Stop under 15 minutes asks first (`asks`),
+ * with Keep going focused; Keep going returns focus to Stop. Discard is a
+ * plain stop: it has asked, so there is no Undo.
  */
 export function popOutStep(previous: ScreenState, event: Extract<ScreenEvent, { type: 'act' | 'keep_going' | 'discard' }>, view: ScreenTimer): ScreenStep {
-  const result = screenStep(previous, event, view)
+  const result = screenStep(previous, event, view, { asks: true })
   if (result.command !== null && result.focus === null) {
     return { ...result, focus: 'primary' }
   }
@@ -624,9 +625,8 @@ function popOutStreak(streak: CurrentStreak): PopOutNumber {
 
 /**
  * The section's numbers, in the order they fill its two rows of three
- * (D-133): Today and the streak as the footer shows them (D-82, D-137), This
- * week between them, Sessions today, and To long break, the session dots as
- * the main timer shows them (dotStates: "2 of 4", frozen during a break,
+ * (D-133): Today and the streak (D-82, D-137), This week between them,
+ * Sessions today, and To long break, the session dots as the card shows them (dotStates: "2 of 4", frozen during a break,
  * D-67). All but To long break are left out while saved sessions can't be
  * read (null), so it then takes the first spot. Each is read out with its
  * label, never announced.

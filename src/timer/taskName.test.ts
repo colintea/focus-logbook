@@ -5,7 +5,7 @@ import { AZ_104, READING_DELETED, tagRecord, WRITING } from '../testing/tags.ts'
 import { nameLength } from './names.ts'
 import { checkSavedTimer, toSavedTimer } from './savedTimer.ts'
 import type { Tag } from './tags.ts'
-import { type EarlierTasks, type NameEdit, type NameEvent, nameFieldShown, nameStep, type NameStep, runNameStep, tagOfTask } from './taskName.ts'
+import { type EarlierTasks, type NameEdit, type NameEvent, nameFieldShown, nameKey, nameStep, type NameStep, runNameStep, tagOfTask } from './taskName.ts'
 import { TIMER_ERRORS } from './timer.ts'
 import { createTimerStore } from './timerStore.ts'
 import { isTaskName, keptTaskName, typedTaskName } from './validation.ts'
@@ -206,6 +206,17 @@ describe('an earlier task brings back its tag, once you finish typing (N3, N4)',
     const deleted = { ...sessionOn('2026-12-06', { taskName: 'Reply to emails', tagId: WRITING.id }), deleted: true }
     expect(tagOfTask('Reply to emails', { sessions: [deleted, EMAILS], tags: TAGS })).toBe(READING)
   })
+
+  it('never brings back a tag that is there only as a deleted record: not the look-up, and not the timer', () => {
+    const tags = [READING_DELETED, WRITING]
+    const sessions = [sessionOn('2026-12-06', { taskName: 'Reply to emails', tagId: READING_DELETED.id })]
+    expect(tagOfTask('Reply to emails', { sessions, tags })).toBeNull()
+    const page = card({ sessions, tags })
+    page.store.setTagsInUse(tags)
+    page.store.setTag(WRITING.id)
+    expect(page.store.bringBackTag(READING_DELETED.id)).toBe(false)
+    expect(page.state().tagId).toBe(WRITING.id)
+  })
 })
 
 describe('only another name is looked up (N5)', () => {
@@ -339,6 +350,19 @@ describe('Enter, Esc and leaving the field (F2, F4)', () => {
     expect(page.state()).toMatchObject({ taskName: 'Write the copy', tagId: null })
     // Leaving it afterwards, as focus moves on, does nothing more.
     expect(page.send(LEAVE)).toEqual({ edit: null, name: null, lookUp: false, focus: null })
+  })
+
+  it('Enter and Esc are the only keys with a meaning of their own; every other one types', () => {
+    expect(nameKey({ key: 'Enter', isComposing: false })).toBe('enter')
+    expect(nameKey({ key: 'Escape', isComposing: false })).toBe('escape')
+    for (const key of ['s', ' ', 'Tab', 'z', 'ArrowLeft', 'Backspace']) {
+      expect(nameKey({ key, isComposing: false })).toBeNull()
+    }
+  })
+
+  it('an Enter or Esc that belongs to an input method’s composition does neither', () => {
+    expect(nameKey({ key: 'Enter', isComposing: true })).toBeNull()
+    expect(nameKey({ key: 'Escape', isComposing: true })).toBeNull()
   })
 
   it('leaving it during focus moves focus nowhere', () => {

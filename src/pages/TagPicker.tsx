@@ -209,7 +209,7 @@ interface PickerPillProps {
   readonly ref: Ref<HTMLButtonElement>
   /** A class besides tag-pill: the Stats filter's pill has its own anchor name. */
   readonly className?: string
-  /** A choice is made: the soft filled pill. Otherwise quiet text with no fill ("Add tag", "All tags"). */
+  /** A choice is made: the soft filled pill. Otherwise quiet text with no fill ("All tags"). */
   readonly chosen: boolean
   readonly text: string
   /** Its accessible name, which contains `text` (D-108). */
@@ -226,9 +226,9 @@ interface PickerPillProps {
 }
 
 /**
- * The tag pill (D-101, D-107, D-130): the tag icon and the name, a 44 px
- * press area, the hand cursor; a darker fill, or the surface color for the
- * quiet form, on hover and while its picker is open.
+ * The History page's filter pill (D-101, D-107, D-130), as the timer's pill
+ * looked before the card: the tag icon and the name, a 44 px press area, the
+ * hand cursor; a darker fill on hover and while its picker is open.
  */
 export function PickerPill({ ref, className, chosen, text, name, open, controls, timerControl, chevron, onOpen }: PickerPillProps) {
   return (
@@ -280,6 +280,8 @@ export interface TagPickerHandle {
 export interface TagPickerProps {
   readonly ref: Ref<TagPickerHandle>
   readonly pill: TagPillView
+  /** "Pick a tag (T)", or without the key while the shortcuts are off. */
+  readonly tooltip: string
   /** What the open picker shows, or null while it is closed. */
   readonly picker: TagPickerView | null
   /** A press on the pill. */
@@ -289,16 +291,17 @@ export interface TagPickerProps {
 }
 
 /**
- * The tag pill below the time and the picker it opens (spec 6.2; D-101,
- * D-106, D-107). Display only (D-69): what the pill says, the rows, the
- * highlight and where focus goes all come from tagPicker.ts; this component
- * renders them and reports each press and key.
+ * The tag pill on the card and the picker it opens (spec 6.2; D-101, D-106,
+ * D-107). Display only (D-69): what the pill says, the rows, the highlight
+ * and where focus goes all come from tagPicker.ts; this component renders
+ * them and reports each press and key. The pill has the card's look, words on
+ * a fill (handoff 4.2), not the look of the filter on History (PickerPill).
  *
  * The pill and the picker carry data-timer-control: focus on either counts
  * as on the timer's controls, so after a timer step it moves to Start/Pause
  * (D-77, D-101).
  */
-export function TagPicker({ ref, pill, picker, onOpen, onEvent }: TagPickerProps) {
+export function TagPicker({ ref, pill, tooltip, picker, onOpen, onEvent }: TagPickerProps) {
   const pillButton = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
@@ -317,17 +320,26 @@ export function TagPicker({ ref, pill, picker, onOpen, onEvent }: TagPickerProps
 
   return (
     <>
-      <PickerPill
+      <button
         ref={pillButton}
-        chosen={pill.chosen}
-        text={pill.text}
-        name={pill.name}
-        open={picker !== null}
-        controls={TAG_PICKER_ID}
-        timerControl
-        chevron={false}
-        onOpen={onOpen}
-      />
+        type="button"
+        className="card-tag has-tooltip"
+        data-chosen={pill.chosen}
+        aria-label={pill.name}
+        aria-haspopup="dialog"
+        aria-expanded={picker !== null}
+        aria-controls={picker !== null ? TAG_PICKER_ID : undefined}
+        data-timer-control=""
+        onClick={onOpen}
+      >
+        {/* Its own element, so a name wider than the card can break inside (D-109). */}
+        <span className="card-tag-text">{pill.text}</span>
+        {picker === null && (
+          <span className="tooltip tooltip-below" aria-hidden="true">
+            {tooltip}
+          </span>
+        )}
+      </button>
       {picker !== null && (
         <PickerPanel ids={TIMER_PICKER_IDS} words={TIMER_PICKER_WORDS} timerControl view={picker} onEvent={onEvent} root={panel} field={field} />
       )}

@@ -1,0 +1,61 @@
+/*
+ * The message at the bottom of the page (handoff 4.11): the page's colors
+ * turned around, 24 px from the bottom, centered in the space beside the
+ * sidebar. Over everything, the sidebar's panel included. Sizes follow the
+ * prototype; colors come from tokens only.
+ */
+.message {
+  position: fixed;
+  z-index: 9;
+  bottom: 24px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  padding: 4px 6px 4px 18px;
+  border-radius: 12px;
+  background-color: var(--color-text);
+  box-shadow: var(--shadow-message);
+  color: var(--color-bg);
+  transform: translateX(-50%);
+  animation: message-in 0.35s var(--ease); /* not with reduced motion (global.css) */
+}
+
+@keyframes message-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+}
+
+.message-undo {
+  min-height: 40px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background-color: transparent;
+  color: inherit;
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* The ring in the message's text color: on its background the accent would be too faint in the dark theme. */
+.message-undo:focus-visible {
+  outline-color: currentColor;
+}
+
+@media (pointer: coarse) {
+  .message-undo {
+    min-height: var(--size-hit);
+  }
+}
+
+/* Beside the sidebar: half its 236 px further right. The same width as panel.ts. */
+@media (width >= 796px) {
+  .message {
+    left: calc(50% + 118px);
+  }
+}

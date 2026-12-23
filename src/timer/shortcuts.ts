@@ -1,7 +1,8 @@
 /**
- * Keyboard shortcuts on the Timer page (spec 6.2, D-75): Space start / pause,
+ * Keyboard shortcuts on the Today page (spec 6.2, D-75): Space start / pause,
  * E edit time, S stop / skip break, T tag (D-101). The Keyboard shortcuts
- * setting turns them off (D-76, D-115).
+ * setting turns them off (D-76, D-115). Undo, Ctrl+Z or Cmd+Z, is at the end
+ * (isUndoKey): it works on every page, and with the setting off (D-152).
  *
  * A pure function from a key press, and where it happened, to the screen
  * event it means, so every rule is tested here (D-69). The Timer page listens
@@ -9,7 +10,6 @@
  */
 
 import { timerControls } from './display.ts'
-import { TAG_PICKER_WORDS } from './tagPicker.ts'
 import type { ScreenEvent } from './timerScreen.ts'
 import type { TimerView } from './timer.ts'
 
@@ -165,24 +165,32 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
   return event === null ? ignored : { event, preventDefault: true }
 }
 
-/** One shortcut in the footer: the key and what it does. */
-export interface ShortcutHint {
-  readonly key: string
-  readonly label: string
+// --- Undo (D-152) ------------------------------------------------------------
+
+/** Inputs that take no typing: the ones Space presses, and a slider. */
+const TEXTLESS_INPUT_TYPES = new Set([...SPACE_INPUT_TYPES, 'range'])
+
+/** Is this a field that keeps its own undo of what you typed in it? */
+function takesText(element: FocusedElement | null): boolean {
+  if (element === null) {
+    return false
+  }
+  const tag = element.tagName.toLowerCase()
+  return element.isContentEditable === true || tag === 'textarea' || (tag === 'input' && !TEXTLESS_INPUT_TYPES.has((element.type ?? 'text').toLowerCase()))
+}
+
+/** The parts of a keydown event that Undo reads. */
+export interface UndoKeyPress extends KeyPress {
+  readonly shiftKey: boolean
 }
 
 /**
- * The shortcuts listed in the footer (D-75, as clarified in the slice 6
- * review): the ones built so far. The list is the same in every timer state:
- * E stays listed while a timer runs, as in the mockup, and T during a break
- * (D-101), though they do nothing then. Only S's label follows the mode:
- * Stop during focus, Skip break during a break.
+ * Is this Ctrl+Z, or Cmd+Z on a Mac, meant for the last message's Undo
+ * (D-152, spec 6.8)? On every page, with the Keyboard shortcuts setting off
+ * too. Not in a text field, where it undoes your typing, and not with Shift,
+ * which redoes. A key that is held down is still meant for it, so its repeats
+ * never reach the browser's own undo; the shell runs only the first.
  */
-export function shortcutHints(view: Pick<TimerView, 'mode'>): readonly ShortcutHint[] {
-  return [
-    { key: 'Space', label: 'Start / pause' },
-    { key: 'E', label: 'Edit time' },
-    { key: 'S', label: view.mode === 'focus' ? 'Stop' : 'Skip break' },
-    { key: 'T', label: TAG_PICKER_WORDS.shortcut },
-  ]
+export function isUndoKey(press: UndoKeyPress, focused: FocusedElement | null): boolean {
+  return press.key.toLowerCase() === 'z' && (press.ctrlKey || press.metaKey) && !press.altKey && !press.shiftKey && !takesText(focused)
 }

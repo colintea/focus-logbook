@@ -119,6 +119,22 @@ export function nameFieldShown(edit: NameEdit | null, mode: TimerMode): boolean 
   return mode === 'focus' || edit !== null
 }
 
+/**
+ * What a key press in the field means (D-174): Enter keeps the name, Esc puts
+ * the old one back, and any other key is the field's own. An Enter or Esc
+ * that belongs to an input method's composition, picking Japanese characters
+ * say, is neither.
+ */
+export function nameKey({ key, isComposing }: { readonly key: string; readonly isComposing: boolean }): 'enter' | 'escape' | null {
+  if (isComposing) {
+    return null
+  }
+  if (key === 'Enter') {
+    return 'enter'
+  }
+  return key === 'Escape' ? 'escape' : null
+}
+
 // --- An earlier task ---------------------------------------------------------
 
 /** What an earlier task is looked for in: null while the sessions or the tags can't be read. */

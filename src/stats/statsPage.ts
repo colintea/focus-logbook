@@ -355,8 +355,8 @@ function chartView(totals: ReturnType<typeof dayTotals>, today: string): ChartVi
 /**
  * A streak as screen readers hear it, after `label`: "Current streak, 12
  * days", or while it is at risk "Current streak, 11 days, at risk. Focus today
- * to keep it going." (D-131). The timer's footer and pop-out say the same with
- * the label "Streak" (timerNumbers.ts, D-137).
+ * to keep it going." (D-131). The pop-out says the same with the label
+ * "Streak" (timerNumbers.ts, D-137).
  */
 export function spokenStreak(label: string, days: number, state: StreakState): string {
   const spoken = `${label}, ${daysText(days)}`

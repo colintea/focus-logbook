@@ -1,7 +1,7 @@
 /**
  * The Stats tag filter (spec 5, D-125): All tags, one tag in use, or No tag.
- * It applies to every stat on the page, streaks included; the timer footer
- * and the pop-out always use all sessions.
+ * It applies to every stat on the page, streaks included; the total on the
+ * Today page and the pop-out always use all sessions.
  */
 
 import type { SessionRecord } from '../timer/session.ts'

@@ -5,18 +5,16 @@ import { dotsShown } from './cycle.ts'
 import { POMODORO } from './defaults.ts'
 import {
   announcement,
-  BUTTON_FACES,
   dotStates,
-  dotsLabel,
   formatClock,
   IDLE_TITLE,
-  modeLabel,
+  modeName,
   nextLine,
-  nextLineRuns,
-  pausedLabel,
   progressLabel,
+  sessionLabel,
   tabTitle,
   timerControls,
+  upNext,
 } from './display.ts'
 import {
   advanceTimer,
@@ -150,46 +148,48 @@ describe('formatClock', () => {
   })
 })
 
-describe('modeLabel and pausedLabel', () => {
+describe('the words beside the dots (handoff 4.2)', () => {
   it('during focus, names the session at hand, the same while running and paused', () => {
     const running = ok(startTimer(fresh(), ctx(at(0))))
-    expect(modeLabel(view(fresh(), at(0)))).toBe('Focus · Session 1 of 4')
-    expect(modeLabel(view(running, at(1)))).toBe('Focus · Session 1 of 4')
-    expect(modeLabel(view(ok(pauseTimer(running, ctx(at(1)))), at(2)))).toBe('Focus · Session 1 of 4')
+    expect(sessionLabel(view(fresh(), at(0)))).toBe('Session 1 of 4')
+    expect(sessionLabel(view(running, at(1)))).toBe('Session 1 of 4')
+    expect(sessionLabel(view(ok(pauseTimer(running, ctx(at(1)))), at(2)))).toBe('Session 1 of 4')
 
     const second = ok(skipBreak(shortBreakOffered(), ctx(at(25))))
-    expect(modeLabel(view(second, at(25)))).toBe('Focus · Session 2 of 4')
+    expect(sessionLabel(view(second, at(25)))).toBe('Session 2 of 4')
 
     const fourth = completeSessions(fresh(), at(0), 3)
-    expect(modeLabel(view(ok(skipBreak(fourth.state, ctx(fourth.now))), fourth.now))).toBe('Focus · Session 4 of 4')
+    expect(sessionLabel(view(ok(skipBreak(fourth.state, ctx(fourth.now))), fourth.now))).toBe('Session 4 of 4')
   })
 
-  it('during a break, names the break and the sessions done, the same while running and paused', () => {
+  it('during a break, says the sessions done, the same while running and paused; the break has its name', () => {
     const shortBreak = shortBreakOffered()
     const onBreak = ok(startTimer(shortBreak, ctx(at(25))))
-    expect(modeLabel(view(shortBreak, at(25)))).toBe('Short break · 1 of 4 sessions done')
-    expect(modeLabel(view(onBreak, at(26)))).toBe('Short break · 1 of 4 sessions done')
-    expect(modeLabel(view(ok(pauseTimer(onBreak, ctx(at(26)))), at(27)))).toBe('Short break · 1 of 4 sessions done')
+    expect(sessionLabel(view(shortBreak, at(25)))).toBe('1 of 4 done')
+    expect(sessionLabel(view(onBreak, at(26)))).toBe('1 of 4 done')
+    expect(sessionLabel(view(ok(pauseTimer(onBreak, ctx(at(26)))), at(27)))).toBe('1 of 4 done')
+    expect(modeName(shortBreak.timer.mode)).toBe('Short break')
 
     const longBreak = ok(startTimer(longBreakOffered(), ctx(at(100))))
-    expect(modeLabel(view(ok(pauseTimer(longBreak, ctx(at(101)))), at(102)))).toBe('Long break · 4 of 4 sessions done')
+    expect(sessionLabel(view(ok(pauseTimer(longBreak, ctx(at(101)))), at(102)))).toBe('4 of 4 done')
+    expect(modeName(longBreak.timer.mode)).toBe('Long break')
   })
 
   it('starts again from session 1 after the long break and on a new day', () => {
     const afterLongBreak = ok(skipBreak(longBreakOffered(), ctx(at(100))))
-    expect(modeLabel(view(afterLongBreak, at(100)))).toBe('Focus · Session 1 of 4')
+    expect(sessionLabel(view(afterLongBreak, at(100)))).toBe('Session 1 of 4')
 
     // Two sessions done on the 8th; the next morning the focus timer reads session 1.
     const twoDone = ok(skipBreak(completeSessions(fresh(), at(0), 2).state, ctx(at(50))))
-    expect(modeLabel(view(twoDone, at(50)))).toBe('Focus · Session 3 of 4')
-    expect(modeLabel(view(twoDone, Date.parse('2026-12-09T14:00:00Z')))).toBe('Focus · Session 1 of 4')
+    expect(sessionLabel(view(twoDone, at(50)))).toBe('Session 3 of 4')
+    expect(sessionLabel(view(twoDone, Date.parse('2026-12-09T14:00:00Z')))).toBe('Session 1 of 4')
   })
 
   it('keeps the frozen count in a long break offered just after midnight (D-67)', () => {
     const three = completeSessions(fresh(), Date.parse('2026-12-09T03:00:00Z'), 3)
     const focus = ok(skipBreak(three.state, ctx(three.now)))
     const fourth = completeRun(focus, Date.parse('2026-12-09T04:55:00Z'))
-    expect(modeLabel(view(fourth.state, Date.parse('2026-12-09T05:20:00Z')))).toBe('Long break · 4 of 4 sessions done')
+    expect(sessionLabel(view(fourth.state, Date.parse('2026-12-09T05:20:00Z')))).toBe('4 of 4 done')
   })
 
   it('never names a session past the long break, after a switch to a shorter cycle', () => {
@@ -197,24 +197,26 @@ describe('modeLabel and pausedLabel', () => {
     const three = completeSessions(fresh(), at(0), 3)
     const focus = ok(skipBreak(three.state, ctx(three.now)))
     const switched = ok(switchPreset(focus, DEEP_WORK.id, ctx(three.now)))
-    expect(modeLabel(view(switched, three.now))).toBe('Focus · Session 2 of 2')
+    expect(sessionLabel(view(switched, three.now))).toBe('Session 2 of 2')
   })
 
-  it('shows "Paused" only while paused, in focus and in breaks', () => {
+  it('pausing shows in the main button and the tab title, in focus and in breaks, and is gone again once resumed', () => {
+    const says = (state: TimerState, now: number) => {
+      const shown = view(state, now)
+      return [timerControls(shown).primary.label, tabTitle(shown).startsWith('Paused')]
+    }
     const running = ok(startTimer(fresh(), ctx(at(0))))
-    expect(pausedLabel(view(fresh(), at(0)))).toBeNull()
-    expect(pausedLabel(view(running, at(1)))).toBeNull()
-    expect(pausedLabel(view(ok(pauseTimer(running, ctx(at(1)))), at(2)))).toBe('Paused')
+    expect(says(fresh(), at(0))).toEqual(['Start focus', false])
+    expect(says(running, at(1))).toEqual(['Pause', false])
+    const paused = ok(pauseTimer(running, ctx(at(1))))
+    expect(says(paused, at(2))).toEqual(['Resume', true])
+    expect(says(ok(resumeTimer(paused, ctx(at(2)))), at(3))).toEqual(['Pause', false])
 
     const shortBreak = shortBreakOffered()
     const onBreak = ok(startTimer(shortBreak, ctx(at(25))))
-    expect(pausedLabel(view(shortBreak, at(25)))).toBeNull()
-    expect(pausedLabel(view(onBreak, at(26)))).toBeNull()
-    expect(pausedLabel(view(ok(pauseTimer(onBreak, ctx(at(26)))), at(27)))).toBe('Paused')
-
-    // Resumed: gone again.
-    const resumed = ok(resumeTimer(ok(pauseTimer(running, ctx(at(1)))), ctx(at(2))))
-    expect(pausedLabel(view(resumed, at(3)))).toBeNull()
+    expect(says(shortBreak, at(25))).toEqual(['Start break', false])
+    expect(says(onBreak, at(26))).toEqual(['Pause', false])
+    expect(says(ok(pauseTimer(onBreak, ctx(at(26)))), at(27))).toEqual(['Resume', true])
   })
 })
 
@@ -292,7 +294,7 @@ describe('session dots (spec 3.4; D-67)', () => {
     const offered = view(fourth.state, zeroAt)
     expect(offered.dots).toBe(4)
     expect(dotStates(offered)).toEqual(['done', 'done', 'done', 'done'])
-    expect(dotsLabel(offered)).toBe('4 of 4 sessions done')
+    expect(sessionLabel(offered)).toBe('4 of 4 done')
 
     // Still 4 while the long break runs...
     const onBreak = ok(startTimer(fourth.state, ctx(zeroAt + MINUTE)))
@@ -308,16 +310,17 @@ describe('session dots (spec 3.4; D-67)', () => {
   it('marks done dots, and during focus the session at hand', () => {
     const shortBreak = shortBreakOffered()
     expect(dotStates(view(shortBreak, at(25)))).toEqual(['done', 'todo', 'todo', 'todo'])
+    expect(sessionLabel(view(shortBreak, at(25)))).toBe('1 of 4 done')
 
     const focus = ok(skipBreak(shortBreak, ctx(at(25))))
     expect(dotStates(view(focus, at(25)))).toEqual(['done', 'current', 'todo', 'todo'])
-    expect(dotsLabel(view(focus, at(25)))).toBe('1 of 4 sessions done')
+    expect(sessionLabel(view(focus, at(25)))).toBe('Session 2 of 4')
   })
 
   it('has one dot per session before the long break', () => {
     const switched = ok(switchPreset(fresh(), DEEP_WORK.id, ctx(at(0))))
     expect(dotStates(view(switched, at(0)))).toEqual(['current', 'todo'])
-    expect(dotsLabel(view(switched, at(0)))).toBe('0 of 2 sessions done')
+    expect(sessionLabel(view(switched, at(0)))).toBe('Session 1 of 2')
   })
 })
 
@@ -368,26 +371,26 @@ describe('nextLine', () => {
     ]
     for (const [offered, now, session] of breaks) {
       expect(next(offered, now)).toContain(`Session ${session} ·`)
-      expect(modeLabel(view(ok(skipBreak(offered, ctx(now))), now))).toBe(`Focus · Session ${session} of 4`)
+      expect(sessionLabel(view(ok(skipBreak(offered, ctx(now))), now))).toBe(`Session ${session} of 4`)
     }
   })
 
-  it('is empty during focus, where the tag pill goes', () => {
+  it('is empty during focus', () => {
     expect(next(fresh(), at(0))).toBeNull()
     expect(next(ok(startTimer(fresh(), ctx(at(0)))), at(1))).toBeNull()
     expect(nextLine(view(fresh(), at(0)), POMODORO, 'AZ-104 study')).toBeNull()
   })
 
-  // Spec 14 (D-100, D-106): the Up next line names the tag the next session will get.
+  // The notification passes no tag (D-113); given one, the line ends with it (D-100, D-106).
   describe('the tag the next session will get (D-100, D-106)', () => {
     const TAGS = [AZ_104, WRITING]
-    /** A short break offered after a session with `tagId` chosen, and its Up next line as the screen builds it. */
+    /** A short break offered after a session with `tagId` chosen, and its Up next line with its tag. */
     function lineAfterSessionWith(tagId: string | null, tags: typeof TAGS | null, lastRead: typeof TAGS | null): string | null {
       const tagged = ok(setTag(fresh(), tagId, TAGS, ctx(at(0))))
       const onBreak = completeRun(tagged, at(0)).state
       const breakView = view(onBreak, at(25))
       expect(breakView.mode).toBe('short_break')
-      // The view carries the chosen tag during the break (D-100); the screen names it.
+      // The view carries the chosen tag during the break (D-100).
       return nextLine(breakView, onBreak.preset, chosenTagName(breakView.tagId, tags, lastRead))
     }
 
@@ -411,39 +414,48 @@ describe('nextLine', () => {
   })
 })
 
-// Spec 14 (D-108): in a narrow window the Up next line breaks only between its parts, never inside the
-// tag name or the time. The screen keeps each run whole; the browser check measures where it breaks.
-describe('nextLineRuns: the runs of the Up next line kept whole (D-108)', () => {
-  /** The runs during a short break offered after session 1, on `state`'s preset, with `tagName` chosen. */
-  function runsWith(tagName: string | null, state: TimerState = shortBreakOffered()): readonly string[] | null {
-    return nextLineRuns(view(state, at(25)), state.preset, tagName)
-  }
+// Handoff 4.2 (C5): the line under a break's name on the card.
+describe('upNext: what the card says comes after a break', () => {
+  /** The line for a state at a moment, with `name` on the card. */
+  const next = (state: TimerState, now: number, name = '') => upNext(view(state, now), name)
 
-  it('is each part with the "·" after it, so the line breaks only after a "·"', () => {
-    expect(runsWith('AZ-104 study')).toEqual(['Up next: Focus ·', 'Session 2 ·', '25:00 ·', 'AZ-104 study'])
-    expect(runsWith(null)).toEqual(['Up next: Focus ·', 'Session 2 ·', '25:00'])
-  })
-
-  it('keeps the tag name whole, spaces and all, as the last run', () => {
-    for (const name of ['AZ-104 study', 'Portfolio app, version 2', 'Tag', 'A · B']) {
-      expect(runsWith(name)?.at(-1)).toBe(name)
+  it('names the task on the card, whole, whatever is in it: "Up next: Write landing page copy"', () => {
+    for (const name of ['Write landing page copy', 'A · B', 'session 9', 'W'.repeat(120)]) {
+      expect(next(shortBreakOffered(), at(25), name)).toBe(`Up next: ${name}`)
     }
-    expect(runsWith('Portfolio app, version 2')).toHaveLength(4)
   })
 
-  it('keeps the time whole: "120:00 ·"', () => {
-    const longFocus = ok(switchPreset(shortBreakOffered(), LONG_FOCUS.id, ctx(at(25))))
-    expect(runsWith('AZ-104 study', longFocus)).toEqual(['Up next: Focus ·', 'Session 2 ·', '120:00 ·', 'AZ-104 study'])
+  it('without a name, the next session’s number, the same while the break is offered, running and paused', () => {
+    const shortBreak = shortBreakOffered()
+    const onBreak = ok(startTimer(shortBreak, ctx(at(25))))
+    expect(next(shortBreak, at(25))).toBe('Up next: session 2')
+    expect(next(onBreak, at(26))).toBe('Up next: session 2')
+    expect(next(ok(pauseTimer(onBreak, ctx(at(26)))), at(27))).toBe('Up next: session 2')
+    const three = completeSessions(fresh(), at(0), 3)
+    expect(next(three.state, three.now)).toBe('Up next: session 4')
   })
 
-  it('joined with spaces, reads as the line: nextLine', () => {
-    const state = shortBreakOffered()
-    expect(runsWith('AZ-104 study')?.join(' ')).toBe(nextLine(view(state, at(25)), state.preset, 'AZ-104 study'))
-    expect(runsWith('AZ-104 study')?.join(' ')).toBe('Up next: Focus · Session 2 · 25:00 · AZ-104 study')
+  it('starts again from session 1 after the long break, and once a break runs past midnight', () => {
+    expect(next(longBreakOffered(), at(100))).toBe('Up next: session 1')
+    // Two sessions from 22:00 on the 8th in Toronto; the break starts at 23:58 and still runs at 00:01.
+    const two = completeSessions(fresh(), Date.parse('2026-12-09T03:00:00Z'), 2)
+    expect(next(two.state, two.now)).toBe('Up next: session 3')
+    const onBreak = ok(startTimer(two.state, ctx(Date.parse('2026-12-09T04:58:00Z'))))
+    expect(next(onBreak, Date.parse('2026-12-09T05:01:00Z'))).toBe('Up next: session 1')
+  })
+
+  it('follows a switch to a shorter cycle', () => {
+    // Three sessions done, then on the break a switch to a preset with a long break after 2.
+    const three = completeSessions(fresh(), at(0), 3)
+    const switched = ok(switchPreset(three.state, DEEP_WORK.id, ctx(three.now)))
+    const shown = view(switched, three.now)
+    expect(upNext(shown, '')).toBe(`Up next: session ${shown.focusSession}`)
+    expect(shown.focusSession).toBeLessThanOrEqual(2)
   })
 
   it('is null during focus, where the tag pill goes', () => {
-    expect(nextLineRuns(view(fresh(), at(0)), POMODORO, 'AZ-104 study')).toBeNull()
+    expect(next(fresh(), at(0), 'Reading')).toBeNull()
+    expect(next(ok(startTimer(fresh(), ctx(at(0)))), at(1))).toBeNull()
   })
 })
 
@@ -468,20 +480,20 @@ describe('timerControls', () => {
     expect(labels(ok(pauseTimer(running, ctx(at(26)))), at(27))).toEqual(['resume', 'Resume', 'skip', 'Skip break', true])
   })
 
-  it('lists in BUTTON_FACES exactly the faces each button shows in every mode and status, so its fixed width fits', () => {
+  it('shows no words but these, in every mode and status', () => {
     const shown = { primary: new Set<string>(), secondary: new Set<string>() }
     for (const mode of ['focus', 'short_break', 'long_break'] as const) {
       for (const status of ['idle', 'running', 'paused'] as const) {
         const { primary, secondary } = timerControls({ mode, status })
-        expect(BUTTON_FACES.primary).toContainEqual({ action: primary.action, label: primary.label })
-        expect(BUTTON_FACES.secondary).toContainEqual({ action: secondary.action, label: secondary.label })
+        expect(primary.enabled).toBe(true)
         shown.primary.add(primary.label)
-        shown.secondary.add(secondary.label)
+        if (secondary.enabled) {
+          shown.secondary.add(secondary.label)
+        }
       }
     }
-    // No unused face either: it would make the button wider than it needs to be.
-    expect(BUTTON_FACES.primary.map((face) => face.label).sort()).toEqual([...shown.primary].sort())
-    expect(BUTTON_FACES.secondary.map((face) => face.label).sort()).toEqual([...shown.secondary].sort())
+    expect([...shown.primary].sort()).toEqual(['Pause', 'Resume', 'Start break', 'Start focus'])
+    expect([...shown.secondary].sort()).toEqual(['Skip break', 'Stop'])
   })
 })
 

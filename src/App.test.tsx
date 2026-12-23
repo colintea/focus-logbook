@@ -15,6 +15,7 @@ import { createSessionLog, type SessionLog, STORAGE_WORDS } from './storage/sess
 import { SessionLogContext } from './storage/useSessionLog.ts'
 import { ANSWER_TIMEOUT_MS, TAB_WORDS, type TabDevice, TIMER_LOCK } from './tabs/tabCoordinator.ts'
 import type { CurrentStreak } from './stats/streaks.ts'
+import { headerTotal } from './stats/today.ts'
 import { FakeNotifier, FakePlayer } from './testing/alerts.ts'
 import { FakeLocks, FakeTimeouts } from './testing/fakeTabs.ts'
 import { DEEP_WORK, ONLY_POMODORO, POMODORO_AND_DEEP_WORK } from './testing/presets.ts'
@@ -175,13 +176,18 @@ function renderShell(location: string, store: TimerStore, log: SessionLog = open
 /** Text as React's server renderer escapes it. */
 const escaped = (text: string): string => text.replaceAll("'", '&#x27;')
 
-/** The messages in the Today page's footer; each must be in a status region too, once. */
+/** The messages under the Today page's card; each must be in a status region too, once. */
 function shownMessages(html: string): string[] {
   const shown = [...html.matchAll(/<p class="timer-message" aria-hidden="true">([^<]*)<\/p>/g)].map((match) => match[1])
   for (const words of shown) {
     expect(html.split(`<p class="visually-hidden" role="status">${words}</p>`)).toHaveLength(2)
   }
   return shown.map((words) => words.replaceAll('&#x27;', "'"))
+}
+
+/** The message right after the card, or null without one there. */
+function messageUnderCard(html: string): string | null {
+  return html.match(/<\/button><\/div><\/div><\/div><p class="timer-message" aria-hidden="true">([^<]*)<\/p>/)?.[1] ?? null
 }
 
 /** The browser tab's title at an address, with no timer running and nothing read yet. */
@@ -205,10 +211,20 @@ function renderTimerPage(store: TimerStore, log: SessionLog = openingLog(store))
   )
 }
 
-/** The runs of the Up next line, each kept whole (D-108), or null without the line. */
-function upNextRuns(html: string): string[] | null {
-  const line = html.match(/<p class="timer-next">(.*?)<\/p>/)?.[1]
-  return line === undefined ? null : [...line.matchAll(/<span class="timer-next-run">([^<]*)<\/span>/g)].map((match) => match[1])
+/** The line under a break's name on the card, or null without it. */
+function upNextLine(html: string): string | null {
+  return html.match(/<p class="card-next">([^<]*)<\/p>/)?.[1] ?? null
+}
+
+/** The words on the card's buttons, in order: only the ones that show. */
+function buttonsOf(html: string): string[] {
+  const row = html.match(/<div class="card-buttons" data-timer-control="">(.*?)<\/div>/)?.[1] ?? ''
+  return [...row.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1])
+}
+
+/** The states of the card's dots, in order. */
+function dotsOf(html: string): string[] {
+  return [...html.matchAll(/<svg class="card-dot" data-state="([a-z]+)"/g)].map((match) => match[1])
 }
 
 /** The opening <a> tag of the link to a path. */
@@ -267,36 +283,33 @@ describe('App', () => {
   it('renders the timer page on a fresh focus timer once it is loaded', () => {
     const html = renderTimerPage(storeWithClock().store)
 
-    // The mode label and the time, each as an element's whole text.
-    expect(html).toMatch(/>Focus · Session 1 of 4</)
+    // The words beside the dots and the time, each as an element's whole text.
+    expect(html).toContain('<p class="card-sessions-label">Session 1 of 4</p>')
     expect(html).toMatch(/>25:00</)
-    // Each button holds all its faces for a fixed width, each with its icon; only the current one is visible.
-    expect(html).toMatch(/data-current="true"><svg[^]*?<\/svg>Start focus</)
-    expect(html).toMatch(/data-current="false" aria-hidden="true"><svg[^]*?<\/svg>Start break</)
-    expect(html).toMatch(/data-current="true"><svg[^]*?<\/svg>Stop</)
-    expect(html).toMatch(/data-current="false" aria-hidden="true"><svg[^]*?<\/svg>Skip break</)
-    // During focus the tag pill is under the time, not Up next (D-101).
+    // The button is its words, with no icon, and there is nothing to stop yet (C4).
+    expect(buttonsOf(html)).toEqual(['Start focus'])
+    // During focus the tag pill is under the name, not Up next (D-101).
     expect(html).not.toContain('Up next')
-    expect(html).toContain('<div class="timer-below"><button type="button" class="tag-pill"')
+    expect(html).toMatch(/<div class="card-side"><input [^>]*\/><button type="button" class="card-tag has-tooltip"/)
   })
 
-  it('puts the quiet "Add tag" pill under the time with no tag chosen: named "Add tag", a timer control that opens a closed dialog (D-101, D-108)', () => {
+  it('puts the quiet "Add a tag" pill under the name with no tag chosen: named "Add a tag", a timer control that opens a closed dialog (D-101, D-108)', () => {
     const html = renderTimerPage(storeWithClock().store)
     expect(html).toMatch(
-      /<button type="button" class="tag-pill" data-chosen="false" aria-label="Add tag" aria-haspopup="dialog" aria-expanded="false" data-timer-control=""><svg[^>]*width="14"[^]*?<\/svg><span class="tag-pill-text">Add tag<\/span><\/button>/,
+      /<button type="button" class="card-tag has-tooltip" data-chosen="false" aria-label="Add a tag" aria-haspopup="dialog" aria-expanded="false" data-timer-control=""><span class="card-tag-text">Add a tag<\/span><span class="tooltip tooltip-below" aria-hidden="true">Pick a tag \(T\)<\/span><\/button>/,
     )
     // The picker is in the page only while it is open.
     expect(html).not.toContain('class="tag-picker"')
     expect(html).not.toContain('role="dialog"')
   })
 
-  it('shows the chosen tag in the pill: named "Tag: AZ-104 study. Change tag", with the 12 px icon (D-101)', async () => {
+  it('shows the chosen tag in the pill: named "Tag: AZ-104 study. Change tag", with no icon (D-101, C6)', async () => {
     const timer = storeWithClock()
     const log = await startedLog(timer, { tags: [AZ_104, WRITING] })
     expect(timer.store.setTag(AZ_104.id)).toBeNull()
     const html = renderTimerPage(timer.store, log)
     expect(html).toMatch(
-      /<button type="button" class="tag-pill" data-chosen="true" aria-label="Tag: AZ-104 study. Change tag" aria-haspopup="dialog" aria-expanded="false" data-timer-control=""><svg[^>]*width="12"[^]*?<\/svg><span class="tag-pill-text">AZ-104 study<\/span><\/button>/,
+      /<button type="button" class="card-tag has-tooltip" data-chosen="true" aria-label="Tag: AZ-104 study. Change tag" aria-haspopup="dialog" aria-expanded="false" data-timer-control=""><span class="card-tag-text">AZ-104 study<\/span><span class="tooltip tooltip-below" aria-hidden="true">Pick a tag \(T\)<\/span><\/button>/,
     )
   })
 
@@ -313,7 +326,7 @@ describe('App', () => {
     const html = renderTimerPage(storeWithClock().store)
     const row = html.indexOf('<div class="preset-row" role="group" aria-label="Presets" data-timer-control="">')
     expect(row).toBeGreaterThan(0)
-    expect(row).toBeLessThan(html.indexOf('<div class="timer-main">'))
+    expect(row).toBeLessThan(html.indexOf('<div class="card">'))
     expect(html).toContain('aria-label="Pomodoro, 25 minute focus, 5 minute break" aria-pressed="true">Pomodoro · 25 / 5</button>')
     expect(html).toContain('aria-label="New preset"')
     // The editor is in the page only while it is open.
@@ -338,28 +351,20 @@ describe('App', () => {
   it('makes the time a button that opens the edit popover before the timer starts (D-29, D-78)', () => {
     const html = renderTimerPage(storeWithClock().store)
 
-    // Named "Focus length 25:00", described by the "Click to edit" tooltip; it opens a dialog, closed for now.
+    // Named "Focus length 25:00"; it opens a dialog, closed for now.
     expect(html).toMatch(
-      /<button type="button" class="timer-time timer-time-button[^"]*" aria-describedby="timer-time-tooltip" aria-haspopup="dialog" aria-expanded="false" data-timer-control="">/,
+      /<button type="button" class="card-clock card-clock-button[^"]*" aria-haspopup="dialog" aria-expanded="false" data-timer-control="">/,
     )
     expect(html).toMatch(/<span class="visually-hidden">Focus length <\/span>25:00/)
-    expect(html).toMatch(/<span id="timer-time-tooltip" class="tooltip" aria-hidden="true">Click to edit<\/span>/)
     // The popover is in the page only while it is open.
     expect(html).not.toContain('role="dialog"')
   })
 
-  it('lists the shortcuts built so far in the footer: Space, E, S and T (D-75, D-101)', () => {
-    const html = renderTimerPage(storeWithClock().store)
-    const shortcuts = html.match(/<ul class="timer-shortcuts" aria-label="Keyboard shortcuts">.*?<\/ul>/)?.[0]
-
-    expect(shortcuts).toBeDefined()
-    expect(shortcuts?.match(/<kbd>[^<]*<\/kbd>/g)).toEqual(['<kbd>Space</kbd>', '<kbd>E</kbd>', '<kbd>S</kbd>', '<kbd>T</kbd>'])
-    expect(shortcuts).toContain('Start / pause')
-    expect(shortcuts).toContain('Edit time')
-    expect(shortcuts).toContain('Stop')
-    expect(shortcuts).toMatch(/<kbd>T<\/kbd> (<!-- -->)?Tag<\/li>/)
-    // No shortcuts footer on other pages.
-    expect(renderAt('/history')).not.toContain('Keyboard shortcuts')
+  it('has no footer: the keys are described on the Settings page, not here (H2)', async () => {
+    const timer = storeWithClock()
+    const html = renderTimerPage(timer.store, await startedLog(timer))
+    expect(html).not.toMatch(/<footer|<kbd|Keyboard shortcuts|Start \/ pause|Edit time/)
+    expect(renderSettingsPage(await startedLog(storeWithClock()))).toContain('Keyboard shortcuts')
   })
 
   it('shows a running time as a timer, not a button', () => {
@@ -370,12 +375,11 @@ describe('App', () => {
 
     const html = renderTimerPage(store)
 
-    expect(html).toMatch(/<p class="timer-time tabular-nums" role="timer">23:59<\/p>/)
-    expect(html).not.toContain('timer-time-button')
-    expect(html).not.toContain('Click to edit')
+    expect(html).toMatch(/<p class="card-clock tabular-nums" role="timer">23:59<\/p>/)
+    expect(html).not.toContain('card-clock-button')
   })
 
-  it('renders the timer page with a break on offer and what comes next under the time', () => {
+  it('renders the timer page with a break on offer and what comes next under its name', () => {
     // The real store on a clock the test moves: one 25-minute focus session, run to the end.
     const { store, clock } = storeWithClock()
     store.act('start')
@@ -384,41 +388,41 @@ describe('App', () => {
 
     const html = renderTimerPage(store)
 
-    expect(html).toMatch(/>Short break · 1 of 4 sessions done</)
+    expect(html).toContain('<p class="card-break">Short break</p>')
+    expect(html).toContain('<p class="card-sessions-label">1 of 4 done</p>')
     expect(html).toMatch(/>05:00</)
-    expect(upNextRuns(html)).toEqual(['Up next: Focus ·', 'Session 2 ·', '25:00'])
-    expect(html).toMatch(/data-current="true"><svg[^]*?<\/svg>Start break</)
-    expect(html).toMatch(/data-current="false" aria-hidden="true"><svg[^]*?<\/svg>Stop</)
-    // Breaks have no tag: Up next takes the pill's place (D-101).
-    expect(html).not.toContain('tag-pill')
+    expect(upNextLine(html)).toBe('Up next: session 2')
+    expect(buttonsOf(html)).toEqual(['Skip break', 'Start break'])
+    // Breaks have no tag: Up next takes the pill's place (D-101), and the break's name the field's.
+    expect(html).not.toContain('card-tag')
+    expect(html).not.toContain('card-name')
   })
 
-  it('ends Up next with the tag the next session will get: "Up next: Focus · Session 2 · 25:00 · AZ-104 study" (D-100)', async () => {
+  it('names the task in Up next, not its tag, which the pill shows again after the break (C5)', async () => {
     const timer = storeWithClock()
     const log = await startedLog(timer, { tags: [AZ_104, WRITING] })
     expect(timer.store.setTag(AZ_104.id)).toBeNull()
+    timer.store.setTaskName('Write landing page copy')
     timer.store.act('start')
     timer.clock.now += 25 * 60 * 1000
     timer.store.tick()
 
     const html = renderTimerPage(timer.store, log)
-    expect(upNextRuns(html)).toEqual(['Up next: Focus ·', 'Session 2 ·', '25:00 ·', 'AZ-104 study'])
-    expect(html).not.toContain('tag-pill')
+    expect(upNextLine(html)).toBe('Up next: Write landing page copy')
+    expect(html).not.toContain('card-tag')
+    expect(html).not.toContain('AZ-104 study')
+    timer.store.act('skip')
+    expect(renderTimerPage(timer.store, log)).toContain('aria-label="Tag: AZ-104 study. Change tag"')
   })
 
-  it('puts each run of Up next in its own element, spaces between, so a narrow window breaks it only after a "·" (D-108)', async () => {
+  it('keeps Up next in one element, with all of a long name for screen readers: the "…" is only drawn (C7)', async () => {
     const timer = storeWithClock()
-    const log = await startedLog(timer, { tags: [AZ_104, WRITING] })
-    expect(timer.store.setTag(AZ_104.id)).toBeNull()
+    timer.store.setTaskName('W'.repeat(120))
     timer.store.act('start')
     timer.clock.now += 25 * 60 * 1000
     timer.store.tick()
 
-    expect(renderTimerPage(timer.store, log)).toContain(
-      '<div class="timer-below"><p class="timer-next">' +
-        '<span class="timer-next-run">Up next: Focus ·</span> <span class="timer-next-run">Session 2 ·</span> ' +
-        '<span class="timer-next-run">25:00 ·</span> <span class="timer-next-run">AZ-104 study</span></p></div>',
-    )
+    expect(renderTimerPage(timer.store)).toContain(`<p class="card-next">Up next: ${'W'.repeat(120)}</p></div>`)
   })
 
   it('shows no Today total until the saved sessions are read, and says nothing about saving', () => {
@@ -430,68 +434,79 @@ describe('App', () => {
     expect(html).not.toContain('Not saving')
   })
 
-  it("shows Today's total and the streak on the right of the footer, each value in its own element for its color (D-82, D-137)", async () => {
+  it("shows Today's total at the right of the title, for the eye and in words for screen readers (D-82, H1)", async () => {
     const timer = storeWithClock({ loaded: false })
     const html = renderTimerPage(timer.store, await startedLog(timer, { todaySeconds: 75 * 60 }))
-    const footer = html.match(/<footer class="timer-footer">.*?<\/footer>/)?.[0]
+    const header = html.match(/<header class="page-header">.*?<\/header>/)?.[0]
 
-    // After the shortcuts, so they sit on the right. "1h 15m" is for the eye; screen readers get it in words.
-    expect(footer).toMatch(
-      /<\/ul><div class="timer-numbers"><p class="timer-today">Today <strong class="timer-today-value"><span aria-hidden="true">1h 15m<\/span><span class="visually-hidden">1 hour 15 minutes<\/span><\/strong><\/p><p class="timer-streak">.*?<\/p><\/div><\/footer>$/,
+    // After the title. "1h 15m" is for the eye; screen readers get it in words.
+    expect(header).toMatch(
+      /<\/h1><\/div><p class="timer-today"><span aria-hidden="true">1h 15m focused<\/span><span class="visually-hidden">1 hour 15 minutes focused<\/span><\/p><\/header>$/,
     )
     expect(html).not.toContain(escaped(STORAGE_WORDS.saveFailed))
   })
 
-  describe('the streak in the footer (D-131, D-137)', () => {
-    /** The footer's streak with sessions on these dates; the timer shows Tuesday, December 8, 2026. */
-    async function footerStreak(...dates: string[]): Promise<string | undefined> {
+  it('shows no total at zero (H1)', async () => {
+    const timer = storeWithClock({ loaded: false })
+    const log = await startedLog(timer)
+    expect(log.getSnapshot().todaySeconds).toBe(0)
+    expect(renderTimerPage(timer.store, log)).not.toMatch(/timer-today|focused|0m/)
+  })
+
+  // The streak left with the footer: it is on History and in the pop-out, and the reminder comes with slice R3b (H2).
+  describe('the Today page says nothing about the streak, whatever it is', () => {
+    /** The page with sessions on these dates; the timer shows Tuesday, December 8, 2026. */
+    async function pageWith(...dates: string[]): Promise<{ readonly html: string; readonly streak: CurrentStreak | null }> {
       const timer = storeWithClock({ loaded: false })
-      const html = renderTimerPage(timer.store, await startedLog(timer, { sessions: dates.map((date) => sessionOn(date, { start: `${date}T10:00:00.000Z` })) }))
-      return html.match(/<p class="timer-streak">.*?<\/p>/)?.[0]
+      const log = await startedLog(timer, { sessions: dates.map((date) => sessionOn(date, { start: `${date}T10:00:00.000Z` })) })
+      return { html: renderTimerPage(timer.store, log), streak: log.getSnapshot().streak }
     }
-    const SEPARATOR = '<span class="timer-separator" aria-hidden="true">·</span>'
 
-    it('going: "Streak 2 days" in the accent, nothing after it; the "·" before it is hidden from screen readers, who hear "Streak, 2 days"', async () => {
-      expect(await footerStreak('2026-12-07', '2026-12-08')).toBe(
-        `<p class="timer-streak">${SEPARATOR}<span aria-hidden="true">Streak <strong class="timer-streak-value" data-accent="true">2 days</strong></span><span class="visually-hidden">Streak, 2 days</span></p>`,
-      )
+    it('going: 2 days, with the total beside the title', async () => {
+      const { html, streak } = await pageWith('2026-12-07', '2026-12-08')
+      expect(streak).toEqual({ days: 2, state: 'going' })
+      expect(html).not.toMatch(/streak|2 days/i)
+      expect(html).toContain('<p class="timer-today">')
     })
 
-    it('at risk: "· focus today" follows the value, still in the accent, and screen readers hear the whole sentence', async () => {
-      expect(await footerStreak('2026-12-06', '2026-12-07')).toBe(
-        `<p class="timer-streak">${SEPARATOR}<span aria-hidden="true">Streak <strong class="timer-streak-value" data-accent="true">2 days</strong><span class="timer-streak-at-risk"> · focus today</span></span><span class="visually-hidden">Streak, 2 days, at risk. Focus today to keep it going.</span></p>`,
-      )
+    it('at risk: no "focus today"', async () => {
+      const { html, streak } = await pageWith('2026-12-06', '2026-12-07')
+      expect(streak).toEqual({ days: 2, state: 'at_risk' })
+      expect(html).not.toMatch(/streak|2 days|focus today/i)
     })
 
-    it('0: "0 days", marked for primary text, with no "focus today"', async () => {
-      expect(await footerStreak('2026-12-01')).toBe(
-        `<p class="timer-streak">${SEPARATOR}<span aria-hidden="true">Streak <strong class="timer-streak-value" data-accent="false">0 days</strong></span><span class="visually-hidden">Streak, 0 days</span></p>`,
-      )
+    it('0: never "0 days"', async () => {
+      const { html, streak } = await pageWith('2026-12-01')
+      expect(streak).toEqual({ days: 0, state: 'none' })
+      expect(html).not.toMatch(/streak|0 days/i)
     })
 
-    it('counts sessions whatever their tag, and says "1 day" (D-125)', async () => {
+    it('a day of one tagged session: its time counts in the total, whatever its tag (D-125)', async () => {
       const timer = storeWithClock({ loaded: false })
       const log = await startedLog(timer, { sessions: [sessionOn('2026-12-08', { start: '2026-12-08T10:00:00.000Z', tagId: AZ_104.id })] })
-      expect(renderTimerPage(timer.store, log)).toContain('<strong class="timer-streak-value" data-accent="true">1 day</strong>')
+      const html = renderTimerPage(timer.store, log)
+      expect(html).toContain(headerTotal(log.getSnapshot().todaySeconds)?.text)
+      expect(html).not.toMatch(/streak|1 day/i)
     })
 
-    it('is plain text, not a link, and no live region: a change is never announced', async () => {
-      const streak = await footerStreak('2026-12-07')
-      expect(streak).not.toMatch(/<a\b|<button|role=|aria-live/)
+    it('the total is plain text, not a link, and no live region: a change is never announced', async () => {
+      const total = (await pageWith('2026-12-08')).html.match(/<p class="timer-today">.*?<\/p>/)?.[0]
+      expect(total).toBeDefined()
+      expect(total).not.toMatch(/<a\b|<button|role=|aria-live/)
     })
 
-    it('hides with Today while the saved sessions can’t be read, and never shows "0 days" then', async () => {
+    it('hides the total while the saved sessions can’t be read, and never shows "0m" then', async () => {
       const dates = { sessions: [sessionOn('2026-12-07'), sessionOn('2026-12-08', { start: '2026-12-08T10:00:00.000Z' })] }
       const opening = storeWithClock()
-      expect(renderTimerPage(opening.store)).not.toMatch(/timer-numbers|timer-streak|Streak/)
+      expect(renderTimerPage(opening.store)).not.toMatch(/timer-today|focused|0m/)
       for (const why of [{ failOpen: true }, { closeWith: 'newer_version' }, { closeWith: 'closed_by_browser' }] as const) {
         const timer = storeWithClock({ loaded: false })
-        expect(renderTimerPage(timer.store, await startedLog(timer, { ...dates, ...why }))).not.toMatch(/timer-numbers|timer-streak|Streak/)
+        expect(renderTimerPage(timer.store, await startedLog(timer, { ...dates, ...why }))).not.toMatch(/timer-today|focused|0m/)
       }
     })
   })
 
-  it('says in words, near the footer, that a session could not be saved (D-85)', async () => {
+  it('says in words, under the card, that a session could not be saved (D-85, H3)', async () => {
     const { store, clock } = storeWithClock({ loaded: false })
     const log = await startedLog({ store, clock }, { failSaves: true })
     store.act('start')
@@ -501,9 +516,7 @@ describe('App', () => {
 
     const html = renderTimerPage(store, log)
 
-    expect(html).toContain(
-      `<footer class="timer-footer"><p class="timer-message" aria-hidden="true">${escaped(STORAGE_WORDS.saveFailed)}</p>`,
-    )
+    expect(messageUnderCard(html)).toBe(escaped(STORAGE_WORDS.saveFailed))
     expect(html).toContain(`<p class="visually-hidden" role="status">${escaped(STORAGE_WORDS.saveFailed)}</p>`)
   })
 
@@ -544,17 +557,19 @@ describe('App', () => {
     },
   )
 
-  it("says \"Couldn't restore the last timer.\" in words and in a status region, until the next timer step (D-87)", async () => {
+  it("says \"Couldn't restore the last timer.\" in words and in a status region, until the next Start: a letter in the name leaves it (D-87, T1)", async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const timer = storeWithClock({ loaded: false })
     const log = await startedLog(timer, { savedTimer: { version: 99 } })
 
     const words = escaped(STORAGE_WORDS.restoreFailed)
     const html = renderTimerPage(timer.store, log)
-    expect(html).toContain(`<footer class="timer-footer"><p class="timer-message" aria-hidden="true">${words}</p>`)
+    expect(messageUnderCard(html)).toBe(words)
     expect(html).toContain(`<p class="visually-hidden" role="status">${words}</p>`)
     expect(html).toMatch(/>25:00</)
 
+    timer.store.setTaskName('R')
+    expect(messageUnderCard(renderTimerPage(timer.store, log))).toBe(words)
     timer.store.act('start')
     expect(renderTimerPage(timer.store, log)).not.toContain(words)
   })
@@ -727,18 +742,15 @@ describe('App', () => {
     expect(html).not.toContain('<button')
   })
 
-  it('hides the footer’s shortcut list while keyboard shortcuts are off; Today stays (D-115)', async () => {
-    const timer = storeWithClock()
-    const off = { name: 'keyboardShortcuts', value: false, updatedAt: '2026-12-08T13:00:00.000Z' }
-    const html = renderTimerPage(timer.store, await startedLog(timer, { todaySeconds: 45 * 60, settings: [off] }))
-
-    expect(html).not.toContain('timer-shortcuts')
-    expect(html).not.toContain('<kbd>')
-    expect(html).toContain('<p class="timer-today">')
-    expect(html).toMatch(/>45m</)
-    // On, the list is back.
-    const on = renderTimerPage(timer.store, await startedLog(timer, { todaySeconds: 45 * 60, settings: [{ ...off, value: true }] }))
-    expect(on).toContain('<ul class="timer-shortcuts" aria-label="Keyboard shortcuts">')
+  it('leaves the key out of the tag pill’s tooltip while keyboard shortcuts are off; the total stays (D-115, C6)', async () => {
+    const tooltipWith = async (settings: unknown[]) => {
+      const timer = storeWithClock({ loaded: false })
+      const html = renderTimerPage(timer.store, await startedLog(timer, { todaySeconds: 30 * 60, settings }))
+      expect(html).toContain('30m focused')
+      return html.match(/<span class="tooltip tooltip-below" aria-hidden="true">([^<]*)<\/span>/)?.[1]
+    }
+    expect(await tooltipWith([])).toBe('Pick a tag (T)')
+    expect(await tooltipWith([{ name: 'keyboardShortcuts', value: false, updatedAt: '2026-12-08T13:00:00.000Z' }])).toBe('Pick a tag')
   })
 
   it('serves the Settings page at /settings, titled "Settings · Wellspent" and marked in the sidebar; only its heading shows until the settings are read', () => {
@@ -881,6 +893,107 @@ function renderPopOutBar(store: TimerStore): string {
     </TimerStoreContext>,
   )
 }
+
+// Handoff 4.2 (C3 to C5): what the card says in every state, from the real store on a clock the test moves.
+describe('the card, in every timer state', () => {
+  /** What the card shows: its name's place, the line under it, the time, the dots with their words, and the buttons. */
+  function card(store: TimerStore) {
+    const html = renderTimerPage(store)
+    return {
+      tone: html.match(/<section class="timer" data-mode="([a-z_]+)"/)?.[1],
+      name: html.match(/<p class="card-break">([^<]*)<\/p>/)?.[1] ?? html.match(/<input class="card-name"[^>]*value="([^"]*)"/)?.[1],
+      under: upNextLine(html) ?? html.match(/<span class="card-tag-text">([^<]*)<\/span>/)?.[1],
+      time: html.match(/>(\d+:\d\d)</)?.[1],
+      dots: `${dotsOf(html).join(' ')} | ${html.match(/<p class="card-sessions-label">([^<]*)<\/p>/)?.[1]}`,
+      buttons: buttonsOf(html),
+    }
+  }
+  /** Runs what the main button offers to its end. */
+  function run({ store, clock }: ReturnType<typeof storeWithClock>): void {
+    store.act('start')
+    clock.now += store.getSnapshot().view.plannedMinutes * 60 * 1000
+    store.tick()
+  }
+
+  it('a focus session: ready, running and paused', () => {
+    const timer = storeWithClock()
+    const { store, clock } = timer
+    store.setTaskName('Reply to emails')
+    const ready = { tone: 'focus', name: 'Reply to emails', under: 'Add a tag', time: '25:00', dots: 'current todo todo todo | Session 1 of 4', buttons: ['Start focus'] }
+    expect(card(store)).toEqual(ready)
+    store.act('start')
+    clock.now += 60 * 1000
+    store.tick()
+    expect(card(store)).toEqual({ ...ready, time: '24:00', buttons: ['Stop', 'Pause'] })
+    store.act('pause')
+    expect(card(store)).toEqual({ ...ready, time: '24:00', buttons: ['Stop', 'Resume'] })
+    store.stopWithUndo()
+    expect(card(store)).toEqual(ready)
+    expect(store.undoStop()).toBe(true)
+    expect(card(store)).toEqual({ ...ready, time: '24:00', buttons: ['Stop', 'Resume'] })
+  })
+
+  it('a short break: on offer, running and paused, with the session just done checked and no current one (D-67)', () => {
+    const timer = storeWithClock()
+    const { store, clock } = timer
+    run(timer)
+    const offered = { tone: 'short_break', name: 'Short break', under: 'Up next: session 2', time: '05:00', dots: 'done todo todo todo | 1 of 4 done', buttons: ['Skip break', 'Start break'] }
+    expect(card(store)).toEqual(offered)
+    store.act('start')
+    clock.now += 60 * 1000
+    store.tick()
+    expect(card(store)).toEqual({ ...offered, time: '04:00', buttons: ['Skip break', 'Pause'] })
+    store.act('pause')
+    expect(card(store)).toEqual({ ...offered, time: '04:00', buttons: ['Skip break', 'Resume'] })
+    store.act('skip')
+    expect(card(store)).toEqual({ tone: 'focus', name: '', under: 'Add a tag', time: '25:00', dots: 'done current todo todo | Session 2 of 4', buttons: ['Start focus'] })
+  })
+
+  it('the long break after four sessions, and session 1 again after it', () => {
+    const timer = storeWithClock()
+    const { store } = timer
+    store.setTaskName('Write landing page copy')
+    for (let session = 1; session <= 4; session += 1) {
+      if (session > 1) {
+        store.act('skip')
+      }
+      run(timer)
+    }
+    expect(card(store)).toEqual({
+      tone: 'long_break',
+      name: 'Long break',
+      under: 'Up next: Write landing page copy',
+      time: '15:00',
+      dots: 'done done done done | 4 of 4 done',
+      buttons: ['Skip break', 'Start break'],
+    })
+    run(timer)
+    expect(card(store)).toEqual({
+      tone: 'focus',
+      name: 'Write landing page copy',
+      under: 'Add a tag',
+      time: '25:00',
+      dots: 'current todo todo todo | Session 1 of 4',
+      buttons: ['Start focus'],
+    })
+  })
+
+  it('the name’s field: empty with its hint, which is its accessible name too, and no limit of the browser’s own (F1, N2)', () => {
+    const field = renderTimerPage(storeWithClock().store).match(/<input class="card-name"[^>]*>/)?.[0]
+    expect(field).toContain('type="text"')
+    expect(field).toContain('aria-label="What are you working on?"')
+    expect(field).toContain('placeholder="What are you working on?"')
+    expect(field).toContain('value=""')
+    expect(field).not.toMatch(/maxlength|data-timer-control/i)
+  })
+
+  it('the main button is the one the shell finds after Undo, and there is only one', () => {
+    const { store } = storeWithClock()
+    expect(renderTimerPage(store).match(/data-timer-primary/g)).toHaveLength(1)
+    store.act('start')
+    expect(renderTimerPage(store)).toMatch(/data-timer-primary="">Pause</)
+  })
+})
 
 describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
   /** The sidebar in a rendered shell. */
@@ -1207,7 +1320,7 @@ describe('the pop-out’s expanded section (spec 6.5; D-118, D-121)', () => {
     expect(numbersIn(html)[2]).toEqual(['streak', 'false', '0 days', 'Streak', 'Streak, 0 days'])
   })
 
-  it('the numbers as marked up: Today as the footer', () => {
+  it('the numbers as marked up: Today in words too', () => {
     const html = renderSection(storeWithClock().store)
     expect(html).toContain(
       '<p class="popout-number" data-number="today" data-accent="true"><span class="popout-number-value tabular-nums" aria-hidden="true">1h 15m</span><span class="popout-number-label" aria-hidden="true">Today</span><span class="visually-hidden">Today, 1 hour 15 minutes</span></p>',

@@ -1,5 +1,5 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Navigate, useLocation } from 'react-router'
+import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { Navigate, useLocation, useNavigate } from 'react-router'
 import { NothingHerePage } from '../pages/NothingHerePage.tsx'
 import { SettingsPage } from '../pages/SettingsPage.tsx'
 import { StatsPage } from '../pages/StatsPage.tsx'
@@ -9,12 +9,15 @@ import { usePopOut } from '../popout/usePopOut.ts'
 import { timerPagePhase } from '../storage/sessionLog.ts'
 import { useSessionLog } from '../storage/useSessionLog.ts'
 import { useFollowDeviceTheme } from '../theme/useTheme.ts'
+import { isUndoKey } from '../timer/shortcuts.ts'
 import { useTimer } from '../timer/useTimer.ts'
+import { MessageBar } from './MessageBar.tsx'
 import { addressOf, browserTitle, pageAt, type ShownPage } from './pages.ts'
 import { NARROW_QUERY, type Panel, PANEL_AT_REST, type PanelEvent, panelKey, panelStep } from './panel.ts'
 import { Sidebar } from './Sidebar.tsx'
 import { runningClock, SHELL_WORDS, sidebarView } from './sidebarView.ts'
 import { TopBar } from './TopBar.tsx'
+import { useMessage } from './useMessage.ts'
 import './Shell.css'
 
 /** The page itself. Nothing while a tag's address waits for the tags, or while an old address moves on. */
@@ -49,18 +52,26 @@ function isShown(element: Element): boolean {
   return element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible'
 }
 
+/** The sidebar's link to the page you're on, or its first link. */
+function currentLink(sidebar: HTMLElement | null): HTMLElement | null {
+  return sidebar?.querySelector<HTMLElement>('a[aria-current="page"]') ?? sidebar?.querySelector<HTMLElement>('a') ?? null
+}
+
 /**
- * The frame around every page (handoff 4.1, 4.14, 4.17): the sidebar, the
- * buttons at the top, and the page in its column. Which page an address shows
- * comes from pages.ts, what the sidebar shows from sidebarView.ts, and the
- * panel's rules from panel.ts (D-69); this component renders them, names the
+ * The frame around every page (handoff 4.1, 4.11, 4.14, 4.17): the sidebar,
+ * the buttons at the top, the page in its column, and the message at the
+ * bottom. Which page an address shows comes from pages.ts, what the sidebar
+ * shows from sidebarView.ts, the panel's rules from panel.ts and the
+ * message's from message.ts (D-69); this component renders them, names the
  * browser tab, and moves keyboard focus.
  *
  * In a narrow window the sidebar is a panel over the page. While it is open,
- * everything else is inert: nothing in it can be clicked, focused or read.
+ * the page is inert: nothing in it can be clicked, focused or read. The
+ * message isn't part of the page, so its Undo still can.
  */
 export function Shell() {
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const log = useSessionLog()
   const { snapshot } = useTimer()
   const popOut = usePopOut()
@@ -95,6 +106,54 @@ export function Shell() {
     window.scrollTo(0, 0)
   }, [pathname])
 
+  // The message's Undo, or Ctrl+Z on any page. What comes back is on Today, so another page goes there first.
+  const { message, onEvent: onMessageEvent, canUndo, undo } = useMessage()
+  const undone = useRef<'came_back' | 'closed' | null>(null)
+  function onUndo(): void {
+    if (!undo()) {
+      undone.current = 'closed'
+      return
+    }
+    undone.current = 'came_back'
+    dispatch({ type: 'undone' })
+    if (page.kind !== 'today') {
+      void navigate('/')
+    }
+  }
+  // Outside a text field Ctrl+Z is only ever this Undo. The browser's own would take back the last letters typed
+  // anywhere on the page, so a second Ctrl+Z, or one held down, would empty the task's name out of sight.
+  const onUndoKey = useEffectEvent((event: KeyboardEvent) => {
+    if (isUndoKey(event, event.target instanceof HTMLElement ? event.target : null)) {
+      event.preventDefault()
+      if (canUndo() && !event.repeat) {
+        onUndo()
+      }
+    }
+  })
+  useEffect(() => {
+    window.addEventListener('keydown', onUndoKey)
+    return () => window.removeEventListener('keydown', onUndoKey)
+  }, [])
+
+  // After Undo, focus goes to the main button, once Today shows it (spec 6.8). An Undo that only closed the message
+  // moves focus only if it was on it. Before the rule below, which would give a new page's title the focus.
+  useLayoutEffect(() => {
+    const button = (): HTMLElement | null => main.current?.querySelector<HTMLElement>('[data-timer-primary]') ?? null
+    if (undone.current === 'came_back') {
+      const primary = page.kind === 'today' ? button() : null
+      if (primary !== null) {
+        undone.current = null
+        primary.focus()
+      }
+    } else if (undone.current === 'closed') {
+      undone.current = null
+      if (focusIsLost()) {
+        const target = panel.open ? currentLink(sidebar.current) : (button() ?? main.current?.querySelector<HTMLElement>('h1'))
+        target?.focus({ preventScroll: true })
+      }
+    }
+  })
+
   // What had focus may leave with the old page: Go to Today, the clock beside the button, or a tag deleted
   // while you're on its page. Then the new page's title takes it, so it is never lost (spec 6.8).
   const pageKey = page.kind === 'waiting' || page.kind === 'moved' ? null : `${pathname} ${page.kind}`
@@ -115,9 +174,7 @@ export function Shell() {
     if (panel.focus === 'button') {
       sidebarButton.current?.focus()
     } else if (panel.focus === 'link') {
-      const links = sidebar.current
-      const link = links?.querySelector<HTMLElement>('a[aria-current="page"]') ?? links?.querySelector<HTMLElement>('a')
-      link?.focus()
+      currentLink(sidebar.current)?.focus()
     }
   }, [panel])
 
@@ -190,6 +247,7 @@ export function Shell() {
           </div>
         </main>
       </div>
+      <MessageBar message={message} onEvent={onMessageEvent} onUndo={onUndo} />
     </div>
   )
 }

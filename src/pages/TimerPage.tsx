@@ -1,27 +1,15 @@
-import { type ComponentType, Fragment, type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { PauseIcon, PlayIcon, SkipIcon, StopIcon, TodayIcon } from '../components/icons.tsx'
+import { type ChangeEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { TodayIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PopoverDialog } from '../components/PopoverDialog.tsx'
 import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { usePopOut } from '../popout/usePopOut.ts'
 import { PAGE_WORDS } from '../shell/pages.ts'
-import { TIMER_STREAK_WORDS, timerStreakView } from '../stats/timerNumbers.ts'
-import { formatTotal, spokenTotal } from '../stats/today.ts'
+import { headerTotal } from '../stats/today.ts'
 import { SPINNER_AFTER_MS, STORAGE_WORDS, timerPageMessage, type TimerPagePhase, timerPagePhase } from '../storage/sessionLog.ts'
 import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
 import { TAB_WORDS } from '../tabs/tabCoordinator.ts'
-import {
-  BUTTON_FACES,
-  dotStates,
-  formatClock,
-  modeLabel,
-  nextLineRuns,
-  pausedLabel,
-  progressLabel,
-  type TimerAction,
-  type TimerButtonFace,
-  timerControls,
-} from '../timer/display.ts'
+import { type DotState, dotStates, formatClock, modeName, progressLabel, sessionLabel, timerControls, upNext } from '../timer/display.ts'
 import {
   currentPresetEditor,
   type PresetEditor,
@@ -34,11 +22,12 @@ import {
 } from '../timer/presetScreen.ts'
 import { mainTabAfterPopOutSwitch } from '../timer/popOut.ts'
 import { settingsInEffect } from '../timer/settings.ts'
-import { keyTargetOf, shortcutFor, shortcutHints } from '../timer/shortcuts.ts'
+import { keyTargetOf, shortcutFor } from '../timer/shortcuts.ts'
 import {
   chosenTagName,
   currentTagPicker,
   runTagChoice,
+  TAG_PICKER_WORDS,
   type TagPicker as TagPickerState,
   type TagPickerContext,
   type TagPickerEvent,
@@ -49,10 +38,10 @@ import {
   tagPill,
 } from '../timer/tagPicker.ts'
 import type { Tag } from '../timer/tags.ts'
+import { type NameContext, type NameEdit, type NameEvent, nameFieldShown, nameKey, nameStep, runNameStep, TASK_NAME_WORDS } from '../timer/taskName.ts'
 import { EDIT_WORDS, lengthFieldName, lengthName, lengthRangeText } from '../timer/timeEdit.ts'
 import {
   currentScreen,
-  DISCARD_PROMPT,
   EDIT_POPOVER_ID,
   type FocusTarget,
   focusOnTimerChange,
@@ -65,60 +54,43 @@ import {
   screenStep,
 } from '../timer/timerScreen.ts'
 import { useTimer } from '../timer/useTimer.ts'
+import { typedTaskName } from '../timer/validation.ts'
 import { PresetRow, type PresetRowHandle } from './PresetRow.tsx'
 import { TagPicker, type TagPickerHandle } from './TagPicker.tsx'
 import './TimerPage.css'
 
-/** The icon beside each button label. */
-const ACTION_ICONS: { readonly [A in TimerAction]: ComponentType } = {
-  start: PlayIcon,
-  resume: PlayIcon,
-  pause: PauseIcon,
-  stop: StopIcon,
-  skip: SkipIcon,
-}
-
 /**
- * A button's content at a fixed width: every face the button can show sits in
- * the same grid cell, and only the current one is visible (and read by screen
- * readers). The button is as wide as its longest face in any mode and font,
- * so it never changes width when its label changes.
+ * A session's dot (handoff 4.2): filled with a check when it is done, an
+ * outline in the accent for the session at hand, a grey one for the rest.
  */
-function ButtonFaces({ faces, current }: { faces: readonly TimerButtonFace[]; current: TimerButtonFace }) {
+function SessionDot({ state }: { readonly state: DotState }) {
   return (
-    <span className="timer-button-faces">
-      {faces.map((face) => {
-        const isCurrent = face.label === current.label
-        const Icon = ACTION_ICONS[face.action]
-        return (
-          <span
-            key={face.label}
-            className="timer-button-face"
-            data-current={isCurrent}
-            aria-hidden={isCurrent ? undefined : true}
-          >
-            <Icon />
-            {face.label}
-          </span>
-        )
-      })}
-    </span>
+    <svg className="card-dot" data-state={state} width="18" height="18" viewBox="0 0 18 18" fill="none">
+      <circle cx="9" cy="9" r="7.6" strokeWidth="1.6" />
+      {state === 'done' && <path d="M5.6 9.3l2.3 2.3 4.5-4.9" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />}
+    </svg>
   )
 }
 
 /**
- * The timer itself (spec 6.1 to 6.3). Display only (D-69): every rule and
- * every word shown comes from src/timer. The time edit popover, the discard
- * prompt and where focus goes follow timerScreen.ts, the preset chips and
- * the preset editor presetScreen.ts, the tag pill and the tag picker
- * tagPicker.ts, and the shortcuts shortcuts.ts; this component renders their
- * state, runs the timer commands they return, creates a tag through the
- * session log, and moves keyboard focus.
+ * The preset row and the card with the session on it (handoff 4.2). Display
+ * only (D-69): every rule and every word shown comes from src/timer. The
+ * task name's field follows taskName.ts, the time edit popover and where
+ * focus goes timerScreen.ts, the preset chips and the preset editor
+ * presetScreen.ts, the tag pill and the tag picker tagPicker.ts, and the
+ * shortcuts shortcuts.ts; this component renders their state, runs the timer
+ * commands they return, creates a tag through the session log, and moves
+ * keyboard focus.
+ *
+ * Stop works at once. The message that offers Undo after an early stop
+ * belongs to the shell (src/shell/message.ts), since it stays when another
+ * page opens.
  *
  * It is in the page only while this tab runs a loaded timer (D-81, D-88).
  * Whenever it leaves, its state goes with it: an open edit popover, preset
- * editor, tag picker or discard prompt closes without applying anything
- * (D-98, D-101), and the shortcuts stop listening.
+ * editor or tag picker closes without applying anything (D-98, D-101), the
+ * name still being typed counts as finished, and the shortcuts stop
+ * listening.
  *
  * The Keyboard shortcuts setting (D-115) is read from the session log at
  * each key press, so a change in another tab applies at once.
@@ -127,7 +99,7 @@ function ButtonFaces({ faces, current }: { faces: readonly TimerButtonFace[]; cu
  * while another page is open. A preset switch made in it closes the edit
  * popover and the preset editor here (D-121).
  *
- * Not here yet: Streak (phase 2).
+ * The preset row above the card stays until slice R5.
  */
 function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<boolean> }) {
   const { snapshot, store } = useTimer()
@@ -141,8 +113,10 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
   const editField = useRef<HTMLInputElement>(null)
   const timeButton = useRef<HTMLButtonElement>(null)
   const primaryButton = useRef<HTMLButtonElement>(null)
-  const stopButton = useRef<HTMLButtonElement>(null)
-  const keepGoingButton = useRef<HTMLButtonElement>(null)
+  const nameField = useRef<HTMLInputElement>(null)
+  const [nameEdit, setStoredNameEdit] = useState<NameEdit | null>(null)
+  // The latest state of the name's field, for a key or a timer change that comes before React re-renders.
+  const latestNameEdit = useRef<NameEdit | null>(null)
   const pendingFocus = useRef<FocusTarget | null>(null)
   const [storedPresetEditor, setStoredPresetEditor] = useState<PresetEditor | null>(null)
   // The latest preset editor, for a key or a timer change that comes before React re-renders.
@@ -173,8 +147,7 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
   const tagName = chosenTagName(view.tagId, storage.tags, storage.lastReadTags)
 
   const { primary, secondary } = timerControls(view)
-  const next = nextLineRuns(view, state.preset, tagName)
-  const paused = pausedLabel(view)
+  const next = upNext(view, state.taskName)
 
   // Taken over with Use here, whose button has now left the page: focus goes
   // to Start/Pause, so the next Space starts or pauses, as after a step (D-77).
@@ -239,6 +212,68 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
     }
   }
 
+  function setNameEdit(next: NameEdit | null): void {
+    if (next !== latestNameEdit.current) {
+      latestNameEdit.current = next
+      setStoredNameEdit(next)
+    }
+  }
+
+  /** The timer as the name's field sees it right now. */
+  function nameContextNow(): NameContext {
+    const { state: stateNow, view: viewNow } = store.getSnapshot()
+    return { name: stateNow.taskName, mode: viewNow.mode }
+  }
+
+  /**
+   * Runs an event in the name's field (D-147, D-174): the field's next state,
+   * the name on the card, an earlier task's tag, and where focus goes. A run
+   * that ended meanwhile keeps the name as it was before this event.
+   */
+  function dispatchName(event: NameEvent): void {
+    store.tick()
+    const result = nameStep(latestNameEdit.current, event, nameContextNow())
+    setNameEdit(result.edit)
+    if (result.focus !== null) {
+      pendingFocus.current = result.focus
+    }
+    runNameStep(store, result, storageSnapshot())
+  }
+
+  function onNameChange({ target }: ChangeEvent<HTMLInputElement>): void {
+    const text = typedTaskName(target.value)
+    if (text !== target.value) {
+      // Cut at the limit (or a line break became a space): put it in the field here, so the cursor keeps its place.
+      const caret = Math.min(target.selectionStart ?? text.length, text.length)
+      target.value = text
+      target.setSelectionRange(caret, caret)
+    }
+    dispatchName({ type: 'type', text })
+  }
+
+  function onNameKey(event: ReactKeyboardEvent<HTMLInputElement>): void {
+    const meant = nameKey({ key: event.key, isComposing: event.nativeEvent.isComposing })
+    if (meant !== null) {
+      // Focus moves to the main button: without this the browser would let the same Enter press it.
+      event.preventDefault()
+      event.stopPropagation()
+      dispatchName({ type: meant })
+    }
+  }
+
+  function onNameBlur(event: FocusEvent<HTMLInputElement>): void {
+    // Also when another window comes to the front, with the field still the page's active element (D-174).
+    dispatchName({ type: 'leave', focusMoved: event.relatedTarget !== null })
+  }
+
+  // Leaving the page with the cursor still in the field finishes the name too (N3): Back, say.
+  const onLeavingPage = useEffectEvent(() => {
+    const result = nameStep(latestNameEdit.current, { type: 'leave', focusMoved: true }, nameContextNow())
+    latestNameEdit.current = null
+    runNameStep(store, result, storageSnapshot())
+  })
+  useEffect(() => () => onLeavingPage(), [])
+
   /** The picker's context as it is right now: the timer from the store, the tags as last heard from the session log. */
   function tagContextNow(): TagPickerContext {
     const { state: stateNow, view: viewNow } = store.getSnapshot()
@@ -302,12 +337,11 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
   })
   useEffect(() => subscribeStorage(() => onStorageChange()), [subscribeStorage])
 
-  // Whenever the timer changes: a change by itself (a run that ended, the
-  // prompt closing at 15:00) moves focus as timerScreen.ts says, and the
-  // stored state keeps in step (once the run starts the edit is gone, and
-  // once 15:00 closes the prompt it stays closed, so a later session doesn't
-  // find it open; the preset editor closes if presets can no longer change;
-  // the tag picker closes when a run ends or a break comes, D-107).
+  // Whenever the timer changes: a change by itself (a run that ended) moves
+  // focus as timerScreen.ts says, and the stored state keeps in step (once the
+  // run starts the edit is gone; the preset editor closes if presets can no
+  // longer change; the tag picker closes when a run ends or a break comes,
+  // D-107; a start from the pop-out finishes the name being typed, D-174).
   const onTimerChange = useEffectEvent(() => {
     const snapshotNow = store.getSnapshot()
     const after = snapshotNow.view
@@ -315,7 +349,13 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
       queueFocus(focusOnTimerChange(latestScreen.current, lastView.current, after))
     }
     setTagPicker(tagPickerOnTimerChange(latestTagPicker.current, lastView.current, after))
+    const hasStarted = lastView.current.status === 'idle' && after.status !== 'idle'
     lastView.current = after
+    // The field goes with a break unless the cursor is in it. It can still be what has focus, in a window behind
+    // another one: then focus goes to the main button, so it is never lost (D-174).
+    if (document.activeElement !== null && document.activeElement === nameField.current && !nameFieldShown(latestNameEdit.current, after.mode)) {
+      pendingFocus.current = 'primary'
+    }
     const inStep = currentScreen(latestScreen.current, after)
     if (inStep !== latestScreen.current) {
       latestScreen.current = inStep
@@ -325,6 +365,9 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
     if (editorInStep !== latestPresetEditor.current) {
       latestPresetEditor.current = editorInStep
       setStoredPresetEditor(editorInStep)
+    }
+    if (hasStarted && latestNameEdit.current !== null) {
+      dispatchName({ type: 'started' })
     }
   })
   useEffect(() => store.subscribe(() => onTimerChange()), [store])
@@ -352,10 +395,6 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
       editField.current?.select()
     } else if (target === 'time') {
       timeButton.current?.focus()
-    } else if (target === 'keep_going') {
-      keepGoingButton.current?.focus()
-    } else if (target === 'stop' && stopButton.current !== null && !stopButton.current.disabled) {
-      stopButton.current.focus()
     } else {
       primaryButton.current?.focus()
     }
@@ -389,7 +428,8 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
       // A greyed-out chip's aria-disabled is read from the element (D-99).
       target: keyTargetOf(event.target instanceof HTMLElement ? event.target : null),
       editOpen: open.edit !== null,
-      promptOpen: open.askingStop,
+      // Only the pop-out asks before it discards (D-149).
+      promptOpen: false,
       presetEditorOpen: currentPresetEditor(latestPresetEditor.current, stateNow) !== null,
       tagPickerOpen: currentTagPicker(latestTagPicker.current, tagContextNow()) !== null,
       // As the session log has it now: another tab's change applies at once, with no reload (D-114, D-115).
@@ -415,14 +455,13 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
 
   let timeElement: ReactNode
   if (view.status === 'idle') {
-    // Before the run starts, the time is a button that opens the edit popover
-    // (D-29, D-78). The digits stay as they are until a new length is saved.
+    // Before the run starts, the clock is a button that opens the edit popover
+    // (D-78). The digits stay as they are until a new length is saved.
     timeElement = (
       <button
         ref={timeButton}
         type="button"
-        className="timer-time timer-time-button tabular-nums has-tooltip"
-        aria-describedby="timer-time-tooltip"
+        className="card-clock card-clock-button tabular-nums"
         aria-haspopup="dialog"
         aria-expanded={edit !== null}
         aria-controls={edit !== null ? EDIT_POPOVER_ID : undefined}
@@ -431,15 +470,12 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
       >
         <span className="visually-hidden">{`${lengthName(view.mode)} `}</span>
         {time}
-        <span id="timer-time-tooltip" className="tooltip" aria-hidden="true">
-          {EDIT_WORDS.tooltip}
-        </span>
       </button>
     )
   } else {
     // role="timer" is not a live region: screen readers aren't told every second.
     timeElement = (
-      <p className="timer-time tabular-nums" role="timer">
+      <p className="card-clock tabular-nums" role="timer">
         {time}
       </p>
     )
@@ -454,31 +490,51 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
         editorView={presetEditor === null ? null : presetEditorView(presetEditor, state)}
         onEvent={dispatchPreset}
       />
-      <div className="timer-main">
-        <div className="timer-status">
-          {paused !== null && <p className="timer-paused">{paused}</p>}
-          <p className="timer-mode">{modeLabel(view)}</p>
-          {/* The label says the same in words, so screen readers skip the dots. */}
-          <div className="timer-dots" aria-hidden="true">
-            {dotStates(view).map((dot, index) => (
-              // The dots never reorder, so their position is their identity.
-              <span key={index} className="timer-dot" data-state={dot} />
-            ))}
+      <div className="card">
+        <div className="card-top">
+          {/* The name and the tag; on a break, which break it is and what comes next, in the same places. */}
+          <div className="card-side">
+            {nameFieldShown(nameEdit, view.mode) ? (
+              // Keyed, so it stays the same element, cursor and all, when the session ends while you type (D-174).
+              // It isn't a timer control (data-timer-control): a step never takes focus from it (D-77).
+              <input
+                key="name"
+                ref={nameField}
+                className="card-name"
+                type="text"
+                aria-label={TASK_NAME_WORDS.hint}
+                placeholder={TASK_NAME_WORDS.hint}
+                autoComplete="off"
+                enterKeyHint="done"
+                value={nameEdit?.text ?? state.taskName}
+                onFocus={() => dispatchName({ type: 'focus' })}
+                onChange={onNameChange}
+                onKeyDown={onNameKey}
+                onBlur={onNameBlur}
+              />
+            ) : (
+              <p key="break" className="card-break">
+                {modeName(view.mode)}
+              </p>
+            )}
+            {next === null ? (
+              <TagPicker
+                key="tag"
+                ref={tagPickerHandle}
+                pill={tagPill(tagName)}
+                tooltip={settingsInEffect(storage).keyboardShortcuts ? TAG_PICKER_WORDS.tooltipWithKey : TAG_PICKER_WORDS.tooltip}
+                picker={tagPicker === null ? null : tagPickerView(tagPicker, tagContext)}
+                onOpen={openTagPicker}
+                onEvent={dispatchTag}
+              />
+            ) : (
+              <p key="next" className="card-next">
+                {next}
+              </p>
+            )}
           </div>
+          {timeElement}
         </div>
-
-        <div
-          className="timer-progress"
-          role="progressbar"
-          aria-label={progressLabel(view.mode)}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(view.progress * 100)}
-        >
-          <div className="timer-progress-fill" style={{ width: `${view.progress * 100}%` }} />
-        </div>
-
-        {timeElement}
 
         {edit !== null && (
           <PopoverDialog
@@ -522,77 +578,54 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
           </PopoverDialog>
         )}
 
-        {/* The tag pill during focus; during a break, what comes next, in the same place (D-100, D-101). */}
-        <div className="timer-below">
-          {next !== null ? (
-            // Each run stays whole, so in a narrow window the line breaks only after a "·" (D-108). The runs
-            // never reorder, so they are keyed by position: a tag named like another run ("Session 3 ·") would
-            // repeat a key made from the text (D-109).
-            <p className="timer-next">
-              {next.map((run, index) => (
-                <Fragment key={index}>
-                  {index > 0 ? ' ' : null}
-                  <span className="timer-next-run">{run}</span>
-                </Fragment>
-              ))}
-            </p>
-          ) : (
-            <TagPicker
-              ref={tagPickerHandle}
-              pill={tagPill(tagName)}
-              picker={tagPicker === null ? null : tagPickerView(tagPicker, tagContext)}
-              onOpen={openTagPicker}
-              onEvent={dispatchTag}
-            />
-          )}
+        <div
+          className="card-bar"
+          role="progressbar"
+          aria-label={progressLabel(view.mode)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(view.progress * 100)}
+        >
+          <div className="card-bar-fill" style={{ width: `${view.progress * 100}%` }} />
         </div>
 
-        {/* Keyed, so React replaces the row: reusing it would turn the focused Keep going into Stop, focus and all. */}
-        {screen.askingStop ? (
-          // Inline, not a browser dialog (D-74). Keep going has focus, so a stray Enter or Space is safe.
-          <div
-            key="prompt"
-            className="timer-buttons timer-prompt"
-            role="group"
-            aria-labelledby="timer-prompt-question"
-            data-timer-control=""
-          >
-            <p id="timer-prompt-question" className="timer-prompt-question">
-              {DISCARD_PROMPT.question}
-            </p>
-            <button
-              ref={keepGoingButton}
-              type="button"
-              className="timer-button timer-primary"
-              onClick={() => dispatch({ type: 'keep_going' })}
-            >
-              {DISCARD_PROMPT.keepGoing}
-            </button>
-            <button type="button" className="timer-button timer-secondary" onClick={() => dispatch({ type: 'discard' })}>
-              {DISCARD_PROMPT.discard}
-            </button>
+        <div className="card-foot">
+          <div className="card-sessions">
+            {/* The words beside them say the same, so screen readers skip the dots. */}
+            <div className="card-dots" aria-hidden="true">
+              {dotStates(view).map((dot, index) => (
+                // The dots never reorder, so their position is their identity.
+                <SessionDot key={index} state={dot} />
+              ))}
+            </div>
+            <p className="card-sessions-label">{sessionLabel(view)}</p>
           </div>
-        ) : (
-          <div key="buttons" className="timer-buttons" data-timer-control="">
+          <div className="card-buttons" data-timer-control="">
+            {/* Only while there is something to stop or skip. Before the main button, which so keeps its place and its element. */}
+            {secondary.enabled && (
+              <button key="secondary" type="button" className="card-button card-secondary" onClick={() => dispatch({ type: 'act', action: secondary.action })}>
+                {secondary.label}
+              </button>
+            )}
+            {/* data-timer-primary: the shell finds it after Undo. */}
             <button
+              key="primary"
               ref={primaryButton}
               type="button"
-              className="timer-button timer-primary"
+              className="card-button card-primary"
+              data-timer-primary=""
+              onKeyDown={(event) => {
+                // An Enter still held down from the name's field, or from starting, presses nothing (D-174).
+                if (event.key === 'Enter' && event.repeat) {
+                  event.preventDefault()
+                }
+              }}
               onClick={() => dispatch({ type: 'act', action: primary.action })}
             >
-              <ButtonFaces faces={BUTTON_FACES.primary} current={primary} />
-            </button>
-            <button
-              ref={stopButton}
-              type="button"
-              className="timer-button timer-secondary"
-              disabled={!secondary.enabled}
-              onClick={() => dispatch({ type: 'act', action: secondary.action })}
-            >
-              <ButtonFaces faces={BUTTON_FACES.secondary} current={secondary} />
+              {primary.label}
             </button>
           </div>
-        )}
+        </div>
       </div>
     </>
   )
@@ -631,14 +664,15 @@ function phaseNotice(phase: TimerPagePhase, details: { noAnswer: boolean; spinne
 }
 
 /**
- * The Today page (spec 3.2, 6.2), which holds the old timer until the card
- * takes its place (slice R3). The timer shows only while this tab runs
- * it, and only once the saved timer has been read (D-88); until then the page
+ * The Today page (spec 3.2, 6.2; handoff 4.2): the day's total beside the
+ * title, and the session on its card. The card shows only while this tab runs
+ * the timer, and only once the saved timer has been read (D-88); until then the page
  * shows nothing, or a spinner if reading takes longer than 300 ms. In its
  * place the page says when a database upgrade waits for an older tab (D-88),
  * or that another tab runs the timer, with Use here (D-81). Which of these it
- * is comes from the session log (src/storage), as do Today's total and the
- * one message about saving or restoring (D-82, D-85, D-87).
+ * is comes from the session log (src/storage), as do the total and the one
+ * message under the card about saving or restoring (D-82, D-85, D-87). The
+ * day's finished sessions come under it with slice R3b.
  */
 export function TimerPage() {
   const { snapshot } = useTimer()
@@ -717,63 +751,28 @@ export function TimerPage() {
       break
   }
 
-  const streak = storage.streak === null ? null : timerStreakView(storage.streak)
+  const total = headerTotal(storage.todaySeconds)
 
   return (
     <section className="timer" data-mode={ready ? view.mode : 'focus'} aria-labelledby="timer-heading">
-      <PageHeader title={PAGE_WORDS.today} icon={<TodayIcon size={26} />} titleId="timer-heading" />
+      <PageHeader title={PAGE_WORDS.today} icon={<TodayIcon size={26} />} titleId="timer-heading">
+        {/* All tags. Read as "1 hour 55 minutes focused", and not announced when it changes. */}
+        {total !== null && (
+          <p className="timer-today">
+            <span aria-hidden="true">{total.text}</span>
+            <span className="visually-hidden">{total.spoken}</span>
+          </p>
+        )}
+      </PageHeader>
 
       {main}
 
-      <footer className="timer-footer">
-        {/* A session that isn't saved (D-85), a timer that couldn't be restored (D-87), or a tab that isn't saving. Screen readers get it from the status region below, once. */}
-        {message !== null && (
-          <p className="timer-message" aria-hidden="true">
-            {message}
-          </p>
-        )}
-        {/* Only where the shortcuts work: with the timer shown here (D-75, D-81), and while they are on (D-115). Today and Streak stay on the right. */}
-        {ready && settingsInEffect(storage).keyboardShortcuts && (
-          <ul className="timer-shortcuts" aria-label="Keyboard shortcuts">
-            {shortcutHints(view).map((hint) => (
-              <li key={hint.key}>
-                <kbd>{hint.key}</kbd> {hint.label}
-              </li>
-            ))}
-          </ul>
-        )}
-        {/*
-          Today and the current streak, all tags (D-137). Shown only while the
-          saved sessions can be read, so a wrong number never shows (D-82).
-          Screen readers get the total in words, not "1h 15m", and the streak
-          as one sentence, never a "·". Neither is announced when it changes.
-        */}
-        {storage.todaySeconds !== null && (
-          <div className="timer-numbers">
-            <p className="timer-today">
-              Today <strong className="timer-today-value">
-                <span aria-hidden="true">{formatTotal(storage.todaySeconds)}</span>
-                <span className="visually-hidden">{spokenTotal(storage.todaySeconds)}</span>
-              </strong>
-            </p>
-            {streak !== null && (
-              <p className="timer-streak">
-                <span className="timer-separator" aria-hidden="true">
-                  {TIMER_STREAK_WORDS.separator}
-                </span>
-                <span aria-hidden="true">
-                  {`${streak.label} `}
-                  <strong className="timer-streak-value" data-accent={streak.accent}>
-                    {streak.value}
-                  </strong>
-                  {streak.atRiskWords !== null && <span className="timer-streak-at-risk">{` ${streak.atRiskWords}`}</span>}
-                </span>
-                <span className="visually-hidden">{streak.spoken}</span>
-              </p>
-            )}
-          </div>
-        )}
-      </footer>
+      {/* A session that isn't saved (D-85), a timer that couldn't be restored (D-87), or a tab that isn't saving. Screen readers get it from the status region below, once. */}
+      {message !== null && (
+        <p className="timer-message" aria-hidden="true">
+          {message}
+        </p>
+      )}
 
       {/* Always in the page, so each message is read out when it appears. */}
       {/* Changes of state only: session ended, break started, paused (spec 6.3), a preset switched (D-99), a tag chosen (D-107). */}

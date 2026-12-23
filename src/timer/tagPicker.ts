@@ -1,5 +1,5 @@
 /**
- * The tag pill below the time and the tag picker it opens (spec 6.2; D-101,
+ * The tag pill on the card and the tag picker it opens (spec 6.2; D-101,
  * D-105 to D-107): what the pill says, which rows the picker lists, where the
  * highlight is, what the Create row says, what each key does, and where
  * keyboard focus goes.
@@ -26,7 +26,10 @@ import type { TimerMode } from './validation.ts'
 /** The words of the pill and the picker (D-101, D-106 to D-108). The messages are TAG_WORDS'. */
 export const TAG_PICKER_WORDS = {
   /** The pill with no tag chosen, and its accessible name: the same words, so a speech-control user can say them (D-108). */
-  addTag: 'Add tag',
+  addTag: 'Add a tag',
+  /** The pill's tooltip, with its key while the shortcuts are on (handoff 4.2). */
+  tooltip: 'Pick a tag',
+  tooltipWithKey: 'Pick a tag (T)',
   /** A chosen tag whose name was never read (D-106). */
   unknownTag: 'Tag',
   /** The picker's accessible name, as in the mockup. */
@@ -40,8 +43,6 @@ export const TAG_PICKER_WORDS = {
   current: 'current',
   /** All the picker shows while the tags can't be read (D-106). */
   unreadable: "Tags can't be changed in this tab right now.",
-  /** T in the footer (D-75, D-101). */
-  shortcut: 'Tag',
 } as const
 
 /** The chosen pill's accessible name (D-101): "Tag: AZ-104 study. Change tag". */
@@ -81,15 +82,15 @@ export function chosenTagName(tagId: string | null, tags: readonly Tag[] | null,
   return tagInUse(tags ?? lastRead ?? [], tagId)?.name ?? TAG_PICKER_WORDS.unknownTag
 }
 
-/** What the pill below the time shows (D-101). */
+/** What the pill on the card shows (D-101). */
 export interface TagPillView {
-  /** A tag is chosen: the soft filled pill. Otherwise the quiet "Add tag". */
+  /** A tag is chosen: the accent's pill. Otherwise the quiet "Add a tag". */
   readonly chosen: boolean
-  /** "AZ-104 study", "Tag" or "Add tag". */
+  /** "AZ-104 study", "Tag" or "Add a tag". */
   readonly text: string
   /**
    * Its accessible name, which always contains `text` (WCAG 2.5.3, Label in
-   * Name; D-108): "Tag: AZ-104 study. Change tag", or "Add tag".
+   * Name; D-108): "Tag: AZ-104 study. Change tag", or "Add a tag".
    */
   readonly name: string
 }

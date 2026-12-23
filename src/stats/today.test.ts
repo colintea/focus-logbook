@@ -3,7 +3,7 @@ import { minutes, sessionOn } from '../testing/sessions.ts'
 import { AZ_104, READING_DELETED, WRITING } from '../testing/tags.ts'
 import { usableSessions } from './sessions.ts'
 import { statsPageView } from './statsPage.ts'
-import { formatTotal, spokenTotal, tagSecondsOn, todaySessionCount, todayTotalSeconds } from './today.ts'
+import { formatTotal, headerTotal, spokenTotal, tagSecondsOn, todaySessionCount, todayTotalSeconds } from './today.ts'
 
 /** A valid session on `localDate`, focused for `focusedSeconds` in one stretch from `start` (UTC). */
 const session = (localDate: string, focusedSeconds: number, start?: string) => sessionOn(localDate, { focusedSeconds, start })
@@ -195,6 +195,26 @@ describe('number format from 100 hours: hours only (spec 5, D-127)', () => {
     expect(spokenTotal(75 * 60)).toBe('1 hour 15 minutes')
     expect(formatTotal(99 * 3600)).toBe('99h')
     expect(spokenTotal(99 * 3600 + 60)).toBe('99 hours 1 minute')
+  })
+})
+
+// Handoff 4.2 (H1): at the right of the Today page's title.
+describe('headerTotal: today’s total beside the title', () => {
+  it.each([
+    [15 * 60, '15m focused', '15 minutes focused'],
+    [115 * 60, '1h 55m focused', '1 hour 55 minutes focused'],
+    [60 * 60 + 59, '1h focused', '1 hour focused'],
+    [99 * 3600 + 59 * 60, '99h 59m focused', '99 hours 59 minutes focused'],
+    [100 * 3600, '100h focused', '100 hours focused'],
+    [100 * 3600 + 59 * 60, '100h focused', '100 hours focused'],
+  ])('%i seconds → "%s", spoken "%s"', (seconds, text, spoken) => {
+    expect(headerTotal(seconds)).toEqual({ text, spoken })
+  })
+
+  it('is blank at zero, and while the sessions can’t be read: never "0m focused"', () => {
+    expect(headerTotal(0)).toBeNull()
+    expect(headerTotal(59)).toBeNull()
+    expect(headerTotal(null)).toBeNull()
   })
 })
 

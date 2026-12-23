@@ -1,14 +1,59 @@
 /*
- * The tag pill below the time and the tag picker (spec 6.2, 6.3; D-101,
- * D-107). Sizes follow mockup option B on the design canvas (row "Tag picker
- * options (slice 9)"); colors come from tokens only.
+ * The tag pill on the card, the pill of the History page's filter, and the
+ * tag picker both open (spec 6.2, 6.3; D-101, D-107). The card's pill follows
+ * the prototype; the filter's pill and the picker keep the old look until
+ * their own slices. Colors come from tokens only.
  */
 
 /*
- * A tag chosen: a small soft pill, 28 px tall, fully rounded, with no outline:
+ * The card's tag pill (handoff 4.2): words on a fill, no icon, 28 px tall. It
+ * looks the same on hover, so only the tooltip and the hand cursor say it can
+ * be pressed. It takes a press 44 px tall (::before). The picker opens just
+ * below it (position-anchor below).
+ *
+ * A name wider than the card, a long one without spaces in a narrow window,
+ * breaks inside (D-109), and the pill grows taller rather than spill out.
+ */
+.card-tag {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 1.75rem; /* 28 px */
+  padding: 4px 12px;
+  border: none;
+  border-radius: var(--radius-full);
+  background-color: var(--color-hover);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm); /* 13 px */
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  anchor-name: --tag-pill;
+}
+
+.card-tag[data-chosen='true'] {
+  background-color: var(--color-accent-tint);
+  color: var(--color-accent);
+}
+
+/* "anywhere", so the text's box can shrink to the card instead of staying as wide as its longest word (D-109). */
+.card-tag-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The 44 px press area, centered on the pill (spec 6.3). */
+.card-tag::before {
+  content: '';
+  position: absolute;
+  inset: calc((100% - var(--size-hit)) / 2) 0;
+}
+
+/*
+ * The filter's pill (D-130). A tag chosen: a small soft pill, 28 px tall, fully rounded, with no outline:
  * primary text on the Lines color (D-101). It looks 28 px tall but takes a
- * press 44 px tall (::before), as in the edit popover (D-80). The picker opens
- * just below it (position-anchor below).
+ * press 44 px tall (::before), as in the edit popover (D-80). Its place, and
+ * the picker's, are in StatsPage.css.
  *
  * A name wider than the line, a long one without spaces in a narrow window,
  * breaks inside (D-109), and the pill grows taller rather than spill out
@@ -29,7 +74,6 @@
   font-size: var(--font-size-sm); /* 13 px */
   line-height: 1.25;
   cursor: pointer;
-  anchor-name: --tag-pill;
   transition: background-color var(--duration-fast) ease;
 }
 
@@ -50,7 +94,7 @@
   flex: none;
 }
 
-/* No tag: "Add tag" in secondary text, no fill, as the mockup draws it (D-101). */
+/* All tags: in secondary text, no fill, as the mockup draws it (D-101). */
 .tag-pill[data-chosen='false'] {
   min-height: 2rem; /* 32 px */
   padding: 0 10px;
@@ -62,7 +106,7 @@
 
 /*
  * On hover and while the picker is open, the chosen pill gets the hover color
- * laid over its own fill, and "Add tag" gets it behind its words (D-107,
+ * laid over its own fill, and "All tags" gets it behind its words (D-107,
  * D-165). Hover only where there is a real pointer.
  */
 .tag-pill[data-chosen='true'][aria-expanded='true'] {
@@ -100,8 +144,6 @@
   color: var(--color-text);
   font-size: 0.875rem; /* 14 px, as in the mockup */
   line-height: var(--line-height-normal);
-  /* The rows read from the left, as in the mockup, not centered like the timer around the pill. */
-  text-align: start;
   position-anchor: --tag-pill;
 }
 

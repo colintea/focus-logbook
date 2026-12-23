@@ -28,8 +28,8 @@ Paste into the Console of the tab running the timer. It shifts every time in the
 | To test | First | Shift |
 |---|---|---|
 | Completed session, break offered | Start a 25-min focus | 26 |
-| Stop at 15+ min (saved, no prompt) | Start focus | 16, then Stop |
-| Discard prompt | Start focus | none, press Stop |
+| Stop at 15+ min (saved, no message) | Start focus | 16, then Stop |
+| Stop under 15 min, with Undo | Start focus | none, press Stop |
 | Auto-end after 60-min pause | Start, Pause | 61 |
 | Break ends | Start a short break | 6 |
 | Long break | Repeat "completed" 4 times | 26 each |

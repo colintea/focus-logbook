@@ -24,7 +24,7 @@
   padding: 18px max(0px, var(--edge) - (100vw - 100%)) var(--space-9) var(--edge);
 }
 
-/* 640 px: 600 for the page and 20 on each side. The card will fill all 640 (slice R3). */
+/* 640 px: 600 for the page and 20 on each side. The card fills all 640. */
 .app-page-area {
   display: flex;
   flex: 1;

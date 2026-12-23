@@ -1,6 +1,6 @@
 /**
- * The numbers beside the timer: the footer's Today and Streak and the
- * pop-out's Today, This week, Streak and Sessions today (spec 6.2, 6.5; D-82,
+ * The numbers beside the timer: the total at the top of the Today page, and
+ * the pop-out's Today, This week, Streak and Sessions today (spec 6.2, 6.5; D-82,
  * D-121, D-131, D-133, D-137). One pure function works them out from the
  * checked sessions the Stats page uses too (D-135), with the same code as
  * that page on All tags, so the two always match; the session log calls it
@@ -46,15 +46,15 @@ export function timerNumbers(sessions: readonly Pick<SessionRecord, 'localDate' 
 
 /** The streak's words beside the timer (D-131, D-137). */
 export const TIMER_STREAK_WORDS = {
-  /** Its label, in the footer and the pop-out, and the start of what screen readers hear. */
+  /** Its label in the pop-out, and the start of what screen readers hear. */
   streak: 'Streak',
-  /** Only while the streak is at risk: after its value in the footer, after its label in the pop-out. */
+  /** Only while the streak is at risk, after its label. */
   focusToday: 'focus today',
-  /** Between Today and Streak, and before "focus today". Never read out. */
+  /** Before "focus today". Never read out. */
   separator: '·',
 } as const
 
-/** The streak beside the timer, for the footer and the pop-out. */
+/** The streak beside the timer, for the pop-out. */
 export interface TimerStreakView {
   /** "Streak". */
   readonly label: string

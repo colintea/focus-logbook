@@ -1,176 +1,157 @@
 /*
- * The timer screen (spec 6.2, 6.3). Sizes follow the approved mockup (design
- * canvas, row A). Colors come from tokens only: focus uses the accent, breaks
- * the break green (D-33), each through the --tone variables below.
+ * The Today page (handoff 4.2): the total beside the title, the preset row
+ * (PresetRow.css, until slice R5), and the card with the session on it. Sizes
+ * follow the prototype. Colors come from tokens only: focus uses the accent,
+ * breaks the break green (D-33), each through the --tone variables below.
  */
 
 .timer {
   --tone: var(--color-accent);
   --on-tone: var(--color-on-accent);
   --tone-tint: var(--color-accent-tint);
-  --time-color: var(--color-text);
+  --clock-color: var(--color-text);
 
-  /* The time scales with this element's width (cqi units below). */
-  container-type: inline-size;
   display: flex;
   flex: 1;
   flex-direction: column;
 }
 
-/* The title, then the chips. */
-.timer > .page-header {
-  margin-bottom: var(--space-5);
-}
-
-/* Everything but the footer, centered in the space above it. */
-.timer-main {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-5);
-  padding: var(--space-8) 0;
-}
-
-/* Break state (D-33, D-80): the time, the main button, the progress bar and the edit popover's OK turn green. */
+/* A break (D-33, D-80): its name, the clock, the main button, the bar and the edit popover's OK turn green. */
 .timer[data-mode='short_break'],
 .timer[data-mode='long_break'] {
   --tone: var(--color-break);
   --on-tone: var(--color-on-break);
   --tone-tint: var(--color-break-tint);
-  --time-color: var(--color-break);
+  --clock-color: var(--color-break);
 }
 
-/* Mode label and session dots, side by side. */
-.timer-status {
-  position: relative;
+/* The title, then the preset row, then the card. As in the prototype: as much space under the title as above it (App.css), and the total beside it down to 320 px. */
+.timer > .page-header {
+  flex-wrap: nowrap;
+  column-gap: var(--space-3);
+  margin-bottom: 17px;
+}
+
+.timer .page-heading {
+  flex: none;
+}
+
+.timer > .preset-row {
+  margin-bottom: var(--space-5);
+}
+
+.timer-today {
+  margin-left: auto;
+  color: var(--color-text-secondary);
+}
+
+/* --- The card ---------------------------------------------------------------- */
+
+/* It reaches 20 px past the page's text on each side, so what it holds lines up with that text. */
+.card {
+  margin: 0 -20px;
+  padding: 20px 20px 16px;
+  border-radius: 12px;
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+/* The name and the tag at the left, the clock at the right, or under them where there isn't room for both. */
+.card-top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-2) var(--space-3);
+  gap: 8px 16px;
+}
+
+.card-side {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
 }
 
 /*
- * In a column too narrow for the widest label beside the most dots a preset
- * allows (about 450 px: "Short break · 4 of 4 sessions done" and 8 dots), the
- * dots go under the label in every mode, so nothing moves when the mode changes.
+ * The task's name: a field without a box or a ring, where the cursor alone
+ * shows that you're in it (handoff 4.2). A name too long for it ends in "…"
+ * until the cursor is in it.
  */
-@container (width < 480px) {
-  .timer-status {
-    flex-direction: column;
+.card-name,
+.card-break {
+  width: 100%;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+.card-name {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  line-height: inherit;
+  text-overflow: ellipsis;
+}
+
+.card-name:focus-visible {
+  outline: none;
+}
+
+.card-name::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 1;
+}
+
+/* A finger gets 45 px: 18 above, into the card's padding, and 2 below, where the tag pill's own 44 px begins. */
+@media (pointer: coarse) {
+  .card-name {
+    margin: -18px 0 -2px;
+    padding: 18px 0 2px;
   }
 }
 
-/*
- * "Paused" sits centered just above the mode label and dots, in the empty
- * space there. It takes no layout space, so nothing moves when the timer
- * pauses or resumes. In the mode's color (accent or break green), both of
- * which keep 4.5:1 on the background.
- */
-.timer-paused {
-  position: absolute;
-  bottom: calc(100% + var(--space-2));
-  left: 50%;
-  transform: translateX(-50%);
+.card-break {
   color: var(--tone);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+}
+
+/* "Up next: …", on one line. Screen readers get all of a long name. */
+.card-next {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.timer-mode {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
-  letter-spacing: 0.08em;
-  text-align: center;
-  text-transform: uppercase;
-}
-
-/*
- * Session dots: filled = done, ring = still to come. The browser rounds each
- * dot's edges to whole screen pixels, so a size or spacing that isn't whole
- * on screen comes out a pixel different from one dot to the next. These sizes
- * stay whole at 100%, 125% and 150% zoom or display scaling: the 12 px dot is
- * 12, 15 and 18 screen pixels, and the dot plus the 8 px gap is 20, 25 and
- * 30, so every dot is the same and evenly spaced. (A 10 px dot would be 12.5
- * screen pixels at 125%.) The browser also rounds the 2 px ring to whole
- * screen pixels, so it stays sharp. Pixels on purpose: rem would scale with
- * the user's font size and break the arithmetic.
- */
-.timer-dots {
-  display: flex;
-  gap: 8px;
-}
-
-/* A dot still to come: a ring in the secondary text color, which keeps 3:1 against the background. */
-.timer-dot {
+/* The clock: equal-width digits, so they don't move as the time runs down. Its padding is the button's before a start, so nothing moves then either. */
+.card-clock {
   flex: none;
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--color-text-secondary);
-  border-radius: 50%;
-}
-
-.timer-dot[data-state='done'] {
-  border-color: var(--color-accent);
-  background-color: var(--color-accent);
-}
-
-/* The focus session at hand: a ring in the accent color. */
-.timer-dot[data-state='current'] {
-  border-color: var(--color-accent);
-}
-
-/* Progress bar (D-32, D-70): fills left to right, on a light track of the same color. Square ends. */
-.timer-progress {
-  width: 26.25rem; /* 420 px */
-  max-width: 100%;
-  height: 6px;
-  overflow: hidden;
-  background-color: var(--tone-tint);
-}
-
-.timer-progress-fill {
-  height: 100%;
-  background-color: var(--tone);
-}
-
-/*
- * The time: Inter ExtraLight at 168 px, equal-width digits (spec 6.3). On
- * narrow windows it shrinks with the content width, so even 120:00 fits.
- */
-.timer-time {
-  padding: 0 var(--space-3) 10px;
-  color: var(--time-color);
-  font-size: min(var(--font-size-timer), 26cqi);
-  font-weight: var(--font-weight-extralight);
-  letter-spacing: -0.04em;
+  margin: 0 -8px;
+  padding: 4px 8px;
+  border-radius: 12px;
+  color: var(--clock-color);
+  font-size: 3.75rem; /* 60 px */
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.035em;
   line-height: 1;
   white-space: nowrap;
 }
 
-/*
- * Before the run starts, the time is a button that opens the edit popover
- * (D-78, D-80): the pointer and a "Click to edit" tooltip show it can be
- * pressed. Its padding is the running time's, so the digits don't move when
- * the timer starts. The popover opens just below it (PopoverDialog.css), over
- * the page.
- */
-.timer-time-button {
-  position: relative;
+/* Before a start it opens the edit popover (D-78), just below it (PopoverDialog.css). */
+.card-clock-button {
   border: none;
-  background: none;
+  background-color: transparent;
   cursor: pointer;
   anchor-name: --timer-time;
 }
 
-.timer-time-button > .tooltip {
-  left: 50%;
-  transform: translateX(-50%);
+@media (hover: hover) {
+  .card-clock-button:hover {
+    background-color: var(--color-hover);
+  }
 }
 
 /* Its OK button takes the mode's color, like Start: accent for focus, green for a break (D-80). */
@@ -181,124 +162,125 @@
   position-anchor: --timer-time;
 }
 
-/*
- * The tag pill during focus (TagPicker.css) and the "Up next" line during a
- * break, in the same place (D-100, D-101). The same height either way, so
- * nothing moves when the mode changes.
- */
-.timer-below {
-  display: flex;
-  align-items: center;
-  min-height: var(--size-hit);
-  color: var(--color-text-secondary);
-  font-size: 0.875rem; /* 14 px */
-  text-align: center; /* stays centered if it wraps in a narrow window */
+/* The progress bar (D-32, D-70): it fills from the left, on a light track of the same color. */
+.card-bar {
+  height: 5px;
+  margin: 18px 0 14px;
+  overflow: hidden;
+  border-radius: 3px;
+  background-color: var(--tone-tint);
 }
 
-/*
- * Each run of the Up next line ("Session 3 ·", "AZ-104 study") is kept whole,
- * so a narrow window breaks the line only after a "·" (D-108). Two 21 px lines
- * fit the 44 px above. A run wider than a whole line, a long tag name without
- * spaces, breaks inside, so nothing scrolls sideways at 320 px (D-109):
- * "anywhere" lets the run's box shrink to the line, where "break-word" would
- * keep it as wide as its longest word. A run that fits on a line still moves
- * to the next line whole, since its box is never narrower than its text when
- * a whole line has room for it.
- */
-.timer-next-run {
-  display: inline-block;
-  overflow-wrap: anywhere;
+.card-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  background-color: var(--tone);
 }
 
-.timer-buttons {
+/* The dots at the left, the buttons at the right, or under them where there isn't room for both. */
+.card-foot {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-3);
-  padding-top: var(--space-1);
+  align-items: center;
+  gap: 8px 10px;
+  min-height: var(--size-hit);
 }
 
-/* 52 px tall: above the 44 px minimum target (spec 6.3). Keyboard focus gets the ring from global.css. */
-.timer-button {
-  display: inline-flex;
+/* As wide as its content, and never wider than the card: with 8 dots at 320 px the words go under them. */
+.card-sessions {
+  display: flex;
+  flex: 1 0 auto;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  min-height: 3.25rem;
-  border-radius: 12px;
-  font-size: 1rem;
+  gap: 4px 10px;
+  max-width: 100%;
+}
+
+.card-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+/* Blue on a break too: they are focus sessions (D-67). */
+.card-dot {
+  flex: none;
+  stroke: var(--color-border-strong);
+}
+
+.card-dot[data-state='current'],
+.card-dot[data-state='done'] {
+  stroke: var(--color-accent);
+}
+
+.card-dot[data-state='done'] > circle {
+  fill: var(--color-accent);
+}
+
+.card-dot > path {
+  stroke: var(--color-surface);
+}
+
+.card-sessions-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm); /* 13 px */
+}
+
+.card-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* As wide as their words, with no icons. Keyboard focus gets the ring from global.css. */
+.card-button {
+  min-height: var(--size-hit);
+  border: none;
+  border-radius: 9px;
   cursor: pointer;
 }
 
-/* 4 px more padding on the right optically balances the play triangle that starts the label. */
-.timer-primary {
-  padding: 0 28px 0 24px;
-  border: none;
+.card-primary {
+  min-width: 112px;
+  margin-left: 6px;
+  padding: 0 20px;
   background-color: var(--tone);
   color: var(--on-tone);
+  font-weight: var(--font-weight-semibold);
+}
+
+.card-secondary {
+  padding: 0 14px;
+  background-color: transparent;
+  color: var(--color-text-secondary);
   font-weight: var(--font-weight-medium);
 }
 
-/*
- * Fixed width: every face the button can show sits in one grid cell, so the
- * button is as wide as the longest. Only the current face is visible; the
- * others keep their space but are hidden from sight and screen readers.
- */
-.timer-button-faces {
-  display: grid;
-}
-
-.timer-button-face {
-  display: inline-flex;
-  grid-area: 1 / 1;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  white-space: nowrap;
-}
-
-.timer-button-face[data-current='false'] {
-  visibility: hidden;
-}
-
-.timer-button-face > svg {
-  flex: none;
-}
-
-.timer-secondary {
-  padding: 0 24px 0 20px;
-  border: 1px solid var(--color-border-strong);
-  background-color: transparent;
-  color: var(--color-text);
-  transition: background-color var(--duration-fast) ease;
-}
-
-.timer-secondary:disabled {
-  color: var(--color-text-secondary);
-  cursor: default;
-}
-
 @media (hover: hover) {
-  .timer-secondary:enabled:hover {
+  .card-secondary:hover {
     background-color: var(--color-hover);
   }
 }
 
-/*
- * The discard prompt (D-74), in place of the buttons: the question beside
- * Keep going and Discard, on one row where it fits, so nothing above moves.
- * No icons, so equal padding.
- */
-.timer-prompt {
+/* The one line under the card, in line with the page's text: a session that couldn't be saved yet (D-85), a saved timer that couldn't be restored (D-87), or a tab that isn't saving. */
+.timer-message {
+  margin-top: 28px;
+  color: var(--color-text-secondary);
+}
+
+/* --- In the card's place (D-81, D-88) --------------------------------------- */
+
+/* Centered in the space that's left. The old look, until slice R4. */
+.timer-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   align-items: center;
-}
-
-.timer-prompt-question {
-  color: var(--color-text);
-  font-size: 1rem;
-}
-
-.timer-prompt .timer-button {
-  padding: 0 24px;
+  justify-content: center;
+  gap: var(--space-5);
+  padding: var(--space-8) 0;
 }
 
 /*
@@ -311,7 +293,7 @@
   flex-direction: column;
   align-items: center;
   gap: var(--space-4);
-  max-width: 26.25rem; /* the progress bar's width */
+  max-width: 26.25rem; /* 420 px */
   text-align: center;
 }
 
@@ -326,10 +308,18 @@
   font-size: var(--font-size-md);
 }
 
-/* Use here has no icon, so equal padding. */
+/* Use here, or Reload this tab. 52 px tall: above the 44 px minimum target (spec 6.3). */
 .timer-notice .timer-button {
+  min-height: 3.25rem;
   margin-top: var(--space-2);
   padding: 0 24px;
+  border: none;
+  border-radius: 12px;
+  background-color: var(--tone);
+  color: var(--on-tone);
+  font-size: 1rem;
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
 }
 
 /*
@@ -357,101 +347,6 @@
   .timer-spinner {
     animation: timer-spin 2.7s linear infinite !important;
   }
-}
-
-/* Footer: the keyboard shortcuts on the left, Today's total and the streak on the right. */
-.timer-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-/*
- * A message about storage: a session that couldn't be saved yet (D-85), or a
- * saved timer that couldn't be restored (D-87). A line of its own above the
- * shortcuts and the numbers.
- */
-.timer-message {
-  flex: 1 0 100%;
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
-}
-
-/*
- * Today's total and the streak (spec 6.2; D-82, D-137), as in the mockup: the
- * labels in secondary text and the values in the accent, both slightly larger
- * than the shortcut hints (15 px against 13 px). They stay on the right when
- * the row wraps, and move under the shortcuts as a pair. In a window too narrow
- * for the pair on one line, the streak goes under Today, each kept whole.
- *
- * The "·" between them sits in the gap to the left of the streak. When the
- * streak starts a line of its own, that gap is outside the group's left edge,
- * where the clip hides it, so it never starts or ends a line. Only that side is
- * clipped: very large text is never cut off.
- */
-.timer-numbers {
-  --separator-gap: 1.25rem;
-
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--separator-gap);
-  margin-left: auto;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-md);
-  clip-path: inset(0 -100vw 0 0);
-}
-
-.timer-today,
-.timer-streak {
-  position: relative;
-  white-space: nowrap;
-}
-
-.timer-separator {
-  position: absolute;
-  right: 100%;
-  width: var(--separator-gap);
-  text-align: center;
-}
-
-.timer-today-value,
-.timer-streak-value {
-  color: var(--color-accent);
-  font-weight: var(--font-weight-semibold);
-}
-
-/* A streak of 0 is calm: in primary text, as on the Stats page (D-134, D-137). */
-.timer-streak-value[data-accent='false'] {
-  color: var(--color-text);
-}
-
-/* "· focus today", only while the streak is at risk (D-131). */
-.timer-streak-at-risk {
-  font-size: var(--font-size-sm); /* 13 px */
-}
-
-.timer-shortcuts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-5);
-  margin: 0;
-  padding: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
-  list-style: none;
-}
-
-.timer-shortcuts kbd {
-  padding: 2px 7px;
-  border: 1px solid var(--color-border-strong);
-  border-bottom-width: 2px;
-  border-radius: var(--radius-sm);
-  background-color: var(--color-surface);
-  color: var(--color-text);
-  font-family: inherit;
-  font-size: var(--font-size-xs);
 }
 
 /* Narrow windows. */
