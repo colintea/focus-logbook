@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ALL_TAGS, type TagFilter } from '../stats/filter.ts'
@@ -261,31 +262,33 @@ describe('the tag filter’s pill (D-108, D-130)', () => {
 describe('the page in each state (D-128, D-134)', () => {
   const FILTER = <span className="the-filter">filter</span>
   const HEAT_MAP = <span className="the-heat-map">heat map</span>
-  function render(loading: boolean, view: StatsPageView, spoken = ''): string {
-    return renderToString(<StatsPageContent loading={loading} view={view} filter={FILTER} heatMap={HEAT_MAP} spoken={spoken} />)
+  function render(loading: boolean, view: StatsPageView, spoken = '', trouble: ReactNode = null): string {
+    return renderToString(
+      <StatsPageContent loading={loading} view={view} trouble={trouble} hasTrouble={trouble !== null} filter={FILTER} heatMap={HEAT_MAP} spoken={spoken} />,
+    )
   }
   const unreadable = statsPageView({ sessions: null, today: TODAY, filter: ALL_TAGS, tags: TAGS, lastReadTags: TAGS })
 
-  it('loading: only the title; the status regions are there, empty', () => {
+  it('loading: only the title; the status region is there, empty', () => {
     const html = render(true, unreadable)
     expect(visible(html)).toEqual(['History'])
     expect(html).not.toContain('the-filter')
     expect(html).not.toContain('the-heat-map')
     expect(html).not.toContain('page-notice')
-    expect(html.match(/<p class="visually-hidden" role="status"><\/p>/g)).toHaveLength(2)
+    // The line about trouble is read out by the shell (R4: S3), so the page has only its own.
+    expect(html.match(/<p class="visually-hidden" role="status"><\/p>/g)).toHaveLength(1)
   })
 
-  it('loading never shows the notice, even with a view that says the sessions can’t be read', () => {
-    expect(render(true, unreadable)).not.toContain(STATS_WORDS.unreadable.replace("'", '&#x27;'))
+  it('loading never says that the sessions can’t be read, even with a view that says so: the page is the same as with any other view', () => {
+    expect(render(true, unreadable)).toBe(render(true, shownView()))
   })
 
-  it("can't read: only the title and the boxed notice, its words read from a status region; no filter, no numbers", () => {
-    const html = render(false, unreadable)
-    const words = STATS_WORDS.unreadable.replace("'", '&#x27;')
-    expect(html).toContain(`<p class="page-notice" aria-hidden="true">${words}</p>`)
-    expect(html).toContain(`<p class="visually-hidden" role="status">${words}</p>`)
-    expect(visible(html)).toEqual(['History', STATS_WORDS.unreadable, STATS_WORDS.unreadable])
-    expect(readable(html)).toEqual(['History', STATS_WORDS.unreadable])
+  it("can't read: only the title and the line, right under it; no filter, no numbers, no box (R4: H1)", () => {
+    const html = render(false, unreadable, '', <p>the line</p>)
+    expect(html).toContain('</header><p>the line</p></div>')
+    expect(visible(html)).toEqual(['History', 'the line'])
+    expect(readable(html)).toEqual(['History', 'the line'])
+    expect(html).not.toContain('page-notice')
     expect(html).not.toContain('the-filter')
     expect(html).not.toContain('stats-totals')
     expect(html).not.toContain('the-heat-map')
@@ -297,6 +300,14 @@ describe('the page in each state (D-128, D-134)', () => {
     expect(html).toContain('the-filter')
     expect(html).toContain('the-heat-map')
     expect(visible(html)).toEqual(expect.arrayContaining(['0m', '0 days', '—', '0']))
+  })
+
+  it('with something wrong the line is above the numbers, and takes the place of the empty line: never two (R4: H1, spec 6.10)', () => {
+    const line = <p>the line</p>
+    const empty = render(false, shownView([]), '', line)
+    expect(empty).toContain('</header><p>the line</p></div><section class="stats-totals"')
+    expect(empty).not.toContain('stats-empty')
+    expect(render(false, shownView(), '', line)).toContain('</header><p>the line</p></div><section class="stats-totals"')
   })
 
   it('ready: the filter, the totals, the chart and the streak list, and no empty line', () => {

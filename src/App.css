@@ -78,9 +78,8 @@
 }
 
 /*
- * A page's boxed notice that it can't do its work in this tab right now:
- * the Tags page above its last list read (D-106, D-110), and the Stats page
- * in place of its numbers (D-128, D-134).
+ * A page's boxed notice that it can't do its work in this tab right now: the
+ * Tags page above its last list read (D-106, D-110), until slice R8.
  */
 .page-notice {
   padding: var(--space-3) 14px;

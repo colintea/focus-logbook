@@ -1,0 +1,41 @@
+/*
+ * The message in the card's place (handoff 4.15; D-163): the words at the
+ * left and the button at the right, or under them where there isn't room for
+ * both. Sizes follow the prototype; colors come from tokens only.
+ */
+
+/* Both classes, to win over the card's own padding (TimerPage.css). */
+.card.message-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+  padding: 24px 20px;
+}
+
+.message-card-words {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.message-card-title {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+.message-card-detail {
+  margin-top: 5px;
+  color: var(--color-text-secondary);
+}
+
+.message-card-button {
+  min-height: var(--size-hit);
+  padding: 0 20px;
+  border: none;
+  border-radius: 9px;
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}

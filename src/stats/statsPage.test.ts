@@ -45,10 +45,19 @@ function on(date: string, focused: number, options: { hour?: number; tagId?: str
 const textsOf = (result: ReturnType<typeof shown>) => Object.fromEntries(result.totals.map((total) => [total.key, total.text]))
 
 describe('Stats page states (D-128, D-134)', () => {
-  it('unreadable: sessions that can\'t be read show only the notice, no numbers and no filter', () => {
+  it('unreadable: sessions that can\'t be read give no numbers and no filter', () => {
     const result = view({ sessions: null })
 
-    expect(result).toEqual({ state: 'unreadable', message: "Stats can't be shown in this tab right now." })
+    // The words are the line's, in src/shell/troubleLine.ts (R4).
+    expect(result).toEqual({ state: 'unreadable' })
+  })
+
+  it('a tag’s page keeps to its tag when no list of tags was ever read, where the filter would go back to All tags (R4: H2)', () => {
+    const sessions = [on(TODAY, minutes(25)), on(TODAY, minutes(40), { hour: 17, tagId: AZ_104.id })]
+    const unread = { sessions, filter: azFilter, tags: null, lastReadTags: null }
+    expect(textsOf(shown({ ...unread, onTagPage: true })).today).toBe('40m')
+    expect(textsOf(shown(unread)).today).toBe('1h 5m')
+    expect(textsOf(shown({ ...unread, lastReadTags: [AZ_104], onTagPage: true })).today).toBe('40m')
   })
 
   it('empty: no sessions at all shows every number at zero, "—" for the rate, and the line under the title', () => {
@@ -324,7 +333,6 @@ describe('the words (D-69)', () => {
   it('keeps every word the page shows in STATS_WORDS', () => {
     expect(STATS_WORDS).toMatchObject({
       title: 'History',
-      unreadable: "Stats can't be shown in this tab right now.",
       empty: 'Your stats fill in as you finish focus sessions of 15 minutes or more.',
       tagsUnreadable: "Tags can't be read in this tab right now.",
       findTag: 'Find a tag',

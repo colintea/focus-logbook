@@ -341,7 +341,17 @@ export function TagPicker({ ref, pill, tooltip, picker, onOpen, onEvent }: TagPi
         )}
       </button>
       {picker !== null && (
-        <PickerPanel ids={TIMER_PICKER_IDS} words={TIMER_PICKER_WORDS} timerControl view={picker} onEvent={onEvent} root={panel} field={field} />
+        <PickerPanel
+          ids={TIMER_PICKER_IDS}
+          words={TIMER_PICKER_WORDS}
+          // While the tags can't be read, one line in the prototype's list (D-176). The list itself keeps its old look until slice R8.
+          className={picker.unreadable ? 'tag-picker-one-line' : undefined}
+          timerControl
+          view={picker}
+          onEvent={onEvent}
+          root={panel}
+          field={field}
+        />
       )}
     </>
   )

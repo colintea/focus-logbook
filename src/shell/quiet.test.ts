@@ -18,6 +18,12 @@ describe('the parts that fade, in quiet.css', () => {
     ])
   })
 
+  it('the line about trouble has no rule here at all, and none of its own that fades it (R4: S4)', () => {
+    expect(css).not.toContain('trouble')
+    const own = readFileSync(new URL('./TroubleRow.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(own).not.toMatch(/opacity|--quiet|transition/)
+  })
+
   it('the sidebar only beside the page: as a panel over it, it never fades, and keeps its own transition (G5, G6)', () => {
     // The same width as panel.ts, the other way round.
     const [outside, inside] = css.split('@media (width >= 796px)')

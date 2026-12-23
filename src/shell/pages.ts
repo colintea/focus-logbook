@@ -68,9 +68,14 @@ export type ShownPage =
   | { readonly kind: 'today' | 'history' | 'settings' | 'tags' | 'nothing_here' }
   /** A tag in use, or while the tags can't be read (`readable` false) the name last read, else "Tag". */
   | { readonly kind: 'tag'; readonly tagId: string; readonly name: string; readonly readable: boolean }
-  /** A tag's address while the tags are still being read: only the frame shows. */
+  /** A tag's address while the tags are still being read: only the frame shows, and after half a second the line that says so (spec 6.10). */
   | { readonly kind: 'waiting' }
   | { readonly kind: 'moved'; readonly to: string }
+
+/** The tags are being read for the first time: the database opens, or their first read is under way. */
+export function tagsAreLoading(log: Pick<SessionLogSnapshot, 'status' | 'tagsPending'>): boolean {
+  return log.status === 'opening' || (log.status === 'ready' && log.tagsPending)
+}
 
 /** The page an address shows, with the tags as the session log has them now. */
 export function pageAt(address: Address, log: Pick<SessionLogSnapshot, 'status' | 'tags' | 'lastReadTags' | 'tagsPending'>): ShownPage {
@@ -86,7 +91,7 @@ export function pageAt(address: Address, log: Pick<SessionLogSnapshot, 'status' 
     const name = nameIn(log.tags)
     return name === undefined ? { kind: 'nothing_here' } : { kind: 'tag', tagId, name, readable: true }
   }
-  if (log.status === 'opening' || (log.status === 'ready' && log.tagsPending)) {
+  if (tagsAreLoading(log)) {
     return { kind: 'waiting' }
   }
   return { kind: 'tag', tagId, name: nameIn(log.lastReadTags) ?? PAGE_WORDS.unknownTag, readable: false }

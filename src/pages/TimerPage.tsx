@@ -1,16 +1,19 @@
 import { type ChangeEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { focusIsLost, pageTitleElement } from '../components/focus.ts'
 import { TodayIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PopoverDialog } from '../components/PopoverDialog.tsx'
 import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { usePopOut } from '../popout/usePopOut.ts'
 import { AROUND_CARD_WORDS, aroundCard, type CardLine } from '../shell/aroundCard.ts'
+import { cardMessage } from '../shell/cardMessage.ts'
 import { PAGE_WORDS } from '../shell/pages.ts'
+import { NOTHING_SLOW, type SlowLoading } from '../shell/troubleLine.ts'
+import { TroubleRow } from '../shell/TroubleRow.tsx'
 import { type FinishedFrom, type FinishedList as FinishedListView, finishedList, rowDropped } from '../stats/finished.ts'
 import { headerTotal } from '../stats/today.ts'
-import { SPINNER_AFTER_MS, STORAGE_WORDS, type TimerPagePhase, timerPagePhase } from '../storage/sessionLog.ts'
+import { timerPagePhase } from '../storage/sessionLog.ts'
 import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
-import { TAB_WORDS } from '../tabs/tabCoordinator.ts'
 import { type DotState, dotStates, formatClock, modeName, progressLabel, sessionLabel, timerControls, upNext } from '../timer/display.ts'
 import {
   currentPresetEditor,
@@ -58,6 +61,7 @@ import {
 import { useTimer } from '../timer/useTimer.ts'
 import { typedTaskName } from '../timer/validation.ts'
 import { FinishedList } from './FinishedList.tsx'
+import { MessageCard } from './MessageCard.tsx'
 import { PresetRow, type PresetRowHandle } from './PresetRow.tsx'
 import { TagPicker, type TagPickerHandle } from './TagPicker.tsx'
 import './TimerPage.css'
@@ -154,13 +158,14 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
 
   // Taken over with Use here, whose button has now left the page: focus goes
   // to Start/Pause, so the next Space starts or pauses, as after a step (D-77).
-  // Focus the user has moved elsewhere since is left alone.
+  // It is nowhere, or on the page's title since the other tab didn't answer
+  // (D-176). Focus the user has moved elsewhere since is left alone.
   useEffect(() => {
     if (!focusOnShowRef.current) {
       return
     }
     focusOnShowRef.current = false
-    if (document.activeElement === null || document.activeElement === document.body) {
+    if (focusIsLost() || document.activeElement === pageTitleElement()) {
       primaryButton.current?.focus()
     }
   }, [focusOnShowRef])
@@ -434,7 +439,7 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
       // Only the pop-out asks before it discards (D-149).
       promptOpen: false,
       presetEditorOpen: currentPresetEditor(latestPresetEditor.current, stateNow) !== null,
-      tagPickerOpen: currentTagPicker(latestTagPicker.current, tagContextNow()) !== null,
+      tagPickerOpen: currentTagPicker(latestTagPicker.current, tagContextNow()) === null ? false : latestTags.current === null ? 'one_line' : true,
       // As the session log has it now: another tab's change applies at once, with no reload (D-114, D-115).
       shortcutsOn: settingsInEffect(storageSnapshot()).keyboardShortcuts,
       view: now,
@@ -444,6 +449,9 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
     }
     if (result.event?.type === 'open_tag_picker') {
       openTagPicker()
+    } else if (result.event?.type === 'close_tag_picker') {
+      // As Esc: focus goes back to the pill.
+      dispatchTag({ type: 'close', how: 'escape' })
     } else if (result.event !== null) {
       dispatch(result.event)
     }
@@ -634,38 +642,6 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
   )
 }
 
-/** True once `active` has stayed true for `delayMs`, and false again as soon as it isn't. */
-function useShownAfter(active: boolean, delayMs: number): boolean {
-  const [elapsed, setElapsed] = useState(false)
-  useEffect(() => {
-    if (!active) {
-      return undefined
-    }
-    const timeout = window.setTimeout(() => setElapsed(true), delayMs)
-    return () => {
-      window.clearTimeout(timeout)
-      setElapsed(false)
-    }
-  }, [active, delayMs])
-  return active && elapsed
-}
-
-/** The words a phase announces in the page's status region, if any. */
-function phaseNotice(phase: TimerPagePhase, details: { noAnswer: boolean; spinner: boolean }): string | null {
-  switch (phase) {
-    case 'ready':
-      return null
-    case 'upgrading':
-      return STORAGE_WORDS.upgradeBlocked
-    case 'out_of_date':
-      return TAB_WORDS.outOfDate
-    case 'elsewhere':
-      return details.noAnswer ? TAB_WORDS.noAnswer : null
-    case 'loading':
-      return details.spinner ? STORAGE_WORDS.loading : null
-  }
-}
-
 /**
  * The Finished list for what it is made from now (null: nothing), which also
  * knows what the list was before, so a row that joins can drop in. It follows
@@ -698,19 +674,23 @@ function QuietLine({ line }: { readonly line: CardLine }) {
   )
 }
 
+export interface TimerPageProps {
+  /** What has been loading for more than half a second (Shell.tsx). */
+  readonly slow?: SlowLoading
+}
+
 /**
- * The Today page (spec 3.2, 6.2; handoff 4.2, 4.5, 4.13): the day's total
- * beside the title, the session on its card, one line under it when there is
- * something to say, and the day's finished sessions. The card shows only while
- * this tab runs the timer, and only once the saved timer has been read (D-88);
- * until then the page shows nothing under its title, or a spinner if reading
- * takes longer than 300 ms. In the card's place the page says when a database
- * upgrade waits for an older tab (D-88), or that another tab runs the timer,
- * with Use here (D-81). Which of these it is comes from the session log
- * (src/storage), as does the total (D-82); the line and what waits for the card
- * come from aroundCard.ts, and the list from finished.ts.
+ * The Today page (spec 3.2, 6.2; handoff 4.2, 4.5, 4.13, 4.15): the day's
+ * total beside the title, the session on its card, one line under it when
+ * there is something to say, and the day's finished sessions. The card shows
+ * only while this tab runs the timer, and only once the saved timer has been
+ * read (D-88); in a tab that doesn't run it, a message takes its place (D-81,
+ * D-95, D-163). Which of these it is comes from the session log (src/storage),
+ * as does the total (D-82); the message comes from cardMessage.ts, the line
+ * and what waits for the card from aroundCard.ts, and the list from
+ * finished.ts. The shell reads the message and the line out.
  */
-export function TimerPage() {
+export function TimerPage({ slow = NOTHING_SLOW }: TimerPageProps) {
   const { snapshot } = useTimer()
   const { view, announcement, announcementCount, loaded } = snapshot
   const storage = useSessionLog()
@@ -720,77 +700,19 @@ export function TimerPage() {
   const ready = phase === 'ready'
   // Each announcement once, even in the same words as the last (D-107).
   const spoken = useStatusRegion(ready ? announcement : '', announcementCount)
-  const spinner = useShownAfter(phase === 'loading', SPINNER_AFTER_MS)
-  // Use here was pressed, so focus follows into the timer when it arrives.
+  // Use here was pressed, or left the page with focus on it, so focus follows into the timer when it arrives.
   const focusOnShowRef = useRef(false)
 
-  const { message, line, sessions, cardShown } = aroundCard(storage, phase)
+  const { trouble, line, sessions, totalShown, cardShown } = aroundCard(storage, phase, slow)
   // Start times as the browser writes them (D-175).
   const { list, onDropped } = useFinishedList(sessions === null ? null : { sessions, today: view.today, tags, lastReadTags, locale: undefined })
-  const noAnswer = phase === 'elsewhere' && storage.tab === 'no_answer'
-  const notice = phaseNotice(phase, { noAnswer, spinner })
+  const message = cardMessage(phase, storage.tab)
+  const total = totalShown ? headerTotal(storage.todaySeconds) : null
 
-  let main: ReactNode
-  switch (phase) {
-    case 'ready':
-      main = <TimerScreen focusOnShowRef={focusOnShowRef} />
-      break
-    case 'elsewhere':
-      main = (
-        <div className="timer-main">
-          <div className="timer-notice">
-            <p className="timer-notice-title">{TAB_WORDS.elsewhere}</p>
-            {/* Read out from the status region below when it appears. */}
-            {noAnswer && (
-              <p className="timer-notice-detail" aria-hidden="true">
-                {TAB_WORDS.noAnswer}
-              </p>
-            )}
-            <button
-              type="button"
-              className="timer-button timer-primary"
-              onClick={() => {
-                focusOnShowRef.current = true
-                askForTimer()
-              }}
-            >
-              {TAB_WORDS.useHere}
-            </button>
-          </div>
-        </div>
-      )
-      break
-    case 'out_of_date':
-      // A newer version runs in another tab: this one never takes the timer, and reloads only when asked (D-95).
-      main = (
-        <div className="timer-main">
-          <div className="timer-notice">
-            {/* Read out from the status region below when it appears. */}
-            <p className="timer-notice-title" aria-hidden="true">
-              {TAB_WORDS.outOfDate}
-            </p>
-            <button type="button" className="timer-button timer-primary" onClick={() => window.location.reload()}>
-              {TAB_WORDS.reloadTab}
-            </button>
-          </div>
-        </div>
-      )
-      break
-    case 'upgrading':
-      main = (
-        <div className="timer-main">
-          <p className="timer-notice-title" aria-hidden="true">
-            {STORAGE_WORDS.upgradeBlocked}
-          </p>
-        </div>
-      )
-      break
-    case 'loading':
-      main = <div className="timer-main">{spinner && <span className="timer-spinner" aria-hidden="true" />}</div>
-      break
+  function onUseHere(): void {
+    focusOnShowRef.current = true
+    askForTimer()
   }
-
-  const total = headerTotal(storage.todaySeconds)
 
   return (
     <section className="timer" data-mode={ready ? view.mode : 'focus'} aria-labelledby="timer-heading">
@@ -804,14 +726,10 @@ export function TimerPage() {
         )}
       </PageHeader>
 
-      {main}
+      {ready && <TimerScreen focusOnShowRef={focusOnShowRef} />}
+      {message !== null && <MessageCard message={message} onUseHere={onUseHere} focusOnShowRef={focusOnShowRef} />}
 
-      {/* A session that isn't saved (D-85), a timer that couldn't be restored (D-87), or a tab that isn't saving. Screen readers get it from the status region below, once. */}
-      {message !== null && (
-        <p className="timer-message" aria-hidden="true">
-          {message}
-        </p>
-      )}
+      <TroubleRow line={trouble} />
       {line !== null && <QuietLine line={line} />}
       {cardShown && list !== null && list.rows.length > 0 && <FinishedList list={list} onDropped={onDropped} />}
 
@@ -819,12 +737,6 @@ export function TimerPage() {
       {/* Changes of state only: session ended, break started, paused (spec 6.3), a preset switched (D-99), a tag chosen (D-107). */}
       <p className="visually-hidden" role="status">
         {spoken}
-      </p>
-      <p className="visually-hidden" role="status">
-        {message ?? ''}
-      </p>
-      <p className="visually-hidden" role="status">
-        {notice ?? ''}
       </p>
     </section>
   )

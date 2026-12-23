@@ -100,7 +100,7 @@ describe('the words of the pill and the picker (D-101, D-106, D-107)', () => {
       list: 'Tags',
       noTag: 'No tag',
       current: 'current',
-      unreadable: "Tags can't be changed in this tab right now.",
+      unreadable: "Tags can't be changed right now.",
     })
     expect(chosenAnnouncement('AZ-104 study')).toBe('AZ-104 study chosen')
     expect(chosenAnnouncement(null)).toBe('No tag chosen')
@@ -439,7 +439,7 @@ describe('creating a tag (D-105, D-107)', () => {
 describe('while the tags can’t be read (D-106)', () => {
   const unreadable = context({ tags: null, chosen: AZ_104.id })
 
-  it('the picker opens with only "Tags can’t be changed in this tab right now.": no field, no rows, focus on the picker', () => {
+  it('the picker opens with only "Tags can’t be changed right now.": no field, no rows, focus on the picker', () => {
     const opened = lastStep(unreadable, OPEN)
     expect(opened.focus).toBe('picker')
     expect(opened.picker).toMatchObject({ readable: false })

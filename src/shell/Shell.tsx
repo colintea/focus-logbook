@@ -1,36 +1,49 @@
 import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router'
+import { focusIsLost } from '../components/focus.ts'
+import { useShownAfter } from '../components/useShownAfter.ts'
 import { NothingHerePage } from '../pages/NothingHerePage.tsx'
 import { SettingsPage } from '../pages/SettingsPage.tsx'
 import { StatsPage } from '../pages/StatsPage.tsx'
 import { TagsPage } from '../pages/TagsPage.tsx'
 import { TimerPage } from '../pages/TimerPage.tsx'
 import { usePopOut } from '../popout/usePopOut.ts'
-import { timerPagePhase } from '../storage/sessionLog.ts'
+import { statsPageLoading } from '../stats/statsPage.ts'
+import { type SessionLogSnapshot, type TimerPagePhase, timerPagePhase } from '../storage/sessionLog.ts'
 import { useSessionLog } from '../storage/useSessionLog.ts'
 import { useFollowDeviceTheme } from '../theme/useTheme.ts'
 import { isUndoKey } from '../timer/shortcuts.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { isQuiet } from './aroundCard.ts'
+import { cardMessage, spokenCardMessage } from './cardMessage.ts'
 import { MessageBar } from './MessageBar.tsx'
-import { addressOf, browserTitle, pageAt, type ShownPage } from './pages.ts'
+import { addressOf, browserTitle, pageAt, type ShownPage, tagsAreLoading } from './pages.ts'
 import { NARROW_QUERY, type Panel, PANEL_AT_REST, type PanelEvent, panelKey, panelStep } from './panel.ts'
 import { Sidebar } from './Sidebar.tsx'
 import { runningClock, SHELL_WORDS, sidebarView } from './sidebarView.ts'
 import { TopBar } from './TopBar.tsx'
+import { asksBeforeClosing, LOADING_LINE_AFTER_MS, type SlowLoading, type TroubleLine, troubleLine } from './troubleLine.ts'
+import { TroubleRow } from './TroubleRow.tsx'
 import { useMessage } from './useMessage.ts'
 import './Shell.css'
 import './quiet.css'
 
-/** The page itself. Nothing while a tag's address waits for the tags, or while an old address moves on. */
-function PageContent({ page }: { readonly page: ShownPage }): ReactNode {
+interface PageContentProps {
+  readonly page: ShownPage
+  readonly slow: SlowLoading
+  /** The page's line about trouble, or null. Today works out its own, with what else is around the card (aroundCard.ts). */
+  readonly trouble: TroubleLine | null
+}
+
+/** The page itself. While a tag's address waits for the tags, at most the line that says so; nothing while an old address moves on. */
+function PageContent({ page, slow, trouble }: PageContentProps): ReactNode {
   switch (page.kind) {
     case 'today':
-      return <TimerPage />
+      return <TimerPage slow={slow} />
     case 'history':
-      return <StatsPage />
+      return <StatsPage trouble={trouble} />
     case 'tag':
-      return <StatsPage tag={page} />
+      return <StatsPage tag={page} trouble={trouble} />
     case 'settings':
       return <SettingsPage />
     case 'tags':
@@ -38,15 +51,42 @@ function PageContent({ page }: { readonly page: ShownPage }): ReactNode {
     case 'nothing_here':
       return <NothingHerePage />
     case 'waiting':
-      return null
+      return trouble === null ? null : (
+        <div className="app-waiting">
+          <TroubleRow line={trouble} />
+        </div>
+      )
     case 'moved':
       return <Navigate to={page.to} replace />
   }
 }
 
-/** Nothing has keyboard focus: what had it has left the page. */
-function focusIsLost(): boolean {
-  return document.activeElement === null || document.activeElement === document.body
+/**
+ * What has been loading for more than half a second (spec 6.10). Counted here
+ * rather than on a page, so it goes from when the loading starts, whichever
+ * page opens meanwhile (D-176).
+ */
+function useSlowLoading(log: SessionLogSnapshot, phase: TimerPagePhase): SlowLoading {
+  return {
+    timer: useShownAfter(phase === 'loading', LOADING_LINE_AFTER_MS),
+    sessions: useShownAfter(statsPageLoading(log), LOADING_LINE_AFTER_MS),
+    tags: useShownAfter(tagsAreLoading(log), LOADING_LINE_AFTER_MS),
+  }
+}
+
+/**
+ * While something is unsaved in an out-of-date tab that has the timer,
+ * closing or reloading it asks first, in the browser's own words (D-170).
+ */
+function useAskBeforeClosing(asks: boolean): void {
+  useEffect(() => {
+    if (!asks) {
+      return undefined
+    }
+    const onBeforeUnload = (event: BeforeUnloadEvent): void => event.preventDefault()
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [asks])
 }
 
 /** On screen, so focus can stay on it. The sidebar and the buttons at the top left each go in one of the two layouts. */
@@ -65,7 +105,9 @@ function currentLink(sidebar: HTMLElement | null): HTMLElement | null {
  * bottom. Which page an address shows comes from pages.ts, what the sidebar
  * shows from sidebarView.ts, the panel's rules from panel.ts and the
  * message's from message.ts (D-69); this component renders them, names the
- * browser tab, and moves keyboard focus.
+ * browser tab, and moves keyboard focus. It also reads out the message on the
+ * card (cardMessage.ts) and the line about trouble (troubleLine.ts), whose
+ * words the pages show: its status regions are there before any page is.
  *
  * In a narrow window the sidebar is a panel over the page. While it is open,
  * the page is inert: nothing in it can be clicked, focused or read. The
@@ -82,6 +124,10 @@ export function Shell() {
   const page = pageAt(addressOf(pathname), log)
   const phase = timerPagePhase(log, snapshot.loaded)
   const clock = runningClock(phase, snapshot.view)
+  const slow = useSlowLoading(log, phase)
+  const trouble = troubleLine(log, page.kind, phase, slow)
+  const onCard = page.kind === 'today' ? cardMessage(phase, log.tab) : null
+  useAskBeforeClosing(asksBeforeClosing(log, phase))
 
   const [panel, setPanel] = useState<Panel>(PANEL_AT_REST)
   const dispatch = (event: PanelEvent): void => setPanel((last) => panelStep(last, event))
@@ -232,6 +278,13 @@ export function Shell() {
   return (
     // While the clock runs on Today, everything but the card goes quiet (quiet.css).
     <div className="app" data-quiet={isQuiet(page, phase, snapshot.view)}>
+      {/* First, and outside the page, which is inert behind the open panel. Each message is read out when it appears and when it changes. */}
+      <p className="visually-hidden" role="status">
+        {onCard === null ? '' : spokenCardMessage(onCard)}
+      </p>
+      <p className="visually-hidden" role="status">
+        {trouble?.text ?? ''}
+      </p>
       {/* The dimmed page behind the panel: a click on it closes the panel and does nothing else. Not a Tab stop; Esc is the keyboard's way. */}
       <button type="button" tabIndex={-1} className="sidebar-veil" aria-label={SHELL_WORDS.closeSidebar} data-open={panel.open} onClick={() => dispatch({ type: 'close' })} />
       <Sidebar view={sidebarView(page, clock, log)} open={panel.open} root={sidebar} onPick={() => dispatch({ type: 'close' })} />
@@ -247,7 +300,7 @@ export function Shell() {
         <main ref={main} className="app-page-area">
           {/* Keyed by its address, so each page is new: it starts at rest and fades in. */}
           <div key={pathname} className="app-page">
-            <PageContent page={page} />
+            <PageContent page={page} slow={slow} trouble={trouble} />
           </div>
         </main>
       </div>

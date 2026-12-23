@@ -1,0 +1,39 @@
+/*
+ * The one line about trouble (handoff 4.13; D-162, D-176), in line with the
+ * page's text: 8 px under a page's title, 16 px under the card on Today
+ * (TimerPage.css). Sizes follow the prototype; colors come from tokens only.
+ * It never goes quiet (quiet.css).
+ */
+.trouble {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+  margin-top: var(--space-2);
+  color: var(--color-text-secondary);
+}
+
+/* One line of words makes 45 px. */
+.trouble-words {
+  margin-right: 6px;
+  padding: var(--space-3) 0;
+}
+
+/* Its words start 10 px after the text, or under the text's start on a row of their own. */
+.trouble-button {
+  min-height: var(--size-hit);
+  margin: 0 -6px 0 -12px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--color-accent);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .trouble-button:hover {
+    background-color: var(--color-hover);
+  }
+}

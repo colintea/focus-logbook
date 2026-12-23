@@ -21,8 +21,6 @@ import { formatTotal, spokenTotal } from './today.ts'
 /** Every word of the Stats page (D-128, D-130, D-131, D-134), which is called History now (handoff 4.6). */
 export const STATS_WORDS = {
   title: 'History',
-  /** Only this shows, under the title, while the sessions can't be read (D-128, D-134). */
-  unreadable: "Stats can't be shown in this tab right now.",
   /** Under the title while there are no sessions at all, whatever the filter (D-134). */
   empty: 'Your stats fill in as you finish focus sessions of 15 minutes or more.',
   // The tag filter (D-130).
@@ -308,12 +306,12 @@ interface ShownStats {
 }
 
 /**
- * - `unreadable`: the sessions can't be read; only the title and STATS_WORDS.unreadable show (D-128, D-134).
+ * - `unreadable`: the sessions can't be read: only the title shows, and the line that says why (src/shell/troubleLine.ts).
  * - `empty`: no sessions at all, whatever the filter: every number at zero ("—" for the rate), and STATS_WORDS.empty under the title.
  * - `ready`: the page.
  */
 export type StatsPageView =
-  | { readonly state: 'unreadable'; readonly message: string }
+  | { readonly state: 'unreadable' }
   | ({ readonly state: 'empty'; readonly message: string } & ShownStats)
   | ({ readonly state: 'ready'; readonly message: null } & ShownStats)
 
@@ -324,6 +322,8 @@ export interface StatsPageInput {
   readonly today: string
   /** The filter the page holds; each visit starts at All tags (D-125). */
   readonly filter: TagFilter
+  /** On a tag's page the filter is that tag, whether or not the tags could ever be read (D-176). */
+  readonly onTagPage?: boolean
   /** The tags in use, A–Z (D-102), or null while they can't be read. */
   readonly tags: readonly Tag[] | null
   /** The last list of tags in use read, for display only (D-106), or null if none was. */
@@ -407,11 +407,12 @@ function shownStats(sessions: readonly SessionRecord[], today: string, filter: F
  * and those whose tag isn't in use, judged by the tags in use, or while they
  * can't be read by the last list read (D-106).
  */
-export function statsPageView({ sessions, today, filter, tags, lastReadTags }: StatsPageInput): StatsPageView {
+export function statsPageView({ sessions, today, filter, onTagPage = false, tags, lastReadTags }: StatsPageInput): StatsPageView {
   if (sessions === null) {
-    return { state: 'unreadable', message: STATS_WORDS.unreadable }
+    return { state: 'unreadable' }
   }
-  const view = filterView(filter, tags, lastReadTags)
+  const shownFilter = filterView(filter, tags, lastReadTags)
+  const view = onTagPage ? { ...shownFilter, filter } : shownFilter
   const tagIds = new Set((tagsShown(tags, lastReadTags) ?? []).map((tag) => tag.id))
   const stats = shownStats(sessions, today, view, tagIds)
   return sessions.length === 0 ? { state: 'empty', message: STATS_WORDS.empty, ...stats } : { state: 'ready', message: null, ...stats }

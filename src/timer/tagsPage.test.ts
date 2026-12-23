@@ -113,7 +113,7 @@ describe('the words (spec 6.6, D-110)', () => {
       rename: 'Rename',
       delete: 'Delete',
       empty: 'No tags yet. Add one here, or from the tag pill below the timer.',
-      unreadable: "Tags can't be changed in this tab right now.",
+      unreadable: "Tags can't be changed right now.",
       currentSession: 'The current session will be saved without a tag.',
     })
   })

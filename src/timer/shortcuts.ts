@@ -13,8 +13,8 @@ import { timerControls } from './display.ts'
 import type { ScreenEvent } from './timerScreen.ts'
 import type { TimerView } from './timer.ts'
 
-/** What a shortcut does: a timer screen event, or T opening the tag picker (D-101). */
-export type ShortcutEvent = ScreenEvent | { readonly type: 'open_tag_picker' }
+/** What a shortcut does: a timer screen event, or T opening the tag picker (D-101), or closing it while it is only one line (D-176). */
+export type ShortcutEvent = ScreenEvent | { readonly type: 'open_tag_picker' } | { readonly type: 'close_tag_picker' }
 
 /**
  * What has keyboard focus, as far as shortcuts care: a field that takes
@@ -85,8 +85,12 @@ export interface ShortcutContext {
   readonly promptOpen: boolean
   /** The preset editor, or its delete confirmation, is open (D-99). Its own keys (Enter, Esc, Tab) are handled by the editor. */
   readonly presetEditorOpen: boolean
-  /** The tag picker is open (D-101). Its own keys (Up, Down, Enter, Esc, Tab) are handled by the picker. */
-  readonly tagPickerOpen: boolean
+  /**
+   * The tag picker is open (D-101). Its own keys (Up, Down, Enter, Esc, Tab)
+   * are handled by the picker. 'one_line' while the tags can't be read: with
+   * no field to type in, T closes it again (D-176).
+   */
+  readonly tagPickerOpen: boolean | 'one_line'
   /**
    * The Keyboard shortcuts setting (D-76, D-115). Off, Space, E, S and T do
    * nothing, Space on a greyed-out control included, and none of them is
@@ -114,8 +118,9 @@ const IGNORED: ShortcutResult = Object.freeze({ event: null, preventDefault: fal
  * What a key press does on the Timer page (D-75). Ignored while typing in a
  * field, with Ctrl, Cmd or Alt held (browser shortcuts keep working), on key
  * auto-repeat, while the edit popover, the preset editor or the tag picker is
- * open (D-78, D-99, D-101: S on their buttons does nothing), and while the
- * discard prompt is open, where Esc means Keep going. A key that does nothing
+ * open (D-78, D-99, D-101: S on their buttons does nothing), all but T while
+ * the picker is only one line (D-176), and while the discard prompt is open,
+ * where Esc means Keep going. A key that does nothing
  * in the current state is ignored: T during a break, say (D-101).
  *
  * Space on a focused button is left to the browser, which presses that
@@ -140,7 +145,11 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
   }
   // Off, a key that isn't handled is left to the browser (D-115).
   const ignored: ShortcutResult = isSpace && context.shortcutsOn ? { event: null, preventDefault: true } : IGNORED
-  if (context.editOpen || context.presetEditorOpen || context.tagPickerOpen) {
+  const letter = press.key.toLowerCase()
+  if (context.tagPickerOpen === 'one_line' && letter === 't' && context.shortcutsOn && !press.repeat) {
+    return { event: { type: 'close_tag_picker' }, preventDefault: true }
+  }
+  if (context.editOpen || context.presetEditorOpen || context.tagPickerOpen !== false) {
     return ignored
   }
   if (context.promptOpen) {
@@ -150,7 +159,6 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
     return ignored
   }
   const { primary, secondary } = timerControls(context.view)
-  const letter = press.key.toLowerCase()
   let event: ShortcutEvent | null = null
   if (isSpace) {
     event = { type: 'act', action: primary.action }

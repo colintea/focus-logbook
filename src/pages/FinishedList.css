@@ -9,11 +9,6 @@
   margin-top: 34px;
 }
 
-/* After a line about trouble (TimerPage.css): 12 px more, as under that line in the prototype. */
-.timer-message + .finished {
-  margin-top: 46px;
-}
-
 /* 30 px with its hairline. */
 .finished-heading {
   margin-bottom: 6px;
