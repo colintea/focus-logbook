@@ -217,7 +217,7 @@ export type Unsaved =
   /** This tab has stopped saving (stepped aside, or closed by the browser), so it never will be. */
   | 'stopped'
 
-/** A focus session that ended by itself after an hour on pause (D-06, D-176). */
+/** A focus session that ended by itself after an hour on pause (D-13, D-176). */
 export interface PauseEnd {
   readonly focusedSeconds: number
   /** It had 15 minutes, and it is saved; false when it was thrown away. */
@@ -691,7 +691,7 @@ interface ReceivedTimer {
 /** A tag rule (tags.ts), given every checked tag stored and the current time. */
 type TagRule = (tags: readonly Tag[], now: number) => TagChange
 
-/** What to say of a run that ended, if it was a focus session that ran out of its hour on pause (D-06, D-176); null for any other end. */
+/** What to say of a run that ended, if it was a focus session that ran out of its hour on pause (D-13, D-176); null for any other end. */
 function pauseEndOf(end: RunEnd | null): { readonly shown: PauseEnd; readonly record: SessionRecord | null } | null {
   const ended = end?.ended
   if (ended?.type === 'focus_saved' && ended.record.outcome === 'auto_ended') {
@@ -1056,7 +1056,9 @@ export function createSessionLog({
   /**
    * The database is open again. If the browser had closed it, it may be a new,
    * empty one, so the timer, every preset and the tag on the card are saved
-   * again (D-176). The line about saving stays until a save has worked.
+   * again (D-176). The line about saving stays until a save has worked, or
+   * until it is known that nothing is left to save (catchUp): a session may
+   * have ended in a saved timer that still has to be read.
    */
   function openedAgain(): void {
     const { loaded, state } = timer.getSnapshot()
@@ -1068,7 +1070,7 @@ export function createSessionLog({
       steps += 1
     }
     lostByBrowser = false
-    saveFailed = loaded && steps !== savedSteps
+    saveFailed = loaded && (steps !== savedSteps || (savedTimerUnread && firstStart === null))
     sessionRefused = pending.length > 0
     update({ status: 'ready', sessionsPending: true, ...savingNow('ready') })
   }
@@ -1081,6 +1083,11 @@ export function createSessionLog({
     }
     if (timer.getSnapshot().loaded) {
       await readWhatWasMissed(target, thisRun)
+      if (steps === savedSteps) {
+        // Nothing is left to save: a letter typed on the card before the saved timer came onto it went with that card.
+        saveFailed = false
+        update(savingNow())
+      }
       await saveStep()
       if (snapshot.notificationsAsked === null) {
         const asked = await readNotificationsAsked(target)

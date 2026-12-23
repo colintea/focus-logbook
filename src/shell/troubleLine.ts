@@ -49,6 +49,24 @@ export const ACTION_WORDS: { readonly [A in TroubleAction]: string } = {
   try_again: STORAGE_WORDS.tryAgain,
 }
 
+/** A line as it shows: its words, and those on its button, or null without one. */
+export interface ShownLine {
+  readonly words: string
+  readonly button: string | null
+}
+
+/**
+ * How a line shows. Once Reload tab was pressed in the tab with the timer,
+ * the whole line says "Reloading", with no button: its next page takes a
+ * moment to carry on (D-176). A tab without the timer just reloads.
+ */
+export function shownLine({ text, action }: TroubleLine, reloading: boolean): ShownLine {
+  if (reloading && text === STORAGE_WORDS.carriesOn) {
+    return { words: TAB_WORDS.reloading, button: null }
+  }
+  return { words: text, button: action === null ? null : ACTION_WORDS[action] }
+}
+
 /** What the lines read from the session log. */
 export type TroubleLog = Pick<
   SessionLogSnapshot,

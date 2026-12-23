@@ -11,9 +11,10 @@ import { POMODORO_ID } from '../timer/defaults.ts'
 import type { Preset } from '../timer/presets.ts'
 import { type SavedTimer, toSavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
+import { NOTHING_SLOW, troubleLine } from '../shell/troubleLine.ts'
 import type { HandedOver } from '../tabs/tabCoordinator.ts'
 import { DB_NAME, DB_VERSION, openLogbook, TIMER_KEY } from './db.ts'
-import { savingTrouble, TRY_SHOWN_MS } from './sessionLog.ts'
+import { savingTrouble, STORAGE_WORDS, timerPagePhase, TRY_SHOWN_MS } from './sessionLog.ts'
 
 // Spec 6.10 and 14, "Try again", "The saved timer can't be read" and "The tab
 // running the timer goes out of date" (D-170, D-172, D-176). The numbers (W4
@@ -122,6 +123,11 @@ async function tryAgain(tab: Tab, ...others: Tab[]): Promise<void> {
 const stateOf = (tab: Tab) => tab.timer.getSnapshot().state
 const viewOf = (tab: Tab) => tab.timer.getSnapshot().view
 const troubleOf = (tab: Tab) => savingTrouble(tab.log.getSnapshot())
+/** The words of the line on Today, or null for none. */
+const lineOf = (tab: Tab): string | null => {
+  const log = tab.log.getSnapshot()
+  return troubleLine(log, 'today', timerPagePhase(log, tab.timer.getSnapshot().loaded), NOTHING_SLOW)?.text ?? null
+}
 /** What each hand-over message so far carried, in order. */
 const handedOver = (): (HandedOver | null)[] =>
   channels.posted
@@ -753,6 +759,80 @@ describe('Try again in a tab that never read the saved timer (A4)', () => {
     expect(await savedTimer()).toEqual(toSavedTimer(stateOf(tab), clock.now))
   })
 
+  it.each<[string, (tab: Tab) => void]>([
+    ['a letter in the name', (there) => there.timer.setTaskName('N')],
+    ['a length for just this once', (there) => there.timer.editLength(40)],
+  ])('W4: after %s, the line about saving goes with the card that was there: nothing is left to save', async (_what, change) => {
+    await preload({ timer: savedBy() })
+    const record = await savedTimer()
+    clock.now += 10 * MINUTE
+    const { tab, storage } = await withoutDatabase(change)
+    expect(lineOf(tab)).toBe(STORAGE_WORDS.notSaving)
+    for (let press = 0; press < 2; press++) {
+      await tryAgain(tab)
+      expect(lineOf(tab)).toBeNull()
+      expect(tab.log.getSnapshot()).toMatchObject({ status: 'ready', saveFailed: false, unsaved: null })
+    }
+    expect(viewOf(tab)).toMatchObject({ status: 'running', remainingSeconds: 15 * 60 })
+    expect(storage.tries.saves).toBe(0)
+    expect(await savedTimer()).toEqual(record)
+  })
+
+  it('W4: the same in a tab that waited while the browser closed the database, and then took the timer', async () => {
+    await preload({ presets: [POMODORO_50] })
+    const other = await among('A', troubledStorage(clock))
+    other.timer.setTaskName('Task')
+    other.timer.act('start')
+    await settle(other)
+    const storage = troubledStorage(clock)
+    const tab = await among('B', storage, other)
+    storage.close('closed_by_browser')
+    clock.now += 10 * MINUTE
+    tab.log.askForTimer()
+    await settle(tab, other)
+    // The other tab saved it all, so nothing came with the message, and it can't be read here.
+    expect(handedOver()).toEqual([null])
+    expect(tab.log.getSnapshot()).toMatchObject({ tab: 'in_charge', status: 'closed_by_browser' })
+    expect(lineOf(tab)).toBe(STORAGE_WORDS.notSaving)
+
+    await tryAgain(tab, other)
+    expect(stateOf(tab).taskName).toBe('Task')
+    expect(viewOf(tab)).toMatchObject({ status: 'running', remainingSeconds: 40 * 60 })
+    expect(lineOf(tab)).toBeNull()
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'ready', saveFailed: false, unsaved: null })
+    expect(await savedPresets()).toEqual([POMODORO_50])
+  })
+
+  it.each<[string, (tab: Tab) => void, 'works' | 'held_up']>([
+    ['with nothing done there', () => undefined, 'works'],
+    ['after a letter', (there) => there.timer.setTaskName('N'), 'works'],
+    ['with nothing done there, and an older tab in the way first', () => undefined, 'held_up'],
+    ['after a letter, and an older tab in the way first', (there) => there.timer.setTaskName('N'), 'held_up'],
+  ])('W4: %s, a line stays the whole time while the session that ended meanwhile can’t be saved, and goes once it is', async (_what, change, open) => {
+    await preload({ timer: savedBy() })
+    clock.now += 90 * MINUTE
+    const { tab, storage } = await withoutDatabase(change)
+    Object.assign(storage.trouble, { open, savesFail: true })
+    const said: (string | null)[] = [lineOf(tab)]
+    tab.log.subscribe(() => said.push(lineOf(tab)))
+    await tryAgain(tab)
+    if (open === 'held_up') {
+      expect(lineOf(tab)).toBe(STORAGE_WORDS.notSaving)
+      storage.letOpen()
+      await settle(tab)
+    }
+    expect(viewOf(tab)).toMatchObject({ mode: 'short_break', status: 'idle' })
+    expect(lineOf(tab)).toBe(STORAGE_WORDS.saveFailed)
+    await tryAgain(tab)
+    expect(lineOf(tab)).toBe(STORAGE_WORDS.saveFailed)
+    expect(said).not.toContain(null)
+
+    storage.trouble.savesFail = false
+    await tryAgain(tab)
+    expect(lineOf(tab)).toBeNull()
+    expect(await savedSessions()).toMatchObject([{ taskName: 'Saved task', focusedSeconds: 1500, outcome: 'completed' }])
+  })
+
   it('with nothing saved there, the card stays and is saved, on the real presets', async () => {
     await preload({ presets: [POMODORO_50] })
     const { tab } = await withoutDatabase((there) => there.timer.setTaskName('Typed there'))
@@ -799,6 +879,25 @@ describe('Try again in a tab that never read the saved timer (A4)', () => {
   })
 })
 
+describe('Try again and presets that can’t be read (D-172)', () => {
+  it('after the browser closed the database, the Pomodoro made up here still never replaces the stored one', async () => {
+    await preload({ presets: [POMODORO_50] })
+    const storage = troubledStorage(clock)
+    storage.trouble.presetReadsFail = true
+    const tab = await alone(storage)
+    storage.close('closed_by_browser')
+    await tryAgain(tab)
+    expect(tab.log.getSnapshot().status).toBe('ready')
+    tab.timer.act('start')
+    await tab.log.settled()
+    // It runs on the one made up here, and only the timer is saved.
+    expect(viewOf(tab)).toMatchObject({ status: 'running', plannedMinutes: 25 })
+    expect(await savedTimer()).toEqual(toSavedTimer(stateOf(tab), clock.now))
+    expect(storage.saved.flatMap((step) => step.presets)).toEqual([])
+    expect(await savedPresets()).toEqual([POMODORO_50])
+  })
+})
+
 describe('Try again and a newer or a held-up database (A9, A10)', () => {
   it.each<[string, (tab: Tab, storage: TroubledStorage) => void, boolean]>([
     ['never opened, with nothing done there', () => undefined, false],
@@ -814,6 +913,32 @@ describe('Try again and a newer or a held-up database (A9, A10)', () => {
     // It keeps the timer until Use here.
     expect(tab.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', tab: 'in_charge', trying: null, unsavedHere })
     expect(tab.timer.getSnapshot().loaded).toBe(true)
+  })
+
+  it.each<[string, (storage: TroubledStorage) => void | Promise<void>]>([
+    ['closed', (storage) => storage.close('closed_by_browser')],
+    ['cleared', (storage) => storage.clear()],
+  ])('A9: after the browser %s it, a letter typed and taken back leaves the timer unsaved, and Use here still gets it', async (_what, lose) => {
+    const storage = troubledStorage(clock)
+    const tab = await among('A', storage)
+    tab.timer.setTaskName('Task')
+    await settle(tab)
+    await lose(storage)
+    storage.trouble.open = 'newer'
+    await tryAgain(tab)
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', tab: 'in_charge', unsavedHere: true })
+    for (const name of ['Task 2', 'Task']) {
+      tab.timer.setTaskName(name)
+      expect(tab.log.getSnapshot().unsavedHere).toBe(true)
+    }
+
+    const other = await among('B', troubledStorage(clock), tab)
+    other.log.askForTimer()
+    await settle(tab, other)
+    expect(handedOver()).toMatchObject([{ timer: { state: { taskName: 'Task' } } }])
+    expect(other.log.getSnapshot()).toMatchObject({ tab: 'in_charge', restoreFailed: false })
+    expect(stateOf(other).taskName).toBe('Task')
+    expect(await savedTimer()).toMatchObject({ state: { taskName: 'Task' } })
   })
 
   it('A9: in a tab without the timer, it stops waiting for it', async () => {

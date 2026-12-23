@@ -3,7 +3,7 @@ import type { TimerPagePhase } from '../storage/sessionLog.ts'
 import { sessionOn } from '../testing/sessions.ts'
 import type { TabRole } from '../tabs/tabCoordinator.ts'
 import type { ShownPage } from './pages.ts'
-import { ACTION_WORDS, asksBeforeClosing, LOADING_LINE_AFTER_MS, NOTHING_SLOW, pauseEndText, type SlowLoading, type TroubleLine, troubleLine, type TroubleLog } from './troubleLine.ts'
+import { ACTION_WORDS, asksBeforeClosing, LOADING_LINE_AFTER_MS, NOTHING_SLOW, pauseEndText, shownLine, type SlowLoading, type TroubleLine, troubleLine, type TroubleLog } from './troubleLine.ts'
 
 // Spec 6.10 and 14, "Trouble lines" (D-162, D-170, D-176): which line shows,
 // where, and with which button. The numbers (W1 to W6, W9, S9 and H4) are
@@ -87,6 +87,19 @@ describe('each line, for its cause only (W1)', () => {
 
   it('the buttons', () => {
     expect(ACTION_WORDS).toEqual({ reload: 'Reload tab', new_tab: 'Open a new tab', try_again: 'Try again' })
+  })
+
+  it.each<[string, TroubleLine, { readonly words: string; readonly button: string | null }]>([
+    ['1: the whole line says so, with no button', { text: UPDATED, action: 'reload' }, { words: 'Reloading', button: null }],
+    ['1, with something unsaved since then: the line that says so', { text: CANT_SAVE, action: 'new_tab' }, { words: CANT_SAVE, button: 'Open a new tab' }],
+    ['2: it just reloads', { text: RELOAD_TO_SEE, action: 'reload' }, { words: RELOAD_TO_SEE, button: 'Reload tab' }],
+  ])('once Reload tab was pressed (S7), row %s', (_row, trouble, shown) => {
+    expect(shownLine(trouble, true)).toEqual(shown)
+  })
+
+  it('before that, each line shows as it is', () => {
+    expect(shownLine({ text: UPDATED, action: 'reload' }, false)).toEqual({ words: UPDATED, button: 'Reload tab' })
+    expect(shownLine({ text: SAVING, action: null }, false)).toEqual({ words: SAVING, button: null })
   })
 })
 

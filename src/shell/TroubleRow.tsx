@@ -1,9 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { focusIsLost, focusPageTitle } from '../components/focus.ts'
-import { STORAGE_WORDS } from '../storage/sessionLog.ts'
 import { useSessionLog, useSessionLogActions } from '../storage/useSessionLog.ts'
-import { TAB_WORDS } from '../tabs/tabCoordinator.ts'
-import { ACTION_WORDS, type TroubleLine } from './troubleLine.ts'
+import { shownLine, type TroubleLine } from './troubleLine.ts'
 import './TroubleRow.css'
 
 export interface TroubleRowProps {
@@ -18,9 +16,9 @@ export interface TroubleRowProps {
  * troubleLine.ts, and Try again is the session log's. The shell reads the
  * words out (Shell.tsx).
  *
- * Focus is never lost with the button (spec 6.8): while Try again runs, it
- * waits on the words. Then it goes back to Try again, or to the page's title
- * if the line, or its button, has gone.
+ * Focus is never lost with the button (spec 6.8): while Try again runs, or
+ * the tab reloads, it waits on the words. After Try again it goes back to the
+ * button, or to the page's title if the line, or its button, has gone.
  */
 export function TroubleRow({ line }: TroubleRowProps) {
   const { trying } = useSessionLog()
@@ -42,15 +40,16 @@ export function TroubleRow({ line }: TroubleRowProps) {
     }
   }, [])
 
-  const text = line?.text ?? null
-  const action = line?.action ?? null
-  const isTrying = trying !== null
+  const shown = line === null ? null : shownLine(line, reloading)
+  const shownWords = shown?.words ?? null
+  const shownButton = shown?.button ?? null
+  const isBusy = trying !== null || reloading
   useLayoutEffect(() => {
     if (!keepsFocus.current || !(focusIsLost() || document.activeElement === words.current)) {
       keepsFocus.current = false
       return
     }
-    if (action === null && text !== null && isTrying) {
+    if (shownButton === null && shownWords !== null && isBusy) {
       words.current?.focus({ preventScroll: true })
       return
     }
@@ -60,9 +59,9 @@ export function TroubleRow({ line }: TroubleRowProps) {
     } else {
       button.current.focus({ preventScroll: true })
     }
-  }, [text, action, isTrying])
+  }, [shownWords, shownButton, isBusy])
 
-  if (line === null) {
+  if (shown === null) {
     return null
   }
 
@@ -76,8 +75,7 @@ export function TroubleRow({ line }: TroubleRowProps) {
         window.open('/', '_blank', 'noopener')
         break
       case 'reload':
-        // The tab with the timer says so meanwhile: its next page takes a moment to carry on.
-        setReloading(line.text === STORAGE_WORDS.carriesOn)
+        setReloading(true)
         window.location.reload()
         break
     }
@@ -87,11 +85,11 @@ export function TroubleRow({ line }: TroubleRowProps) {
     <div className="trouble">
       {/* Not a Tab stop: focus only waits here. Moving it away yourself ends that. */}
       <p ref={words} className="trouble-words" tabIndex={-1} onBlur={() => (keepsFocus.current = false)}>
-        {line.text}
+        {shown.words}
       </p>
-      {line.action !== null && (
+      {shown.button !== null && (
         <button ref={holdButton} type="button" className="trouble-button" onClick={onPress}>
-          {reloading && line.action === 'reload' ? TAB_WORDS.reloading : ACTION_WORDS[line.action]}
+          {shown.button}
         </button>
       )}
     </div>
