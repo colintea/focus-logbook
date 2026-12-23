@@ -42,6 +42,15 @@
   cursor: pointer;
 }
 
+/*
+ * What screen readers hear, always in the page. It comes after the page
+ * itself, so it is fixed: even hidden, its 1 px at the end would make every
+ * page that fits the window scroll.
+ */
+.message-status.visually-hidden {
+  position: fixed;
+}
+
 /* The ring in the message's text color: on its background the accent would be too faint in the dark theme. */
 .message-undo:focus-visible {
   outline-color: currentColor;

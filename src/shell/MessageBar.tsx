@@ -33,7 +33,7 @@ export function MessageBar({ message, onEvent, onUndo }: MessageBarProps) {
   return (
     <>
       {/* Always in the page, so the message is read out when it appears, and just before Undo when reading on. */}
-      <p className="visually-hidden" role="status">
+      <p className="message-status visually-hidden" role="status">
         {spoken}
       </p>
       {text !== '' && (

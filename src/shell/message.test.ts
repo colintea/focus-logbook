@@ -1,10 +1,13 @@
 import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { POMODORO_AND_DEEP_WORK } from '../testing/presets.ts'
 import { heard } from '../testing/statusRegion.ts'
 import { AZ_104, WRITING } from '../testing/tags.ts'
 import { createTimerStore } from '../timer/timerStore.ts'
 import { type Holder, type Message, MESSAGE_MS, MESSAGE_TEXTS, type MessageEvent, messageFromTags, messageFromTimer, messageStep, NO_MESSAGE, timeLeft, UNDO_WORD } from './message.ts'
+import { MessageBar } from './MessageBar.tsx'
 
 // The message at the bottom and its Undo (spec 3.8, handoff 4.11; D-149,
 // D-152): rules M1 to M3 and M6. What Undo brings back is in
@@ -291,5 +294,16 @@ describe('where it sits', () => {
     const css = readFileSync(new URL('MessageBar.css', import.meta.url), 'utf8')
     expect(css).toMatch(/@media \(width >= 796px\) \{\s*\.message \{\s*left: calc\(50% \+ 118px\);/)
     expect(css).toMatch(/bottom: 24px;/)
+  })
+
+  it('its status line is always in the page, just before the message and its Undo, and fixed, so it makes no page taller', () => {
+    const bar = (message: Message): string => renderToStaticMarkup(createElement(MessageBar, { message, onEvent: () => undefined, onUndo: () => undefined }))
+    const line = (words: string): string => `<p class="message-status visually-hidden" role="status">${words}</p>`
+    const words = MESSAGE_TEXTS.stopped_early.replace("'", '&#x27;')
+    expect(bar(NO_MESSAGE)).toBe(line(''))
+    expect(bar(after(say(0)))).toBe(`${line(words)}<div class="message"><span aria-hidden="true">${words}</span><button type="button" class="message-undo">${UNDO_WORD}</button></div>`)
+    // Both classes, so it wins over the position of .visually-hidden, whichever stylesheet comes first.
+    const css = readFileSync(new URL('MessageBar.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.message-status\.visually-hidden \{\s*position: fixed;\s*\}/)
   })
 })
