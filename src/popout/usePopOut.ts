@@ -10,12 +10,6 @@ export interface PopOutControls {
   readonly toggle: () => void
   /** Whether it is open right now, for code that runs outside a render: the alerter (D-120). */
   readonly isOpen: () => boolean
-  /**
-   * Calls `listener` each time a preset switch made in the pop-out has been
-   * applied, so the Timer page can close its time edit popover and preset
-   * editor (D-121). Returns the function that stops.
-   */
-  readonly onPresetSwitch: (listener: () => void) => () => void
 }
 
 export const PopOutContext = createContext<PopOutControls | null>(null)

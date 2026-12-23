@@ -44,7 +44,7 @@ export function MessageBar({ message, onEvent, onUndo }: MessageBarProps) {
           onFocus={() => onEvent({ type: 'hold', by: 'focus', at: performance.now() })}
           onBlur={onBlur}
         >
-          <span aria-hidden="true">{text}</span>
+          <span className="message-text" aria-hidden="true">{text}</span>
           {offersUndo(message) && (
             <button type="button" className="message-undo" onClick={onUndo}>
               {UNDO_WORD}

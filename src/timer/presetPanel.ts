@@ -16,8 +16,8 @@
 
 import { formatTotal, spokenTotal } from '../stats/today.ts'
 import { cutName, NAME_MAX_CHARACTERS, trimName } from './names.ts'
-import { selectedAnnouncement } from './presetScreen.ts'
 import { lengthsOf, MAX_PRESETS, type Preset, type PresetDraft, presetInUse, presetNamed, presetsInUse } from './presets.ts'
+import { nameKey } from './taskName.ts'
 import { presetChangeRefusal, type TimerState } from './timer.ts'
 import type { TimerStore } from './timerStore.ts'
 import { LIMITS, plannedLengthRange, type PresetField, type PresetLengths, type TimerMode } from './validation.ts'
@@ -27,8 +27,12 @@ export const PANEL_WORDS = {
   justOnce: 'Just this once',
   /** The box's field, for screen readers. */
   justOnceField: 'Minutes, just this once',
+  /** The names' group label. */
+  names: 'Preset',
   /** The field that is the name of the preset in use. */
   nameField: 'Preset name',
+  /** On that field, gone while the cursor is in it. */
+  nameTooltip: 'Click to rename, or drag to reorder',
   add: 'New preset',
   delete: 'Delete',
   minutes: 'min',
@@ -106,6 +110,14 @@ export function roundMinutes({ focusMinutes, shortBreakMinutes, longBreakMinutes
   return longBreakAfter * focusMinutes + (longBreakAfter - 1) * shortBreakMinutes + longBreakMinutes
 }
 
+/**
+ * What screen readers hear after a pick (D-99, D-177): "Deep work selected".
+ * Focus leaves the name then, so the new preset is said out loud.
+ */
+export function selectedAnnouncement(preset: Pick<Preset, 'name'>): string {
+  return `${preset.name} selected`
+}
+
 /** The line under the strip: "4 sessions with breaks take 2h 10m.", read out as "... take 2 hours 10 minutes.". */
 export function roundLine(lengths: PresetLengths): SpokenLine {
   const seconds = roundMinutes(lengths) * 60
@@ -153,8 +165,9 @@ export type FieldEdit =
 
 /** "Just this once" while it is open. */
 export interface OnceEdit {
-  /** The run it is for. */
+  /** The run it is for, and the preset in use when it opened. */
   readonly mode: TimerMode
+  readonly presetId: string
   readonly text: string
   /** The length when it opened: what Esc puts back, marked as it was. */
   readonly before: { readonly minutes: number; readonly justOnce: boolean }
@@ -232,12 +245,14 @@ export interface PanelStep {
  * The panel as it stands with the timer now: open only while presets can
  * change, so a session that starts, in this window or the pop-out, closes it;
  * a field only while its preset is the one in use; and "Just this once" only
- * until the run it is for starts or is skipped.
+ * until the run it is for starts or is skipped, or another preset is picked in
+ * the pop-out, which ends such a length (D-121, D-177).
  */
 export function currentPanel(panel: PanelState, state: TimerState): PanelState {
   const open = panel.open && presetChangeRefusal(state) === null
   const field = open && panel.field?.presetId === state.presetId ? panel.field : null
-  const once = panel.once !== null && state.timer.countdown.status === 'idle' && state.timer.mode === panel.once.mode ? panel.once : null
+  const waits = state.timer.countdown.status === 'idle' && state.timer.mode === panel.once?.mode && state.presetId === panel.once.presetId
+  const once = waits ? panel.once : null
   return open === panel.open && field === panel.field && once === panel.once ? panel : { open, field, once }
 }
 
@@ -279,6 +294,14 @@ function finishedOnce(once: OnceEdit | null, { timer }: TimerState): readonly Pa
   return minutes === timer.countdown.plannedMinutes ? [] : [{ type: 'length', minutes }]
 }
 
+/** What a key means in one of the numbers' fields, "Just this once" included, or null: the field's own. */
+export function numberKey({ key, isComposing }: { readonly key: string; readonly isComposing: boolean }): 'enter' | 'escape' | 'more' | 'less' | null {
+  if (key === 'ArrowUp' || key === 'ArrowDown') {
+    return key === 'ArrowUp' ? 'more' : 'less'
+  }
+  return nameKey({ key, isComposing })
+}
+
 /** The next state after an event, the changes to run and where focus goes. */
 export function panelStep(previous: PanelState, event: PanelEvent, { state, unread }: PanelContext): PanelStep {
   const panel = currentPanel(previous, state)
@@ -314,7 +337,7 @@ export function panelStep(previous: PanelState, event: PanelEvent, { state, unre
         return step(panel)
       }
       const minutes = countdown.plannedMinutes
-      return step({ ...closed, once: { mode, text: String(minutes), before: { minutes, justOnce: state.justOnce === true } } }, finish, 'once')
+      return step({ ...closed, once: { mode, presetId: state.presetId, text: String(minutes), before: { minutes, justOnce: state.justOnce === true } } }, finish, 'once')
     }
     case 'once_type': {
       if (once === null) {
@@ -485,8 +508,6 @@ export interface PanelView {
   readonly names: readonly PanelName[]
   /** The name of the preset in use, as typed so far. */
   readonly nameText: string
-  /** The one in use has its color, which it doesn't while a length is set for just this once, as in the prototype. */
-  readonly lit: boolean
   /** There is a plus: not at 12. */
   readonly canAdd: boolean
   /** There is a Delete: not with one left. */
@@ -509,7 +530,6 @@ export function panelView(panel: PanelState, { state, unread }: PanelContext): P
   return {
     names: inUse.map(({ id, name }) => ({ id, name, inUse: id === preset.id })),
     nameText: field?.kind === 'name' ? field.text : preset.name,
-    lit: state.justOnce !== true,
     canAdd: inUse.length < MAX_PRESETS,
     canDelete: inUse.length > 1,
     numbers: NUMBER_FIELDS.map((name) => {

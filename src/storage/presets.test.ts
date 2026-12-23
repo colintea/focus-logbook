@@ -8,7 +8,6 @@ import { type Clock, MINUTE, openedTab, openTab, type Tab, type TabOptions, toro
 import { ADDED_AT, asVersion1, DEEP_WORK, DEEP_WORK_LENGTHS, POMODORO_PRESET, presetRecord } from '../testing/presets.ts'
 import { POMODORO, POMODORO_ID } from '../timer/defaults.ts'
 import { type Preset, type PresetCheck, type PresetDraft, pomodoroPreset } from '../timer/presets.ts'
-import { presetStep, runPresetCommand } from '../timer/presetScreen.ts'
 import { type SavedTimer, toSavedTimer } from '../timer/savedTimer.ts'
 import { createTimerState, startTimer } from '../timer/timer.ts'
 import { DB_NAME, DB_VERSION, type LogbookStorage, openLogbook, TIMER_KEY } from './db.ts'
@@ -507,23 +506,18 @@ describe('presets and tabs (D-88, D-89, D-93)', () => {
     expect(c.log.getSnapshot().tab).toBe('out_of_date')
   })
 
-  it('Use here with the preset editor open in the tab in charge: it closes without saving, and nothing typed in it reaches the other tab or storage (D-98)', async () => {
+  it('a change to a preset that the tab which gave the timer away would still send is refused, and reaches neither the other tab nor storage (D-98)', async () => {
     const a = tabNamed('A')
     await settle(a)
     const b = tabNamed('B')
     await settle(a, b)
-    // In A, the editor is open on Pomodoro with 50 typed, not saved yet.
-    let editor = presetStep(null, { type: 'open_edit' }, a.timer.getSnapshot().state).editor
-    editor = presetStep(editor, { type: 'field', field: 'focusMinutes', text: '50' }, a.timer.getSnapshot().state).editor
-    expect(editor).toMatchObject({ editing: POMODORO_ID, form: { focusMinutes: '50' } })
 
     b.log.askForTimer()
     await settle(a, b)
 
-    // A shows the notice instead of the timer, so the editor is gone with it; a save it would still send is refused.
+    // A shows the notice instead of the timer, so its presets are gone from the screen with it.
     expect(timerPagePhase(a.log.getSnapshot(), a.timer.getSnapshot().loaded)).toBe('elsewhere')
-    const save = presetStep(editor, { type: 'save' }, a.timer.getSnapshot().state)
-    expect(runPresetCommand(a.timer, save.command)).not.toBeNull()
+    expect(a.timer.editPreset(POMODORO_ID, { name: 'Pomodoro', ...POMODORO, focusMinutes: 50 })).not.toBeNull()
     await settle(a, b)
 
     expect(b.log.getSnapshot().tab).toBe('in_charge')

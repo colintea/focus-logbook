@@ -269,7 +269,7 @@
   transform: translateY(-50%);
 }
 
-/* Greyed out while presets can't change, like the chips (D-96): text-inactive, a Lines outline. */
+/* Greyed out while presets can't change (D-96): text-inactive, a Lines outline. */
 .popout-switcher[data-greyed='true'] > .popout-switcher-select {
   border-color: var(--color-line);
   color: var(--color-text-inactive);

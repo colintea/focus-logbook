@@ -1,0 +1,461 @@
+/*
+ * The preset's name on the card, and the presets that slide out from under it
+ * (handoff 4.2, 4.3; D-150, D-177). Sizes follow the prototype; colors come
+ * from tokens only.
+ *
+ * What has keyboard focus here isn't positioned, and the things beside it
+ * aren't either: a positioned neighbor would be painted over the focus ring
+ * (P6; for the names, 2 px apart, see there).
+ */
+
+/* --- The preset's name on the card ------------------------------------------- */
+
+/* 44 px tall for a press, and 28 px in the row: the 8 px above and below it don't move anything. */
+.card-preset {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: var(--size-hit);
+  margin: -8px 0;
+  padding: 8px 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm); /* 13 px */
+  font-weight: var(--font-weight-medium);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    opacity 0.3s,
+    visibility 0s;
+}
+
+/* A session has started: it fades, and keeps its room so nothing moves. */
+.card-preset[data-shown='false'] {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.3s,
+    visibility 0s 0.3s;
+}
+
+/* What shows of it. Positioned, so in a narrow window, where it is under the tag, the tag's press area doesn't cover it. */
+.card-preset-face {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  min-height: 1.75rem; /* 28 px */
+  padding: 0 7px 0 9px;
+  border-radius: var(--radius-full);
+}
+
+/* The 8 px below it, over the clock where that is under the name: as the tag's, they stay part of the press area. */
+.card-preset-face::after {
+  position: absolute;
+  inset: 100% 0 -8px;
+  content: '';
+}
+
+/* The ring goes around what shows, not around the press area. */
+.card-preset:focus-visible {
+  outline: none;
+}
+
+.card-preset:focus-visible > .card-preset-face {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .card-preset:hover > .card-preset-face {
+    background-color: var(--color-hover);
+  }
+}
+
+/* "anywhere", so a long name without spaces wraps inside the card (D-109). */
+.card-preset-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.card-preset-chevron {
+  flex: none;
+  transition: transform 0.3s var(--ease);
+}
+
+.card-preset[aria-expanded='true'] .card-preset-chevron {
+  transform: rotate(180deg);
+}
+
+/* --- The paper --------------------------------------------------------------- */
+
+/* 8 px in from the card, which covers its first 14 px. Closed, that is all there is of it. */
+.presets {
+  position: relative;
+  margin: -14px -12px 0;
+  padding-top: 14px;
+  border-radius: 0 0 12px 12px;
+  background-color: var(--color-paper);
+  transition: box-shadow 0.3s;
+}
+
+.presets[data-open='true'] {
+  box-shadow: var(--shadow-paper);
+}
+
+/*
+ * Its height goes from nothing to its content's, which is uncovered and not
+ * stretched (handoff 3.4). Only what is below the edge is cut: to the sides
+ * the focus rings of the first name and of Delete reach past the paper (P6).
+ * The column can get narrower than its content, so a long name can't push the
+ * numbers out of the paper (P7).
+ */
+.presets-roll {
+  display: grid;
+  grid-template-rows: 0fr;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-x: visible;
+  overflow-y: clip;
+  visibility: hidden;
+  transition:
+    grid-template-rows 0.4s var(--ease),
+    visibility 0s 0.4s;
+}
+
+.presets[data-open='true'] > .presets-roll {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition:
+    grid-template-rows 0.4s var(--ease),
+    visibility 0s;
+}
+
+.presets-content {
+  min-height: 0;
+}
+
+/* The edge doesn't cut the tooltips (P5), so closed, they would make the page longer. */
+.presets:not([data-open='true']) > .presets-roll .tooltip {
+  display: none;
+}
+
+.presets-inside {
+  padding: 12px 12px 6px;
+}
+
+/* In place of everything else while the presets can't be read (D-177). */
+.presets-unread {
+  padding: 12px 12px 14px;
+  color: var(--color-text-secondary);
+}
+
+/* --- The names --------------------------------------------------------------- */
+
+.presets-names {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin: 0 -10px;
+}
+
+.presets-name {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem; /* 36 px */
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+/* Its ring reaches over the names around it: without this, the one in use would be painted over the ring (P6). */
+.presets-name:focus-visible {
+  z-index: 1;
+}
+
+@media (hover: hover) {
+  .presets-name:hover {
+    background-color: var(--color-hover);
+  }
+}
+
+/* A long name is cut short in the row, and whole once it is picked. */
+.presets-cut {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.presets-add {
+  padding: 0 9px;
+  color: var(--color-accent);
+}
+
+.presets-name-in-use {
+  display: inline-flex;
+  max-width: 100%;
+}
+
+/*
+ * The one in use: a field over a hidden copy of its text, which makes it as
+ * wide as the name and never wider than the paper. The cursor alone shows
+ * that you're in it, as in the task's name (handoff 4.2).
+ */
+.presets-name-field,
+.presets-name-field:hover {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--color-accent-tint);
+  color: var(--color-accent);
+  font-weight: var(--font-weight-semibold);
+  cursor: text;
+}
+
+.presets-name-field::after {
+  grid-area: 1 / 1;
+  padding: 0 12px 0 10px;
+  content: attr(data-text);
+  visibility: hidden;
+  white-space: pre;
+}
+
+.presets-name-field > input {
+  grid-area: 1 / 1;
+  width: 100%;
+  min-width: 0;
+  padding: 0 10px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.presets-name-field > input::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 1;
+}
+
+/* --- The numbers ------------------------------------------------------------- */
+
+.presets-numbers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px 8px;
+  margin-top: 12px;
+}
+
+.presets-label,
+.presets-line {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm); /* 13 px */
+  line-height: 1.45;
+}
+
+.presets-label {
+  display: block;
+}
+
+/*
+ * The minus, 18 px in a 36 px button, starts under its label. The three parts
+ * get narrower where a column is (from 561 to about 640 px, and under about
+ * 380), and the last 3 px keep the plus off the next minus.
+ */
+.presets-step {
+  display: flex;
+  align-items: center;
+  margin: 0 3px 0 -11px;
+}
+
+.presets-step-button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.presets-step-button[aria-disabled='true'] {
+  color: var(--color-border-strong);
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .presets-step-button:not([aria-disabled='true']):hover {
+    background-color: var(--color-hover);
+  }
+}
+
+.presets-value {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  cursor: text;
+}
+
+.presets-field {
+  height: 30px;
+  margin-right: 1px;
+  padding: 0 5px;
+  border: none;
+  border-radius: 6px;
+  background-color: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: inherit;
+  text-align: right;
+  transition: background-color 0.2s;
+}
+
+.presets-field:focus {
+  background-color: var(--color-hover);
+}
+
+.presets-field:focus-visible {
+  outline-offset: 0;
+}
+
+@media (hover: hover) {
+  .presets-value:hover > .presets-field {
+    background-color: var(--color-hover);
+  }
+}
+
+@media (width <= 560px) {
+  .presets-numbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .presets-value {
+    width: 86px;
+  }
+}
+
+/* --- One round to scale, what it adds up to, and Delete ------------------------ */
+
+.presets-strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 12px;
+  margin-top: 14px;
+}
+
+/* Each block is as wide as its minutes (flex-grow, PresetPanel.tsx), and never less than 2 px. */
+.presets-strip > i {
+  flex: 1 1 0;
+  min-width: 2px;
+  height: 12px;
+  border-radius: 3px;
+  background-color: var(--color-accent);
+  transition: flex-grow 0.35s var(--ease);
+}
+
+.presets-strip > i[data-kind='break'] {
+  height: 4px;
+  background-color: var(--color-break);
+}
+
+/* Delete ends at the paper's edge, so its word lines up with the strip. */
+.presets-foot {
+  display: flex;
+  align-items: center;
+  min-height: var(--size-hit);
+  margin: 2px -12px 0 0;
+}
+
+/* Positioned, so the edge of the paper cuts off the words for screen readers in it too: closed, they would make the page longer. */
+.presets-line {
+  position: relative;
+  flex: 1;
+}
+
+.presets-delete {
+  min-height: var(--size-hit);
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .presets-delete:hover {
+    background-color: var(--color-hover);
+  }
+}
+
+/* --- Fingers need more room than a mouse --------------------------------------- */
+
+/*
+ * Every control is at least 44 by 44 px. The three parts of a number are then
+ * 156 px wide, so the columns are 12 px apart and use the paper to its edge:
+ * no plus reaches over the next minus.
+ */
+@media (pointer: coarse) {
+  .presets-name {
+    justify-content: center;
+    min-width: var(--size-hit);
+    min-height: var(--size-hit);
+  }
+
+  .presets-numbers {
+    column-gap: 12px;
+    margin-right: -12px;
+  }
+
+  .presets-step {
+    margin: 0 0 0 -12px;
+  }
+
+  .presets-step-button {
+    flex: none;
+    width: var(--size-hit);
+    height: var(--size-hit);
+  }
+
+  .presets-value,
+  .presets-field {
+    min-height: var(--size-hit);
+  }
+}
+
+@media (pointer: coarse) and (width < 680px) {
+  .presets-numbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .presets-value {
+    width: 68px;
+  }
+}
+
+@media (pointer: coarse) and (width < 375px) {
+  .presets-numbers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .presets-value {
+    width: 86px;
+  }
+}

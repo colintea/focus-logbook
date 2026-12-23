@@ -13,14 +13,11 @@ import {
   type Preset,
   type PresetCheck,
   type PresetDraft,
-  type PresetForm,
   pomodoroPreset,
   PRESET_WORDS,
   presetInUse,
   presetsInUse,
-  readPresetForm,
 } from './presets.ts'
-import { parseLengthInput } from './timeEdit.ts'
 import type { PresetField } from './validation.ts'
 
 /** A UUID for the nth test preset. */
@@ -34,16 +31,6 @@ const named = (n: number, name: string, extra: Partial<Preset> = {}): Preset => 
 
 /** A draft with Pomodoro's lengths and this name. */
 const draft = (name: string, lengths: Partial<Record<PresetField, number>> = {}): PresetDraft => ({ name, ...POMODORO, ...lengths })
-
-/** A form with Pomodoro's lengths typed in, and this name. */
-const form = (name: string, lengths: Partial<Record<PresetField, string>> = {}): PresetForm => ({
-  name,
-  focusMinutes: '25',
-  shortBreakMinutes: '5',
-  longBreakMinutes: '15',
-  longBreakAfter: '4',
-  ...lengths,
-})
 
 describe('Pomodoro (spec 6.1, D-91)', () => {
   it('has a fixed ID, the same on every device, and the default lengths', () => {
@@ -114,7 +101,7 @@ describe('preset names (D-91, D-92)', () => {
   })
 })
 
-describe('preset lengths, in the editor\'s words (D-92)', () => {
+describe('preset lengths, each with how to put it right (D-92)', () => {
   it.each([
     ['focusMinutes', 14, 'At least 15 min'],
     ['focusMinutes', 181, 'At most 180 min'],
@@ -148,7 +135,7 @@ describe('preset lengths, in the editor\'s words (D-92)', () => {
     expect(checkPresetDraft(draft('Reading', { [field]: value }), [POMODORO_PRESET], null).ok).toBe(true)
   })
 
-  it('reports every field that fails, and firstError gives the top one in the editor', () => {
+  it('reports every field that fails, and firstError gives the first one', () => {
     const checked = checkPresetDraft({ name: '', focusMinutes: 10, shortBreakMinutes: 5, longBreakMinutes: 90, longBreakAfter: 1 }, [], null)
     expect(checked).toEqual({
       ok: false,
@@ -156,48 +143,6 @@ describe('preset lengths, in the editor\'s words (D-92)', () => {
     })
     expect(checked.ok ? '' : firstError(checked.errors)).toBe('Enter a name')
     expect(firstError({ longBreakAfter: 'At least 2 sessions', shortBreakMinutes: 'At most 30 min' })).toBe('At most 30 min')
-  })
-})
-
-describe('readPresetForm: the fields as typed (D-73, D-92)', () => {
-  it('reads whole numbers, ignoring spaces around them, and trims the name', () => {
-    expect(readPresetForm(form('  Deep work 2 ', { focusMinutes: ' 50 ', longBreakAfter: '2' }), [POMODORO_PRESET], null)).toEqual({
-      ok: true,
-      value: { name: 'Deep work 2', focusMinutes: 50, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakAfter: 2 },
-    })
-  })
-
-  it.each(['', '   ', '25.0', '25.5', '-5', '1e2', '٢٥', '25 min', '0x19', '99999999999999999999999', '9'.repeat(400)])(
-    'words the minute fields exactly as the time edit does: %j',
-    (typed) => {
-      const checked = readPresetForm(form('Reading', { focusMinutes: typed, shortBreakMinutes: typed, longBreakMinutes: typed }), [], null)
-      expect(checked.ok).toBe(false)
-      const errors = checked.ok ? {} : checked.errors
-      const timeEdit = (mode: 'focus' | 'short_break' | 'long_break') => {
-        const parsed = parseLengthInput(typed, mode)
-        return parsed.ok ? undefined : parsed.error
-      }
-      expect(errors.focusMinutes).toBe(timeEdit('focus'))
-      expect(errors.shortBreakMinutes).toBe(timeEdit('short_break'))
-      expect(errors.longBreakMinutes).toBe(timeEdit('long_break'))
-    },
-  )
-
-  it.each([
-    ['', 'Enter a number'],
-    ['2.5', 'Whole numbers only'],
-    ['two', 'Whole numbers only'],
-    ['1', 'At least 2 sessions'],
-    ['9', 'At most 8 sessions'],
-  ])('words "long break after" in sessions: %j gives "%s"', (typed, error) => {
-    expect(readPresetForm(form('Reading', { longBreakAfter: typed }), [], null)).toEqual({ ok: false, errors: { longBreakAfter: error } })
-  })
-
-  it('checks the name as checkPresetDraft does', () => {
-    expect(readPresetForm(form('deep WORK'), [POMODORO_PRESET, DEEP_WORK], null)).toEqual({
-      ok: false,
-      errors: { name: PRESET_WORDS.nameTaken },
-    })
   })
 })
 

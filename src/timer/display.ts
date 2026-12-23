@@ -22,6 +22,14 @@ export function modeName(mode: TimerMode): string {
 }
 
 /**
+ * What screen readers hear before the time on the clock while it is a button:
+ * "Focus length", so it is named "Focus length 25:00" (D-78).
+ */
+export function lengthName(mode: TimerMode): string {
+  return `${modeName(mode)} length`
+}
+
+/**
  * A time as minutes:seconds. Rounded up to the whole second, so a 25-minute
  * timer shows 25:00 at the start and 00:00 only at the end. Minutes go past
  * 59 (a 120-minute session shows 120:00).

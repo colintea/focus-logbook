@@ -8,7 +8,6 @@ import {
   chimeToggleView,
   expandButton,
   greyedSwitcherStops,
-  mainTabAfterPopOutSwitch,
   POP_OUT_SIZE,
   POP_OUT_WINDOW_OPTIONS,
   POP_OUT_WORDS,
@@ -31,7 +30,6 @@ import {
   type PopOutView,
   popOutView,
 } from './popOut.ts'
-import { presetStep } from './presetScreen.ts'
 import type { Preset } from './presets.ts'
 import { SETTINGS_WORDS } from './settings.ts'
 import { SETTINGS_PAGE_AT_REST, type SettingsLog, type SettingsPage } from './settingsPage.ts'
@@ -247,7 +245,7 @@ describe('popOutView: the bar in every timer state (D-117)', () => {
     const t = timer()
     t.store.act('start')
     t.pass(14 * MINUTE)
-    const asking: ScreenState = { edit: null, askingStop: true }
+    const asking: ScreenState = { askingStop: true }
     expect(popOutView(t.view(), asking).asking).toBe(true)
     // 15:00 focused: the question closes by itself (D-74).
     t.pass(1 * MINUTE)
@@ -375,7 +373,7 @@ describe('the discard question and focus in the pop-out (D-74, D-120)', () => {
     t.store.act('start')
     t.pass(14 * MINUTE + 59 * SECOND)
     const asked = popOutStep(SCREEN_AT_REST, { type: 'act', action: 'stop' }, t.view())
-    expect(asked).toEqual({ screen: { edit: null, askingStop: true }, command: null, focus: 'keep_going' })
+    expect(asked).toEqual({ screen: { askingStop: true }, command: null, focus: 'keep_going' })
     const kept = popOutStep(asked.screen, { type: 'keep_going' }, t.view())
     expect(kept).toEqual({ screen: SCREEN_AT_REST, command: null, focus: 'stop' })
     expect(t.view().status).toBe('running')
@@ -473,7 +471,7 @@ describe('the discard question and focus in the pop-out (D-74, D-120)', () => {
 
     const atFourteen = { mode: 'focus', status: 'running', elapsedSeconds: 14 * 60 + 59, plannedMinutes: 25 } as const
     const atFifteen = { ...atFourteen, elapsedSeconds: 15 * 60 }
-    expect(popOutFocusOnTimerChange({ edit: null, askingStop: true }, atFourteen, atFifteen, 'elsewhere')).toBe('stop')
+    expect(popOutFocusOnTimerChange({ askingStop: true }, atFourteen, atFifteen, 'elsewhere')).toBe('stop')
   })
 
   it('focus moves only if it was in the pop-out, so a step in the main tab never pulls focus into it; Keep going always takes it', () => {
@@ -495,10 +493,9 @@ describe('the discard question and focus in the pop-out (D-74, D-120)', () => {
 // Sessions today, To long break, frozen during a break), and Today and
 // Sessions today hide while sessions can't be read; its Chime toggle and
 // preset switcher change the same setting and preset as the main tab; a switch
-// from it does everything a chip switch does, closes the main tab's edit
-// popover or preset editor without applying, leaves focus on the switcher
-// (even when the break on offer turns from short to long) and isn't announced
-// twice; while presets can't change the switcher is greyed out, stays
+// from it does everything a pick in the panel does, leaves focus on the
+// switcher and isn't announced twice (what it closes in the main tab:
+// presetPanel.test.ts); while presets can't change the switcher is greyed out, stays
 // focusable, never opens or changes, and Space on it starts or pauses (nothing
 // with shortcuts off); a Chime change that can't be saved flips back with its
 // message, read out again when a retry fails the same way.
@@ -637,7 +634,7 @@ describe('how big the window is made (D-121, refined in the PR #18 review)', () 
 })
 
 describe('the preset switcher (D-121)', () => {
-  it('lists the presets as the chips label them, in the chips’ order, the selected one as its value, named "Preset"', () => {
+  it('lists the presets in their order, each with its focus and short break, the one in use as its value, named "Preset"', () => {
     const t = timer(POMODORO_AND_DEEP_WORK)
     expect(presetSwitcherView(t.store.getSnapshot().state)).toEqual({
       label: 'Preset',
@@ -678,19 +675,17 @@ describe('the preset switcher (D-121)', () => {
     expect(presetSwitcherView(t.store.getSnapshot().state).greyed).toBeNull()
   })
 
-  it('a choice switches as a chip press would; the preset already selected, an unknown one, or any while greyed, switch nothing', () => {
+  it('a choice switches to that preset; the one already selected, an unknown one, or any while greyed, switch nothing', () => {
     const t = timer(POMODORO_AND_DEEP_WORK)
     const state = () => t.store.getSnapshot().state
     expect(presetSwitcherChange(state(), DEEP_WORK.id)).toBe(DEEP_WORK.id)
-    // The same preset as presetStep's chip press switches to.
-    expect(presetStep(null, { type: 'chip', presetId: DEEP_WORK.id }, state()).command).toMatchObject({ type: 'switch', presetId: DEEP_WORK.id })
     expect(presetSwitcherChange(state(), POMODORO_PRESET.id)).toBeNull()
     expect(presetSwitcherChange(state(), 'no-such-preset')).toBeNull()
     t.store.act('start')
     expect(presetSwitcherChange(state(), DEEP_WORK.id)).toBeNull()
   })
 
-  it('a switch from the pop-out does what a chip switch does, through the same store call, and announces nothing', () => {
+  it('a switch from the pop-out does what a pick in the panel does, through the same store call, and announces nothing', () => {
     const t = timer(POMODORO_AND_DEEP_WORK)
     t.store.act('start')
     t.pass(10 * MINUTE)
@@ -711,32 +706,6 @@ describe('the preset switcher (D-121)', () => {
     expect(runPresetSwitch(t.store, DEEP_WORK.id)).toBe(false)
     expect(t.store.getSnapshot().state.presetId).toBe(POMODORO_PRESET.id)
     expect(runPresetSwitch(t.store, null)).toBe(false)
-  })
-
-  it('closes the main tab’s time edit popover without applying: OK then applies no one-off length to the new preset', () => {
-    const t = timer(POMODORO_AND_DEEP_WORK)
-    let screen = screenStep(SCREEN_AT_REST, { type: 'open_edit' }, t.view()).screen
-    screen = screenStep(screen, { type: 'edit_text', text: '40' }, t.view()).screen
-    runPresetSwitch(t.store, presetSwitcherChange(t.store.getSnapshot().state, DEEP_WORK.id))
-    const open = mainTabAfterPopOutSwitch({ screen, editor: null })
-    expect(open.screen.edit).toBeNull()
-
-    const ok = screenStep(open.screen, { type: 'edit_ok' }, t.view())
-    runScreenCommand(t.store, ok.command)
-    expect(ok.command).toBeNull()
-    expect(t.view().plannedMinutes).toBe(50)
-  })
-
-  it('closes the main tab’s preset editor without applying, and leaves a main tab with nothing open as it is', () => {
-    const t = timer(POMODORO_AND_DEEP_WORK)
-    const editor = presetStep(null, { type: 'open_edit' }, t.store.getSnapshot().state).editor
-    expect(editor).not.toBeNull()
-    runPresetSwitch(t.store, DEEP_WORK.id)
-    expect(mainTabAfterPopOutSwitch({ screen: SCREEN_AT_REST, editor })).toEqual({ screen: SCREEN_AT_REST, editor: null })
-    expect(t.store.getSnapshot().state.presets).toEqual(POMODORO_AND_DEEP_WORK)
-
-    const nothing = { screen: SCREEN_AT_REST, editor: null }
-    expect(mainTabAfterPopOutSwitch(nothing)).toBe(nothing)
   })
 })
 
@@ -793,7 +762,7 @@ describe('the greyed switcher’s keys (D-99, D-115, D-121)', () => {
     expect(greyedSwitcherStops(press('w', { metaKey: true }))).toBe(false)
   })
 
-  it('Space on it starts or pauses once, as on a greyed chip; with shortcuts off it does nothing, and still doesn’t open it', () => {
+  it('Space on it starts or pauses once, as on any greyed control; with shortcuts off it does nothing, and still doesn’t open it', () => {
     const target = keyTargetOf({ tagName: 'SELECT', ariaDisabled: 'true' })
     const context = { target, promptOpen: false, shortcutsOn: true, view: { mode: 'focus', status: 'running' } } as const
     expect(popOutShortcutFor(press(' '), context)).toEqual({ event: { type: 'act', action: 'pause' }, preventDefault: true })

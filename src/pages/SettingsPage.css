@@ -134,7 +134,7 @@
   transform: translateX(16px);
 }
 
-/* Greyed out while settings can't be read (D-114): text-inactive, as the greyed chips (D-96). */
+/* Greyed out while settings can't be read (D-114): text-inactive (D-96). */
 .settings-switch[data-greyed='true'] {
   cursor: default;
 }

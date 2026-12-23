@@ -48,8 +48,8 @@ interface YearArrowProps {
 /**
  * A year arrow (D-123, D-132): 44 px, a 16 px chevron in secondary text, and
  * the app's tooltip. At the end of the range it is greyed but focusable
- * (aria-disabled, not disabled), described by its reason, as greyed chips
- * are (D-96); a press is still reported, and the logic ignores it.
+ * (aria-disabled, not disabled), described by its reason
+ * (D-96); a press is still reported, and the logic ignores it.
  */
 function YearArrow({ which, arrow, onPress }: YearArrowProps) {
   const tooltipId = `stats-heat-${which}-tooltip`

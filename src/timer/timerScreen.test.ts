@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { DEEP_WORK, ONLY_POMODORO, POMODORO_AND_DEEP_WORK } from '../testing/presets.ts'
+import { ONLY_POMODORO } from '../testing/presets.ts'
 import { AZ_104, WRITING } from '../testing/tags.ts'
-import { POMODORO, POMODORO_ID } from './defaults.ts'
+import { POMODORO } from './defaults.ts'
 import { nextLine, timerControls } from './display.ts'
 import { popOutStep } from './popOut.ts'
-import { presetRow, presetStep } from './presetScreen.ts'
-import type { Preset } from './presets.ts'
 import { runTagChoice, type TagPicker, type TagPickerContext, tagPickerOnTimerChange, tagPickerStep } from './tagPicker.ts'
 import {
   createTimerState,
@@ -19,7 +17,6 @@ import {
 import { createTimerStore } from './timerStore.ts'
 import {
   currentScreen,
-  EDIT_POPOVER_ID,
   type FocusedControl,
   type FocusTarget,
   focusOnTimerChange,
@@ -46,7 +43,7 @@ const T0 = Date.parse('2026-12-08T14:00:00Z')
  * through the pop-out's step instead, the only one that still asks before it
  * discards a session (D-149).
  */
-function timerScreen(presets: readonly Preset[] = ONLY_POMODORO, { asks = false } = {}) {
+function timerScreen({ asks = false } = {}) {
   const clock = { now: T0 }
   let ids = 0
   const store = createTimerStore(() => ({
@@ -54,7 +51,7 @@ function timerScreen(presets: readonly Preset[] = ONLY_POMODORO, { asks = false 
     timeZone: 'America/Toronto',
     newId: () => `session-${++ids}`,
   }))
-  store.load(null, presets) // No saved timer: a fresh one, as the session log loads it (D-88).
+  store.load(null, ONLY_POMODORO) // No saved timer: a fresh one, as the session log loads it (D-88).
   let stored = SCREEN_AT_REST
   const view = () => store.getSnapshot().view
   const page = {
@@ -62,8 +59,7 @@ function timerScreen(presets: readonly Preset[] = ONLY_POMODORO, { asks = false 
     view,
     send(event: ScreenEvent): ScreenStep {
       store.tick()
-      const pressed = event.type === 'act' || event.type === 'keep_going' || event.type === 'discard'
-      const result = asks && pressed ? popOutStep(stored, event, view()) : screenStep(stored, event, view())
+      const result = asks ? popOutStep(stored, event, view()) : screenStep(stored, event, view())
       stored = result.screen
       runScreenCommand(store, result.command)
       return result
@@ -94,191 +90,13 @@ function timerScreen(presets: readonly Preset[] = ONLY_POMODORO, { asks = false 
 type TimerScreen = ReturnType<typeof timerScreen>
 
 /** The pop-out's timer, whose Stop asks first under 15 minutes. */
-const popOutScreen = (): TimerScreen => timerScreen(ONLY_POMODORO, { asks: true })
+const popOutScreen = (): TimerScreen => timerScreen({ asks: true })
 
-/** Types a value into the popover's field, opening it first. */
-function typeLength(page: TimerScreen, text: string): void {
-  page.send({ type: 'open_edit' })
-  page.send({ type: 'edit_text', text })
-}
-
-/** Runs focus sessions to the end, skipping the short breaks, until the long break is on offer. */
-function reachLongBreak(page: TimerScreen): void {
-  for (let session = 1; session <= 4; session += 1) {
-    if (page.view().mode === 'short_break') {
-      page.send({ type: 'act', action: 'skip' })
-    }
-    page.send({ type: 'act', action: 'start' })
-    page.wait(25 * MINUTE)
-  }
-  expect(page.view()).toMatchObject({ mode: 'long_break', status: 'idle' })
-}
-
-describe('time edit popover: only before the run starts (D-35)', () => {
-  it('opens with the length in whole minutes before a focus session or a break starts, focus in the field', () => {
+// Typing it is presetPanel.test.ts's.
+describe('a length just for that run (D-35, D-73)', () => {
+  it('saves the session with that length; the preset, the next timer and Up next stay on the preset', () => {
     const page = timerScreen()
-    expect(page.send({ type: 'open_edit' })).toEqual({
-      screen: { edit: { text: '25', error: null }, askingStop: false },
-      command: null,
-      focus: 'edit_field',
-    })
-    page.send({ type: 'edit_cancel' })
-
-    page.send({ type: 'act', action: 'start' })
-    page.wait(25 * MINUTE)
-    expect(page.send({ type: 'open_edit' }).screen.edit).toEqual({ text: '5', error: null })
-  })
-
-  it('does not open once a focus session or a break has started, running or paused', () => {
-    const page = timerScreen()
-    page.send({ type: 'act', action: 'start' })
-    expect(page.send({ type: 'open_edit' })).toEqual({ screen: SCREEN_AT_REST, command: null, focus: null })
-    page.send({ type: 'act', action: 'pause' })
-    expect(page.send({ type: 'open_edit' })).toEqual({ screen: SCREEN_AT_REST, command: null, focus: null })
-
-    page.send({ type: 'act', action: 'resume' })
-    page.wait(25 * MINUTE)
-    page.send({ type: 'act', action: 'start' })
-    expect(page.send({ type: 'open_edit' }).screen.edit).toBeNull()
-    page.send({ type: 'act', action: 'pause' })
-    expect(page.send({ type: 'open_edit' }).screen.edit).toBeNull()
-  })
-
-  it('a second click on the time or E while it is open changes nothing', () => {
-    const page = timerScreen()
-    typeLength(page, '50')
-    expect(page.send({ type: 'open_edit' })).toEqual({
-      screen: { edit: { text: '50', error: null }, askingStop: false },
-      command: null,
-      focus: null,
-    })
-  })
-})
-
-describe('time edit popover: saving and closing (D-73, D-78)', () => {
-  it('OK or Enter saves a valid value for this run; focus goes to Start (D-77)', () => {
-    const page = timerScreen()
-    typeLength(page, ' 50 ')
-    expect(page.send({ type: 'edit_ok' })).toEqual({
-      screen: SCREEN_AT_REST,
-      command: { type: 'set_length', minutes: 50 },
-      focus: 'primary',
-    })
-    expect(page.view()).toMatchObject({ plannedMinutes: 50, remainingSeconds: 50 * 60 })
-  })
-
-  it.each([
-    { text: '14', error: 'At least 15 min' },
-    { text: '181', error: 'At most 180 min' },
-    { text: '', error: 'Enter a number' },
-    { text: '25.5', error: 'Whole minutes only' },
-    { text: '-25', error: 'Whole minutes only' },
-    { text: 'abc', error: 'Whole minutes only' },
-  ])('OK or Enter on "$text" keeps the popover open, says how to fix it ("$error") and changes nothing', ({ text, error }) => {
-    const page = timerScreen()
-    typeLength(page, text)
-    expect(page.send({ type: 'edit_ok' })).toEqual({
-      screen: { edit: { text, error }, askingStop: false },
-      command: null,
-      focus: null,
-    })
-    expect(page.view().plannedMinutes).toBe(25)
-  })
-
-  it('typing again puts the range line back to the allowed range until the next OK or Enter', () => {
-    const page = timerScreen()
-    typeLength(page, '200')
-    page.send({ type: 'edit_ok' })
-    expect(page.send({ type: 'edit_text', text: '20' }).screen.edit).toEqual({ text: '20', error: null })
-  })
-
-  it('Cancel or Esc closes it with no change, even with a valid value typed; focus goes back to the time', () => {
-    const page = timerScreen()
-    typeLength(page, '50')
-    expect(page.send({ type: 'edit_cancel' })).toEqual({ screen: SCREEN_AT_REST, command: null, focus: 'time' })
-    expect(page.view().plannedMinutes).toBe(25)
-
-    typeLength(page, '200')
-    page.send({ type: 'edit_ok' })
-    expect(page.send({ type: 'edit_cancel' })).toEqual({ screen: SCREEN_AT_REST, command: null, focus: 'time' })
-    expect(page.view().plannedMinutes).toBe(25)
-  })
-
-  it.each(['50', '181', ''])('clicking outside with "%s" typed closes it with no change; focus stays where the click put it', (text) => {
-    const page = timerScreen()
-    typeLength(page, text)
-    expect(page.send({ type: 'edit_dismiss' })).toEqual({ screen: SCREEN_AT_REST, command: null, focus: null })
-    expect(page.view().plannedMinutes).toBe(25)
-  })
-
-  it('a click outside that lands on Start only closes the popover: the timer stays as it was', () => {
-    const page = timerScreen()
-    typeLength(page, '50')
-    const before = page.store.getSnapshot().state
-    // The popover swallows the click itself; the page only ever sees the dismissal.
-    page.send({ type: 'edit_dismiss' })
-    expect(page.store.getSnapshot().state).toBe(before)
-    expect(page.view()).toMatchObject({ status: 'idle', plannedMinutes: 25, remainingSeconds: 25 * 60 })
-  })
-
-  it('the timer buttons and their shortcuts do nothing while the popover is open', () => {
-    const page = timerScreen()
-    typeLength(page, '50')
-    const before = page.store.getSnapshot().state
-    for (const action of ['start', 'stop', 'skip'] as const) {
-      expect(page.send({ type: 'act', action })).toEqual({
-        screen: { edit: { text: '50', error: null }, askingStop: false },
-        command: null,
-        focus: null,
-      })
-    }
-    expect(page.store.getSnapshot().state).toBe(before)
-  })
-
-  it('OK, Cancel and a click outside do nothing once it has closed', () => {
-    const page = timerScreen()
-    for (const type of ['edit_ok', 'edit_cancel', 'edit_dismiss', 'edit_text'] as const) {
-      const event: ScreenEvent = type === 'edit_text' ? { type, text: '50' } : { type }
-      expect(page.send(event)).toEqual({ screen: SCREEN_AT_REST, command: null, focus: null })
-    }
-    expect(page.view().plannedMinutes).toBe(25)
-  })
-
-  it.each([
-    { mode: 'short break', below: '0', min: '1', max: '30', above: '31' },
-    { mode: 'long break', below: '4', min: '5', max: '60', above: '61' },
-    { mode: 'focus', below: '14', min: '15', max: '180', above: '181' },
-  ])('a $mode takes $min and $max; $below says "At least $min min", $above "At most $max min"', ({ mode, below, min, max, above }) => {
-    const page = timerScreen()
-    if (mode === 'short break') {
-      page.send({ type: 'act', action: 'start' })
-      page.wait(25 * MINUTE)
-    } else if (mode === 'long break') {
-      reachLongBreak(page)
-    }
-    for (const [refused, error] of [
-      [below, `At least ${min} min`],
-      [above, `At most ${max} min`],
-    ]) {
-      typeLength(page, refused)
-      const step = page.send({ type: 'edit_ok' })
-      expect(step.command).toBeNull()
-      expect(step.screen.edit).toEqual({ text: refused, error })
-      page.send({ type: 'edit_cancel' })
-    }
-    for (const accepted of [min, max]) {
-      typeLength(page, accepted)
-      expect(page.send({ type: 'edit_ok' }).command).toEqual({ type: 'set_length', minutes: Number(accepted) })
-      expect(page.view().plannedMinutes).toBe(Number(accepted))
-    }
-  })
-})
-
-describe('time edit popover: that run only (D-35, D-73)', () => {
-  it('saves the session with the edited length; the preset, the next timer and Up next stay on the preset', () => {
-    const page = timerScreen()
-    typeLength(page, '50')
-    page.send({ type: 'edit_ok' })
+    page.store.editLength(50)
     page.send({ type: 'act', action: 'start' })
     page.wait(50 * MINUTE)
 
@@ -293,10 +111,9 @@ describe('time edit popover: that run only (D-35, D-73)', () => {
     expect(page.view()).toMatchObject({ mode: 'focus', status: 'idle', plannedMinutes: 25 })
   })
 
-  it('a session stopped early keeps the edited planned length too', () => {
+  it('a session stopped early keeps it as its planned length too', () => {
     const page = timerScreen()
-    typeLength(page, '90')
-    page.send({ type: 'edit_ok' })
+    page.store.editLength(90)
     page.send({ type: 'act', action: 'start' })
     page.wait(20 * MINUTE)
     page.send({ type: 'act', action: 'stop' })
@@ -304,12 +121,11 @@ describe('time edit popover: that run only (D-35, D-73)', () => {
     expect(page.store.getSnapshot().state.preset).toEqual(POMODORO)
   })
 
-  it('an edited break is that break only: the next focus and the next break use the preset', () => {
+  it('a break with one is that break only: the next focus and the next break use the preset', () => {
     const page = timerScreen()
     page.send({ type: 'act', action: 'start' })
     page.wait(25 * MINUTE)
-    typeLength(page, '12')
-    page.send({ type: 'edit_ok' })
+    page.store.editLength(12)
     expect(page.view()).toMatchObject({ mode: 'short_break', plannedMinutes: 12 })
 
     page.send({ type: 'act', action: 'start' })
@@ -364,7 +180,7 @@ describe('Stop asks before discarding a session (D-74)', () => {
     }
     const before = page.store.getSnapshot().state
     expect(page.send({ type: 'act', action: 'stop' })).toEqual({
-      screen: { edit: null, askingStop: true },
+      screen: { askingStop: true },
       command: null,
       focus: 'keep_going',
     })
@@ -419,7 +235,7 @@ describe('Stop asks before discarding a session (D-74)', () => {
     const before = page.store.getSnapshot().state
     for (const action of ['pause', 'stop'] as const) {
       expect(page.send({ type: 'act', action })).toEqual({
-        screen: { edit: null, askingStop: true },
+        screen: { askingStop: true },
         command: null,
         focus: null,
       })
@@ -546,18 +362,10 @@ describe('Stop on the Today page works at once (D-149)', () => {
   })
 })
 
-// Spec 14 (D-77, D-78): after an edit saved with OK or Enter, Stop (15+
-// minutes), Skip break, Discard, or a timer reaching zero, the next Space
-// starts or pauses; after Cancel or Esc focus is back on the time.
+// Spec 14 (D-77): after Stop (15+ minutes), Skip break, Discard, or a timer
+// reaching zero, the next Space starts or pauses. After the presets and "Just
+// this once" (D-177): presetPanel.test.ts.
 describe('focus after each step (D-77)', () => {
-  it('after OK or Enter, Space starts the edited timer', () => {
-    const page = timerScreen()
-    typeLength(page, '50')
-    expect(page.send({ type: 'edit_ok' }).focus).toBe('primary')
-    page.spaceOn('primary')
-    expect(page.view()).toMatchObject({ mode: 'focus', status: 'running', plannedMinutes: 50 })
-  })
-
   it('after Stop at 15+ minutes, Space starts the break instead of skipping it', () => {
     const page = timerScreen()
     page.send({ type: 'act', action: 'start' })
@@ -625,25 +433,17 @@ describe('focus after each step (D-77)', () => {
     expect(page.wait(1 * MINUTE)).toBeNull()
     expect(page.send({ type: 'act', action: 'resume' }).focus).toBeNull()
   })
-
-  it('after Cancel or Esc focus is back on the time; a click outside leaves it where it landed', () => {
-    const page = timerScreen()
-    typeLength(page, '50')
-    expect(page.send({ type: 'edit_cancel' }).focus).toBe('time')
-    typeLength(page, '50')
-    expect(page.send({ type: 'edit_dismiss' }).focus).toBeNull()
-  })
 })
 
 describe('focusToMove: only from the timer’s own controls (D-77)', () => {
-  it.each(['primary', 'time', 'stop'] as const)('%s: moves from the time, the popover or the timer buttons, never from elsewhere', (target) => {
+  it.each(['primary', 'stop'] as const)('%s: moves from the timer’s controls, never from elsewhere', (target) => {
     expect(focusToMove(target, true)).toBe(target)
     expect(focusToMove(target, false)).toBeNull()
   })
 
-  it.each(['edit_field', 'keep_going'] as const)('%s: the popover and the prompt always take focus when they open', (target) => {
-    expect(focusToMove(target, true)).toBe(target)
-    expect(focusToMove(target, false)).toBe(target)
+  it('keep_going: the prompt always takes focus when it opens', () => {
+    expect(focusToMove('keep_going', true)).toBe('keep_going')
+    expect(focusToMove('keep_going', false)).toBe('keep_going')
   })
 
   it('no target, no move', () => {
@@ -653,14 +453,11 @@ describe('focusToMove: only from the timer’s own controls (D-77)', () => {
 
 /**
  * A stand-in for a focused element, given from the element up through its
- * ancestors: closest() checks [attribute] and #id selectors against each, as
- * the browser's does. Other selectors aren't needed, so they throw.
+ * ancestors: closest() checks [attribute] selectors against each, as the
+ * browser's does. Other selectors aren't needed, so they throw.
  */
-function focusedElement(...path: { readonly id?: string; readonly attributes?: readonly string[] }[]): FocusedControl {
+function focusedElement(...path: { readonly attributes?: readonly string[] }[]): FocusedControl {
   const matches = (node: (typeof path)[number], selector: string): boolean => {
-    if (selector.startsWith('#')) {
-      return node.id === selector.slice(1)
-    }
     if (selector.startsWith('[') && selector.endsWith(']')) {
       return node.attributes?.includes(selector.slice(1, -1)) === true
     }
@@ -674,29 +471,25 @@ function focusedElement(...path: { readonly id?: string; readonly attributes?: r
   }
 }
 
-// Spec 14 (D-99, extends D-77): after S or a timer reaching zero with focus
-// on a chip, the next Space starts or pauses and never switches presets.
-// The places below are as the page marks them: the preset row carries
-// data-timer-control (PresetRow.tsx, checked in PresetRow.test.tsx), and so
-// do the time and the timer buttons (TimerPage.tsx).
-describe('the preset row counts as the timer’s controls (D-99, extends D-77)', () => {
+// Spec 14 (D-77, D-177). The places below are as the page marks them: the
+// clock and the timer buttons (TimerPage.tsx), "Just this once" (JustOnce.tsx),
+// the preset's name and the panel (PresetPanel.tsx) carry data-timer-control,
+// which App.test.tsx checks.
+describe('the clock, the presets and the timer buttons are the timer’s controls (D-77, D-177)', () => {
   const MARKED = { attributes: ['data-timer-control'] }
-  /** A chip's button, in its chip, in the preset row. */
-  const CHIP = focusedElement({}, {}, MARKED, {})
-  /** The pencil, beside the selected chip's button. */
-  const PENCIL = focusedElement({}, {}, MARKED, {})
-  const ADD_PRESET = focusedElement({}, MARKED, {})
-  const TIME = focusedElement(MARKED, {})
+  const CLOCK = focusedElement(MARKED, {})
   const PRIMARY = focusedElement({}, MARKED, {})
-  const EDIT_FIELD = focusedElement({ id: 'timer-edit-field' }, {}, { id: EDIT_POPOVER_ID }, {})
+  const ONCE_FIELD = focusedElement({}, {}, MARKED, {})
+  const PRESET_NAME = focusedElement(MARKED, {})
+  const IN_PANEL = focusedElement({}, {}, {}, MARKED, {})
   const SIDEBAR_LINK = focusedElement({}, {}, {})
   const PAGE = focusedElement({})
 
   /** Where the page moves focus after a step that says `target`, with focus on `focused` (TimerPage's queueFocus). */
   const moveFrom = (focused: FocusedControl | null, target: FocusTarget | null) => focusToMove(target, isFocusOnTimer(focused))
 
-  it('a chip, the pencil and + Preset count, like the time, the edit popover and the timer buttons; a sidebar link and the page don’t', () => {
-    for (const focused of [CHIP, PENCIL, ADD_PRESET, TIME, PRIMARY, EDIT_FIELD]) {
+  it('they count; a sidebar link and the page don’t', () => {
+    for (const focused of [CLOCK, PRIMARY, ONCE_FIELD, PRESET_NAME, IN_PANEL]) {
       expect(isFocusOnTimer(focused)).toBe(true)
     }
     for (const focused of [SIDEBAR_LINK, PAGE, null]) {
@@ -704,56 +497,18 @@ describe('the preset row counts as the timer’s controls (D-99, extends D-77)',
     }
   })
 
-  it('focus on a chip, then S at 15+ minutes: focus goes to Start/Pause, and Space starts the break with the preset unchanged', () => {
-    const page = timerScreen(POMODORO_AND_DEEP_WORK)
-    page.send({ type: 'act', action: 'start' })
-    page.wait(16 * MINUTE)
-    // A click on the greyed Deep work chip does nothing and leaves focus on it.
-    expect(presetStep(null, { type: 'chip', presetId: DEEP_WORK.id }, page.store.getSnapshot().state)).toEqual({
-      editor: null,
-      command: null,
-      focus: null,
-    })
-
-    const stop = page.send({ type: 'act', action: 'stop' })
-    // With the break on offer the chips stay greyed (W1, D-150).
-    const offered = page.store.getSnapshot().state
-    expect(presetRow(offered).greyed).toBe('Skip or finish the break to change presets.')
-    expect(presetStep(null, { type: 'chip', presetId: DEEP_WORK.id }, offered).command).toBeNull()
-
-    expect(moveFrom(CHIP, stop.focus)).toBe('primary')
-    page.spaceOn('primary')
-    expect(page.view()).toMatchObject({ mode: 'short_break', status: 'running' })
-    expect(page.store.getSnapshot().state.presetId).toBe(POMODORO_ID)
-  })
-
-  it('focus on a chip or the pencil when a focus timer or a break reaches zero: focus goes to Start/Pause', () => {
-    const page = timerScreen(POMODORO_AND_DEEP_WORK)
-    page.send({ type: 'act', action: 'start' })
-    expect(moveFrom(CHIP, page.wait(25 * MINUTE))).toBe('primary')
-    page.spaceOn('primary')
-    expect(page.view()).toMatchObject({ mode: 'short_break', status: 'running' })
-
-    expect(moveFrom(PENCIL, page.wait(5 * MINUTE))).toBe('primary')
-    page.spaceOn('primary')
-    expect(page.view()).toMatchObject({ mode: 'focus', status: 'running' })
-    expect(page.store.getSnapshot().state.presetId).toBe(POMODORO_ID)
-  })
-
-  it('focus on + Preset or a chip, then Skip break: focus goes to Start/Pause, and Space starts the focus timer', () => {
-    const page = timerScreen(POMODORO_AND_DEEP_WORK)
+  it('focus on the clock of a break on offer, then Skip break: focus goes to Start focus, and Space starts the session', () => {
+    const page = timerScreen()
     page.send({ type: 'act', action: 'start' })
     page.wait(25 * MINUTE)
-    page.send({ type: 'act', action: 'start' })
     const skip = page.send({ type: 'act', action: 'skip' })
-    expect(moveFrom(ADD_PRESET, skip.focus)).toBe('primary')
-    expect(moveFrom(CHIP, skip.focus)).toBe('primary')
+    expect(moveFrom(CLOCK, skip.focus)).toBe('primary')
     page.spaceOn('primary')
     expect(page.view()).toMatchObject({ mode: 'focus', status: 'running' })
   })
 
   it('focus elsewhere on the page is left alone: a sidebar link, or nothing focused', () => {
-    const page = timerScreen(POMODORO_AND_DEEP_WORK)
+    const page = timerScreen()
     page.send({ type: 'act', action: 'start' })
     page.wait(16 * MINUTE)
     const stop = page.send({ type: 'act', action: 'stop' })

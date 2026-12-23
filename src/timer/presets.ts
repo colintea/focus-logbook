@@ -1,7 +1,6 @@
 /**
  * Presets (spec 6.1; D-90 to D-93): the preset record and its rules, the
- * words the preset editor shows, and the check for presets read from
- * storage.
+ * messages its checks give, and the check for presets read from storage.
  *
  * Pure functions over plain data, like the rest of src/timer: no storage and
  * no clock. Changing presets is a timer operation (timer.ts), because whether
@@ -11,7 +10,6 @@
 import type { Instant } from './countdown.ts'
 import { POMODORO, POMODORO_ID, POMODORO_NAME } from './defaults.ts'
 import { cutName, NAME_MAX_CHARACTERS, nameLength, sameName, trimName } from './names.ts'
-import { EDIT_WORDS } from './timeEdit.ts'
 import {
   isUuid,
   LIMITS,
@@ -69,22 +67,31 @@ export const PRESET_WORDS = {
   unknownPreset: "That preset doesn't exist.",
 } as const
 
+/** How a length that can't be saved is put right (D-80). Never shown: the panel holds each number to its limits (handoff 4.3). */
+const LENGTH_WORDS = {
+  unit: 'min',
+  empty: 'Enter a number',
+  notWhole: 'Whole minutes only',
+  atLeast: 'At least',
+  atMost: 'At most',
+} as const
+
 /** What a new preset is called until you name it (handoff 4.3). */
 export const NEW_PRESET_NAME = 'New preset'
 
 /** The unit each length is counted in, as its messages say it. */
 const UNITS: { readonly [F in PresetField]: string } = {
-  focusMinutes: EDIT_WORDS.unit,
-  shortBreakMinutes: EDIT_WORDS.unit,
-  longBreakMinutes: EDIT_WORDS.unit,
+  focusMinutes: LENGTH_WORDS.unit,
+  shortBreakMinutes: LENGTH_WORDS.unit,
+  longBreakMinutes: LENGTH_WORDS.unit,
   longBreakAfter: PRESET_WORDS.sessions,
 }
 
 /** The message for a length that isn't whole. */
 const WHOLE_ONLY: { readonly [F in PresetField]: string } = {
-  focusMinutes: EDIT_WORDS.notWhole,
-  shortBreakMinutes: EDIT_WORDS.notWhole,
-  longBreakMinutes: EDIT_WORDS.notWhole,
+  focusMinutes: LENGTH_WORDS.notWhole,
+  shortBreakMinutes: LENGTH_WORDS.notWhole,
+  longBreakMinutes: LENGTH_WORDS.notWhole,
   longBreakAfter: PRESET_WORDS.wholeNumbers,
 }
 
@@ -118,7 +125,7 @@ export function sameLengths(a: PresetLengths, b: PresetLengths): boolean {
   return LENGTH_FIELDS.every((field) => a[field] === b[field])
 }
 
-/** The presets in use (not deleted), in the order given, the list's own (D-151): one chip each (spec 6.1). */
+/** The presets in use (not deleted), in the order given, the list's own (D-151). */
 export function presetsInUse(presets: readonly Preset[]): Preset[] {
   return presets.filter((preset) => !preset.deleted)
 }
@@ -148,26 +155,23 @@ export function freeName(name: string, presets: readonly Preset[]): string {
   return free
 }
 
-// --- What the editor saves (D-91, D-92) ----------------------------------
+// --- What a change saves (D-91, D-92) --------------------------------------
 
-/** What the preset editor saves: a name and the four lengths. */
+/** What a preset is changed to: a name and the four lengths. */
 export interface PresetDraft extends PresetLengths {
   readonly name: string
 }
 
 export type PresetDraftField = 'name' | PresetField
 
-/** The editor's fields, as typed (D-92). */
-export type PresetForm = { readonly [F in PresetDraftField]: string }
-
-/** How to fix each field that can't be saved, in the words the editor shows. */
+/** How to fix each field that can't be saved. */
 export type PresetDraftErrors = { readonly [F in PresetDraftField]?: string }
 
 export type PresetDraftCheck =
   | { readonly ok: true; readonly value: PresetDraft }
   | { readonly ok: false; readonly errors: PresetDraftErrors }
 
-/** The editor's fields, top to bottom. */
+/** A preset's fields, the name first: the order their messages come in. */
 const DRAFT_FIELDS: readonly PresetDraftField[] = ['name', ...LENGTH_FIELDS]
 
 /**
@@ -188,28 +192,26 @@ function nameError(name: string, presets: readonly Preset[], editing: string | n
 }
 
 /**
- * How to fix a length that validatePresetLengths refused, in the editor's
- * words: the slice 6 wording for minutes ("At least 15 min", "At most 180
- * min", "Whole minutes only", "Enter a number"; D-80, D-92), and the same in
- * sessions for "long break after" ("At least 2 sessions", "Whole numbers
- * only").
+ * How to fix a length that validatePresetLengths refused, in minutes ("At
+ * least 15 min", "At most 180 min", "Whole minutes only", "Enter a number";
+ * D-80, D-92) or, for "long break after", in sessions ("At least 2 sessions",
+ * "Whole numbers only").
  */
 function lengthWording(field: PresetField, value: unknown): string {
   if (typeof value !== 'number' || Number.isNaN(value)) {
-    return EDIT_WORDS.empty
+    return LENGTH_WORDS.empty
   }
   if (Number.isFinite(value) && !Number.isInteger(value)) {
     return WHOLE_ONLY[field]
   }
   const { min, max } = LIMITS[field]
-  return value < min ? `${EDIT_WORDS.atLeast} ${min} ${UNITS[field]}` : `${EDIT_WORDS.atMost} ${max} ${UNITS[field]}`
+  return value < min ? `${LENGTH_WORDS.atLeast} ${min} ${UNITS[field]}` : `${LENGTH_WORDS.atMost} ${max} ${UNITS[field]}`
 }
 
 /**
  * The lengths that can't be saved, each with how to fix it: which ones is
  * validatePresetLengths's call (spec 3.3), the same check as everywhere
- * else; only the words are the editor's. Fields left out of `lengths` are
- * not reported.
+ * else; only the words are this file's.
  */
 function lengthErrors(lengths: Partial<Record<PresetField, unknown>>): { [F in PresetField]?: string } {
   const checked = validatePresetLengths(lengths)
@@ -230,8 +232,8 @@ function draftCheck(errors: PresetDraftErrors, draft: () => PresetDraft): Preset
 }
 
 /**
- * Checks what the editor would save against the preset rules (D-91), with
- * the message for each field that fails (D-92). The name is kept without the
+ * Checks what a preset would be changed to against the preset rules (D-91),
+ * with the message for each field that fails (D-92). The name is kept without the
  * spaces at its ends. `editing` is the ID of the preset being edited, or null
  * for a new one. The limit is not checked here: adding a preset checks it
  * (timer.ts).
@@ -246,47 +248,7 @@ export function checkPresetDraft(draft: PresetDraft, presets: readonly Preset[],
   return draftCheck(errors, () => ({ name: trimName(draft.name), ...lengthsOf(draft) }))
 }
 
-/** Whole numbers: ASCII digits only, as in the time edit (D-73). */
-const DIGITS_ONLY = /^[0-9]+$/
-
-/**
- * Reads a length as typed, like the time edit field (D-73): spaces around the
- * number are ignored; anything that isn't digits is rejected, never
- * corrected. Returns the number, or the message for text that isn't one; the
- * range is checked afterwards, with the other lengths.
- */
-function readLength(field: PresetField, text: string): number | string {
-  const trimmed = text.trim()
-  if (trimmed === '') {
-    return EDIT_WORDS.empty
-  }
-  return DIGITS_ONLY.test(trimmed) ? Number(trimmed) : WHOLE_ONLY[field]
-}
-
-/**
- * Reads the editor's fields as typed (D-92) and checks them like
- * checkPresetDraft, with the message for each field that can't be saved.
- */
-export function readPresetForm(form: PresetForm, presets: readonly Preset[], editing: string | null): PresetDraftCheck {
-  const errors: { [F in PresetDraftField]?: string } = {}
-  const lengths: { [F in PresetField]?: number } = {}
-  const name = nameError(form.name, presets, editing)
-  if (name !== null) {
-    errors.name = name
-  }
-  for (const field of LENGTH_FIELDS) {
-    const read = readLength(field, form[field])
-    if (typeof read === 'string') {
-      errors[field] = read
-    } else {
-      lengths[field] = read
-    }
-  }
-  Object.assign(errors, lengthErrors(lengths))
-  return draftCheck(errors, () => ({ name: trimName(form.name), ...(lengths as PresetLengths) }))
-}
-
-/** The first message, in the editor's field order, for a refusal that names one reason. */
+/** The first message, the name's before the lengths', for a refusal that names one reason. */
 export function firstError(errors: PresetDraftErrors): string {
   const field = DRAFT_FIELDS.find((name) => errors[name] !== undefined)
   return field === undefined ? '' : (errors[field] ?? '')
@@ -453,7 +415,7 @@ export function checkPresetRecord(input: unknown): PresetRecordCheck {
     if (!isUuid(id)) {
       fail('id')
     }
-    // Stored exactly as the editor keeps it: trimmed, 1–24 characters.
+    // Stored exactly as a change keeps it: trimmed, 1–24 characters.
     if (name === '' || trimName(name) !== name || nameLength(name) > NAME_MAX_CHARACTERS) {
       fail('name')
     }

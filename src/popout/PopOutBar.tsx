@@ -162,8 +162,6 @@ export function PopOutSection({ ref, switcher, chime, numbers, onSwitcherChange,
 export interface PopOutBarProps {
   /** The Picture-in-Picture window it is drawn into. */
   readonly window: Window
-  /** A preset switch from the pop-out was applied: the Timer page closes its edit popover and preset editor (D-121). */
-  readonly onPresetSwitched: () => void
 }
 
 /**
@@ -187,7 +185,7 @@ export interface PopOutBarProps {
  * opens with it closed, and nothing is stored (D-118). Each resizes the
  * window inside its own press, where the browser allows (D-121).
  */
-export function PopOutBar({ window: popOut, onPresetSwitched }: PopOutBarProps) {
+export function PopOutBar({ window: popOut }: PopOutBarProps) {
   const { snapshot, store } = useTimer()
   const { state, view, announcement, announcementCount } = snapshot
   const log = useSessionLog()
@@ -352,10 +350,10 @@ export function PopOutBar({ window: popOut, onPresetSwitched }: PopOutBarProps) 
   }
 
   /**
-   * A choice in the preset switcher: the same switch as a chip (D-90), with
-   * no announcement, focus left on the switcher, and the Timer page's edit
-   * popover and preset editor closed (D-121). A change the rules refuse
-   * (greyed out, or the preset already selected) puts the select back.
+   * A choice in the preset switcher: the same pick as in the main window's
+   * panel (D-90), with no announcement and focus left on the switcher (D-121).
+   * A change the rules refuse (greyed out, or the preset already selected)
+   * puts the select back.
    */
   function onSwitcherChange(select: HTMLSelectElement): void {
     store.tick()
@@ -367,9 +365,7 @@ export function PopOutBar({ window: popOut, onPresetSwitched }: PopOutBarProps) 
     } finally {
       switching.current = false
     }
-    if (applied) {
-      onPresetSwitched()
-    } else {
+    if (!applied) {
       select.value = presetSwitcherView(store.getSnapshot().state).selected
     }
   }

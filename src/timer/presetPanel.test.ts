@@ -6,6 +6,7 @@ import {
   heldTo,
   limitsLine,
   nextNumber,
+  numberKey,
   onceLimits,
   PANEL_CLOSED,
   PANEL_WORDS,
@@ -19,10 +20,11 @@ import {
   roundLine,
   roundMinutes,
   runPanelCommands,
+  selectedAnnouncement,
   spokenNumber,
   typedDigits,
 } from './presetPanel.ts'
-import { type Preset, presetsInUse } from './presets.ts'
+import { type Preset, PRESET_WORDS, presetsInUse } from './presets.ts'
 import { createTimerStore } from './timerStore.ts'
 import { LIMITS, type PresetField, type PresetLengths } from './validation.ts'
 
@@ -234,6 +236,29 @@ describe('what is read out (P9)', () => {
     expect(app.said(() => app.send(inName, typeName('Shorter'), { type: 'finish' }))).toBeNull()
   })
 
+  it('a pick replaces what was read out before it, and the next change of the timer replaces that (D-99)', () => {
+    const app = page()
+    app.store.act('start')
+    app.clock.now += 20 * MINUTE
+    app.store.act('stop')
+    app.store.act('skip')
+    expect(app.store.getSnapshot().announcement).not.toBe('')
+    app.send(OPEN)
+    app.pick('Deep work')
+    expect(app.store.getSnapshot().announcement).toBe('Deep work selected')
+    app.store.act('start')
+    expect(app.store.getSnapshot().announcement).toBe('Focus started.')
+  })
+
+  it('a pick the timer refuses isn’t read out as selected: the reason is (D-90)', () => {
+    const app = page()
+    app.store.act('start')
+    const { state } = app.store.getSnapshot()
+    runPanelCommands(app.store, [{ type: 'pick', presetId: DEEP_WORK.id, announcement: selectedAnnouncement(DEEP_WORK) }])
+    expect(app.store.getSnapshot().announcement).toBe(PRESET_WORDS.focusUnderWay)
+    expect(app.store.getSnapshot().state).toBe(state)
+  })
+
   it('E says that the presets opened or closed; a press on the name doesn’t', () => {
     const app = page()
     const key: PanelEvent = { type: 'toggle', by: 'key' }
@@ -426,6 +451,25 @@ describe('what is in it (P4)', () => {
     expect([app.inUse(), app.focus(), app.panel().open]).toEqual(['New preset', 'name', true])
   })
 
+  it('a pick between sessions: the next one earns the long break once the count reaches the new preset’s sessions (D-90)', () => {
+    const app = page()
+    for (const session of [1, 2]) {
+      app.store.act('start')
+      app.clock.now += 25 * MINUTE
+      app.store.tick()
+      // Pomodoro has its long break after 4.
+      expect(app.store.getSnapshot().view, `session ${session}`).toMatchObject({ mode: 'short_break', status: 'idle' })
+      app.store.act('skip')
+    }
+    app.send(OPEN)
+    app.pick('Deep work')
+    app.store.act('start')
+    app.clock.now += 50 * MINUTE
+    app.store.tick()
+    // Deep work has it after 2, and it is 20 minutes long.
+    expect(app.store.getSnapshot().view).toMatchObject({ mode: 'long_break', status: 'idle', plannedMinutes: 20 })
+  })
+
   it('plus again adds nothing, and goes back to the name (N5)', () => {
     const app = page()
     app.send(OPEN, { type: 'add' }, { type: 'add' })
@@ -573,6 +617,17 @@ describe('"Just this once" (O5, T1, T3, T4)', () => {
     expect(app.panel().once).toBeNull()
   })
 
+  it('a pick in the pop-out closes it, and what was typed in it doesn’t reach the new preset (D-121)', () => {
+    const app = page()
+    app.send({ type: 'clock' }, typeOnce('40'))
+    app.store.switchPreset(DEEP_WORK.id)
+    expect(app.panel().once).toBeNull()
+    expect(app.minutes()).toBe(50)
+    // The box is gone from the page by then; a late blur of its field changes nothing.
+    app.send({ type: 'finish' })
+    expect([app.minutes(), app.state().justOnce ?? false]).toEqual([50, false])
+  })
+
   it('another window coming to the front finishes the number and leaves the box open', () => {
     const app = page()
     app.send({ type: 'clock' }, typeOnce('9'), { type: 'finish' })
@@ -598,6 +653,12 @@ describe('the preset’s name on the card (C2, C3)', () => {
     app.store.editLength(25)
     expect(presetButton(app.state(), true).text).toBe('Pomodoro')
   })
+})
+
+it('the keys of a number’s field: the arrows, Enter and Esc, but not those that belong to an input method', () => {
+  const key = (name: string, isComposing = false) => numberKey({ key: name, isComposing })
+  expect(['ArrowUp', 'ArrowDown', 'Enter', 'Escape', '5', 'ArrowLeft', 'Tab'].map((name) => key(name))).toEqual(['more', 'less', 'enter', 'escape', null, null, null])
+  expect([key('Enter', true), key('Escape', true)]).toEqual([null, null])
 })
 
 it('heldTo gives the nearest limit', () => {

@@ -23,7 +23,7 @@ import type { CurrentStreak } from '../stats/streaks.ts'
 import { timerStreakView } from '../stats/timerNumbers.ts'
 import { formatTotal, spokenTotal } from '../stats/today.ts'
 import { dotStates, formatClock, modeName, type TimerAction, timerControls } from './display.ts'
-import { type PresetEditor, presetRow, presetStep } from './presetScreen.ts'
+import { presetRow } from './presetScreen.ts'
 import { SETTINGS_WORDS } from './settings.ts'
 import {
   type SettingChangeOutcome,
@@ -210,8 +210,7 @@ export interface PopOutKeyContext {
 export function popOutShortcutFor(press: KeyPress, context: PopOutKeyContext): ShortcutResult {
   const result = shortcutFor(press, {
     target: context.target,
-    editOpen: false,
-    presetEditorOpen: false,
+    presetsOpen: false,
     tagPickerOpen: false,
     promptOpen: context.promptOpen,
     shortcutsOn: context.shortcutsOn,
@@ -248,7 +247,7 @@ export function popOutStep(previous: ScreenState, event: Extract<ScreenEvent, { 
 /**
  * What changed the timer, for popOutFocusOnTimerChange: a switch made with
  * the pop-out's own preset switcher, or anything else that isn't a press on
- * the pop-out's timer buttons (a run reaching zero, a step or a chip in the
+ * the pop-out's timer buttons (a run reaching zero, a step or a pick in the
  * main tab).
  */
 export type PopOutChangeSource = 'switcher' | 'elsewhere'
@@ -427,7 +426,7 @@ export function addedByShowMore(asked: number, before: number, after: number): n
 
 // --- The preset switcher (D-121) -------------------------------------------
 
-/** One preset in the switcher's list: the chip's label, in the chips' order (D-94). */
+/** One preset in the switcher's list, in the presets' order (D-151). */
 export interface PresetOption {
   readonly id: string
   readonly label: string
@@ -440,13 +439,13 @@ export interface PresetSwitcherView {
   /** The selected preset's id: the select's value. */
   readonly selected: string
   /**
-   * Why it is greyed out, the chips' reason (D-90), shown as its tooltip and
+   * Why it is greyed out (D-90, D-150), shown as its tooltip and
    * read as its description; null while presets can change.
    */
   readonly greyed: string | null
 }
 
-/** The switcher for the timer as it is now: the same presets, labels, order and reason as the chip row. */
+/** The switcher for the timer as it is now. */
 export function presetSwitcherView(state: TimerState): PresetSwitcherView {
   const row = presetRow(state)
   return {
@@ -458,42 +457,25 @@ export function presetSwitcherView(state: TimerState): PresetSwitcherView {
 }
 
 /**
- * What a change of the switcher does (D-121): the preset to switch to, as a
- * chip press would (presetStep's rules, D-90), or null: while presets can't
- * change, for the preset already selected, or for one no longer in use. When
- * it is null the select is put back to the selected preset.
+ * What a change of the switcher does (D-121): the preset to switch to, or
+ * null: while presets can't change (D-90, D-150), for the preset already
+ * selected, or for one no longer in use. When it is null the select is put
+ * back to the selected preset.
  */
 export function presetSwitcherChange(state: TimerState, chosenId: string): string | null {
-  const { command } = presetStep(null, { type: 'chip', presetId: chosenId }, state)
-  return command?.type === 'switch' ? command.presetId : null
+  const { chips, greyed } = presetRow(state)
+  return greyed === null && chips.some(({ id, selected }) => id === chosenId && !selected) ? chosenId : null
 }
 
 /**
  * Runs a switch from the pop-out on the store, with the same store call as a
- * chip (D-90). Nothing is announced: the select reads out its own new value,
- * and keyboard focus stays on it, so the chips' "Deep work selected" isn't
- * made for it (D-121). Returns whether it was applied: the timer logic has
- * the last word (D-90).
+ * pick in the panel (D-90). Nothing is announced: the select reads out its own
+ * new value, and keyboard focus stays on it, so the panel's "Deep work
+ * selected" isn't made for it (D-121). Returns whether it was applied: the
+ * timer logic has the last word (D-90).
  */
 export function runPresetSwitch(store: Pick<TimerStore, 'switchPreset'>, presetId: string | null): boolean {
   return presetId !== null && store.switchPreset(presetId) === null
-}
-
-/** What is open in the main tab's Timer page that a switch from the pop-out closes. */
-export interface MainTabOpen {
-  readonly screen: ScreenState
-  readonly editor: PresetEditor | null
-}
-
-/**
- * The main tab after a switch from the pop-out (D-121): its time edit
- * popover and its preset editor close without applying, as Use here closes
- * them (D-98), since what they were opened for has changed. Focus isn't
- * moved in the main tab: the press was in the pop-out.
- */
-export function mainTabAfterPopOutSwitch(open: MainTabOpen): MainTabOpen {
-  const screen = open.screen.edit === null ? open.screen : { ...open.screen, edit: null }
-  return screen === open.screen && open.editor === null ? open : { screen, editor: null }
 }
 
 /**
@@ -510,7 +492,7 @@ const SELECT_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 
  * F4, and a letter or digit typed to jump to a preset. Tab and Shift+Tab
  * still move on, and so does every other key (Esc, Ctrl or Cmd shortcuts).
  * Space is stopped here even with shortcuts off; with them on it still starts
- * or pauses (popOutShortcutFor), as on a greyed chip (D-99, D-115).
+ * or pauses (popOutShortcutFor; D-99, D-115).
  */
 export function greyedSwitcherStops(press: Pick<KeyPress, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>): boolean {
   if (SELECT_KEYS.has(press.key)) {

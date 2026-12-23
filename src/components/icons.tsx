@@ -120,6 +120,35 @@ export function NewTagIcon() {
   )
 }
 
+/** A preset's minus and plus, and the plus after the presets' names (handoff 4.3). */
+export function StepIcon({ sign }: { sign: 'minus' | 'plus' }) {
+  return (
+    <PageIcon strokeWidth={1.6}>
+      <path d={sign === 'minus' ? 'M4 9h10' : 'M9 4v10M4 9h10'} />
+    </PageIcon>
+  )
+}
+
+/** 14 px, after the preset's name on the card. It points down, and up while the presets are open (PresetPanel.css). */
+export function PresetChevronIcon({ className }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width="14"
+      height="14"
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 7.5l4 4 4-4" />
+    </svg>
+  )
+}
+
 /** The buttons at the top of every page: 20 px, on a 20-unit grid. */
 function ToolIcon({ children }: { children: ReactNode }) {
   return (
@@ -271,8 +300,7 @@ export function SkipIcon({ className }: IconProps) {
 
 /**
  * A line pencil, as in the mockups, a little heavier than the 18 px icons so
- * it holds up at the smaller size: 14 px on the selected preset chip (D-97),
- * 16 px on a Tags page row (D-110).
+ * it holds up at the smaller size: 16 px on a Tags page row (D-110).
  */
 export function PencilIcon({ className, size = 14 }: IconProps & { size?: 14 | 16 }) {
   return (

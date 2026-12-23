@@ -339,10 +339,10 @@ describe('where it sits', () => {
     const line = (words: string): string => `<p class="message-status visually-hidden" role="status">${words}</p>`
     const words = messageText(after(say(0))).replace("'", '&#x27;')
     expect(bar(NO_MESSAGE)).toBe(line(''))
-    expect(bar(after(say(0)))).toBe(`${line(words)}<div class="message"><span aria-hidden="true">${words}</span><button type="button" class="message-undo">${UNDO_WORD}</button></div>`)
+    expect(bar(after(say(0)))).toBe(`${line(words)}<div class="message"><span class="message-text" aria-hidden="true">${words}</span><button type="button" class="message-undo">${UNDO_WORD}</button></div>`)
     // One with nothing to undo has no button.
     const taken = after({ type: 'say', kind: 'name_taken', name: 'Short', at: 0 })
-    expect(bar(taken)).toBe(`${line(messageText(taken))}<div class="message"><span aria-hidden="true">You already have a preset called Short.</span></div>`)
+    expect(bar(taken)).toBe(`${line(messageText(taken))}<div class="message"><span class="message-text" aria-hidden="true">You already have a preset called Short.</span></div>`)
     // Both classes, so it wins over the position of .visually-hidden, whichever stylesheet comes first.
     const css = readFileSync(new URL('MessageBar.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.message-status\.visually-hidden \{\s*position: fixed;\s*\}/)
