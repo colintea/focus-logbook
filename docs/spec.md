@@ -1,7 +1,7 @@
 # Wellspent — Specification
 
 **App name:** Wellspent ("Time well spent.") · **Repo:** `focus-logbook` (public, GitHub) [D-38, D-146]
-**Version:** 1.57
+**Version:** 1.58
 **Last updated:** 2026-12-22
 **Status:** Phases 0, 1 and 2 complete (2026-12-08, 2026-12-19 and 2026-12-20). The redesign (slices R1 to R12) comes before phase 3; phase status is tracked in section 13.
 **Design:** `design/` in the repo: `wellspent-design-handoff.md` (called "the handoff" here), a working prototype and pictures of every screen. The same screens to click through: https://claude.ai/artifact/9GcZgvhuqmdRLCGAvpJvSp#page-final. The old canvas (https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw) is kept as history.
@@ -146,7 +146,7 @@ On end: if focused time ≥ 15 min, save it; otherwise discard.
 
 ### 3.8 Undo [D-149, D-152]
 - **Offered after:** deleting a session, a tag or a preset; stopping before 15 minutes; and moving a session off a tag's page.
-- **How long:** the message shows for 7 seconds. The countdown pauses while the pointer or keyboard focus is on it. Ctrl+Z (Cmd+Z) also works after the message has gone, until your next change (an edit, another deletion, or starting a session) or a reload. In a text field, Ctrl+Z stays the field's own undo. The same goes for "Not saved" and Undo in the pop-out.
+- **How long:** the message shows for 7 seconds. The countdown pauses while the pointer or keyboard focus is on it. Ctrl+Z (Cmd+Z) also works after the message has gone, until your next change (an edit, another deletion, or starting a session) or a reload. In a text field, Ctrl+Z stays the field's own undo. Anywhere else it's only ever this Undo: the browser's own undo never runs there, also when there's nothing to undo [D-174]. The same goes for "Not saved" and Undo in the pop-out.
 - **After an early stop,** it also ends once the session has been paused for an hour, counted from the stop, or from the pause if it was already paused. An hour on pause ends any session (3.2), and one under 15 minutes isn't saved. [D-174]
 - **What it does:** puts back only that one thing. Anything changed since then stays. A preset goes back to the same place, and in use if it was. After a stop, Undo does nothing once a new session has started.
 - **One at a time:** a new message replaces the last one, and adding a preset or tag clears it.
@@ -272,7 +272,7 @@ Colors, type, sizes, motion and icons are in handoff 3.1 to 3.5. Colors are desi
 
 ### 6.8 Keys, keyboard focus and announcements [handoff 4.10; D-75 to D-77, D-158]
 - **Keys:** Space, S, E, T, N, D, Esc and Ctrl+Z (Cmd+Z), as listed in handoff 4.10, on every page.
-- **Ignored:** while typing in a field; with Ctrl, Alt or Cmd held (so the browser's own shortcuts keep working), except Ctrl+Z for Undo and Alt with Left or Right on a preset's name; and on key auto-repeat. A key that does nothing in the current state is ignored. Space on a focused button presses that button, never both, and never scrolls the page. [D-75]
+- **Ignored:** while typing in a field; with Ctrl, Alt or Cmd held (so the browser's own shortcuts keep working), except Ctrl+Z (Cmd+Z), which outside a field is only ever the app's Undo (3.8), and Alt with Left or Right on a preset's name; and on key auto-repeat. A key that does nothing in the current state is ignored. Space on a focused button presses that button, never both, and never scrolls the page. [D-75]
 - **Off switch** in Settings, because speech-control users can trigger single keys by accident (WCAG 2.1.4). Off turns off all six letter and Space keys, in the pop-out too. Esc, Undo, and keys that belong to the focused control still work. [D-76, D-115]
 - **After each timer step** (Stop, Skip break, a timer reaching zero, a one-off length kept with Enter) focus moves to the main button **if it was on the timer's own controls**: the clock, its length box, the main button, Stop or Skip break, or the tag pill. So the next Space always starts or pauses. **It never leaves a field you're typing in**, the task name and the note included, or anything else on the page. The same goes for the pop-out. [D-77, D-120]
 - **A session that ends while you're typing its name:** the rest of the card turns into the break, but the field stays until you leave it. Only then does "Short break" or "Long break" take its place. [D-174]
@@ -484,7 +484,7 @@ Platform notes:
 - Deleting updates today's total, the bars, the grid, the streaks, the year's line and tag pages, and leaves the dots; deleting the only session of a day can break a streak, and Undo restores it.
 - Deleting a task's last session deletes its living note unless the task is on the card; Undo brings back both.
 - An edit in one tab shows in the others without a reload.
-- Undo: puts back only that one thing and keeps later changes; the countdown pauses on hover and on keyboard focus; Ctrl+Z works after the message has gone until the next change, and not in a text field; a new message replaces it. [D-152]
+- Undo: puts back only that one thing and keeps later changes; the countdown pauses on hover and on keyboard focus; Ctrl+Z works after the message has gone until the next change, and not in a text field; outside one, the browser's own undo never runs, so a second or held Ctrl+Z leaves the task name alone; a new message replaces it. [D-152, D-174]
 
 **Presets** [D-91, D-150, D-151]
 - At most 12 (deleted ones not counted); names 0/1/24/25 characters, spaces at the ends removed, unique ignoring case; an emptied or taken name goes back; the last preset can't be deleted; Pomodoro has the fixed ID on every device and is added only when the store is created; a preset that fails a check is left out, and the record is never logged.

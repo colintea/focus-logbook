@@ -438,7 +438,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Extended by D-99 (slice 8b planning):** shortcuts are also ignored while the preset editor or its delete confirmation is open, and Space on a greyed-out preset control acts as the shortcut.
 - **Extended by D-101 (slice 9 planning):** T opens the tag picker during focus, before or during a session, and does nothing during a break; shortcuts are ignored while the picker is open. T is listed in the footer in every timer state, as this decision says, although the mockup hid it during breaks.
 - **Extended by D-115 (slice 10 planning):** with the Keyboard shortcuts setting off, Space, E, S and T do nothing and the footer list is hidden.
-- **Changed by D-151, D-152 and D-158 (redesign):** keys work on every page, N and D are new, and E opens presets. Two exceptions to "browser shortcuts keep working": Ctrl+Z undoes while Undo is available and you're not in a text field, and Alt with Left or Right moves a preset while its name has focus (Alt+Left is the browser's Back on Windows, so the app cancels it there).
+- **Changed by D-151, D-152 and D-158 (redesign):** keys work on every page, N and D are new, and E opens presets. Two exceptions to "browser shortcuts keep working": outside a text field, Ctrl+Z (Cmd+Z) is only ever the app's Undo, so the browser's own undo never runs there, also when there's nothing to undo (D-174); and Alt with Left or Right moves a preset while its name has focus (Alt+Left is the browser's Back on Windows, so the app cancels it there).
 
 ### D-76 Keyboard shortcuts can be turned off (WCAG 2.1.4), built in slice 10
 - **What:** A "Keyboard shortcuts" setting, on by default, built in slice 10 next to mute. It is stored and synced like other settings and also applies to the pop-out.
@@ -1331,9 +1331,13 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
   - The name is saved as you type, so a reload keeps it. Only the look-up of an earlier task waits until you finish, and it runs only if the name is another one than before.
   - Another window coming to the front counts as leaving the field, as it does in the browser.
   - If the earlier task's last session had no tag, or a deleted one, the tag on the card stays (as in the prototype).
-  - A tag that comes back with a name is read out, like a pick (D-107), because focus has moved to the main button.
+  - A tag that comes back with a name is read out, like a pick (D-107), because focus has moved to the main button. If that tag is on the card already, nothing changes and nothing is read out.
 - **Why:** The handoff says two things that can't both hold: on a break the name turns into "Short break", and focus never leaves a field you're typing in. In the prototype the field disappeared, and the next letter "s" skipped the break. For Undo, an hour on pause ends any session (D-13), and one under 15 minutes isn't saved, so nothing would come back.
 - **Alternatives:** For the field: remove it at once and move focus to Start break (the letters still being typed would run as shortcuts). For Esc: keep what was typed, as the prototype does. For Undo: start a new hour when Undo is pressed.
 - **Known limitation:** a session that ends mid-word keeps the half-typed name. It can be renamed from slice R6 on (D-148).
+- **Added while building R3a (2026-12-22):** outside a text field, Ctrl+Z (Cmd+Z) is only ever the app's Undo. The browser's own undo never runs there, also when there's nothing to undo.
+  - **Why:** the browser's undo takes back the last letters typed anywhere on the page. After Enter, a second Ctrl+Z, or one held down, emptied the finished task name.
+  - **Alternative:** stop the browser's undo only while the app has something to undo (the name still empties at the next press).
+  - Ctrl+Y and Ctrl+Shift+Z stay the browser's. They can put letters back into the name, but they also move the cursor there, so you see it happen.
 - **Found by:** slice R3 planning, running the prototype.
 - **Built in:** R3a. Reaches the repo with R3a's docs commit.
