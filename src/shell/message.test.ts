@@ -6,7 +6,7 @@ import { POMODORO_AND_DEEP_WORK } from '../testing/presets.ts'
 import { heard } from '../testing/statusRegion.ts'
 import { AZ_104, WRITING } from '../testing/tags.ts'
 import { createTimerStore } from '../timer/timerStore.ts'
-import { type Holder, type Message, MESSAGE_MS, MESSAGE_TEXTS, type MessageEvent, messageFromTags, messageFromTimer, messageStep, NO_MESSAGE, timeLeft, UNDO_WORD } from './message.ts'
+import { type Holder, type Message, MESSAGE_MS, type MessageEvent, messageFromTags, messageFromTimer, messageStep, messageText, NO_MESSAGE, offersUndo, timeLeft, undoMessage, UNDO_WORD } from './message.ts'
 import { MessageBar } from './MessageBar.tsx'
 
 // The message at the bottom and its Undo (spec 3.8, handoff 4.11; D-149,
@@ -27,11 +27,12 @@ const timeUp = (message: Message, at: number): Message => messageStep(message, {
 const goesAt = (message: Message): number | null => (message.since === null ? null : message.since + message.left)
 
 /** Ctrl+Z has something to undo. */
-const canUndo = (message: Message): boolean => message.kind !== null
+const canUndo = (message: Message): boolean => offersUndo(message)
 
 describe('the message shows for 7 seconds (M1, M2)', () => {
   it('says "Sessions under 15 minutes aren\'t saved.", with Undo', () => {
-    expect(MESSAGE_TEXTS[after(say(0)).kind ?? 'stopped_early']).toBe("Sessions under 15 minutes aren't saved.")
+    expect(messageText(after(say(0)))).toBe("Sessions under 15 minutes aren't saved.")
+    expect(canUndo(after(say(0)))).toBe(true)
     expect(UNDO_WORD).toBe('Undo')
   })
 
@@ -158,7 +159,7 @@ describe('a second stop replaces it (M6)', () => {
   })
 
   it('is read out each time, though the words are the same (M5, D-109)', () => {
-    const text = (message: Message) => ({ text: message.shown && message.kind !== null ? MESSAGE_TEXTS[message.kind] : '', count: message.count })
+    const text = (message: Message) => ({ text: messageText(message), count: message.count })
     const first = after(say(0))
     const second = messageStep(first, say(3_000))
     const gone = timeUp(second, 10_000)
@@ -267,7 +268,7 @@ describe('what the timer and the tags say', () => {
     expect(canUndo(gone.message())).toBe(false)
   })
 
-  it('a preset added clears it at once; one renamed or deleted is a change', () => {
+  it('a preset added clears it at once; one renamed is a change; one deleted has its own message (N1, D2)', () => {
     const app = listening()
     app.stopAfter(MINUTE)
     app.events()
@@ -278,7 +279,44 @@ describe('what the timer and the tags say', () => {
     const added = app.store.getSnapshot().state.presetId
     app.store.editPreset(added, { ...draft, name: 'Read' })
     app.store.deletePreset(added)
-    expect(app.events()).toEqual(['changed', 'changed'])
+    expect(app.events()).toEqual(['changed', 'say'])
+    expect(messageText(app.message())).toBe('Deleted Read.')
+  })
+
+  it('Delete says which preset went, and Undo brings it back (D2)', () => {
+    const app = listening()
+    app.store.deletePreset(POMODORO_AND_DEEP_WORK[1].id)
+    expect(messageText(app.message())).toBe('Deleted Deep work.')
+    expect(canUndo(app.message())).toBe(true)
+    expect(undoMessage(app.message(), app.store)).toBe('preset')
+    expect(app.store.getSnapshot().state.presets[1]).toMatchObject({ name: 'Deep work', deleted: false })
+    // Used once, there is nothing left in the store either.
+    expect(undoMessage(app.message(), app.store)).toBeNull()
+  })
+
+  it('each kind brings back its own: a preset deleted after an early stop is what Undo is about', () => {
+    const app = listening()
+    app.stopAfter(MINUTE)
+    app.store.deletePreset(POMODORO_AND_DEEP_WORK[1].id)
+    expect(undoMessage(app.message(), app.store)).toBe('preset')
+    expect(app.store.getSnapshot().view.status).toBe('idle')
+    app.stopAfter(MINUTE)
+    expect(messageText(app.message())).toBe("Sessions under 15 minutes aren't saved.")
+    expect(undoMessage(app.message(), app.store)).toBe('session')
+  })
+
+  it('a name that is taken says so, with no Undo, and Ctrl+Z doesn’t bring back an older delete, shown or gone (M3)', () => {
+    const app = listening()
+    app.store.deletePreset(POMODORO_AND_DEEP_WORK[1].id)
+    app.store.sayNameTaken('Short')
+    expect(messageText(app.message())).toBe('You already have a preset called Short.')
+    for (const wait of [0, MESSAGE_MS]) {
+      app.wait(wait)
+      expect(canUndo(app.message())).toBe(false)
+      expect(undoMessage(app.message(), app.store)).toBeNull()
+      expect(app.store.getSnapshot().state.presets[1].deleted).toBe(true)
+    }
+    expect(app.message().shown).toBe(false)
   })
 
   it('tags changed in this tab: an added one clears it, any other is a change, and nothing else is', () => {
@@ -299,9 +337,12 @@ describe('where it sits', () => {
   it('its status line is always in the page, just before the message and its Undo, and fixed, so it makes no page taller', () => {
     const bar = (message: Message): string => renderToStaticMarkup(createElement(MessageBar, { message, onEvent: () => undefined, onUndo: () => undefined }))
     const line = (words: string): string => `<p class="message-status visually-hidden" role="status">${words}</p>`
-    const words = MESSAGE_TEXTS.stopped_early.replace("'", '&#x27;')
+    const words = messageText(after(say(0))).replace("'", '&#x27;')
     expect(bar(NO_MESSAGE)).toBe(line(''))
     expect(bar(after(say(0)))).toBe(`${line(words)}<div class="message"><span aria-hidden="true">${words}</span><button type="button" class="message-undo">${UNDO_WORD}</button></div>`)
+    // One with nothing to undo has no button.
+    const taken = after({ type: 'say', kind: 'name_taken', name: 'Short', at: 0 })
+    expect(bar(taken)).toBe(`${line(messageText(taken))}<div class="message"><span aria-hidden="true">You already have a preset called Short.</span></div>`)
     // Both classes, so it wins over the position of .visually-hidden, whichever stylesheet comes first.
     const css = readFileSync(new URL('MessageBar.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.message-status\.visually-hidden \{\s*position: fixed;\s*\}/)

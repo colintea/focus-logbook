@@ -660,7 +660,7 @@ describe('the preset switcher (D-121)', () => {
     expect(presetSwitcherView(t.store.getSnapshot().state)).toMatchObject({ options: [{ label: 'Pomodoro · 25 / 5' }], selected: POMODORO_PRESET.id })
   })
 
-  it('is greyed out with the chips’ reason while a focus session or a break is under way (D-90)', () => {
+  it('is greyed out with the reason during a session or a break, and while a break is on offer (W2; D-90, D-150)', () => {
     const t = timer(POMODORO_AND_DEEP_WORK)
     t.store.act('start')
     expect(presetSwitcherView(t.store.getSnapshot().state).greyed).toBe('Stop or finish the session to change presets.')
@@ -669,9 +669,13 @@ describe('the preset switcher (D-121)', () => {
     t.pass(1)
     t.store.act('resume')
     t.pass(25 * MINUTE)
-    expect(presetSwitcherView(t.store.getSnapshot().state).greyed).toBeNull()
+    expect(t.view()).toMatchObject({ mode: 'short_break', status: 'idle' })
+    expect(presetSwitcherView(t.store.getSnapshot().state).greyed).toBe('Skip or finish the break to change presets.')
+    expect(presetSwitcherChange(t.store.getSnapshot().state, DEEP_WORK.id)).toBeNull()
     t.store.act('start')
     expect(presetSwitcherView(t.store.getSnapshot().state).greyed).toBe('Skip or finish the break to change presets.')
+    t.store.act('skip')
+    expect(presetSwitcherView(t.store.getSnapshot().state).greyed).toBeNull()
   })
 
   it('a choice switches as a chip press would; the preset already selected, an unknown one, or any while greyed, switch nothing', () => {
@@ -744,22 +748,20 @@ describe('focus after a switch from the switcher (D-121)', () => {
     expect(popOutFocusOnTimerChange(SCREEN_AT_REST, before, t.view(), 'switcher')).toBeNull()
   })
 
-  it('stays on the switcher even when the switch turns the short break on offer into a long one, and back', () => {
+  it('stays on the switcher whatever the change was, while a new mode from anywhere else moves it to Start/Pause (D-120)', () => {
+    // No switch changes the mode any more: with a break on offer it is greyed (D-150). The rule doesn't rely on that.
     const t = timer(POMODORO_AND_DEEP_WORK)
-    t.completeFocus()
-    t.store.act('skip')
     t.completeFocus()
     const shortBreak = t.view()
     expect(shortBreak.mode).toBe('short_break')
-    // Deep work has its long break after 2 sessions: the break on offer becomes the long one.
+    t.store.act('skip')
     runPresetSwitch(t.store, DEEP_WORK.id)
+    t.store.act('start')
+    t.pass(50 * MINUTE)
     const longBreak = t.view()
     expect(longBreak.mode).toBe('long_break')
     expect(popOutFocusOnTimerChange(SCREEN_AT_REST, shortBreak, longBreak, 'switcher')).toBeNull()
-    runPresetSwitch(t.store, POMODORO_PRESET.id)
-    expect(t.view().mode).toBe('short_break')
-    expect(popOutFocusOnTimerChange(SCREEN_AT_REST, longBreak, t.view(), 'switcher')).toBeNull()
-    // The same change from anywhere else (a chip in the main tab) still moves focus to Start/Pause (D-120).
+    expect(popOutFocusOnTimerChange(SCREEN_AT_REST, longBreak, shortBreak, 'switcher')).toBeNull()
     expect(popOutFocusOnTimerChange(SCREEN_AT_REST, shortBreak, longBreak, 'elsewhere')).toBe('primary')
   })
 })

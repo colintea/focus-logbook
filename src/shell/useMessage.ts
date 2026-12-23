@@ -1,16 +1,16 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useSessionLogSource } from '../storage/useSessionLog.ts'
 import { useTimer } from '../timer/useTimer.ts'
-import { type Message, type MessageEvent, messageFromTags, messageFromTimer, messageStep, NO_MESSAGE, timeLeft } from './message.ts'
+import { type BroughtBack, type Message, type MessageEvent, messageFromTags, messageFromTimer, messageStep, NO_MESSAGE, offersUndo, timeLeft, undoMessage } from './message.ts'
 
 export interface ShownMessage {
   readonly message: Message
   /** The pointer or keyboard focus came onto the message, or left it. */
   readonly onEvent: (event: MessageEvent) => void
-  /** There is something for Ctrl+Z to undo: the message shows, or nothing has changed since it went. */
+  /** There is something for Ctrl+Z to undo: a message with an Undo shows, or nothing has changed since it went. */
   readonly canUndo: () => boolean
-  /** Undo, by the button or Ctrl+Z: closes the message, and returns whether anything came back. */
-  readonly undo: () => boolean
+  /** Undo, by the button or Ctrl+Z: closes the message, and returns what came back, or null. */
+  readonly undo: () => BroughtBack | null
 }
 
 /** Milliseconds from a clock that only goes forward, whatever happens to the device's own time. */
@@ -19,7 +19,7 @@ const clock = (): number => performance.now()
 /**
  * The message at the bottom of the page, for the whole app (message.ts has
  * its rules). It listens to the timer and the tags, whichever page is open,
- * runs the countdown, and knows how to undo each kind of message.
+ * runs the countdown, and undoes what the message is about.
  */
 export function useMessage(): ShownMessage {
   const { store } = useTimer()
@@ -83,10 +83,9 @@ export function useMessage(): ShownMessage {
   return {
     message,
     onEvent,
-    canUndo: () => latest.current.kind !== null,
+    canUndo: () => offersUndo(latest.current),
     undo: () => {
-      // Stopping early is the only one so far: each kind that follows brings its own thing back here.
-      const cameBack = latest.current.kind === 'stopped_early' && store.undoStop()
+      const cameBack = undoMessage(latest.current, store)
       onEvent({ type: 'used' })
       return cameBack
     },

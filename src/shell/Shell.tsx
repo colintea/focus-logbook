@@ -155,11 +155,13 @@ export function Shell() {
     window.scrollTo(0, 0)
   }, [pathname])
 
-  // The message's Undo, or Ctrl+Z on any page. What comes back is on Today, so another page goes there first.
+  // The message's Undo, or Ctrl+Z on any page. A session comes back on Today, so another page goes there first. A
+  // preset comes back in the list only, so the page stays (D-177), and focus moves off Undo as when nothing came back.
   const { message, onEvent: onMessageEvent, canUndo, undo } = useMessage()
   const undone = useRef<'came_back' | 'closed' | null>(null)
   function onUndo(): void {
-    if (!undo()) {
+    const cameBack = undo()
+    if (cameBack === null || (cameBack === 'preset' && page.kind !== 'today')) {
       undone.current = 'closed'
       return
     }
@@ -184,8 +186,8 @@ export function Shell() {
     return () => window.removeEventListener('keydown', onUndoKey)
   }, [])
 
-  // After Undo, focus goes to the main button, once Today shows it (spec 6.8). An Undo that only closed the message
-  // moves focus only if it was on it. Before the rule below, which would give a new page's title the focus.
+  // After Undo, focus goes to the main button, once Today shows it (spec 6.8). An Undo that only closed the message,
+  // or brought a preset back from another page, moves focus only if it was on it. Before the rule below, which would give a new page's title the focus.
   useLayoutEffect(() => {
     const button = (): HTMLElement | null => main.current?.querySelector<HTMLElement>('[data-timer-primary]') ?? null
     if (undone.current === 'came_back') {

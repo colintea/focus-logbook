@@ -253,6 +253,7 @@ describe('presets in the database (D-91, D-93)', () => {
     tab.timer.act('start')
     tab.clock.now += 25 * MINUTE
     tab.timer.tick()
+    tab.timer.act('skip')
     await tab.log.settled()
     const before = await savedTimerRecord()
     const writes = watchTimerWrites()
@@ -265,7 +266,7 @@ describe('presets in the database (D-91, D-93)', () => {
     expect(await savedTimerRecord()).toEqual(before)
     // The preset is still selected here: the timer goes on.
     const deepWork = tab.timer.getSnapshot().state.presets[1]
-    expect(tab.timer.getSnapshot().view).toMatchObject({ mode: 'short_break', plannedMinutes: 10 })
+    expect(tab.timer.getSnapshot().view).toMatchObject({ mode: 'focus', plannedMinutes: 50, dots: 1 })
 
     writes.failing = false
     tab.timer.act('start')

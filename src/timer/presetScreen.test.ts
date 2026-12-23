@@ -18,7 +18,6 @@ import {
   presetRow,
   presetStep,
   runPresetCommand,
-  SCREEN_MAX_PRESETS,
   selectedAnnouncement,
 } from './presetScreen.ts'
 import {
@@ -30,13 +29,12 @@ import {
   stopFocus,
   type TimerContext,
   type TimerState,
-  viewTimer,
 } from './timer.ts'
 import { createTimerStore } from './timerStore.ts'
 
 // Spec 14 (D-90, D-92, D-96 to D-99): the chips are greyed out with the
 // right tooltip while a run is under way and active otherwise; + Preset says
-// "You can have up to 8 presets." at 8, even during a run; each invalid input
+// "You can have up to 12 presets." at 12, even during a run; each invalid input
 // shows its message under its own field; Cancel, Esc and clicking outside
 // change nothing; New preset fills in 25 / 5 / 15 after 4 even after Pomodoro
 // was edited; Delete asks first, isn't offered for a new or the only preset;
@@ -60,7 +58,7 @@ function ok(step: Step): TimerState {
 
 const READY = createTimerState(POMODORO_AND_DEEP_WORK)
 
-/** Each state where a run is under way, and the words greying out the chips there (D-90). */
+/** Each state where presets can't change, and the words greying out the chips there (W1; D-90, D-150). */
 function underWay(): readonly [string, TimerState, string][] {
   const running = ok(startTimer(READY, ctx(at(0))))
   const paused = ok(pauseTimer(running, ctx(at(5))))
@@ -70,17 +68,10 @@ function underWay(): readonly [string, TimerState, string][] {
   return [
     ['a running focus session', running, PRESET_WORDS.focusUnderWay],
     ['a paused focus session', paused, PRESET_WORDS.focusUnderWay],
+    ['a break on offer', offered, PRESET_WORDS.breakUnderWay],
     ['a running break', onBreak, PRESET_WORDS.breakUnderWay],
     ['a paused break', breakPaused, PRESET_WORDS.breakUnderWay],
   ]
-}
-
-/** A break on offer after one focus session stopped at 20 minutes. */
-function breakOnOffer(state: TimerState = READY): TimerState {
-  const running = ok(startTimer(state, ctx(at(0))))
-  const offered = stopFocus(running, ctx(at(20))).state
-  expect(viewTimer(offered, ctx(at(20)))).toMatchObject({ mode: 'short_break', status: 'idle' })
-  return offered
 }
 
 /** `count` presets in use: Pomodoro, then Preset 2, Preset 3... */
@@ -88,7 +79,7 @@ function presetsUpTo(count: number): Preset[] {
   return [
     POMODORO_PRESET,
     ...Array.from({ length: count - 1 }, (_, index) =>
-      presetRecord(`00000000-0000-4000-8000-00000000000${index + 1}`, `Preset ${index + 2}`, DEEP_WORK_LENGTHS, index + 1),
+      presetRecord(`00000000-0000-4000-8000-0000000000${10 + index}`, `Preset ${index + 2}`, DEEP_WORK_LENGTHS, index + 1),
     ),
   ]
 }
@@ -182,26 +173,21 @@ describe('the chip row (D-90, D-96, D-97)', () => {
     ])
   })
 
-  it('is active with a focus session ready to start, and with a break on offer', () => {
+  it('is active with a focus session ready to start', () => {
     expect(presetRow(READY)).toMatchObject({ greyed: null, addGreyed: null })
-    expect(presetRow(breakOnOffer())).toMatchObject({ greyed: null, addGreyed: null })
   })
 
   it.each(underWay())('is greyed out during %s, with the tooltip saying why, + Preset too', (_name, state, words) => {
     expect(presetRow(state)).toMatchObject({ greyed: words, addGreyed: words })
   })
 
-  it('with 8 presets, + Preset says "You can have up to 8 presets." when ready, with a break on offer, and even during a run (D-96)', () => {
-    const eight = createTimerState(presetsUpTo(SCREEN_MAX_PRESETS))
-    expect(presetRow(eight)).toMatchObject({ greyed: null, addGreyed: 'You can have up to 8 presets.' })
-    expect(presetRow(breakOnOffer(eight))).toMatchObject({ greyed: null, addGreyed: 'You can have up to 8 presets.' })
-    const running = ok(startTimer(eight, ctx(at(0))))
-    expect(presetRow(running)).toMatchObject({ greyed: PRESET_WORDS.focusUnderWay, addGreyed: 'You can have up to 8 presets.' })
-    // The timer itself allows 12 since slice R1: the screen still stops at its own limit (P6, D-151).
-    expect([SCREEN_MAX_PRESETS, MAX_PRESETS]).toEqual([8, 12])
-    expect(presetRow(createTimerState(presetsUpTo(9)))).toMatchObject({ addGreyed: 'You can have up to 8 presets.' })
-    // With 7, + Preset works.
-    expect(presetRow(createTimerState(presetsUpTo(7)))).toMatchObject({ addGreyed: null })
+  it('with 12 presets, + Preset says "You can have up to 12 presets." when ready, and even during a run (D-96, D-151)', () => {
+    const twelve = createTimerState(presetsUpTo(MAX_PRESETS))
+    expect(presetRow(twelve)).toMatchObject({ greyed: null, addGreyed: 'You can have up to 12 presets.' })
+    const running = ok(startTimer(twelve, ctx(at(0))))
+    expect(presetRow(running)).toMatchObject({ greyed: PRESET_WORDS.focusUnderWay, addGreyed: 'You can have up to 12 presets.' })
+    // With 11, + Preset works.
+    expect(presetRow(createTimerState(presetsUpTo(11)))).toMatchObject({ addGreyed: null })
   })
 })
 
@@ -212,9 +198,9 @@ describe('pressing a chip (D-90)', () => {
       command: { type: 'switch', presetId: DEEP_WORK.id, announcement: 'Deep work selected' },
       focus: 'primary',
     })
-    // With a break on offer too, and back again.
+    // And back again.
     const deepWork = createTimerState(POMODORO_AND_DEEP_WORK, DEEP_WORK.id)
-    expect(last(breakOnOffer(deepWork), { type: 'chip', presetId: POMODORO_ID })).toEqual({
+    expect(last(deepWork, { type: 'chip', presetId: POMODORO_ID })).toEqual({
       editor: null,
       command: { type: 'switch', presetId: POMODORO_ID, announcement: 'Pomodoro selected' },
       focus: 'primary',
@@ -223,7 +209,6 @@ describe('pressing a chip (D-90)', () => {
 
   it('the chip already selected changes nothing and leaves focus where it is; neither does a preset that is not in use', () => {
     expect(last(READY, { type: 'chip', presetId: POMODORO_ID })).toEqual({ editor: null, command: null, focus: null })
-    expect(last(breakOnOffer(), { type: 'chip', presetId: POMODORO_ID })).toEqual({ editor: null, command: null, focus: null })
     expect(last(READY, { type: 'chip', presetId: NEW_ID })).toEqual({ editor: null, command: null, focus: null })
   })
 
@@ -257,7 +242,8 @@ describe('pressing a chip (D-90)', () => {
     store.act('start')
     clock.now = at(20)
     store.act('stop')
-    expect(store.getSnapshot().announcement).toBe('Focus session stopped. Short break ready to start.')
+    store.act('skip')
+    expect(store.getSnapshot().announcement).not.toBe('')
 
     const step = presetStep(null, { type: 'chip', presetId: DEEP_WORK.id }, store.getSnapshot().state)
     expect(runPresetCommand(store, step.command)).toBeNull()
@@ -265,10 +251,10 @@ describe('pressing a chip (D-90)', () => {
 
     // The next change of state replaces it, as before.
     store.act('start')
-    expect(store.getSnapshot().announcement).toBe('Short break started.')
+    expect(store.getSnapshot().announcement).toBe('Focus started.')
   })
 
-  it('with a break on offer, switching works the break out again: the long break once the count reaches the new "long break after" (D-90)', () => {
+  it('switching after a session: the next one earns the long break once the count reaches the new "long break after" (D-90)', () => {
     const clock = { now: at(0) }
     const store = createTimerStore(() => ctx(clock.now))
     store.load(null, POMODORO_AND_DEEP_WORK)
@@ -279,13 +265,17 @@ describe('pressing a chip (D-90)', () => {
     store.act('start')
     clock.now = at(50)
     store.tick()
-    // Two sessions done on Pomodoro (long break after 4): a short break on offer.
+    // Two sessions done on Pomodoro (long break after 4): a short break on offer, during which nothing changes.
     expect(store.getSnapshot().view).toMatchObject({ mode: 'short_break', status: 'idle' })
-    expect(presetRow(store.getSnapshot().state).greyed).toBeNull()
+    expect(presetRow(store.getSnapshot().state).greyed).toBe(PRESET_WORDS.breakUnderWay)
+    store.act('skip')
 
     const step = presetStep(null, { type: 'chip', presetId: DEEP_WORK.id }, store.getSnapshot().state)
     expect(runPresetCommand(store, step.command)).toBeNull()
-    // Deep work has a long break after 2: the offered break becomes its 20-minute long break.
+    store.act('start')
+    clock.now = at(100)
+    store.tick()
+    // Deep work has a long break after 2: the session after the switch earns its 20-minute long break.
     expect(store.getSnapshot().view).toMatchObject({ mode: 'long_break', status: 'idle', plannedMinutes: 20 })
 
     store.act('start')
@@ -330,8 +320,8 @@ describe('opening the editor (D-92, D-98)', () => {
     })
   })
 
-  it('+ Preset at 8 presets opens nothing', () => {
-    expect(last(createTimerState(presetsUpTo(SCREEN_MAX_PRESETS)), { type: 'open_new' })).toEqual({ editor: null, command: null, focus: null })
+  it('+ Preset at 12 presets opens nothing', () => {
+    expect(last(createTimerState(presetsUpTo(MAX_PRESETS)), { type: 'open_new' })).toEqual({ editor: null, command: null, focus: null })
   })
 
   it('a second open while it is open changes nothing; neither does a chip under it', () => {
@@ -557,14 +547,14 @@ describe('the editor and the timer, through the store (D-90, D-99)', () => {
     return result
   }
 
-  it('saving the 8th preset selects it, greys out + Preset with its tooltip, and focus goes to Start/Pause', () => {
-    const store = loadedStore(presetsUpTo(7))
-    const result = onStore(store, { type: 'open_new' }, typed('name', 'Eighth'), { type: 'save' })
+  it('saving the 12th preset selects it, greys out + Preset with its tooltip, and focus goes to Start/Pause', () => {
+    const store = loadedStore(presetsUpTo(11))
+    const result = onStore(store, { type: 'open_new' }, typed('name', 'Twelfth'), { type: 'save' })
     expect(result.focus).toBe('primary')
     const { state } = store.getSnapshot()
-    expect(presetsInUse(state.presets)).toHaveLength(SCREEN_MAX_PRESETS)
-    expect(presetRow(state)).toMatchObject({ greyed: null, addGreyed: 'You can have up to 8 presets.' })
-    expect(presetRow(state).chips.at(-1)).toMatchObject({ label: 'Eighth · 25 / 5', selected: true })
+    expect(presetsInUse(state.presets)).toHaveLength(MAX_PRESETS)
+    expect(presetRow(state)).toMatchObject({ greyed: null, addGreyed: 'You can have up to 12 presets.' })
+    expect(presetRow(state).chips.at(-1)).toMatchObject({ label: 'Twelfth · 25 / 5', selected: true })
   })
 
   it('deleting the selected preset selects the first remaining one, which takes the pencil; focus goes to Start/Pause', () => {
@@ -576,16 +566,15 @@ describe('the editor and the timer, through the store (D-90, D-99)', () => {
     expect(view).toMatchObject({ mode: 'focus', status: 'idle', plannedMinutes: 50 })
   })
 
-  it('saving the selected preset drops a one-off time edit, and the time shows the preset’s length, even when only the name changed (D-90)', () => {
+  it('saving the selected preset gives the time its length, and leaves a one-off one (O2)', () => {
     const store = loadedStore(POMODORO_AND_DEEP_WORK)
-    store.editLength(40)
-    expect(store.getSnapshot().view.plannedMinutes).toBe(40)
-    onStore(store, { type: 'open_edit' }, typed('name', 'Classic'), { type: 'save' })
-    expect(store.getSnapshot().view).toMatchObject({ plannedMinutes: 25, remainingSeconds: 25 * 60 })
-
-    store.editLength(40)
     onStore(store, { type: 'open_edit' }, typed('focusMinutes', '30'), { type: 'save' })
     expect(store.getSnapshot().view).toMatchObject({ plannedMinutes: 30, remainingSeconds: 30 * 60 })
+
+    store.editLength(40)
+    onStore(store, { type: 'open_edit' }, typed('name', 'Classic'), { type: 'save' })
+    onStore(store, { type: 'open_edit' }, typed('focusMinutes', '35'), { type: 'save' })
+    expect(store.getSnapshot().view).toMatchObject({ plannedMinutes: 40, remainingSeconds: 40 * 60 })
   })
 
   it('a new preset is selected after saving, and its length is ready to start', () => {

@@ -10,7 +10,7 @@
 
 import type { Instant } from './countdown.ts'
 import { POMODORO, POMODORO_ID, POMODORO_NAME } from './defaults.ts'
-import { NAME_MAX_CHARACTERS, nameLength, sameName, trimName } from './names.ts'
+import { cutName, NAME_MAX_CHARACTERS, nameLength, sameName, trimName } from './names.ts'
 import { EDIT_WORDS } from './timeEdit.ts'
 import {
   isUuid,
@@ -46,31 +46,31 @@ export interface Preset extends PresetLengths {
   readonly updatedAt: string
 }
 
-/**
- * At most this many presets that aren't deleted (D-91, D-151). The screen
- * stops sooner, at its own limit, until slice R5 (presetScreen.ts).
- */
+/** At most this many presets that aren't deleted (D-91, D-151). */
 export const MAX_PRESETS = 12
 
 /** The words about presets (D-90, D-92). The screen shows them as they are. */
 export const PRESET_WORDS = {
   /** Presets can't change while a focus session is running or paused (D-90). */
   focusUnderWay: 'Stop or finish the session to change presets.',
-  /** Presets can't change while a break is running or paused (D-90). */
+  /** Presets can't change during a break, nor while one is on offer (D-90, D-150). */
   breakUnderWay: 'Skip or finish the break to change presets.',
-  /** With 8 presets, on + Preset (D-92): the screen's limit, so the timer's own refusal, at 12, is never shown (D-151). */
-  tooMany: 'You can have up to 8 presets.',
+  /** Never shown: at 12 there is no plus (handoff 4.3, D-151). */
+  tooMany: `You can have up to ${MAX_PRESETS} presets.`,
   enterName: 'Enter a name',
   nameTooLong: 'At most 24 characters',
   nameTaken: 'You already have a preset with this name',
   /** "Long break after" counts sessions, so its messages say so: "At least 2 sessions". */
   sessions: 'sessions',
   wholeNumbers: 'Whole numbers only',
-  /** Not worded in the spec: the editor never offers Delete for the only preset (D-92). */
+  /** Never shown: the last preset has no Delete (handoff 4.3). */
   onlyPreset: "Your only preset can't be deleted.",
-  /** Not worded in the spec: the chips only ever name presets in use. */
+  /** Never shown: the screen only ever names presets in use. */
   unknownPreset: "That preset doesn't exist.",
 } as const
+
+/** What a new preset is called until you name it (handoff 4.3). */
+export const NEW_PRESET_NAME = 'New preset'
 
 /** The unit each length is counted in, as its messages say it. */
 const UNITS: { readonly [F in PresetField]: string } = {
@@ -128,6 +128,26 @@ export function presetInUse(presets: readonly Preset[], id: string): Preset | un
   return presets.find((preset) => preset.id === id && !preset.deleted)
 }
 
+/** The preset in use that has this name, ignoring case, other than the one with the ID `except`; undefined if the name is free. */
+export function presetNamed(presets: readonly Preset[], name: string, except: string | null): Preset | undefined {
+  return presets.find((preset) => !preset.deleted && preset.id !== except && sameName(preset.name, name))
+}
+
+/**
+ * `name` if no preset in use has it, otherwise with the first number that
+ * makes it free: "New preset 2" (handoff 4.3), or "Short 2" for one that Undo
+ * brings back after its name was taken (D-177). Never longer than a name may
+ * be: the name is cut to make room for the number.
+ */
+export function freeName(name: string, presets: readonly Preset[]): string {
+  let free = name
+  for (let number = 2; presetNamed(presets, free, null) !== undefined; number += 1) {
+    const ending = ` ${number}`
+    free = trimName(cutName(name, NAME_MAX_CHARACTERS - ending.length)) + ending
+  }
+  return free
+}
+
 // --- What the editor saves (D-91, D-92) ----------------------------------
 
 /** What the preset editor saves: a name and the four lengths. */
@@ -164,8 +184,7 @@ function nameError(name: string, presets: readonly Preset[], editing: string | n
   if (nameLength(trimmed) > NAME_MAX_CHARACTERS) {
     return PRESET_WORDS.nameTooLong
   }
-  const taken = presets.some((preset) => !preset.deleted && preset.id !== editing && sameName(preset.name, trimmed))
-  return taken ? PRESET_WORDS.nameTaken : null
+  return presetNamed(presets, trimmed, editing) === undefined ? null : PRESET_WORDS.nameTaken
 }
 
 /**
@@ -214,8 +233,8 @@ function draftCheck(errors: PresetDraftErrors, draft: () => PresetDraft): Preset
  * Checks what the editor would save against the preset rules (D-91), with
  * the message for each field that fails (D-92). The name is kept without the
  * spaces at its ends. `editing` is the ID of the preset being edited, or null
- * for a new one. The limit is not checked here: + Preset is greyed out at the
- * screen's limit, and adding a preset checks the timer's (timer.ts).
+ * for a new one. The limit is not checked here: adding a preset checks it
+ * (timer.ts).
  */
 export function checkPresetDraft(draft: PresetDraft, presets: readonly Preset[], editing: string | null): PresetDraftCheck {
   const errors: { [F in PresetDraftField]?: string } = {}

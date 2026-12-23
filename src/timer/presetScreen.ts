@@ -17,6 +17,7 @@
 
 import { POMODORO } from './defaults.ts'
 import {
+  MAX_PRESETS,
   type Preset,
   type PresetDraft,
   type PresetDraftErrors,
@@ -31,13 +32,6 @@ import { EDIT_WORDS } from './timeEdit.ts'
 import { presetChangeRefusal, type TimerState } from './timer.ts'
 import type { TimerStore } from './timerStore.ts'
 import { LIMITS, type PresetField } from './validation.ts'
-
-/**
- * The chip row adds no preset beyond this many (D-92, D-96), as its words say
- * (PRESET_WORDS.tooMany). The timer's own limit is higher, 12 (MAX_PRESETS,
- * D-151): this screen keeps its limit until its replacement in slice R5.
- */
-export const SCREEN_MAX_PRESETS = 8
 
 /** The words of the chip row and the editor (D-92, D-97, D-98). The messages are PRESET_WORDS'. */
 export const PRESET_SCREEN_WORDS = {
@@ -139,12 +133,11 @@ export interface PresetRowView {
   readonly chips: readonly PresetChip[]
   /**
    * Why the chips and the pencil are greyed out (D-90), the words of their
-   * tooltip, or null while they work: with a focus session ready to start or
-   * a break on offer.
+   * tooltip, or null while they work: before a focus session (D-150).
    */
   readonly greyed: string | null
   /**
-   * Why + Preset is greyed out, or null while it works. With 8 presets it
+   * Why + Preset is greyed out, or null while it works. With 12 presets it
    * says so even while a run is under way, because stopping wouldn't make
    * room (D-96).
    */
@@ -164,7 +157,7 @@ export function presetRow(state: TimerState): PresetRowView {
       editName: editPresetName(preset),
     })),
     greyed,
-    addGreyed: inUse.length >= SCREEN_MAX_PRESETS ? PRESET_WORDS.tooMany : greyed,
+    addGreyed: inUse.length >= MAX_PRESETS ? PRESET_WORDS.tooMany : greyed,
   }
 }
 

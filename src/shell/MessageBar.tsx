@@ -1,6 +1,6 @@
 import type { FocusEvent } from 'react'
 import { useStatusRegion } from '../components/useStatusRegion.ts'
-import { type Message, MESSAGE_TEXTS, type MessageEvent, UNDO_WORD } from './message.ts'
+import { type Message, type MessageEvent, messageText, offersUndo, UNDO_WORD } from './message.ts'
 import './MessageBar.css'
 
 interface MessageBarProps {
@@ -19,7 +19,7 @@ interface MessageBarProps {
  * sidebar's panel is open.
  */
 export function MessageBar({ message, onEvent, onUndo }: MessageBarProps) {
-  const text = message.shown && message.kind !== null ? MESSAGE_TEXTS[message.kind] : ''
+  const text = messageText(message)
   // Read out each time, the same words again included (D-109).
   const spoken = useStatusRegion(text, message.count)
 
@@ -45,9 +45,11 @@ export function MessageBar({ message, onEvent, onUndo }: MessageBarProps) {
           onBlur={onBlur}
         >
           <span aria-hidden="true">{text}</span>
-          <button type="button" className="message-undo" onClick={onUndo}>
-            {UNDO_WORD}
-          </button>
+          {offersUndo(message) && (
+            <button type="button" className="message-undo" onClick={onUndo}>
+              {UNDO_WORD}
+            </button>
+          )}
         </div>
       )}
     </>

@@ -111,15 +111,15 @@ describe('the chip row (D-96, D-97)', () => {
     expect(html.match(/class="preset-add/g)).toHaveLength(1)
   })
 
-  it('with 8 presets, + Preset is greyed with "You can have up to 8 presets."', () => {
+  it('with 12 presets, + Preset is greyed with "You can have up to 12 presets."', () => {
     const presets = [
       POMODORO_PRESET,
-      ...Array.from({ length: 7 }, (_, index) =>
-        presetRecord(`00000000-0000-4000-8000-00000000000${index + 1}`, `Preset ${index + 2}`, DEEP_WORK_LENGTHS, index + 1),
+      ...Array.from({ length: 11 }, (_, index) =>
+        presetRecord(`00000000-0000-4000-8000-0000000000${10 + index}`, `Preset ${index + 2}`, DEEP_WORK_LENGTHS, index + 1),
       ),
     ]
     const html = render(createTimerState(presets))
-    expect(html).toContain('<span id="preset-add-tooltip" class="tooltip" aria-hidden="true">You can have up to 8 presets.</span>')
+    expect(html).toContain('<span id="preset-add-tooltip" class="tooltip" aria-hidden="true">You can have up to 12 presets.</span>')
     expect(html.match(/aria-disabled="true"/g)).toHaveLength(1)
   })
 })

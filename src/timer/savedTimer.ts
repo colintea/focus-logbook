@@ -36,6 +36,7 @@ import {
   type TimerContext,
   type TimerEnd,
   type TimerState,
+  usualMinutes,
 } from './timer.ts'
 import {
   type BreakMode,
@@ -149,8 +150,12 @@ export interface SavedTimer {
   }
 }
 
-/** What a record holds of the timer state: all of it but the presets, which are read from their own store. The tags aren't part of the state. */
-export type SavedState = Omit<TimerState, 'presets'>
+/**
+ * What a record holds of the timer state: all of it but the presets, which are
+ * read from their own store, and what is only ever in memory (D-177). The tags
+ * aren't part of the state.
+ */
+export type SavedState = Omit<TimerState, 'presets' | 'justOnce' | 'untouched'>
 
 /** A record that passed every check, with its times as instants again. */
 export interface CheckedSavedTimer {
@@ -552,11 +557,7 @@ function withoutOneOffLength(timer: Timer, preset: PresetLengths): Timer {
   if (timer.countdown.status !== 'idle') {
     return timer
   }
-  if (timer.mode === 'focus') {
-    return { ...timer, countdown: { status: 'idle', plannedMinutes: preset.focusMinutes } }
-  }
-  const plannedMinutes = timer.mode === 'long_break' ? preset.longBreakMinutes : preset.shortBreakMinutes
-  return { mode: timer.mode, countdown: { status: 'idle', plannedMinutes } }
+  return { ...timer, countdown: { status: 'idle', plannedMinutes: usualMinutes(preset, timer.mode) } }
 }
 
 /**
@@ -581,7 +582,8 @@ function freshFocus(state: TimerState): TimerState {
  *   changed since it was offered: a new day starts with a fresh focus timer
  *   and empty dots. A break already on offer was offered when the record was
  *   saved; one that the replay offers was offered when the session ended.
- * - A one-off length set before Start is not restored.
+ * - A one-off length set before Start is not restored. That of a session under
+ *   way is, and is still marked as one, so it stays after an early Stop here too.
  * - The record's lengths are used only for a run in progress; the runs after
  *   it use the selected preset from the store. If that preset is missing or
  *   deleted, a run in progress carries on with its lengths, and once nothing
@@ -606,7 +608,9 @@ function replay(saved: CheckedSavedTimer, presets: readonly Preset[], context: T
   const { presetId, preset, tagId, taskName, cycle } = saved.state
   const today = localDateIn(context.now, context.timeZone)
   const timer = withoutOneOffLength(saved.state.timer, preset)
-  const state: TimerState = { presets, presetId, preset, tagId, taskName, timer, cycle }
+  // The record doesn't say so of a session's length, but no preset can change while one is under way, so there the two can be compared (D-177).
+  const justOnce = timer.countdown.status !== 'idle' && timer.countdown.plannedMinutes !== usualMinutes(preset, timer.mode) ? true : undefined
+  const state: TimerState = { presets, presetId, preset, tagId, taskName, timer, cycle, justOnce }
   if (isOfferedBreak(timer) && localDateIn(saved.savedAt, context.timeZone) !== today) {
     return { state: freshFocus(state), ended: null, changed: true }
   }

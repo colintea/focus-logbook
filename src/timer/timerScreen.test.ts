@@ -716,10 +716,10 @@ describe('the preset row counts as the timer’s controls (D-99, extends D-77)',
     })
 
     const stop = page.send({ type: 'act', action: 'stop' })
-    // Once the break is on offer the chips work again: left there, Space would switch to Deep work.
+    // With the break on offer the chips stay greyed (W1, D-150).
     const offered = page.store.getSnapshot().state
-    expect(presetRow(offered).greyed).toBeNull()
-    expect(presetStep(null, { type: 'chip', presetId: DEEP_WORK.id }, offered).command).toMatchObject({ type: 'switch' })
+    expect(presetRow(offered).greyed).toBe('Skip or finish the break to change presets.')
+    expect(presetStep(null, { type: 'chip', presetId: DEEP_WORK.id }, offered).command).toBeNull()
 
     expect(moveFrom(CHIP, stop.focus)).toBe('primary')
     page.spaceOn('primary')
