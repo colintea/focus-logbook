@@ -54,7 +54,7 @@
   gap: 10px;
   padding: 8px 10px;
   border-radius: 7px;
-  color: var(--color-text);
+  color: inherit; /* the sidebar's, which turns while the clock runs (quiet.css) */
   text-decoration: none;
 }
 

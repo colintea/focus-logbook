@@ -1,6 +1,7 @@
 /*
  * The Today page (handoff 4.2): the total beside the title, the preset row
- * (PresetRow.css, until slice R5), and the card with the session on it. Sizes
+ * (PresetRow.css, until slice R5), the card with the session on it, and the one
+ * line under it. The Finished list has its own file (FinishedList.css). Sizes
  * follow the prototype. Colors come from tokens only: focus uses the accent,
  * breaks the break green (D-33), each through the --tone variables below.
  */
@@ -264,10 +265,21 @@
   }
 }
 
-/* The one line under the card, in line with the page's text: a session that couldn't be saved yet (D-85), a saved timer that couldn't be restored (D-87), or a tab that isn't saving. */
-.timer-message {
+/*
+ * The one line under the card, in line with the page's text. What is wrong: a
+ * session that couldn't be saved yet (D-85), a saved timer that couldn't be
+ * restored (D-87), or a tab that isn't saving. Or, only without one of those,
+ * where sessions will show up, or the streak that needs you today (D-159). The
+ * second kind goes quiet while the clock runs, the first never does (quiet.css).
+ */
+.timer-message,
+.timer-line {
   margin-top: 28px;
   color: var(--color-text-secondary);
+}
+
+.timer-line > strong {
+  font-weight: var(--font-weight-semibold);
 }
 
 /* --- In the card's place (D-81, D-88) --------------------------------------- */
@@ -281,6 +293,11 @@
   justify-content: center;
   gap: var(--space-5);
   padding: var(--space-8) 0;
+}
+
+/* With the list or a quiet line under it, only as tall as it needs to be: otherwise they would be at the bottom of the window. */
+.timer-main:has(~ .finished, ~ .timer-line) {
+  flex: none;
 }
 
 /*

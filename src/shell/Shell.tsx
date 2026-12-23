@@ -11,6 +11,7 @@ import { useSessionLog } from '../storage/useSessionLog.ts'
 import { useFollowDeviceTheme } from '../theme/useTheme.ts'
 import { isUndoKey } from '../timer/shortcuts.ts'
 import { useTimer } from '../timer/useTimer.ts'
+import { isQuiet } from './aroundCard.ts'
 import { MessageBar } from './MessageBar.tsx'
 import { addressOf, browserTitle, pageAt, type ShownPage } from './pages.ts'
 import { NARROW_QUERY, type Panel, PANEL_AT_REST, type PanelEvent, panelKey, panelStep } from './panel.ts'
@@ -19,6 +20,7 @@ import { runningClock, SHELL_WORDS, sidebarView } from './sidebarView.ts'
 import { TopBar } from './TopBar.tsx'
 import { useMessage } from './useMessage.ts'
 import './Shell.css'
+import './quiet.css'
 
 /** The page itself. Nothing while a tag's address waits for the tags, or while an old address moves on. */
 function PageContent({ page }: { readonly page: ShownPage }): ReactNode {
@@ -78,7 +80,8 @@ export function Shell() {
   useFollowDeviceTheme()
 
   const page = pageAt(addressOf(pathname), log)
-  const clock = runningClock(timerPagePhase(log, snapshot.loaded), snapshot.view)
+  const phase = timerPagePhase(log, snapshot.loaded)
+  const clock = runningClock(phase, snapshot.view)
 
   const [panel, setPanel] = useState<Panel>(PANEL_AT_REST)
   const dispatch = (event: PanelEvent): void => setPanel((last) => panelStep(last, event))
@@ -227,7 +230,8 @@ export function Shell() {
   }, [])
 
   return (
-    <div className="app">
+    // While the clock runs on Today, everything but the card goes quiet (quiet.css).
+    <div className="app" data-quiet={isQuiet(page, phase, snapshot.view)}>
       {/* The dimmed page behind the panel: a click on it closes the panel and does nothing else. Not a Tab stop; Esc is the keyboard's way. */}
       <button type="button" tabIndex={-1} className="sidebar-veil" aria-label={SHELL_WORDS.closeSidebar} data-open={panel.open} onClick={() => dispatch({ type: 'close' })} />
       <Sidebar view={sidebarView(page, clock, log)} open={panel.open} root={sidebar} onPick={() => dispatch({ type: 'close' })} />
