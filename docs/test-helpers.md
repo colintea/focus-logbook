@@ -38,7 +38,7 @@ Notes: sessions created this way are real (they count in Today); delete the `log
 
 ## Seed a year of made-up sessions (throwaway profile only)
 
-For checking the Stats page with realistic data (slice 14b onwards). Paste into the Console of a Logbook tab on a **throwaway browser profile** where Logbook has been opened at least once. It writes about 870 counted sessions over the last 400 days, in this device's time zone: one to five on most weekdays and fewer at weekends, every day of the last two weeks (so a current streak shows), mostly 25-minute Pomodoros completed, some 50-minute ones, some stopped early, a few auto-ended, some with a pause. Each session gets a random tag in use 70% of the time (add a few tags on the Tags page first), otherwise no tag. Nothing ends after now and nothing overlaps, and every record passes the session checks (D-127), so no console warning should follow. It then sends the same data-free notice a save sends, so every open Logbook tab updates without a reload (D-135).
+For checking the Stats page with realistic data (slice 14b onwards). Paste into the Console of a Logbook tab on a **throwaway browser profile** where Logbook has been opened at least once. It writes about 870 counted sessions over the last 400 days, in this device's time zone: one to five on most weekdays and fewer at weekends, every day of the last two weeks (so a current streak shows), mostly 25-minute Pomodoros completed, some 50-minute ones, some stopped early, a few auto-ended, some with a pause. Each session gets a random tag in use 70% of the time (add a few tags on the Tags page first), otherwise no tag. Task names repeat in the order of the list in the snippet: one in eight sessions has none (it shows as "Focus"), and one name is long enough to wrap. Nothing ends after now and nothing overlaps, and every record passes the session checks (D-127), so no console warning should follow. It then sends the same data-free notice a save sends, so every open Logbook tab updates without a reload (D-135).
 
 Options, in the last line: `days` (how far back) and `today: false`, which leaves today empty so the streak shows as at risk. With `today: true`, today's sessions are written only up to now (they start between 8 and 11 a.m.), so early in the morning the streak is at risk too. The pattern is the same every run; the IDs start with `5eed5eed`, so the removal snippet below takes out these sessions and nothing else. It refuses to run twice (remove first to start over), and it never creates or upgrades the database.
 
@@ -56,6 +56,10 @@ Options, in the last line: `days` (how far back) and `today: false`, which leave
     db.close(); console.log('Already seeded: run the removal snippet first.'); return;
   }
   const tags = (await req(db.transaction('tags').objectStore('tags').getAll())).filter((t) => !t.deleted).map((t) => t.id);
+  const names = [ // '' is a session without a name
+    'Write landing page copy', 'Reply to emails', 'Read chapter 4', '', 'Fix the pop-out window', 'Plan the week',
+    'Go through the practice questions again, and write down why each wrong answer was wrong', 'Study for AZ-104',
+  ];
   let seed = 104; // the same pattern every run
   const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
   const pick = (n) => Math.floor(rand() * n);
@@ -87,6 +91,7 @@ Options, in the last line: `days` (how far back) and `today: false`, which leave
       if (end > now) break; // nothing ends after now
       records.push({
         id: '5eed5eed' + crypto.randomUUID().slice(8),
+        taskName: names[records.length % names.length],
         tagId: tags.length > 0 && rand() < 0.7 ? tags[pick(tags.length)] : null,
         startedAt: start.toISOString(),
         endedAt: new Date(end).toISOString(),
@@ -134,7 +139,7 @@ Paste into the Console of a Logbook tab. It deletes only sessions whose ID start
 })();
 ```
 
-Checked on 2026-12-20 against `fake-indexeddb` and the app's own `checkSessionRecord`, in Toronto, Auckland and Kolkata time (both daylight saving changes inside the 400 days): 874 sessions, none failing a check, none overlapping, none ending after now; a second run refused; the removal left a real session in place; with no database, both snippets said so and created nothing.
+Checked on 2026-12-20 against `fake-indexeddb` and the app's own `checkSessionRecord`, in Toronto, Auckland and Kolkata time (both daylight saving changes inside the 400 days): 874 sessions, none failing a check, none overlapping, none ending after now; a second run refused; the removal left a real session in place; with no database, both snippets said so and created nothing. Checked again on 2026-12-22, with the task names: 862 to 867 sessions, none failing a check, none overlapping, none ending after now, and all removed again.
 
 ## Where things are in DevTools
 
