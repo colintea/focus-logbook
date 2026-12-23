@@ -49,4 +49,4 @@ Verification output in any summary must be pasted verbatim from the actual run i
 
 ## Environment
 
-Dev machine: Windows + PowerShell. The Node.js version is in `.nvmrc`.
+Dev machines: a Mac (zsh) and a Windows PC (PowerShell), used in turn. Use the commands of the one you're on. The Node.js version is in `.nvmrc`.

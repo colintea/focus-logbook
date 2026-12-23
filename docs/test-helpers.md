@@ -170,6 +170,7 @@ window.fail = ((real) => (what) => {
 | "Your sessions aren't being saved right now." | `fail('saving')`, then Start or Pause |
 | "Your last session isn't saved yet. Keep this tab open." | `fail('saving')`, then finish a session of 15 minutes |
 | "Your sessions can't be loaded right now." | `fail('loading')` in a tab without the timer, then finish a session in the one with it |
+| "Presets can't be changed right now." | `fail('loading')` in a tab without the timer, then Use here, and open the presets |
 | Try again working | `fail()`, then press Try again |
 | The browser clearing the database | `indexedDB.deleteDatabase('logbook')` in another tab (this deletes everything) |
 
