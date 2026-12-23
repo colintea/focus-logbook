@@ -444,7 +444,7 @@ describe('the last list read names the chosen tag, and is never used to choose o
     expect(tab.timer.setTag(null)).toBeNull()
   })
 
-  it('the picker shows only "Tags can’t be changed in this tab right now.", and nothing in it chooses or creates a tag', async () => {
+  it('the picker shows only "Tags can’t be changed right now.", and nothing in it chooses or creates a tag', async () => {
     const tab = await steppedAside()
     const screen = new Screen(tab)
     screen.open()

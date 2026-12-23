@@ -12,21 +12,39 @@
  *   loaded into the timer store, so nothing can start a fresh timer that the
  *   saved one would then overwrite. If the upgrade is blocked by an older
  *   tab, the page says so and the open carries on by itself. If the database
- *   can't be opened at all, a fresh timer is loaded and nothing is saved.
+ *   can't be opened at all, a fresh timer is loaded, and nothing is saved
+ *   until Try again opens it.
  * - The presets are read with the saved timer, each time this tab takes the
  *   timer, and checked before use (D-91): one that fails is left out; if
  *   none in use is left, Pomodoro is used and saved again. The console names
  *   the failed check, never the record.
  * - A saved timer that fails a check is deleted; a fresh timer is loaded, and
- *   the page says "Couldn't restore the last timer." until the next Start.
+ *   the page says "Couldn't restore your last timer." until the next Start.
  *   The console names the failed check, never the record (D-87).
+ * - A saved timer that can't be read, though the database opened, isn't
+ *   written over before the first Start (D-176): a letter in the task name, a
+ *   tag or a preset change saves nothing until then. That Start reads it once
+ *   more. If that works, its session ends at that moment (endSavedTimer) and
+ *   is saved with the new timer, in one transaction, if it counts; if it still
+ *   can't be read or fails a check, the new timer replaces it.
  * - At each timer step (a change of the timer's state: start, pause, resume,
  *   stop, skip, discard, a saved edit, a preset change, a run ending), the
  *   timer record, any counted session not saved yet and any preset changed
  *   since the last save are saved in one transaction (D-86, D-93). Ticks
- *   save nothing. If the save fails, the timer keeps going, a session waiting
- *   to be saved is reported in words, and everything is tried again at the
- *   next step. If the page closes first, that session is lost (D-85).
+ *   save nothing. If the save fails, the timer keeps going, the page says so
+ *   until a save has worked, and everything is tried again at the next step,
+ *   or with Try again. If the page closes first, it is lost (D-85, D-176).
+ * - Try again (D-176) opens the database again if there is none, saves
+ *   everything that waited in one transaction, as it is at that moment, and
+ *   reads the sessions, tags and settings; in a tab without the timer it only
+ *   opens and reads. The card stays as it is, a one-off length and Undo
+ *   included. The one exception is a tab that never read the saved timer: with
+ *   no session started there, the saved timer comes onto the card; with one,
+ *   that one carries on and the saved one is ended when it started. After the
+ *   browser closed or cleared the database, the timer, every preset and the
+ *   chosen tag are written again, since a new database has none of them. An
+ *   older tab holding up the opening makes the try fail; if the database opens
+ *   later after all, everything carries on by itself.
  * - Use here in another tab (D-81): the timer is taken out of the store (the
  *   Timer page shows the notice, which closes any popover or prompt without
  *   applying it), saved, and the lock is let go. If it can't be saved and
@@ -41,8 +59,8 @@
  *   the read failed) can't know what is saved, so it never puts its own timer
  *   over it at Use here (D-172). With no session started here, it sends no
  *   timer, only the presets added here. With one, it sends its timer, every
- *   session finished here (kept in memory for this; the page says nothing of
- *   them) and the moment the first one was started. The Pomodoro it made up
+ *   session finished here (kept in memory for this, and for Try again) and
+ *   the moment the first one was started. The Pomodoro it made up
  *   because it couldn't read the presets is never sent.
  * - A tab that was handed something it can't save keeps all of it and passes
  *   it on at the next Use here; one asked before it has loaded a hand-over
@@ -57,15 +75,18 @@
  *   without an alert. If the moment or the timer sent with it fails its
  *   check, the saved timer is used instead (D-172).
  * - If the connection closes while the app is open (a newer version in
- *   another tab, or the browser), this tab stops saving: the status says
- *   "Not saving" and asks for a reload, and a session that ends afterwards
- *   is reported as not saved. The timer carries on; nothing reloads by itself.
+ *   another tab, or the browser), this tab stops saving, and the page says so.
+ *   The timer carries on; nothing reloads by itself.
  * - A tab whose connection closed for a newer version, or whose database
  *   turns out to be newer than it can open, is out of date (D-95): the
  *   status is the same as stepping aside, and the tab never takes the timer.
- *   One running the timer keeps it until Use here; any other, including one
- *   whose timer hasn't been loaded yet, stops waiting for it, and the Timer
- *   page asks for a reload.
+ *   One running the timer keeps it until Use here, and the snapshot says
+ *   whether anything here is unsaved (what Use here would send) and which
+ *   sessions finished here wait for it (D-170, D-176): worked out again at
+ *   every step, when a save finishes and when the tab steps aside, with a save
+ *   under way counted as saved. Any other tab, including one whose timer
+ *   hasn't been loaded yet, stops waiting for it, and the Timer page asks for
+ *   a reload.
  * - Every saved session is read in one go (D-135), in every tab, since the
  *   Stats page works in every tab (D-81): when the database opens, after this
  *   tab saves a session, when another tab says it saved one (the data-free
@@ -74,8 +95,9 @@
  *   (usableSessions, D-127): one that fails stays stored and is left out of
  *   every number, and the console says how many and which checks, once per
  *   page load and again only when that changes, never a record. A read that
- *   fails keeps the last list and numbers, and the console says "Couldn't
- *   read the saved sessions." once, until a read works. The checked list is
+ *   fails hides the list and every number, a later one like the first (D-171),
+ *   and the console says "Couldn't read the saved sessions." once, until a
+ *   read works, which brings them back. The checked list is
  *   kept in the snapshot, and Today's total, Sessions today, This week and
  *   the current streak are worked out from it (timerNumbers), with
  *   overlapping time counted once (D-82, D-121, D-137). When the
@@ -143,6 +165,7 @@ import {
   type TabRole,
   timerIsElsewhere,
 } from '../tabs/tabCoordinator.ts'
+import type { RunEnd } from '../timer/alerts.ts'
 import { POMODORO_ID } from '../timer/defaults.ts'
 import { checkNoteRecord, checkStoredNotes, type LivingNote, livingNote, type NoteCheck } from '../timer/notes.ts'
 import type { PopOutTab } from '../timer/popOut.ts'
@@ -169,7 +192,7 @@ import {
   type TagChange,
   tagsInUse,
 } from '../timer/tags.ts'
-import { dropMissingTag, type TimerState } from '../timer/timer.ts'
+import { createTimerState, dropMissingTag, type TimerState } from '../timer/timer.ts'
 import type { TimerStore } from '../timer/timerStore.ts'
 import { checkSessionRecord, type SessionCheck } from '../timer/validation.ts'
 import type { ClosedReason, LogbookStorage, StepToSave } from './db.ts'
@@ -189,10 +212,20 @@ export type StorageStatus =
 
 /** Why a counted session isn't saved. */
 export type Unsaved =
-  /** A save failed; it is tried again at the next timer step. */
+  /** A save failed, or there is no database; it is tried again at the next timer step, or with Try again. */
   | 'retrying'
   /** This tab has stopped saving (stepped aside, or closed by the browser), so it never will be. */
   | 'stopped'
+
+/** A focus session that ended by itself after an hour on pause (D-06, D-176). */
+export interface PauseEnd {
+  readonly focusedSeconds: number
+  /** It had 15 minutes, and it is saved; false when it was thrown away. */
+  readonly saved: boolean
+}
+
+/** What Try again is doing (D-176): saving what waited, or only loading. */
+export type Trying = 'saving' | 'loading'
 
 export interface SessionLogSnapshot {
   readonly status: StorageStatus
@@ -201,17 +234,17 @@ export interface SessionLogSnapshot {
    * (usableSessions, D-127, D-148), as last read, in every tab (D-135): what every number is built
    * from (the timer's numbers here, and the Stats page). Null while the
    * saved sessions can't be read: the database is opening, can't be opened,
-   * or this tab has stopped saving or is out of date. Null hides every number
-   * built from it.
+   * the last read failed (D-171), or this tab has stopped saving or is out of
+   * date. Null hides every number built from it.
    */
   readonly sessions: readonly SessionRecord[] | null
   /**
    * True until the first read of the sessions has settled, whether it worked
    * or failed, or the database is known not to open (unavailable, stepped
-   * aside, out of date, a newer database); never true again after that, as
-   * tagsPending. While the database opens and that read is under way, the
-   * Stats page shows only its title, so "Stats can't be shown" never flashes
-   * at a normal load (D-134).
+   * aside, out of date, a newer database). True once more while they are read
+   * after Try again has opened the database (D-176). While the database opens
+   * and that read is under way, the Stats page shows only its title, so
+   * "can't be loaded" never flashes at a normal load (D-134).
    */
   readonly sessionsPending: boolean
   /**
@@ -240,8 +273,30 @@ export interface SessionLogSnapshot {
    * times in the sidebar. Refreshed with todaySeconds, and null whenever it is.
    */
   readonly tagSecondsToday: ReadonlyMap<string, number> | null
-  /** Why a counted session isn't saved, or null when there is none (or nothing tries to save). */
+  /** Why a counted session isn't saved, or null when there is none. It stays while the next try is under way, and goes once a save has worked (D-176). */
   readonly unsaved: Unsaved | null
+  /** The last save failed, of a session or of only a start or a pause, and none has worked since (D-176). */
+  readonly saveFailed: boolean
+  /**
+   * The session here ended by itself after an hour on pause, live or found
+   * while loading the timer; null until its record is saved, and again from
+   * the next Start, or once the timer has moved to another tab (D-176).
+   */
+  readonly pauseEnd: PauseEnd | null
+  /**
+   * In a tab that runs the timer and is out of date: something here isn't
+   * saved, so Use here in another tab has something to take (D-170, D-176).
+   * False in every other tab.
+   */
+  readonly unsavedHere: boolean
+  /**
+   * In a tab that runs the timer and is out of date: the sessions finished
+   * here and not saved, oldest first, the same list until it changes
+   * (D-170). Null in every other tab.
+   */
+  readonly finishedHere: readonly SessionRecord[] | null
+  /** What Try again is doing, for at least TRY_SHOWN_MS after it was pressed; null when it isn't (D-176). */
+  readonly trying: Trying | null
   /** The saved timer couldn't be restored, so a fresh one was loaded; true until the next Start (spec 3.2, D-87). */
   readonly restoreFailed: boolean
   /** Whether this tab runs the timer (D-81). */
@@ -347,7 +402,7 @@ export interface OpenEvents {
 }
 
 export interface SessionLogOptions {
-  readonly timer: Pick<TimerStore, 'getSnapshot' | 'subscribe' | 'load' | 'unload' | 'setTagsInUse'>
+  readonly timer: Pick<TimerStore, 'getSnapshot' | 'subscribe' | 'load' | 'unload' | 'setTagsInUse' | 'putStoredPresets'>
   /** Opens the database (openLogbook in the app), reporting its events. */
   readonly open: (events: OpenEvents) => Promise<LogbookStorage>
   /** navigator.storage in the app; undefined where the browser has none. */
@@ -361,6 +416,8 @@ export interface SessionLogOptions {
   readonly tabs?: TabDevice
   /** Makes a UUID for a new tag: crypto.randomUUID by default. */
   readonly newId?: () => string
+  /** Runs `run` in `ms` milliseconds: setTimeout by default. How long Try again shows that it tries. */
+  readonly after?: (ms: number, run: () => void) => void
 }
 
 export interface SessionLog {
@@ -375,6 +432,13 @@ export interface SessionLog {
   readonly start: () => () => void
   /** Use here: asks the tab running the timer to hand it over (D-81). */
   readonly askForTimer: () => void
+  /**
+   * Try again (D-176): opens the database again if there is none, saves what
+   * waited here and reads the sessions, tags and settings. Does nothing while
+   * a try is under way, while the database opens for the first time, or in a
+   * tab that is out of date. Settles once the try has been shown long enough.
+   */
+  readonly tryAgain: () => Promise<void>
   /**
    * The tag changes (D-102, D-103), from any tab. Each runs in one
    * transaction that checks the rules against the tags stored at that
@@ -429,53 +493,50 @@ export interface SessionLog {
 /** If the browser didn't grant persistent storage, ask again at most this often (D-83). */
 export const PERSIST_RETRY_MS = 30 * 24 * 60 * 60 * 1000
 
-/** The words for storage on the page. */
+/** How long "Saving" and "Loading your sessions" stay after Try again, at least, so you see that it tried (D-176). */
+export const TRY_SHOWN_MS = 500
+
+/**
+ * The words of the one quiet line about trouble (spec 6.10; handoff 4.13 and
+ * 4.15; D-162, D-170, D-176), and of its buttons. Which one shows, and where,
+ * is in src/shell/troubleLine.ts.
+ */
 export const STORAGE_WORDS = {
-  saveFailed: "Couldn't save this session in this browser. Trying again at the next step.",
-  stoppedSaving: "This session wasn't saved because this tab has stopped saving. Reload it to save new sessions.",
-  restoreFailed: "Couldn't restore the last timer.",
-  upgradeBlocked: `Close other ${APP_NAME} tabs to finish updating.`,
-  /** For screen readers, once the spinner shows. */
-  loading: 'Loading the timer.',
+  /** The tab with the timer is out of date, with nothing unsaved here. */
+  carriesOn: `${APP_NAME} was updated. Reload this tab and your timer carries on.`,
+  /** The same, with something unsaved here. */
+  cantSaveHere: "This tab can't save your time. Press Use here in a new one.",
+  reloadToSee: 'Reload this tab to see your sessions.',
+  closeOthers: `Close other ${APP_NAME} tabs to see your sessions.`,
+  /** A finished session waits to be saved. */
+  saveFailed: "Your last session isn't saved yet. Keep this tab open.",
+  notSaving: "Your sessions aren't being saved right now.",
+  cantLoad: "Your sessions can't be loaded right now.",
+  restoreFailed: "Couldn't restore your last timer.",
+  loading: 'Loading your sessions',
+  saving: 'Saving',
+  tryAgain: 'Try again',
+  openNewTab: 'Open a new tab',
 } as const
 
 /**
- * Reading the saved timer is normally too quick to notice (D-88), so the
- * Timer page shows a spinner only if it takes longer than this.
+ * What isn't being saved here (spec 6.10; D-176): a finished session that
+ * waits ('session'), or only the timer ('timer'), because there is no
+ * database, the browser closed it, or the last save failed. Null when saving
+ * works. Only the tab with the timer says so.
  */
-export const SPINNER_AFTER_MS = 300
-
-/** The message under the card for a session that isn't saved, or null for none. */
-export function unsavedMessage(unsaved: Unsaved | null): string | null {
-  if (unsaved === 'retrying') {
-    return STORAGE_WORDS.saveFailed
+export function savingTrouble({ status, unsaved, saveFailed }: Pick<SessionLogSnapshot, 'status' | 'unsaved' | 'saveFailed'>): 'session' | 'timer' | null {
+  if (unsaved !== null) {
+    return 'session'
   }
-  return unsaved === 'stopped' ? STORAGE_WORDS.stoppedSaving : null
-}
-
-/**
- * The message under the Today page's card, or null for none. Never two at once:
- * a session that isn't saved comes first (D-85), then a saved timer that
- * couldn't be restored (D-87), then that this tab isn't saving at all, which
- * is said only in the tab that runs the timer.
- */
-export function timerPageMessage(log: Pick<SessionLogSnapshot, 'status' | 'unsaved' | 'restoreFailed'>, phase: TimerPagePhase): string | null {
-  const session = unsavedMessage(log.unsaved)
-  if (session !== null || phase !== 'ready') {
-    return session
-  }
-  if (log.restoreFailed) {
-    return STORAGE_WORDS.restoreFailed
-  }
-  const { saving, tooltip } = deviceStatus(log.status)
-  return saving ? null : tooltip
+  return saveFailed || status === 'unavailable' || status === 'closed_by_browser' ? 'timer' : null
 }
 
 /**
  * What the Timer page shows (D-81, D-88, D-95):
- * - `upgrading`: the database upgrade waits for an older tab: "Close other Wellspent tabs to finish updating."
- * - `out_of_date`: a newer version runs in another tab, so this tab never takes the timer: the reload message with Reload tab.
- * - `elsewhere`: another tab runs the timer: the notice with Use here.
+ * - `upgrading`: the database upgrade waits for an older tab: "Close other Wellspent tabs to finish updating", in the card's place.
+ * - `out_of_date`: a newer version runs in another tab, so this tab never takes the timer: the message with Reload tab.
+ * - `elsewhere`: another tab runs the timer: the message with Use here.
  * - `loading`: no timer yet, until the saved one has been read; no input.
  * - `ready`: the timer.
  */
@@ -517,44 +578,9 @@ export function popOutTabOf(log: Pick<SessionLogSnapshot, 'status' | 'tab'>, tim
   }
 }
 
-/** Has this tab stopped saving for good (until it is reloaded)? */
+/** Did the connection close under this tab? It stays so until a reload, or, if the browser closed it, until Try again opens it. */
 function hasStoppedSaving(status: StorageStatus): boolean {
   return status === 'stepped_aside' || status === 'closed_by_browser'
-}
-
-/**
- * Whether sessions are being saved here (D-57, D-85): `saving`, and in words.
- * Only the longer sentence shows for now, under the Today page's card while
- * this tab isn't saving (timerPageMessage); the label comes back on the
- * Settings page (slice R9).
- */
-export function deviceStatus(status: StorageStatus): {
-  readonly label: string
-  readonly tooltip: string
-  readonly saving: boolean
-} {
-  switch (status) {
-    case 'unavailable':
-      return {
-        label: 'Not saving',
-        tooltip: "This browser's storage can't be opened, so sessions aren't saved. The timer still works.",
-        saving: false,
-      }
-    case 'stepped_aside':
-      return {
-        label: 'Not saving',
-        tooltip: `${APP_NAME} was updated in another tab. Reload this tab to keep saving sessions.`,
-        saving: false,
-      }
-    case 'closed_by_browser':
-      return {
-        label: 'Not saving',
-        tooltip: `This browser closed ${APP_NAME}'s storage. Reload this tab to keep saving sessions.`,
-        saving: false,
-      }
-    default:
-      return { label: 'On this device', tooltip: 'Sessions are saved in this browser. Sync arrives with accounts.', saving: true }
-  }
 }
 
 /**
@@ -613,6 +639,41 @@ interface TagDrop {
   readonly step: StepToSave
 }
 
+/** A save handed to the database that hasn't finished: what it saves. */
+interface SaveUnderWay {
+  /** The timer's state, presets included; null for one that leaves the stored timer alone. */
+  readonly state: TimerState | null
+  readonly sessions: readonly SessionRecord[]
+}
+
+/** What this tab knows of what is stored: what is left to save goes by it. */
+interface KnownStored {
+  /** Counted sessions not saved yet, oldest first. */
+  readonly pending: readonly SessionRecord[]
+  readonly savedPresets: readonly Preset[]
+  readonly madeUpPomodoro: boolean
+  readonly handedPomodoro: Preset | null
+  readonly savedState: SavedState | null
+  readonly savedTimerUnread: boolean
+  readonly firstStart: number | null
+}
+
+/** A database being opened again by Try again. */
+interface Reopening {
+  /** Settles once it is open and what waited has been saved, or it couldn't be opened. */
+  readonly done: Promise<void>
+  /** Settles if an older tab holds the opening up. */
+  readonly heldUp: Promise<void>
+}
+
+/** The presets to use, and which of them are stored as they are (presetsToUse). */
+interface PresetsToUse {
+  readonly presets: readonly Preset[]
+  readonly saved: readonly Preset[]
+  readonly madeUpPomodoro: boolean
+  readonly handedPomodoro: Preset | null
+}
+
 /** The saved timer record as one read found it. Null when there was no database to read it from, or the read failed. */
 interface StoredTimer {
   /** The record exactly as stored, unchecked, or undefined for none. */
@@ -630,6 +691,18 @@ interface ReceivedTimer {
 /** A tag rule (tags.ts), given every checked tag stored and the current time. */
 type TagRule = (tags: readonly Tag[], now: number) => TagChange
 
+/** What to say of a run that ended, if it was a focus session that ran out of its hour on pause (D-06, D-176); null for any other end. */
+function pauseEndOf(end: RunEnd | null): { readonly shown: PauseEnd; readonly record: SessionRecord | null } | null {
+  const ended = end?.ended
+  if (ended?.type === 'focus_saved' && ended.record.outcome === 'auto_ended') {
+    return { shown: { focusedSeconds: ended.record.focusedSeconds, saved: true }, record: ended.record }
+  }
+  if (ended?.type === 'focus_discarded' && ended.outcome === 'auto_ended') {
+    return { shown: { focusedSeconds: ended.focusedSeconds, saved: false }, record: null }
+  }
+  return null
+}
+
 /** A record's ID, if it has one as text: to put a handed-over preset in place of the stored one. */
 function idOf(record: unknown): string | undefined {
   if (typeof record !== 'object' || record === null || !Object.hasOwn(record, 'id')) {
@@ -646,12 +719,20 @@ export function createSessionLog({
   now,
   tabs = NO_TABS,
   newId = () => crypto.randomUUID(),
+  after = (ms, run) => {
+    setTimeout(run, ms)
+  },
 }: SessionLogOptions): SessionLog {
   let snapshot: SessionLogSnapshot = {
     status: 'opening',
     ...SESSIONS_UNREAD,
     sessionsPending: true,
     unsaved: null,
+    saveFailed: false,
+    pauseEnd: null,
+    unsavedHere: false,
+    finishedHere: null,
+    trying: null,
     restoreFailed: false,
     tab: 'starting',
     tags: null,
@@ -668,11 +749,19 @@ export function createSessionLog({
   let storage: LogbookStorage | null = null
   /**
    * Counted sessions not saved yet, oldest first. In memory only. A tab
-   * without a database keeps its own here too, to hand over (D-172).
+   * without a database keeps its own here too, for Try again and to hand
+   * over (D-172, D-176).
    */
-  let pending: SessionRecord[] = []
-  /** The last try to save failed. */
-  let lastSaveFailed = false
+  let pending: readonly SessionRecord[] = []
+  /** The last try to save failed, and none has worked since (D-176). */
+  let saveFailed = false
+  /** The same, of a try that had a session to save. */
+  let sessionRefused = false
+  /** The save the database is working on, or null: once the tab steps aside, it still counts as saved (D-170, D-176). */
+  let underWay: SaveUnderWay | null = null
+  /** The session that ended by itself after an hour on pause, with its record if it counts (D-176). */
+  let pauseEnd: { readonly shown: PauseEnd; readonly record: SessionRecord | null } | null = null
+  let lastEndCount = timer.getSnapshot().endCount
   /** How many of the timer's records have been taken into `pending`. */
   let taken = timer.getSnapshot().records.length
   let lastState: TimerState = timer.getSnapshot().state
@@ -682,6 +771,8 @@ export function createSessionLog({
   let toSave: TimerState | null = null
   /** The presets as they are stored, as of the last load or save: any other in the timer state is saved at the next step (D-93). */
   let savedPresets: readonly Preset[] = []
+  /** The stored presets couldn't be read when this tab took the timer, so it doesn't know them (D-172). */
+  let presetsUnread = false
   /** Pomodoro is one this tab made up because it couldn't read the presets: never handed over (D-172). */
   let madeUpPomodoro = false
   /** The deleted Pomodoro this tab was handed, while a made-up one runs in its place: passed on, so the deletion isn't lost (D-172). */
@@ -694,6 +785,14 @@ export function createSessionLog({
    * or never read.
    */
   let savedState: SavedState | null = null
+  /** The browser closed or cleared the database while this tab had it: nothing is known to be stored any more, until it is opened again (D-172). */
+  let lostByBrowser = false
+  /** The database was opened again after that: the tag on the card goes with the next save, in case it was cleared (D-176). */
+  let tagToPutBack = false
+  /** The database Try again is opening, kept while an older tab holds it up, so the next press doesn't open another (D-176). */
+  let reopening: Reopening | null = null
+  /** The saved timer is coming onto the card in place of the one there: not a timer step (D-176). */
+  let replacing = false
   /** The saved timer was never read here, nor replaced by a save or a hand-over: this tab can't know what it holds (D-172). */
   let savedTimerUnread = false
   /** While savedTimerUnread: when the first focus session was started since, here or in the tab before, or null (D-172). */
@@ -737,15 +836,43 @@ export function createSessionLog({
     }
   }
 
-  /** Why the sessions in `pending` aren't saved, as of now. A save that is under way shows nothing. */
-  function unsavedNow(): Unsaved | null {
-    if (pending.length === 0 || snapshot.status === 'unavailable') {
-      return null // Without a database, "Not saving" in the sidebar says it all (D-85).
+  /** Why the sessions in `pending` aren't saved. One that is being saved for the first time shows nothing. */
+  function unsavedIn(status: StorageStatus): Unsaved | null {
+    if (pending.length === 0) {
+      return null
     }
-    if (hasStoppedSaving(snapshot.status)) {
+    if (hasStoppedSaving(status)) {
       return 'stopped'
     }
-    return lastSaveFailed ? 'retrying' : null
+    return status === 'unavailable' || sessionRefused ? 'retrying' : null
+  }
+
+  /**
+   * What the page is told about saving, as of now, or once the status turns
+   * `status`: worked out again at every step, when a save finishes, and when
+   * the connection closes.
+   */
+  function savingNow(
+    status: StorageStatus = snapshot.status,
+  ): Pick<SessionLogSnapshot, 'unsaved' | 'saveFailed' | 'pauseEnd' | 'unsavedHere' | 'finishedHere'> {
+    const { state, loaded } = timer.getSnapshot()
+    // It keeps the timer until Use here, and can't save any more (D-170).
+    const keepsTimer = status === 'stepped_aside' && loaded
+    return {
+      unsaved: unsavedIn(status),
+      saveFailed,
+      // "18 minutes are saved" is said only once they are.
+      pauseEnd: pauseEnd === null || (pauseEnd.record !== null && pending.includes(pauseEnd.record)) ? null : pauseEnd.shown,
+      unsavedHere: keepsTimer && leftUnsaved(state) !== null,
+      finishedHere: keepsTimer ? waitingHere() : null,
+    }
+  }
+
+  /** The sessions finished here and not saved, as the same list as last time if they are the same ones. */
+  function waitingHere(): readonly SessionRecord[] {
+    const { pending: waiting } = knownStored()
+    const last = snapshot.finishedHere
+    return last !== null && last.length === waiting.length && last.every((record, index) => record === waiting[index]) ? last : waiting
   }
 
   function enqueue(task: () => Promise<void>): void {
@@ -771,17 +898,26 @@ export function createSessionLog({
     onRole: (tab) => update({ tab }),
   })
 
-  /** The connection closed under this tab (D-85): stop saving, hide the sessions and Today, and say why. The timer carries on. */
+  /** The connection closed under this tab (D-85): stop saving, hide the sessions and Today, and say so. The timer carries on. */
   function onClosed(thisRun: number, reason: ClosedReason): void {
     if (thisRun !== run) {
       return
     }
     storage = null
+    if (reason === 'newer_version') {
+      stepAside()
+      return
+    }
+    lostByBrowser = true
+    stopReading('closed_by_browser')
+  }
+
+  /** There is no database to read or save in from now on: `status` says why. */
+  function stopReading(status: 'unavailable' | 'closed_by_browser' | 'stepped_aside'): void {
     update({
-      status: reason === 'newer_version' ? 'stepped_aside' : 'closed_by_browser',
+      status,
       ...SESSIONS_UNREAD,
-      // Sessions still waiting for a retry will never be saved here now.
-      unsaved: pending.length > 0 ? 'stopped' : null,
+      ...savingNow(status),
       sessionsPending: false,
       tagsPending: false,
       // The last values read stay in effect (D-114).
@@ -790,9 +926,12 @@ export function createSessionLog({
     })
     // The tags can't be read here now: the chosen tag is kept as it is (D-103).
     setTagsInUse(null)
-    if (reason === 'newer_version') {
-      becomeOutOfDate()
-    }
+  }
+
+  /** A newer version has the database: it closed under this tab, or is too new to open. */
+  function stepAside(): void {
+    stopReading('stepped_aside')
+    becomeOutOfDate()
   }
 
   /**
@@ -828,13 +967,11 @@ export function createSessionLog({
         return
       }
       if (isNewerDatabase(error)) {
-        // Like stepping aside: same status and tooltip, Today hidden, and the tab is out of date (D-95).
-        update({ status: 'stepped_aside', ...SESSIONS_UNREAD, unsaved: unsavedNow(), sessionsPending: false, tagsPending: false, settingsPending: false })
-        becomeOutOfDate()
+        stepAside() // The same as when it closes for a newer version (D-95).
         return
       }
-      // Nothing tries to save from now on, and today's total can't be read (D-82, D-85).
-      update({ status: 'unavailable', ...SESSIONS_UNREAD, unsaved: null, sessionsPending: false, tagsPending: false, settingsPending: false })
+      // Nothing is saved until Try again opens it, and today's total can't be read (D-82, D-85).
+      stopReading('unavailable')
       return
     }
     if (thisRun !== run || hasStoppedSaving(snapshot.status)) {
@@ -847,6 +984,175 @@ export function createSessionLog({
     await refreshTags()
     // Before the timer loads (queued after this), so the shortcuts setting is known when it shows.
     await refreshSettings()
+  }
+
+  /**
+   * Try again (D-176). It is shown for at least TRY_SHOWN_MS, and says what
+   * it does: saving, in a tab whose timer or sessions aren't being saved, and
+   * loading in any other.
+   */
+  async function tryAgain(): Promise<void> {
+    const { status } = snapshot
+    if (run === 0 || snapshot.trying !== null || status === 'opening' || status === 'upgrade_blocked' || status === 'stepped_aside') {
+      return
+    }
+    update({ trying: timer.getSnapshot().loaded && savingTrouble(snapshot) !== null ? 'saving' : 'loading' })
+    const shown = new Promise<void>((resolve) => after(TRY_SHOWN_MS, resolve))
+    const thisRun = run
+    if (storage === null) {
+      reopening ??= reopen(thisRun)
+      // Held up by an older tab, this try has failed; if it opens later after all, everything carries on by itself.
+      await Promise.race([reopening.done, reopening.heldUp])
+    } else {
+      await queued(() => catchUp(thisRun))
+    }
+    await shown
+    update({ trying: null })
+  }
+
+  /**
+   * Opens the database again, outside the queue: until it is open, a step
+   * made meanwhile and Use here in another tab go on as they are. The status
+   * stays as it is until then, so a try that fails changes nothing.
+   */
+  function reopen(thisRun: number): Reopening {
+    let holdUp = (): void => undefined
+    const heldUp = new Promise<void>((resolve) => {
+      holdUp = resolve
+    })
+    const openAndCatchUp = async (): Promise<void> => {
+      let closed = false
+      let opened: LogbookStorage
+      try {
+        opened = await open({
+          onClosed: (reason) => {
+            closed = true
+            onClosed(thisRun, reason)
+          },
+          onBlocked: () => holdUp(),
+        })
+      } catch (error) {
+        if (thisRun === run && isNewerDatabase(error)) {
+          stepAside() // The timer, if it runs here, stays until Use here (D-95, D-172).
+        }
+        return
+      }
+      await queued(async () => {
+        if (thisRun !== run || closed) {
+          opened.close()
+          return
+        }
+        storage = opened
+        openedAgain()
+        await catchUp(thisRun)
+      })
+    }
+    const done = openAndCatchUp().finally(() => {
+      reopening = null
+    })
+    return { done, heldUp }
+  }
+
+  /**
+   * The database is open again. If the browser had closed it, it may be a new,
+   * empty one, so the timer, every preset and the tag on the card are saved
+   * again (D-176). The line about saving stays until a save has worked.
+   */
+  function openedAgain(): void {
+    const { loaded, state } = timer.getSnapshot()
+    if (loaded && lostByBrowser) {
+      savedState = null
+      // The Pomodoro this tab made up still never replaces a stored one (D-172).
+      savedPresets = madeUpPomodoro ? state.presets.filter((preset) => preset.id === POMODORO_ID && savedPresets.includes(preset)) : []
+      tagToPutBack = true
+      steps += 1
+    }
+    lostByBrowser = false
+    saveFailed = loaded && steps !== savedSteps
+    sessionRefused = pending.length > 0
+    update({ status: 'ready', sessionsPending: true, ...savingNow('ready') })
+  }
+
+  /** What Try again does once there is a database: saves what waited here, as it is now, and reads the rest again. */
+  async function catchUp(thisRun: number): Promise<void> {
+    const target = storage
+    if (thisRun !== run || target === null) {
+      return
+    }
+    if (timer.getSnapshot().loaded) {
+      await readWhatWasMissed(target, thisRun)
+      await saveStep()
+      if (snapshot.notificationsAsked === null) {
+        const asked = await readNotificationsAsked(target)
+        update({ notificationsAsked: snapshot.notificationsAsked ?? asked })
+      }
+    }
+    await refreshSessions()
+    await refreshTags()
+    await refreshSettings()
+  }
+
+  /**
+   * In a tab that never read the saved timer, or the presets, reads them now
+   * (D-172, D-176). With no session started here, the saved timer comes onto
+   * the card, replayed as at start-up; without one there, the card stays and
+   * is saved. With a session started, the card stays, and saveStep ends the
+   * saved timer. Presets added or changed here are kept, on top of the stored
+   * ones; the Pomodoro this tab made up gives way to the real one.
+   */
+  async function readWhatWasMissed(target: LogbookStorage, thisRun: number): Promise<void> {
+    if (!savedTimerUnread && !presetsUnread) {
+      return
+    }
+    const thisCharge = charge
+    const storedPresets = presetsUnread ? await readStoredPresets(target) : null
+    const stored = savedTimerUnread && firstStart === null ? await readStoredTimer(target) : null
+    const { state, loaded } = timer.getSnapshot()
+    if (thisRun !== run || thisCharge !== charge || !loaded) {
+      return // The timer went to another tab meanwhile, with everything unsaved here.
+    }
+    let presets = state.presets
+    if (storedPresets !== null) {
+      const merged = presetsToUse(storedPresets, changedPresets(state), 'A preset added in this tab')
+      presets = merged.presets
+      takePresets(merged, true)
+    }
+    if (savedTimerUnread && firstStart === null) {
+      if (stored === null) {
+        update({ restoreFailed: true })
+      } else {
+        const { saved, broken } = checkedStored(stored)
+        savedTimerUnread = false
+        if (saved !== null) {
+          putOnCard(saved, presets)
+          return
+        }
+        // Nothing to bring back: the card stays, and is saved. A record that fails a check is replaced by it (D-87).
+        savedState = broken ? null : createTimerState(presets)
+        steps += broken ? 1 : 0
+        update({ restoreFailed: broken })
+      }
+    }
+    if (storedPresets !== null) {
+      const selected = unknownPresetId ?? state.presetId
+      unknownPresetId = null
+      timer.putStoredPresets(presets, selected)
+    }
+  }
+
+  /** Puts the saved timer on the card in place of the one there, on which no session was started (D-172, D-176). */
+  function putOnCard(saved: CheckedSavedTimer, presets: readonly Preset[]): void {
+    const { presetId } = saved.state
+    unknownPresetId = presetsUnread && presetInUse(presets, presetId) === undefined ? presetId : null
+    savedSteps = steps // Whatever was done to the card before is gone with it.
+    replacing = true
+    const changed = timer.load(saved, presets)
+    replacing = false
+    savedState = saved.state
+    if (changed || pending.length > 0 || presets.some((preset) => !savedPresets.includes(preset))) {
+      steps += 1
+    }
+    update({ restoreFailed: false, ...savingNow() })
   }
 
   /**
@@ -891,35 +1197,29 @@ export function createSessionLog({
     incoming = null
     const received = handedOver === null ? null : checkedReceivedTimer(handedOver)
     let failed = handedOver !== null && handedOver.timer !== null && (received === null || received.timer === null)
-    let saved: CheckedSavedTimer | null = null
-    let broken = false
-    if (stored !== null && stored.record !== undefined) {
-      const checked = checkSavedTimer(stored.record, now())
-      if (checked.ok) {
-        saved = checked.value
-      } else {
-        failed = true
-        broken = true
-        // The check's name only: the record itself is never logged (D-87).
-        console.warn(`Couldn't restore the last timer: its saved record failed the "${checked.check}" check.`)
-      }
+    const { saved, broken } = stored === null ? { saved: null, broken: false } : checkedStored(stored)
+    if (broken) {
+      failed = true
     } else if (stored === null && target !== null && !replacesStored) {
       failed = true
       console.warn("Couldn't restore the last timer: it couldn't be read.")
     }
     savedTimerUnread = stored === null && !replacesStored
     firstStart = savedTimerUnread ? (received?.firstStart ?? null) : null
+    if (target !== null) {
+      lostByBrowser = false // This is the database everything is read from now.
+    }
+    tagToPutBack = false
+    pauseEnd = null
     // Finished before anything the replay ends, so saved first. The saved timer's session was started before all of them.
     const ended = received !== null && received.firstStart !== null && saved !== null ? endSavedTimer(saved, received.firstStart, newId) : null
     const sessions = [...(ended === null ? [] : [ended]), ...(handedOver === null ? [] : checkedSessions(handedOver.sessions))]
-    pending.push(...sessions)
+    pending = [...pending, ...sessions]
     // Asked in this page already: true, even if the save of that hasn't happened or failed.
-    update({ unsaved: unsavedNow(), notificationsAsked: snapshot.notificationsAsked === true ? true : asked })
+    update({ ...savingNow(), notificationsAsked: snapshot.notificationsAsked === true ? true : asked })
 
-    const presets = presetsToUse(storedPresets, handedOver?.presets ?? [])
-    savedPresets = presets.saved
-    madeUpPomodoro = presets.madeUpPomodoro
-    handedPomodoro = presets.handedPomodoro
+    const presets = presetsToUse(storedPresets, handedOver?.presets ?? [], 'A preset handed over by another tab')
+    takePresets(presets, storedPresets !== null)
     const toLoad = received === null ? saved : received.timer
     const selected = toLoad?.state.presetId ?? null
     unknownPresetId = storedPresets === null && selected !== null && presetInUse(presets.presets, selected) === undefined ? selected : null
@@ -931,15 +1231,9 @@ export function createSessionLog({
     let isSaved = false
     // A handed-over timer is newer than the stored record, so it is saved even if the replay changed nothing; so are sessions and presets not stored yet.
     if (changed || received !== null || sessions.length > 0 || presets.presets.some((preset) => !presets.saved.includes(preset))) {
-      if (received === null && savedTimerUnread) {
-        // The timer here is a fresh one: it isn't put over a saved one that couldn't be read (D-172). The rest waits for the next step.
-        lastSaveFailed = pending.length > 0
-        update({ unsaved: unsavedNow() })
-      } else {
-        steps += 1
-        // A session this saves (a run that ended while the app was closed, or one handed over) is read back with the rest.
-        isSaved = await saveStep()
-      }
+      steps += 1
+      // A session this saves (a run that ended while the app was closed, or one handed over) is read back with the rest.
+      isSaved = await saveStep()
     }
     if (broken && !isSaved && target !== null) {
       try {
@@ -951,6 +1245,23 @@ export function createSessionLog({
     // Read again when this tab takes the timer over (D-82, as since slice 7b): a tab whose page was frozen
     // missed the session_saved messages meanwhile. At start-up this is a second read, right after the open's.
     await refreshSessions()
+  }
+
+  /**
+   * The stored timer record, checked (D-87): null for none, or for one that
+   * fails a check, which is `broken`. The console names the check only: the
+   * record itself is never logged.
+   */
+  function checkedStored({ record }: StoredTimer): { readonly saved: CheckedSavedTimer | null; readonly broken: boolean } {
+    if (record === undefined) {
+      return { saved: null, broken: false }
+    }
+    const checked = checkSavedTimer(record, now())
+    if (checked.ok) {
+      return { saved: checked.value, broken: false }
+    }
+    console.warn(`Couldn't restore the last timer: its saved record failed the "${checked.check}" check.`)
+    return { saved: null, broken: true }
   }
 
   /** Every preset as stored, or null if they can't be read. */
@@ -1016,17 +1327,10 @@ export function createSessionLog({
    * stored as they are; the others are saved at the next save. A Pomodoro put
    * back because none passed is saved, unless the stored presets couldn't be
    * read at all (`stored` null): they may hold a deleted or changed Pomodoro,
-   * so this one is only made up, to have a preset to run on (D-172).
+   * so this one is only made up, to have a preset to run on (D-172). `newer`
+   * says where the ones in `handed` come from, for the console.
    */
-  function presetsToUse(
-    stored: readonly unknown[] | null,
-    handed: readonly unknown[],
-  ): {
-    readonly presets: readonly Preset[]
-    readonly saved: readonly Preset[]
-    readonly madeUpPomodoro: boolean
-    readonly handedPomodoro: Preset | null
-  } {
+  function presetsToUse(stored: readonly unknown[] | null, handed: readonly unknown[], newer: string): PresetsToUse {
     const handedIds = new Set(handed.map(idOf).filter((id) => id !== undefined))
     const kept = (stored ?? []).filter((record) => {
       const id = idOf(record)
@@ -1034,7 +1338,7 @@ export function createSessionLog({
     })
     const checked = checkStoredPresets([...kept, ...handed], now())
     for (const { index, check } of checked.leftOut) {
-      const source = index < kept.length ? 'A saved preset' : 'A preset handed over by another tab'
+      const source = index < kept.length ? 'A saved preset' : newer
       // The check's name only: the record itself is never logged (D-91).
       console.warn(`${source} was left out: it failed the "${check}" check.`)
     }
@@ -1048,6 +1352,14 @@ export function createSessionLog({
     // In use, it would be in the list and none would be made up: so a handed one that passes is a deleted one.
     const handedOne = madeUp ? checkPresetRecord(handed.find((record) => idOf(record) === POMODORO_ID)) : null
     return { presets: checked.presets, saved, madeUpPomodoro: madeUp, handedPomodoro: handedOne?.ok === true ? handedOne.value : null }
+  }
+
+  /** The presets this tab goes by from now on; `read` when they come from the database. */
+  function takePresets(presets: PresetsToUse, read: boolean): void {
+    savedPresets = presets.saved
+    madeUpPomodoro = presets.madeUpPomodoro
+    handedPomodoro = presets.handedPomodoro
+    presetsUnread = !read
   }
 
   /** The handed-over sessions that pass the session checks (spec 9, D-89). The console names each failed check, never the session. */
@@ -1089,6 +1401,9 @@ export function createSessionLog({
     const state = timer.unload()
     toSave = state
     steps += 1
+    // What was said about this timer goes with it (D-176).
+    pauseEnd = null
+    update({ restoreFailed: false, ...savingNow() })
     return new Promise<HandedOver | null>((resolve) => {
       enqueue(async () => {
         const saved = thisRun !== run || (!savedTimerUnread && (await saveStep()))
@@ -1099,7 +1414,9 @@ export function createSessionLog({
         }
         const unsaved = leftUnsaved(state)
         pending = []
-        update({ unsaved: unsavedNow() })
+        saveFailed = false
+        sessionRefused = false
+        update(savingNow())
         resolve(unsaved)
       })
     })
@@ -1117,39 +1434,70 @@ export function createSessionLog({
    *   cleared the database, the timer always counts as unsaved.
    * - In a tab that never read the saved timer, the timer only if a session
    *   was started since, with the moment the first one was.
+   *
+   * A save under way counts as saved (knownStored); at Use here there is none.
    */
   function leftUnsaved(state: TimerState): HandedOver | null {
-    const sessions = pending
-    const changed = state.presets.filter((preset) => !savedPresets.includes(preset) && !(madeUpPomodoro && preset.id === POMODORO_ID))
-    const presets = handedPomodoro === null ? changed : [handedPomodoro, ...changed]
+    const known = knownStored()
+    const sessions = known.pending
+    const presets = changedPresets(state, known)
     const more = sessions.length > 0 || presets.length > 0
-    if (savedTimerUnread && firstStart === null) {
+    if (known.savedTimerUnread && known.firstStart === null) {
       return more ? { timer: null, sessions, presets } : null
     }
-    const timerUnsaved = snapshot.status === 'closed_by_browser' || savedState === null || !sameOnReload(state, savedState)
+    const timerUnsaved = lostByBrowser || known.savedState === null || !sameOnReload(state, known.savedState)
     if (!more && !timerUnsaved) {
       return null
     }
     const record = toSavedTimer(unknownPresetId === null ? state : { ...state, presetId: unknownPresetId }, now())
-    return firstStart === null
+    return known.firstStart === null
       ? { timer: record, sessions, presets }
-      : { timer: record, sessions, presets, firstStartedAt: new Date(firstStart).toISOString() }
+      : { timer: record, sessions, presets, firstStartedAt: new Date(known.firstStart).toISOString() }
   }
 
-  /** The timer is stored, as `state`: nothing older is left to read or to end (D-172). */
-  function timerSaved(state: SavedState): void {
-    savedState = state
-    savedTimerUnread = false
-    firstStart = null
+  /** The presets here that aren't stored: added or changed since the last save, but never a Pomodoro this tab made up, changed or not (D-172). */
+  function changedPresets(state: TimerState, known: KnownStored = knownStored()): readonly Preset[] {
+    const changed = state.presets.filter((preset) => !known.savedPresets.includes(preset) && !(known.madeUpPomodoro && preset.id === POMODORO_ID))
+    return known.handedPomodoro === null ? changed : [known.handedPomodoro, ...changed]
   }
 
-  /** The presets are stored, as `presets`: a changed Pomodoro among them is the real one from now on. */
-  function presetsSaved(presets: readonly Preset[]): void {
-    if (presets.some((preset) => preset.id === POMODORO_ID && !savedPresets.includes(preset))) {
-      madeUpPomodoro = false
-      handedPomodoro = null
+  /** What is stored as far as this tab knows, with the save under way, if there is one, counted as saved. */
+  function knownStored(): KnownStored {
+    const known: KnownStored = { pending, savedPresets, madeUpPomodoro, handedPomodoro, savedState, savedTimerUnread, firstStart }
+    return underWay === null ? known : onceSaved(known, underWay)
+  }
+
+  /**
+   * What is stored once `save` has worked: its sessions, and, unless it left
+   * the stored timer alone, the timer, with nothing older left to read or to
+   * end (D-172), and its presets. A changed Pomodoro among them is the real
+   * one from then on.
+   */
+  function onceSaved(known: KnownStored, { state, sessions }: SaveUnderWay): KnownStored {
+    const waiting = known.pending.filter((record) => !sessions.includes(record))
+    if (state === null) {
+      return { ...known, pending: waiting }
     }
-    savedPresets = presets
+    const realPomodoro = state.presets.some((preset) => preset.id === POMODORO_ID && !known.savedPresets.includes(preset))
+    return {
+      pending: waiting,
+      savedPresets: state.presets,
+      madeUpPomodoro: known.madeUpPomodoro && !realPomodoro,
+      handedPomodoro: realPomodoro ? null : known.handedPomodoro,
+      savedState: state,
+      savedTimerUnread: false,
+      firstStart: null,
+    }
+  }
+
+  /** A save has worked: what it saved is stored, and nothing waits for another try (D-176). */
+  function recordSaved(save: SaveUnderWay): void {
+    ;({ pending, savedPresets, madeUpPomodoro, handedPomodoro, savedState, savedTimerUnread, firstStart } = onceSaved(
+      { pending, savedPresets, madeUpPomodoro, handedPomodoro, savedState, savedTimerUnread, firstStart },
+      save,
+    ))
+    saveFailed = false
+    sessionRefused = false
   }
 
   /**
@@ -1312,6 +1660,9 @@ export function createSessionLog({
     if (target === null) {
       return { type: 'failed' }
     }
+    if (savedTimerUnread && firstStart !== null) {
+      await endUnreadTimer(target) // A delete may save the timer with it, so the saved one is ended first (D-176).
+    }
     const decided: { value?: { readonly change: TagChange; readonly inUse: readonly Tag[]; readonly drop: TagDrop | null } } = {}
     try {
       await target.changeTags((stored) => {
@@ -1321,11 +1672,15 @@ export function createSessionLog({
         const inUse = tagsInUse(change.ok ? change.tags : checked.tags)
         const drop = saving ? droppingChosenTag(inUse) : null
         decided.value = { change, inUse, drop }
+        underWay = drop === null ? null : { state: drop.dropped, sessions: drop.step.sessions }
         return { tag: saving ? change.tag : null, step: drop?.step ?? null }
       })
     } catch {
+      underWay = null
+      update(savingNow())
       return { type: 'failed' } // Nothing was saved, so nothing changes here either.
     }
+    underWay = null
     const { value } = decided
     if (value === undefined) {
       return { type: 'failed' } // Not reached: the transaction always runs `decide` before it commits.
@@ -1342,12 +1697,16 @@ export function createSessionLog({
       const { made, added } = snapshot.tagChanges
       update({ tagChanges: { made: made + 1, added: adds ? added + 1 : added } })
     }
+    const before = timer.getSnapshot().state
     if (storage === target) {
-      const before = timer.getSnapshot().state
       setTagsInUse(inUse)
-      if (drop !== null) {
-        await savedWithTag(drop, before)
-      }
+    } else if (drop !== null) {
+      // The connection closed while this was being saved. It is saved, so the timer drops the tag here too.
+      timer.setTagsInUse(inUse)
+      timer.setTagsInUse(null)
+    }
+    if (drop !== null) {
+      await savedWithTag(drop, before)
     }
     return { type: 'applied', tag: change.tag }
   }
@@ -1356,12 +1715,14 @@ export function createSessionLog({
    * In the tab running the timer, the timer step that drops a deleted chosen
    * tag, to save in the tag's own transaction (D-103), with every session and
    * preset not saved yet, as saveStep would save it (D-86, D-93). Null when
-   * the chosen tag stays, or the timer doesn't run here. Changes nothing:
-   * the timer drops the tag only once the transaction has committed.
+   * the chosen tag stays, or the timer doesn't run here, or must not be saved
+   * yet because the saved one couldn't be read (D-176): then only the tag is
+   * deleted. Changes nothing: the timer drops the tag only once the
+   * transaction has committed.
    */
   function droppingChosenTag(inUse: readonly Tag[]): TagDrop | null {
     const { state, loaded } = timer.getSnapshot()
-    if (!loaded) {
+    if (!loaded || (savedTimerUnread && firstStart === null)) {
       return null
     }
     const dropped = dropMissingTag(state, inUse)
@@ -1381,14 +1742,11 @@ export function createSessionLog({
    */
   async function savedWithTag(drop: TagDrop, before: TimerState): Promise<void> {
     const { sessions } = drop.step
-    lastSaveFailed = false
-    timerSaved(drop.dropped)
-    presetsSaved(drop.base.presets)
-    pending = pending.filter((record) => !sessions.includes(record))
+    recordSaved({ state: drop.dropped, sessions })
     if (before === drop.base && timer.getSnapshot().state !== before) {
       savedSteps = steps
     }
-    update({ unsaved: unsavedNow() })
+    update(savingNow())
     if (sessions.length > 0) {
       tabCoordinator.sessionSaved()
       await refreshSessions()
@@ -1488,9 +1846,10 @@ export function createSessionLog({
    * out from them (todayFrom) for the date the timer shows now. Records
    * that fail stay stored and are left out of every number; the console says
    * how many and which checks, never a record (warnLeftOut). If the read
-   * fails, the last list and numbers stay; the next save, message or take-over
-   * reads them again. The console says so once, not at each try, and again
-   * only after a read that works (D-135, as for the tags).
+   * fails, a first one or a later one, the list and every number are hidden
+   * (D-171), until the next save, message, take-over or Try again reads them.
+   * The console says so once, not at each try, and again only after a read
+   * that works (D-135, as for the tags).
    */
   async function refreshSessions(): Promise<void> {
     const target = storage
@@ -1506,8 +1865,7 @@ export function createSessionLog({
           console.warn("Couldn't read the saved sessions.")
         }
         sessionReadFailed = true
-        // A first read that failed has settled: the Stats page says the sessions can't be read (D-134).
-        update({ sessionsPending: false })
+        update({ ...SESSIONS_UNREAD, sessionsPending: false })
       }
       return
     }
@@ -1538,40 +1896,90 @@ export function createSessionLog({
    * Saves the latest timer state, every session not saved yet and every
    * preset changed since the last save, in one transaction (D-86, D-93), if
    * there is a step not saved yet. On failure nothing is saved, and the next
-   * step tries again with whatever it has by then. Settles with false if
-   * there was a step to save and it couldn't be saved.
+   * step or Try again tries again with whatever there is by then; the page
+   * says so until a save has worked (D-176). Settles with false if there was
+   * a step to save and it couldn't be saved.
+   *
+   * While the saved timer couldn't be read, nothing on the card is saved
+   * before the first Start, only sessions that wait (one that was handed to
+   * this tab, say). From that Start on, the saved timer is ended first.
    */
   async function saveStep(): Promise<boolean> {
     const target = storage
-    const state = toSave
-    const upTo = steps
-    if (state === null || upTo === savedSteps) {
+    if (toSave === null || steps === savedSteps) {
       return true
     }
     if (target === null) {
       return false
     }
-    const sessions = [...pending]
-    const presets = state.presets.filter((preset) => !savedPresets.includes(preset))
-    lastSaveFailed = false
-    try {
-      await target.saveStep({ timer: toSavedTimer(state, now()), sessions, presets })
-    } catch {
-      lastSaveFailed = true
-      update({ unsaved: unsavedNow() })
+    await endUnreadTimer(target)
+    // Taken now, just before the save, with whatever was done to the card meanwhile.
+    const state = toSave
+    const upTo = steps
+    const held = savedTimerUnread && firstStart === null
+    const sessions = pending
+    if (held && sessions.length === 0) {
+      saveFailed = false // Nothing here may be saved yet.
+      update(savingNow())
       return false
     }
-    savedSteps = upTo
-    timerSaved(state)
-    presetsSaved(state.presets)
-    pending = pending.filter((record) => !sessions.includes(record))
-    update({ unsaved: unsavedNow() })
+    const save: SaveUnderWay = { state: held ? null : state, sessions }
+    const tag = tagToPutBack && !held ? snapshot.lastReadTags?.find(({ id }) => id === state.tagId) : undefined
+    underWay = save
+    try {
+      if (held) {
+        await target.saveSessions(sessions)
+      } else {
+        const presets = state.presets.filter((preset) => !savedPresets.includes(preset))
+        await target.saveStep({ timer: toSavedTimer(state, now()), sessions, presets, ...(tag === undefined ? {} : { tag }) })
+      }
+    } catch {
+      underWay = null
+      saveFailed = true
+      sessionRefused = sessions.length > 0
+      update(savingNow())
+      return false
+    }
+    underWay = null
+    recordSaved(save)
+    if (!held) {
+      savedSteps = upTo
+      tagToPutBack = false
+    }
+    update(savingNow())
+    if (tag !== undefined) {
+      tabCoordinator.tagsChanged()
+    }
     if (sessions.length > 0) {
       tabCoordinator.sessionSaved()
       await refreshSessions()
       await requestPersistence()
     }
-    return true
+    return !held
+  }
+
+  /**
+   * The saved timer couldn't be read when this tab took the timer, and a
+   * session has been started here since: reads it once more, and if that
+   * works, ends it at that Start (D-172, D-176). Its session, if it counts,
+   * waits with the others from then on, so a save that fails doesn't end it a
+   * second time. If it still can't be read, the next save replaces it.
+   */
+  async function endUnreadTimer(target: LogbookStorage): Promise<void> {
+    const startedAt = firstStart
+    if (!savedTimerUnread || startedAt === null) {
+      return
+    }
+    const stored = await readStoredTimer(target)
+    if (stored === null) {
+      return
+    }
+    const { saved } = checkedStored(stored)
+    const ended = saved === null ? null : endSavedTimer(saved, startedAt, newId)
+    pending = ended === null ? pending : [ended, ...pending]
+    savedTimerUnread = false
+    firstStart = null
+    savedState = null
   }
 
   /**
@@ -1606,11 +2014,11 @@ export function createSessionLog({
   }
 
   function onTimerChange(): void {
-    const { state, view, records, loaded } = timer.getSnapshot()
+    const { state, view, records, loaded, endCount, lastEnd } = timer.getSnapshot()
     const fresh = records.slice(taken)
     taken = records.length
     // A step is a change of state while the timer runs here. Loading or unloading the timer is not one.
-    const stepped = loaded && lastLoaded && state !== lastState
+    const stepped = loaded && lastLoaded && !replacing && state !== lastState
     if (stepped && state.presetId !== lastState.presetId && lastState.presetId !== unknownPresetId) {
       unknownPresetId = null // Another preset was chosen here.
     }
@@ -1630,21 +2038,22 @@ export function createSessionLog({
     if (stepped) {
       steps += 1
     }
+    if (fresh.length > 0) {
+      pending = [...pending, ...fresh]
+    }
+    if (endCount !== lastEndCount) {
+      lastEndCount = endCount
+      pauseEnd = pauseEndOf(lastEnd) ?? pauseEnd
+    }
     if (started) {
-      // The notice that the last timer couldn't be restored stays until then (spec 3.2, D-87): a letter typed in the task name is a step too.
-      update({ restoreFailed: false })
+      pauseEnd = null
     }
-    pending.push(...fresh)
-    if (snapshot.status === 'unavailable') {
-      return // Nothing tries to save (D-85), and the page says nothing of them: they are kept for Use here (D-172).
-    }
-    if (hasStoppedSaving(snapshot.status)) {
-      // These can't be saved in this tab any more: say so (D-85).
-      update({ unsaved: unsavedNow() })
-      return
+    if (stepped || fresh.length > 0) {
+      // That the last timer couldn't be restored is said until the next Start (spec 3.2, D-87, D-176): a letter typed in the task name is a step too.
+      update({ ...(started ? { restoreFailed: false } : {}), ...savingNow() })
     }
     if (snapshot.status !== 'ready') {
-      return // The timer loads only once the database is open, so nothing has run yet.
+      return // Nothing can be saved or read here: what waits is kept for Try again and Use here (D-172, D-176).
     }
     const { sessions } = snapshot
     if (newDay && sessions !== null) {
@@ -1687,6 +2096,7 @@ export function createSessionLog({
       }
     },
     askForTimer: () => tabCoordinator.askForTimer(),
+    tryAgain,
     addTag: (name) => changeTag((tags, at) => addTagRule(tags, name, newId(), at), true),
     renameTag: (tagId, name) => changeTag((tags, at) => renameTagRule(tags, tagId, name, at)),
     deleteTag: (tagId) => changeTag((tags, at) => deleteTagRule(tags, tagId, at)),

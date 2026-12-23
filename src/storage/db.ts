@@ -178,6 +178,11 @@ export interface StepToSave {
   readonly timer: SavedTimer
   readonly sessions: readonly SessionRecord[]
   readonly presets: readonly Preset[]
+  /**
+   * The tag on the card, after the browser cleared the database (D-176): put
+   * back if no tag is stored under its ID, a deleted one included.
+   */
+  readonly tag?: Tag
 }
 
 /**
@@ -210,6 +215,12 @@ export interface LogbookStorage {
    * again leaves one record (D-16, D-85).
    */
   readonly saveStep: (step: StepToSave) => Promise<void>
+  /**
+   * Saves counted sessions on their own, in one transaction, and leaves the
+   * stored timer alone: it couldn't be read, so nothing is written over it
+   * before the first Start (D-176).
+   */
+  readonly saveSessions: (sessions: readonly SessionRecord[]) => Promise<void>
   /** The saved timer record exactly as stored, unchecked, or undefined if there is none (D-87). */
   readonly readTimer: () => Promise<unknown>
   /** Every preset record exactly as stored, deleted ones included, unchecked (D-91). */
@@ -381,9 +392,26 @@ export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked, n
   }
 
   return {
-    saveStep: (step) =>
-      inOneTransaction(['sessions', 'presets', 'timer'], (transaction, writes) => {
-        writeStep(transaction, step, writes)
+    saveStep: (step) => {
+      const { tag } = step
+      return tag === undefined
+        ? inOneTransaction(['sessions', 'presets', 'timer'], (transaction, writes) => {
+            writeStep(transaction, step, writes)
+          })
+        : inOneTransaction(['tags', 'sessions', 'presets', 'timer'], async (transaction, writes) => {
+            const tags = transaction.objectStore('tags')
+            // No other wait between the read and the writes, so the transaction stays open.
+            if ((await tags.getKey(tag.id)) === undefined) {
+              writes.push(tags.put(tag))
+            }
+            writeStep(transaction, step, writes)
+          })
+    },
+    saveSessions: (sessions) =>
+      inOneTransaction(['sessions'], (transaction, writes) => {
+        for (const session of sessions) {
+          writes.push(transaction.objectStore('sessions').put(session))
+        }
       }),
     changeTags: (decide) =>
       inOneTransaction(['tags', 'sessions', 'presets', 'timer'], async (transaction, writes) => {

@@ -58,6 +58,7 @@ import {
   type TimerView,
   undoStop,
   viewTimer,
+  withStoredPresets,
 } from './timer.ts'
 
 export interface TimerSnapshot {
@@ -189,6 +190,13 @@ export interface TimerStore {
    * saved again. Such an end is reported as replayed (lastEnd).
    */
   readonly load: (saved: CheckedSavedTimer | null, presets: readonly Preset[]) => boolean
+  /**
+   * The presets as they are stored, read only now because they couldn't be
+   * when the timer was loaded (D-172, D-176), with `presetId` selected. The
+   * card stays as it is (withStoredPresets), and so does Undo. Does nothing
+   * unless the timer is loaded.
+   */
+  readonly putStoredPresets: (presets: readonly Preset[], presetId: string) => void
   /**
    * Stops running the timer here, because another tab takes it over (D-81):
    * input is ignored from now on, and the store holds a fresh, idle timer
@@ -391,6 +399,12 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
         undoableStops: snapshot.undoableStops,
       })
       return restored.changed
+    },
+    putStoredPresets: (presets, presetId) => {
+      if (snapshot.loaded) {
+        const state = withStoredPresets(snapshot.state, presets, presetId)
+        publish({ ...snapshot, state, view: viewTimer(state, contextAt()) })
+      }
     },
     unload: () => {
       const { state } = snapshot
