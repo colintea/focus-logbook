@@ -552,6 +552,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Discard silently; try to repair the record (a guess could save a wrong session, and sessions can't be edited later, D-08); trust the stored record (a bad one could crash the app or save a nonsense session).
 - **Refined in the PR #9 review (2026-12-10):** the clock allowance is 5 minutes and applies to every saved time. Every stored time is in whole seconds; the first build saved the record's own time with milliseconds, so every real reload failed this check, which the scripted browser check caught (the unit tests' clocks all sat on whole seconds). Extended by D-89: a timer handed over between tabs gets the same checks. Extended by D-95: a new format always comes with a database upgrade.
 - **Changed by D-162 (redesign):** new words, shown until the next Start.
+- **Changed by D-176 (redesign):** a record that can't be read isn't replaced before the first Start, which reads it once more.
 
 ### D-88 The timer appears only after the saved one is read; two start-up edge cases
 - **What:** On load, the Timer page waits until the saved timer has been read before showing a timer (normally too quick to notice), so you can't start a fresh timer that a restored one would then overwrite. If the database can't be opened at all, a fresh timer is shown with the "Not saving" status (D-85). Two edge cases: (1) if the upgrade to a new database version is blocked by an older Logbook tab that hasn't stepped aside (D-85), the Timer page says "Close other Logbook tabs to finish updating." and carries on by itself once they're closed; (2) where the browser has no Web Locks (an insecure context, such as the dev server opened from a phone at `http://192.168…`), the tab runs the timer without the one-tab rule (D-81). Built in slice 7b.
@@ -1219,6 +1220,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Why:** One place to look, and nothing shifts.
 - **Alternatives:** "Not saving" in the sidebar (D-85); boxed notices (D-134); a message beside each control (D-105).
 - **Changed by D-170:** in the tab running the timer, once it's out of date, one line takes the place of every other, and changes to names, notes and presets are kept for Use here instead of going back.
+- **Extended by D-176:** which line shows when several apply, what each one means, and what Try again does.
 
 ### D-163 When this tab doesn't have the timer, the card says so
 - **What:** Open in another tab, out of date, or waiting for an update: the message and its button take the timer's place on the card. The lock, the handover and the checks behind it don't change (D-81, D-88, D-89, D-95), apart from what the handover carries (D-89). [4.15]
@@ -1307,6 +1309,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Found by:** Claude Code, trying to prove D-170 wrong (PR #26). It reproduced the lost session.
 - **Built in:** the hand-over fix in R1; the line and the buttons in R4 and R8; the notes in R6.
 - **Extended by D-173:** what the card shows afterwards, and the stand-in Pomodoro.
+- **Extended by D-176:** the same care for a tab that can save but couldn't read the saved timer, and Try again leaves the card alone in every other case.
 - **As built (PR #27 review, 2026-12-22):** three cases the text above didn't name.
   - **The saved timer couldn't be read, though the database opened, and nothing could be saved there since:** the tab counts as one that never read it. The saved timer is ended, not lost.
   - **The browser had closed the database before the tab had the timer:** the same. "The timer counts as unsaved" is for a tab that had it before the database closed.
@@ -1358,3 +1361,22 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Known limitations:** A browser follows its own language for the clock format, not always the device's setting. If you click a link in the sidebar and press Space, the sidebar stays bright until focus moves, because focus is still in it.
 - **Found by:** slice R3b planning, with a rough build: "2h 55m" is 48 px wide and took two lines.
 - **Built in:** R3b. Reaches the repo with R3b's docs commit.
+
+### D-176 Trouble lines: which one shows, what Try again does, and a saved timer that can't be read
+- **What:** The rules slice R4 needed that the design and the spec didn't have.
+  - **A session that can't be saved** isn't in the Finished list or in today's total until it's saved. The words in the handoff (4.13) and spec 6.2 win over the `not-saved-yet` picture, which shows it in both. The one exception is the tab with the timer once it's out of date, which lists what finished there since (D-170).
+  - **The saved timer can't be read, though the database opens and saving works:** nothing is saved over it before the first Start. That Start reads it once more. If it works, the saved session ends at that moment, saved if it had 15 minutes, as in D-172. If it still can't be read, the new timer replaces it.
+  - **Which line shows when several apply,** the first of: out of date, the last session isn't saved, nothing can be saved, the sessions can't be loaded, the timer couldn't be restored, an hour on pause, loading. The first-visit line and the streak reminder come last (D-162).
+  - **A failed save of just a start or a pause** also says "Your sessions aren't being saved right now."
+  - **A tab without the timer** only talks about loading, never about saving.
+  - **The line about an hour on pause** also shows when the end is found on opening the app. An hour or more reads "1 hour 15 minutes are saved."
+- **Stated defaults in the R4 plan:**
+  - **Try again leaves the card alone:** a one-off length and Undo stay. Only a tab that never read the saved timer, with no session started there, gets the saved one on its card (D-172).
+  - "Saving" and "Loading your sessions" stay for at least half a second after pressing Try again. A line about saving goes when a save has worked, not when the next try starts.
+  - Keyboard focus waits on the line while it tries. Then it goes back to Try again, or to the page's title if it worked. When Use here gets no answer, focus goes to the page's title.
+  - A tag's page still shows its numbers while only the tags can't be read.
+- **Why:** The list, the totals, History and other tabs all count the same saved sessions, so a number never covers something a closed tab would lose. For the timer: "I couldn't read it" isn't "there is nothing" (D-172), and one typed letter used to replace a session still running in storage. The order puts first what you would lose by closing the tab.
+- **Alternatives:** Show an unsaved session right away, as in the picture (then the total can go down after a reload). For the timer: leave it as built since slice 7b (simpler, and loses the session), or wait until it can be read (then the new session isn't saved either).
+- **Known limitation:** a name, tag or preset you change before that first Start is lost if you reload first.
+- **Found by:** slice R4 planning, with a rough build in Chrome. A try that failed at once showed "Saving" for 1 ms, and one that worked put a length you had just set back to the preset's.
+- **Built in:** R4. Reaches the repo with R4's docs commit.

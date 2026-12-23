@@ -149,7 +149,29 @@ Checked on 2026-12-20 against `fake-indexeddb` and the app's own `checkSessionRe
 
 ## Make a tab step aside (throwaway profile only)
 
-Running `indexedDB.open('logbook', N)` in the Console of another tab on the same origin, with N one above the app's database version (so 7 while the app is at version 6), makes open Logbook tabs step aside as if a newer version had shipped: they say "Wellspent was updated in another tab.", and the tab running the timer keeps it. This permanently moves that profile's database to version N, which the app can't open: use a throwaway profile, or delete the `logbook` database afterwards.
+Running `indexedDB.open('logbook', N)` in the Console of another tab on the same origin, with N one above the app's database version (so 7 while the app is at version 6), makes open Logbook tabs step aside as if a newer version had shipped: a tab without the timer says "Wellspent was updated in another tab", and the tab running the timer keeps it and says to reload, or to open a new tab once something there isn't saved (D-170). This permanently moves that profile's database to version N, which the app can't open: use a throwaway profile, or delete the `logbook` database afterwards.
+
+## Make saving or loading fail (throwaway profile only)
+
+For the trouble lines (spec 6.10). Paste into the Console of the tab you want to test. It only changes that tab, and a reload ends it.
+
+```js
+// Logbook test helper: make this tab's saves or reads fail.
+window.fail = ((real) => (what) => {
+  Object.assign(IDBObjectStore.prototype, real); // everything works again
+  const broken = { saving: 'put', loading: 'getAll' }[what];
+  if (broken) IDBObjectStore.prototype[broken] = () => { throw new DOMException('made up', 'UnknownError'); };
+  return what ? `${what} fails until you run fail()` : 'works again';
+})({ put: IDBObjectStore.prototype.put, getAll: IDBObjectStore.prototype.getAll });
+```
+
+| To see | Run |
+|---|---|
+| "Your sessions aren't being saved right now." | `fail('saving')`, then Start or Pause |
+| "Your last session isn't saved yet. Keep this tab open." | `fail('saving')`, then finish a session of 15 minutes |
+| "Your sessions can't be loaded right now." | `fail('loading')` in a tab without the timer, then finish a session in the one with it |
+| Try again working | `fail()`, then press Try again |
+| The browser clearing the database | `indexedDB.deleteDatabase('logbook')` in another tab (this deletes everything) |
 
 ## Log the pop-out's size
 
