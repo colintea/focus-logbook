@@ -118,6 +118,11 @@ export function selectedAnnouncement(preset: Pick<Preset, 'name'>): string {
   return `${preset.name} selected`
 }
 
+/** What screen readers hear after a move (D-177): "Short, 2 of 4". */
+export function movedAnnouncement(preset: Pick<Preset, 'name'>, toIndex: number, count: number): string {
+  return `${preset.name}, ${toIndex + 1} of ${count}`
+}
+
 /** The line under the strip: "4 sessions with breaks take 2h 10m.", read out as "... take 2 hours 10 minutes.". */
 export function roundLine(lengths: PresetLengths): SpokenLine {
   const seconds = roundMinutes(lengths) * 60
@@ -204,6 +209,12 @@ export type PanelEvent =
   | { readonly type: 'type'; readonly field: 'name' | PresetField; readonly text: string }
   /** Minus or plus, or Down or Up in the field. */
   | { readonly type: 'step'; readonly field: PresetField; readonly by: 1 | -1 }
+  /** A name was dragged and let go at a place, counted from 0. It can be its own. */
+  | { readonly type: 'drop'; readonly presetId: string; readonly toIndex: number }
+  /** A drag ended with nothing moved: Esc, say. */
+  | { readonly type: 'put_back' }
+  /** Alt with Left or Right on a name. */
+  | { readonly type: 'move'; readonly presetId: string; readonly by: 1 | -1 }
   /** A press on the clock: opens "Just this once", or closes it, as a press anywhere else does. */
   | { readonly type: 'clock' }
   | { readonly type: 'once_type'; readonly text: string }
@@ -222,6 +233,7 @@ export type PanelCommand =
   | { readonly type: 'add' }
   | { readonly type: 'delete'; readonly presetId: string }
   | { readonly type: 'edit'; readonly presetId: string; readonly draft: PresetDraft }
+  | { readonly type: 'move'; readonly presetId: string; readonly toIndex: number; readonly announcement: string }
   | { readonly type: 'drop_untouched' }
   | { readonly type: 'length'; readonly minutes: number; readonly justOnce?: boolean }
   | { readonly type: 'say'; readonly text: string }
@@ -368,6 +380,9 @@ export function panelStep(previous: PanelState, event: PanelEvent, { state, unre
         return step({ ...panel, once: { ...once, text: String(minutes) } }, finishedOnce(once, state))
       }
       return step({ ...panel, field: null }, finish)
+    case 'put_back':
+      // A press on a name has taken focus from wherever it was (G7).
+      return step(panel, [], 'primary')
     case 'enter':
       return once === null && field === null ? step(panel) : step(closed, finish, 'primary')
     case 'escape':
@@ -418,7 +433,23 @@ export function panelStep(previous: PanelState, event: PanelEvent, { state, unre
       const changes = edited(inUse, { [event.field]: value })
       return step(next, changes.length === 0 ? [] : [...changes, { type: 'say', text: spokenNumber(event.field, value) }])
     }
+    case 'drop':
+      return step(panel, moveTo(event.presetId, event.toIndex, state), 'primary')
+    case 'move': {
+      const from = presetsInUse(state.presets).findIndex(({ id }) => id === event.presetId)
+      // Focus stays on the name, and what is typed in it waits on.
+      return step(panel, moveTo(event.presetId, from + event.by, state))
+    }
   }
+}
+
+/** The change that moves a preset to a place among those in use, or none if it is there already or there is no such place: the ends don't wrap around. */
+function moveTo(presetId: string, toIndex: number, state: TimerState): readonly PanelCommand[] {
+  const inUse = presetsInUse(state.presets)
+  const from = inUse.findIndex(({ id }) => id === presetId)
+  return from === -1 || from === toIndex || toIndex < 0 || toIndex >= inUse.length
+    ? []
+    : [{ type: 'move', presetId, toIndex, announcement: movedAnnouncement(inUse[from], toIndex, inUse.length) }]
 }
 
 /** The field as it is when the cursor goes into it. */
@@ -428,11 +459,11 @@ function entered(field: 'name' | PresetField, preset: Preset): FieldEdit {
     : { kind: field, presetId: preset.id, text: String(preset[field]), before: preset[field] }
 }
 
-/** Runs a step's changes on the store, in order. A pick is read out once it is applied. */
+/** Runs a step's changes on the store, in order. A pick and a move are read out once they are applied. */
 export function runPanelCommands(
   store: Pick<
     TimerStore,
-    'switchPreset' | 'newPreset' | 'deletePreset' | 'editPreset' | 'dropUntouched' | 'editLength' | 'announce' | 'sayNameTaken'
+    'switchPreset' | 'newPreset' | 'deletePreset' | 'editPreset' | 'movePreset' | 'dropUntouched' | 'editLength' | 'announce' | 'sayNameTaken'
   >,
   commands: readonly PanelCommand[],
 ): void {
@@ -451,6 +482,11 @@ export function runPanelCommands(
         break
       case 'edit':
         store.editPreset(command.presetId, command.draft)
+        break
+      case 'move':
+        if (store.movePreset(command.presetId, command.toIndex) === null) {
+          store.announce(command.announcement)
+        }
         break
       case 'drop_untouched':
         store.dropUntouched()

@@ -1,9 +1,10 @@
-import { type ChangeEvent, type KeyboardEvent, type Ref, useState } from 'react'
+import { type ChangeEvent, type KeyboardEvent, type MouseEvent, type Ref, type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { PresetChevronIcon, StepIcon } from '../components/icons.tsx'
 import { cutName, NAME_MAX_CHARACTERS } from '../timer/names.ts'
 import { NEW_PRESET_NAME } from '../timer/presets.ts'
 import { PANEL_WORDS, type PanelEvent, type PanelNumber, type PanelView, type PresetButtonView } from '../timer/presetPanel.ts'
 import { nameKey } from '../timer/taskName.ts'
+import { dragNames, type NameDragging } from './dragNames.ts'
 import { NumberField } from './NumberField.tsx'
 import './PresetPanel.css'
 
@@ -83,6 +84,7 @@ export interface PresetPanelProps {
  * nothing in it can be focused or read out (inert).
  */
 export function PresetPanel({ open, view, naming, nameField, onEvent }: PresetPanelProps) {
+  const row = useNameDrags(open, view, onEvent)
   return (
     <div id={PANEL_ID} className="presets" data-open={open} data-timer-control="" data-preset-control="">
       <div className="presets-roll" inert={!open}>
@@ -91,14 +93,15 @@ export function PresetPanel({ open, view, naming, nameField, onEvent }: PresetPa
             <p className="presets-unread">{PANEL_WORDS.unread}</p>
           ) : (
             <div className="presets-inside">
-              <div className="presets-names" role="group" aria-label={PANEL_WORDS.names}>
-                {view.names.map(({ id, name, inUse }) =>
-                  inUse ? (
-                    <NameField key={id} ref={nameField} text={view.nameText} naming={naming} onEvent={onEvent} />
+              <div ref={row} className="presets-names" role="group" aria-label={PANEL_WORDS.names}>
+                {view.names.map(({ id, name, inUse }) => {
+                  const onMove = (by: 1 | -1): void => onEvent({ type: 'move', presetId: id, by })
+                  return inUse ? (
+                    <NameField key={id} ref={nameField} text={view.nameText} naming={naming} onMove={onMove} onEvent={onEvent} />
                   ) : (
-                    <NameButton key={id} name={name} onPick={() => onEvent({ type: 'pick', presetId: id })} />
-                  ),
-                )}
+                    <NameButton key={id} name={name} onMove={onMove} onPick={() => onEvent({ type: 'pick', presetId: id })} />
+                  )
+                })}
                 {view.canAdd && (
                   <button type="button" className="presets-name presets-add has-tooltip" aria-label={PANEL_WORDS.add} onClick={() => onEvent({ type: 'add' })}>
                     <StepIcon sign="plus" />
@@ -139,8 +142,67 @@ export function PresetPanel({ open, view, naming, nameField, onEvent }: PresetPa
   )
 }
 
+/**
+ * Lets the names be dragged (dragNames.ts), and tells the panel where one was
+ * let go. Returns the ref for their row. A held name goes back by itself when
+ * the panel closes or its names change: a start or a pick in the pop-out, say.
+ */
+function useNameDrags(open: boolean, view: PanelView | null, onEvent: (event: PanelEvent) => void): RefObject<HTMLDivElement | null> {
+  const row = useRef<HTMLDivElement>(null)
+  const dragging = useRef<NameDragging | null>(null)
+  const interrupted = useRef(false)
+
+  const onDrop = useEffectEvent((from: number, to: number) => {
+    const name = view?.names[from]
+    onEvent(name === undefined ? { type: 'put_back' } : { type: 'drop', presetId: name.id, toIndex: to })
+  })
+  const onPutBack = useEffectEvent(() => onEvent({ type: 'put_back' }))
+
+  // The row is in the page only while the presets can be read.
+  const hasRow = view !== null
+  useEffect(() => {
+    if (row.current === null) {
+      return
+    }
+    const names = dragNames(row.current, { onDrop: (from, to) => onDrop(from, to), onPutBack: () => onPutBack() })
+    dragging.current = names
+    return () => {
+      dragging.current = null
+      names.stop()
+    }
+  }, [hasRow])
+
+  // Which names there are, in which order, and which one is in use. Not what they say: that can change under a held one.
+  const names = view === null ? '' : view.names.map(({ id, inUse }) => (inUse ? `${id} in use` : id)).join()
+  useLayoutEffect(() => {
+    if (interrupted.current) {
+      interrupted.current = false
+      onPutBack()
+    }
+    return () => {
+      interrupted.current = dragging.current?.interrupt() ?? false
+    }
+  }, [open, names])
+
+  return row
+}
+
+/** Alt with Left or Right moves the name that has focus (D-177), and the browser doesn't go back or forward, at the ends either. */
+function moveKey(event: KeyboardEvent, onMove: (by: 1 | -1) => void): void {
+  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    event.preventDefault()
+    onMove(event.key === 'ArrowLeft' ? -1 : 1)
+  }
+}
+
+interface NameButtonProps {
+  readonly name: string
+  readonly onMove: (by: 1 | -1) => void
+  readonly onPick: () => void
+}
+
 /** A preset that isn't in use: a press picks it. Its tooltip is the whole name, only when it is cut short in the row (D-177). */
-function NameButton({ name, onPick }: { readonly name: string; readonly onPick: () => void }) {
+function NameButton({ name, onMove, onPick }: NameButtonProps) {
   const [cut, setCut] = useState(false)
   // Looked at when the tooltip would show, and not before: the font may still be loading when the panel is drawn.
   function look({ currentTarget }: { readonly currentTarget: HTMLButtonElement }): void {
@@ -148,7 +210,16 @@ function NameButton({ name, onPick }: { readonly name: string; readonly onPick: 
     setCut(text !== null && text.scrollWidth > text.clientWidth)
   }
   return (
-    <button type="button" className="presets-name has-tooltip" aria-pressed="false" onPointerEnter={look} onFocus={look} onClick={onPick}>
+    <button
+      type="button"
+      className="presets-name has-tooltip"
+      aria-pressed="false"
+      data-preset-name=""
+      onPointerEnter={look}
+      onFocus={look}
+      onKeyDown={(event) => moveKey(event, onMove)}
+      onClick={onPick}
+    >
       <span className="presets-cut">{name}</span>
       {cut && (
         <span className="tooltip tooltip-inside" aria-hidden="true">
@@ -163,6 +234,7 @@ interface NameFieldProps {
   readonly ref: Ref<HTMLInputElement>
   readonly text: string
   readonly naming: boolean
+  readonly onMove: (by: 1 | -1) => void
   readonly onEvent: (event: PanelEvent) => void
 }
 
@@ -170,8 +242,20 @@ interface NameFieldProps {
  * The preset in use: its name is a field, as wide as its text. The field lies
  * over a hidden copy of the text (data-text, PresetPanel.css), which gives the
  * name its width.
+ *
+ * On a touchscreen the field takes a press itself only once the cursor is in
+ * it (PresetPanel.css): holding a finger on a field selects its text, and here
+ * it lifts the name. So a tap puts the cursor in it from here.
  */
-function NameField({ ref, text, naming, onEvent }: NameFieldProps) {
+function NameField({ ref, text, naming, onMove, onEvent }: NameFieldProps) {
+  function onTap({ currentTarget }: MouseEvent<HTMLSpanElement>): void {
+    const field = currentTarget.querySelector('input')
+    if (field !== null && field !== document.activeElement) {
+      field.focus()
+      field.setSelectionRange(field.value.length, field.value.length)
+    }
+  }
+
   function onChange({ target }: ChangeEvent<HTMLInputElement>): void {
     const kept = cutName(target.value, NAME_MAX_CHARACTERS)
     if (kept !== target.value) {
@@ -190,11 +274,13 @@ function NameField({ ref, text, naming, onEvent }: NameFieldProps) {
       event.preventDefault()
       event.stopPropagation()
       onEvent({ type: meant })
+    } else {
+      moveKey(event, onMove)
     }
   }
 
   return (
-    <span className="presets-name-in-use has-tooltip">
+    <span className="presets-name-in-use has-tooltip" data-preset-name="" onClick={onTap}>
       <span className="presets-name presets-name-field" data-text={text === '' ? NEW_PRESET_NAME : text}>
         <input
           ref={ref}

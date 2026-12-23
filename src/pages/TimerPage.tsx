@@ -1,4 +1,4 @@
-import { type ChangeEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { type ChangeEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
 import { focusIsLost, pageTitleElement } from '../components/focus.ts'
 import { TodayIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
@@ -126,6 +126,8 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
   const presetNameField = useRef<HTMLInputElement>(null)
   const onceField = useRef<HTMLInputElement>(null)
   const pendingPanelFocus = useRef<Exclude<PanelFocus, 'preset_name_from_panel'> | null>(null)
+  // Focus moves after a render. A name put back where it was changes nothing else, so this asks for one.
+  const [, renderForFocus] = useReducer((count: number) => count + 1, 0)
   // The timer changed with focus on a part of the presets: if that part goes, focus goes to the main button.
   const mayLoseFocus = useRef(false)
   const lastView = useRef(view)
@@ -228,6 +230,9 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
     } else if (presetControlWithFocus() !== null) {
       // The panel closes: focus in it goes back to the name that opened it, and stays anywhere else (P2).
       pendingPanelFocus.current = 'preset_name'
+    }
+    if (pendingPanelFocus.current !== null) {
+      renderForFocus()
     }
     runCommand(() => runPanelCommands(store, result.commands))
   }

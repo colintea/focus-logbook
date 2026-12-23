@@ -5,6 +5,7 @@ import {
   currentPanel,
   heldTo,
   limitsLine,
+  movedAnnouncement,
   nextNumber,
   numberKey,
   onceLimits,
@@ -30,7 +31,7 @@ import { LIMITS, type PresetField, type PresetLengths } from './validation.ts'
 
 // Slice R5's panel and "Just this once" (handoff 4.3, spec 6.1; D-150, D-177),
 // without a screen: rules M1 to M5, V1 to V5, O5, N5, U1, P1, P2, P4, P9, C2,
-// C3, T1, T3, T4, F1 and F2. What the timer does with each change is in
+// C3, T1, T3, T4, F1, F2 and, of moving a preset, G2, G4, G7 to G9 and G11. What the timer does with each change is in
 // presetUse.test.ts, and how it looks and where focus really goes, in a browser.
 
 const MINUTE = 60_000
@@ -486,6 +487,87 @@ describe('what is in it (P4)', () => {
       app.send(OPEN, { type: 'add' }, stepIn('focusMinutes', 1), close)
       expect([app.names().at(-1), app.inUse()]).toEqual(['New preset', 'New preset'])
     }
+  })
+})
+
+describe('moving a preset (G2, G4, G7 to G9, G11)', () => {
+  const idOf = (app: Page, name: string): string => presetsInUse(app.state().presets).find((item) => item.name === name)?.id ?? 'none'
+  const drop = (app: Page, name: string, toIndex: number): void => app.send({ type: 'drop', presetId: idOf(app, name), toIndex })
+  const move = (app: Page, name: string, by: 1 | -1): void => app.send({ type: 'move', presetId: idOf(app, name), by })
+
+  it('letting go of a name gives it its place, says so, and sends focus to the main button; what is in use stays in use', () => {
+    const app = page()
+    app.send(OPEN)
+    expect(app.said(() => drop(app, 'Short', 1))).toBe('Short, 2 of 3')
+    expect([app.names(), app.inUse(), app.focus()]).toEqual([['Pomodoro', 'Short', 'Deep work'], 'Pomodoro', 'primary'])
+    expect(app.said(() => drop(app, 'Pomodoro', 2))).toBe('Pomodoro, 3 of 3')
+    expect([app.names(), app.inUse()]).toEqual([['Short', 'Deep work', 'Pomodoro'], 'Pomodoro'])
+  })
+
+  it('only the moved preset’s record changes', () => {
+    const app = page()
+    app.send(OPEN)
+    const before = app.state().presets
+    drop(app, 'Short', 0)
+    const { presets } = app.state()
+    expect(before.filter((preset) => !presets.includes(preset)).map(({ name }) => name)).toEqual(['Short'])
+  })
+
+  it('letting go where it was, and putting it back, change nothing and say nothing; focus still goes to the main button', () => {
+    const app = page()
+    app.send(OPEN)
+    const { presets } = app.state()
+    expect(app.said(() => drop(app, 'Short', 2))).toBeNull()
+    expect(app.focus()).toBe('primary')
+    app.send(OPEN, OPEN)
+    expect(app.said(() => app.send({ type: 'put_back' }))).toBeNull()
+    expect([app.focus(), app.state().presets === presets, app.panel().open]).toEqual(['primary', true, true])
+  })
+
+  it('Alt with Left or Right moves it one place, says so, and leaves focus on it; the ends don’t wrap around', () => {
+    const app = page()
+    app.send(OPEN)
+    expect(app.said(() => move(app, 'Short', -1))).toBe('Short, 2 of 3')
+    expect(app.said(() => move(app, 'Short', -1))).toBe('Short, 1 of 3')
+    expect([app.names(), app.focus()]).toEqual([['Short', 'Pomodoro', 'Deep work'], null])
+    expect(app.said(() => move(app, 'Short', -1))).toBeNull()
+    expect(app.said(() => move(app, 'Deep work', 1))).toBeNull()
+    expect(app.names()).toEqual(['Short', 'Pomodoro', 'Deep work'])
+  })
+
+  it('from the field in use too: what is typed in it waits on', () => {
+    const app = page()
+    app.send(OPEN, inName, typeName('Short'))
+    move(app, 'Pomodoro', 1)
+    expect([app.names(), app.view()?.nameText]).toEqual([['Deep work', 'Pomodoro', 'Short'], 'Short'])
+    app.send({ type: 'escape' })
+    expect(app.names()).toEqual(['Deep work', 'Pomodoro', 'Short'])
+  })
+
+  it('a new preset nobody touched can move, and is still nobody’s (N2, N4)', () => {
+    const app = page()
+    app.send(OPEN, { type: 'add' })
+    expect(app.said(() => drop(app, 'New preset', 0))).toBe('New preset, 1 of 4')
+    expect(app.names()).toEqual(['New preset', 'Pomodoro', 'Deep work', 'Short'])
+    app.send({ type: 'close' })
+    expect(app.names()).toEqual(['Pomodoro', 'Deep work', 'Short'])
+  })
+
+  it('with one preset there is nowhere to move it; a preset that is gone moves nothing', () => {
+    const app = page([POMODORO_PRESET])
+    app.send(OPEN)
+    expect(app.said(() => move(app, 'Pomodoro', 1))).toBeNull()
+    expect(app.said(() => app.send({ type: 'drop', presetId: 'none', toIndex: 0 }))).toBeNull()
+    expect(app.names()).toEqual(['Pomodoro'])
+  })
+
+  it('a move the timer refuses isn’t read out as one: the reason is (W1)', () => {
+    const app = page()
+    app.store.act('start')
+    const { presets } = app.state()
+    runPanelCommands(app.store, [{ type: 'move', presetId: SHORT.id, toIndex: 0, announcement: movedAnnouncement(SHORT, 0, 3) }])
+    expect(app.store.getSnapshot().announcement).toBe(PRESET_WORDS.focusUnderWay)
+    expect(app.state().presets).toBe(presets)
   })
 })
 
