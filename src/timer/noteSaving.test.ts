@@ -6,6 +6,7 @@ import { type LivingNote, livingNote } from './notes.ts'
 import {
   type BreakWrite,
   checkHandedNote,
+  checkHandedChange,
   checkHandedWrite,
   decideNotes,
   handedNote,
@@ -14,6 +15,7 @@ import {
   neededForTimer,
   notesNextTo,
   type NotesToSave,
+  noteLeftToEmpty,
   noteToEmpty,
   withNotesRead,
   withStoredNotes,
@@ -299,5 +301,71 @@ describe('what another tab hands over is checked first (S3, V4)', () => {
     expect(checkHandedWrite({ ...written, was: 'a'.repeat(100_001) })).toEqual({ ok: false, check: 'note' })
     expect(checkHandedWrite({ ...written, was: undefined })).toEqual({ ok: false, check: 'fields' })
     expect(checkHandedWrite(undefined)).toEqual({ ok: false, check: 'fields' })
+  })
+
+  it('what a session was before it was renamed or deleted there (C6, D-179)', () => {
+    const change = { sessionId: A, was: 'Write', note: 'Slides', empties: true }
+    expect(checkHandedChange({ ...change, more: 1 })).toEqual({ ok: true, value: change })
+    expect(checkHandedChange({ ...change, was: '', note: '' })).toEqual({ ok: true, value: { ...change, was: '', note: '' } })
+    expect(checkHandedChange({ ...change, sessionId: 'x' })).toEqual({ ok: false, check: 'session_id' })
+    expect(checkHandedChange({ ...change, was: 'a'.repeat(121) })).toEqual({ ok: false, check: 'task_name' })
+    expect(checkHandedChange({ ...change, note: 'a'.repeat(100_001) })).toEqual({ ok: false, check: 'note' })
+    for (const input of [undefined, null, 'Write', [], { ...change, note: 5 }, { ...change, empties: 'yes' }, { sessionId: A, was: 'Write', empties: true }]) {
+      expect(checkHandedChange(input)).toEqual({ ok: false, check: 'fields' })
+    }
+  })
+})
+
+describe('a session that was renamed or deleted while it waited to be saved (C5, C6, D-179)', () => {
+  const write = session(A, 'Report', { note: 'Slides!' })
+  const card = { names: [''], sharesNote: null }
+  const changed = { sessions: [{ sessionId: A, was: 'Write', note: 'Slides', empties: false }], card, notes: [note('Write', 'Slides', A)] }
+  /** The save of `sessions`, next to these stored notes and sessions. */
+  const save = (some: Partial<NotesToSave>, notes: readonly unknown[], around: readonly unknown[] = []) => decideNotes(job(some), { notes, sessions: [], around }, LATER)
+
+  it('needs both names’ notes and every session; a save with nothing renamed or deleted doesn’t', () => {
+    expect(neededForNotes(job({ sessions: [write], changed }))).toMatchObject({ noteKeys: ['write', 'report'], allSessions: true })
+    expect(neededForNotes(job({ sessions: [write] }))).not.toHaveProperty('allSessions')
+    expect(hasNotesToSave(job({ changed }))).toBe(true)
+  })
+
+  it('takes the note along by the same rules, and then what was written after the rename', () => {
+    const living = note('Write', 'Slides', A)
+    expect(save({ sessions: [write], changed }, [living]).notes).toMatchObject([{ key: 'report', text: 'Slides!', copiedTo: A }, { key: 'write', text: '' }])
+    // Another session has the old name: that task's note stays, as it was at the rename.
+    expect(save({ sessions: [write], changed }, [living], [session(B, 'Write')]).notes).toMatchObject([{ key: 'report', text: 'Slides!' }])
+    // So with the task on the card.
+    expect(save({ sessions: [write], changed: { ...changed, card: { names: ['Write'], sharesNote: null } } }, [living]).notes).toMatchObject([{ key: 'report', text: 'Slides!' }])
+  })
+
+  it('a delete empties it, and says so for Undo; two that go together count for each other until they are gone', () => {
+    const living = note('Write', 'Slides', A)
+    const gone = { ...session(A, 'Write', { note: 'Slides' }), deleted: true, changedAt: '2026-12-08T14:00:30.000Z' }
+    const other = { ...session(B, 'Write'), deleted: true, changedAt: gone.changedAt }
+    const deletes = { ...changed, sessions: [{ ...changed.sessions[0], empties: true }, { sessionId: B, was: 'Write', note: '', empties: true }] }
+    const one = save({ sessions: [gone], changed: deletes }, [living])
+    expect(one.notes).toMatchObject([{ key: 'write', text: '' }])
+    expect(one.emptied.get(A)).toMatchObject({ text: 'Slides' })
+    const both = save({ sessions: [gone, other], changed: deletes }, [living])
+    expect(both.notes).toMatchObject([{ key: 'write', text: '' }])
+    expect([...both.emptied].map(([id, { text }]) => [id, text])).toEqual(expect.arrayContaining([[A, 'Slides'], [B, 'Slides']]))
+    expect(save({ sessions: [gone], changed: deletes }, [living], [session(B, 'Write')]).notes).toEqual([])
+    // Its task was on the card at the delete, wherever the card is now.
+    expect(save({ sessions: [gone], changed }, [living]).notes).toEqual([])
+    // Written in since the delete: those words stay.
+    expect(save({ sessions: [gone], changed: deletes }, [{ ...living, text: 'More', updatedAt: '2026-12-08T14:00:31.000Z' }]).notes).toEqual([])
+  })
+})
+
+describe('the note without a name after Work on this again (W2, D-179)', () => {
+  const its = note('', 'Ask Sam', A)
+  const state = { noteName: 'Write', waiting: null, follows: null, notes: [its] }
+
+  it('is emptied like one on the card once its session has it, and only then', () => {
+    expect(noteLeftToEmpty(state)).toEqual(its)
+    expect(noteLeftToEmpty({ ...state, follows: A })).toBeNull()
+    expect(noteLeftToEmpty({ ...state, notes: [note('', 'Ask Sam')] })).toBeNull()
+    // On the card, noteToEmpty decides.
+    expect(noteLeftToEmpty({ ...state, noteName: '' })).toBeNull()
   })
 })

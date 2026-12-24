@@ -10,8 +10,10 @@ import { nameKey, sameName } from '../timer/names.ts'
 import type { LivingNote } from '../timer/notes.ts'
 import { type Cursor, movedCursor, typedAtCursor } from '../timer/noteText.ts'
 import type { SessionRecord } from '../timer/session.ts'
+import { cardNames, cardNamesIn } from '../timer/taskNote.ts'
 import { type NameEdit, type NameEvent, nameStep, runNameStep } from '../timer/taskName.ts'
 import { DB_NAME, DB_VERSION } from './db.ts'
+import { createRowEdits, type RowEdits } from './rowEdits.ts'
 import { savingTrouble } from './sessionLog.ts'
 
 // Slice R6a's random runs (spec 14, "Task names and notes"): one or two tabs
@@ -20,6 +22,13 @@ import { savingTrouble } from './sessionLog.ts'
 // everything works, Try again is pressed, and what a tab still holds is taken
 // over with Use here: each word has to be in a stored living note or session.
 // The seeds are fixed, so every run of the tests is the same.
+//
+// Slice R6b (spec 14, "Changing finished sessions"; D-179) adds the finished
+// rows, in both tabs: rename, write in the note, delete, Undo, and Work on this
+// again. A copy of each session as it finished is kept apart: only its name,
+// tag, note and deleted flag may ever differ from it (C1). Deleting a task's
+// last session empties the task's note (L5), so words that were only in there
+// may go, and no others: "gone" keeps them, as they were at that moment.
 
 const RUNS = 300
 const STEPS = 70
@@ -36,7 +45,8 @@ function randomFrom(seed: number): () => number {
   }
 }
 
-const wordsIn = (text: string): readonly string[] => text.split(/\s+/).filter((word) => word !== '')
+/** The whole words in a text, also two with nothing between them. */
+const wordsIn = (text: string): readonly string[] => text.match(/w\d+x/g) ?? []
 
 /** Lets a little of the storage work happen, and leaves the rest under way. */
 async function aMoment(turns: number): Promise<void> {
@@ -50,7 +60,13 @@ interface OpenTab {
   readonly tab: Tab
   readonly storage: TroubledStorage
   readonly called: string
+  readonly rows: RowEdits
   name: NameEdit | null
+}
+
+/** What happened in a session: all of it but what can change (C1). */
+function happened({ taskName: _taskName, tagId: _tagId, note: _note, deleted: _deleted, changedAt: _changedAt, ...rest }: SessionRecord): string {
+  return JSON.stringify(rest, Object.keys(rest).toSorted().concat('start', 'end'))
 }
 
 interface Outcome {
@@ -65,6 +81,12 @@ interface Outcome {
   readonly changed: { readonly named: boolean; readonly deleted: boolean }
   /** A tab had the timer while it couldn't read the notes, so its text was added to a stored one. */
   readonly added: boolean
+  /** The words in the note of a task whose last session was deleted, while it wasn't on the card. */
+  readonly gone: ReadonlySet<string>
+  /** What each session was when it finished, by ID (C1). */
+  readonly copies: ReadonlyMap<string, string>
+  /** How often each thing in a row was done, and worked. */
+  readonly inRows: Readonly<Record<'renamed' | 'wrote' | 'deleted' | 'undone' | 'again', number>>
 }
 
 interface Kind {
@@ -84,6 +106,11 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
   const written: string[] = []
   const fixed = new Map<string, string>()
   const changed = { named: false, deleted: false }
+  const gone = new Set<string>()
+  const copies = new Map<string, string>()
+  /** Every name each session has had: one renamed while it waits can still take the old name's note along. */
+  const hadNames = new Map<string, Set<string>>()
+  const inRows = { renamed: 0, wrote: 0, deleted: 0, undone: 0, again: 0 }
   let added = false
   const tabs: OpenTab[] = []
   let opened = 0
@@ -103,12 +130,16 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
       open: storage.open,
       tabs: { locks: locks.forTab(called), openChannel: channels.forTab(called), after: timeouts.after, databaseVersion: DB_VERSION },
     })
-    const one: OpenTab = { tab, storage, called, name: null }
+    const one: OpenTab = { tab, storage, called, rows: createRowEdits(tab.log, tab.timer), name: null }
     tabs.push(one)
     return one
   }
 
-  function close({ called }: OpenTab): void {
+  function close({ called, rows }: OpenTab): void {
+    // What couldn't be saved in a row stays there until the page reloads (T2).
+    for (const { note = '' } of rows.getSnapshot().typed.values()) {
+      wordsIn(note).forEach((word) => gone.add(word))
+    }
     locks.closeTab(called)
     channels.closeTab(called)
     tabs.splice(tabs.findIndex((other) => other.called === called), 1)
@@ -140,6 +171,9 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
   /** Types a word letter by letter, on a line of its own or in the middle of the text, and now and then a space first. */
   async function write(one: OpenTab): Promise<void> {
     inName(one, { type: 'leave', focusMoved: true })
+    if (one.rows.getSnapshot().typed.size > 0) {
+      await settle() // The last letters in a row are saved by the time you type here.
+    }
     const { timer } = one.tab
     timer.holdNote(true)
     const word = `w${written.length + 1}x`
@@ -224,16 +258,154 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
   async function changeASession(change: (session: SessionRecord) => Parameters<Tab['log']['changeSession']>[1]): Promise<void> {
     const { tab } = pick(tabs)
     await withTimer(leaveFields)()
+    for (const { rows } of tabs) {
+      for (const id of [...rows.getSnapshot().typed.keys(), rows.getSnapshot().held?.id ?? '']) {
+        rows.leaveNote(id)
+      }
+    }
     await settle()
     const sessions = tab.log.getSnapshot().sessions ?? []
     if (sessions.length > 0) {
       const session = pick(sessions.toSorted((a, b) => a.startedAt.localeCompare(b.startedAt)).slice(-3))
       const asked = change(session)
-      const result = await tab.log.changeSession(session.id, asked)
+      if (asked.deleted === true) {
+        await mayGo(session.id)
+      }
+      const { note } = asked
+      const result = await (note === undefined ? tab.log.changeSession(session.id, asked) : tab.log.writeSessionNote(session.id, session.note, note))
       if (result.type === 'applied') {
         changed.named ||= asked.deleted === undefined
         changed.deleted ||= asked.deleted !== undefined
+      } else {
+        // Not from a row, so nothing keeps what it wrote (T2).
+        const had = new Set(wordsIn(session.note))
+        wordsIn(asked.note ?? '').filter((word) => !had.has(word)).forEach((word) => gone.add(word))
       }
+    }
+  }
+
+  // --- The finished rows (slice R6b) ---
+
+  /** The sessions, the living notes and the names on the card as stored now, read around the tabs. */
+  async function stored(): Promise<{ readonly sessions: readonly SessionRecord[]; readonly notes: readonly LivingNote[]; readonly card: readonly string[] }> {
+    const db = await openDB(DB_NAME)
+    try {
+      const [timer] = await db.getAll('timer')
+      return { sessions: (await db.getAll('sessions')) as SessionRecord[], notes: (await db.getAll('notes')) as LivingNote[], card: cardNamesIn(timer, clock.now)?.names ?? [] }
+    } finally {
+      db.close()
+    }
+  }
+
+  /**
+   * A session is about to be deleted: what the note of its task says now may
+   * go with it, if no other session has the name and no card has it (L5). It
+   * goes by what is stored (C2, C3), or by what an out-of-date tab with the
+   * timer has too, if it is deleted there.
+   */
+  async function mayGo(sessionId: string): Promise<void> {
+    const { sessions, notes, card: savedCard } = await stored()
+    const waiting = tabs.flatMap(({ tab }) => tab.log.getSnapshot().finishedHere ?? [])
+    const all = [...notes, ...tabs.flatMap(({ tab }) => tab.timer.getSnapshot().state.notes)]
+    const card = tabs.filter(({ tab }) => tab.timer.getSnapshot().loaded).flatMap(({ tab }) => cardNames(tab.timer.getSnapshot().state).names)
+    const isLast = (name: string, known: readonly SessionRecord[], onCard: readonly string[]): boolean =>
+      !known.some(({ id, deleted, taskName }) => id !== sessionId && !deleted && sameName(taskName, name)) && !onCard.some((other) => sameName(other, name))
+    // Also the name it has in the database, which a tab that can't read the sessions doesn't know.
+    const names = [...(hadNames.get(sessionId) ?? []), ...sessions.filter(({ id }) => id === sessionId).map(({ taskName }) => taskName)]
+    for (const name of names) {
+      if (isLast(name, sessions, savedCard) || isLast(name, [...sessions, ...waiting], card)) {
+        all.filter(({ key }) => key === nameKey(name)).forEach(({ text }) => wordsIn(text).forEach((word) => gone.add(word)))
+      }
+    }
+  }
+
+  /** What each session was when it finished, and the names it has by now. */
+  function watchSessions(): void {
+    for (const { tab } of tabs) {
+      const { sessions, finishedHere } = tab.log.getSnapshot()
+      for (const session of [...tab.timer.getSnapshot().records, ...(sessions ?? []), ...(finishedHere ?? [])]) {
+        const { id, taskName } = session
+        copies.set(id, copies.get(id) ?? happened(session))
+        hadNames.set(id, (hadNames.get(id) ?? new Set()).add(taskName))
+      }
+    }
+  }
+
+  /** One of the last rows on Today, in any tab, with the card's fields left. */
+  const inARow = (act: (one: OpenTab, session: SessionRecord) => void | Promise<void>) => async () => {
+    const one = pick(tabs)
+    await withTimer(leaveFields)()
+    const { sessions, finishedHere } = one.tab.log.getSnapshot()
+    const listed = (sessions ?? finishedHere ?? []).toSorted((a, b) => a.startedAt.localeCompare(b.startedAt))
+    if (listed.length > 0) {
+      const session = pick(listed.slice(-3))
+      one.rows.hold(session.id)
+      await act(one, session)
+      if (random() < 0.7) {
+        one.rows.hold(null)
+      }
+    }
+  }
+
+  async function writeInRow({ rows }: OpenTab, { id }: SessionRecord): Promise<void> {
+    const word = `w${written.length + 1}x`
+    did.push(word)
+    let typed = ''
+    for (const letter of `${rows.noteOf(id) === '' ? '' : pick([' ', '\n'])}${word}`) {
+      if (!rows.noteOf(id).endsWith(typed)) {
+        break // It changed around the cursor: you see that, and stop.
+      }
+      rows.writeNote(id, rows.noteOf(id) + letter)
+      typed = `${typed}${letter}`.trimStart()
+      if (random() < 0.3) {
+        await aMoment(1 + Math.floor(random() * 4))
+      }
+    }
+    written.push(wordsIn(rows.noteOf(id)).includes(word) ? word : '')
+    inRows.wrote += 1
+    changed.named = true // A session's own note may come back with its name later, next to the task's (N5).
+    if (random() < 0.7) {
+      rows.leaveNote(id)
+    }
+  }
+
+  function renameInRow({ rows }: OpenTab, { id }: SessionRecord): void {
+    const name = pick(['Write', 'Read', 'Plan', 'Other', 'WRITE', ''])
+    did.push(JSON.stringify(name))
+    rows.typeName(id, name)
+    if (random() < 0.1) {
+      rows.dropName(id)
+      return
+    }
+    hadNames.get(id)?.add(name)
+    rows.finishName(id)
+    inRows.renamed += 1
+    changed.named = true
+  }
+
+  /** By the time you do the next thing it is done, or mayGo would go by another card than the delete did. */
+  async function deleteARow({ rows }: OpenTab, { id }: SessionRecord): Promise<void> {
+    await settle()
+    await mayGo(id)
+    if (await rows.remove(id)) {
+      inRows.deleted += 1
+      changed.deleted = true
+    }
+  }
+
+  async function undoADelete(): Promise<void> {
+    const [{ rows }] = tabs.toSorted((a, b) => (b.rows.getSnapshot().news?.count ?? 0) - (a.rows.getSnapshot().news?.count ?? 0))
+    const undoing = rows.undoDelete().then((id) => {
+      inRows.undone += id === null ? 0 : 1
+    })
+    if (random() < 0.7) {
+      await undoing
+    }
+  }
+
+  async function again({ rows }: OpenTab, { id }: SessionRecord): Promise<void> {
+    if (await rows.workOnAgain(id)) {
+      inRows.again += 1
     }
   }
 
@@ -340,6 +512,11 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
           return { note: `${note}\n${word}` }
         }),
     ],
+    ['write in a row', 5, inARow(writeInRow)],
+    ['rename a row', 3, inARow(renameInRow)],
+    ['delete a row', 3, inARow(deleteARow)],
+    ['Undo', 7, undoADelete],
+    ['Work on this again', 4, inARow(again)],
     ['a moment', 6, () => aMoment(1 + Math.floor(random() * 6))],
     ['everything settles', 3, settle],
   ]
@@ -362,6 +539,8 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
     const [name, , act] = pick(weighted)
     did.push(name)
     await act()
+    clock.now += SECOND
+    watchSessions()
     added ||= running()?.tab.timer.getSnapshot().state.notesUnread === true
   }
 
@@ -373,6 +552,12 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
   const last = running()
   if (last !== undefined) {
     leaveFields(last)
+  }
+  for (const { rows } of tabs) {
+    for (const id of rows.getSnapshot().typed.keys()) {
+      rows.finishName(id)
+      rows.leaveNote(id)
+    }
   }
   await settle()
   for (const { tab } of [...tabs]) {
@@ -392,11 +577,15 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
   running()?.tab.timer.act('start')
   await settle()
 
-  const db = await openDB(DB_NAME)
+  // An out-of-date tab can't save what was typed in a row there: it still shows it.
+  for (const { rows } of tabs) {
+    for (const { note = '' } of rows.getSnapshot().typed.values()) {
+      wordsIn(note).forEach((word) => gone.add(word))
+    }
+  }
   try {
-    return { did, fixed, changed, added, written: written.filter((word) => word !== ''), notes: (await db.getAll('notes')) as LivingNote[], sessions: (await db.getAll('sessions')) as SessionRecord[] }
+    return { did, fixed, changed, added, gone, copies, inRows, written: written.filter((word) => word !== ''), ...(await stored()) }
   } finally {
-    db.close()
     for (const { tab } of tabs) {
       tab.stop()
     }
@@ -416,10 +605,14 @@ afterEach(() => {
 })
 
 /** What went wrong in a run, or nothing. */
-function wrongIn({ written, fixed, changed, added, notes, sessions }: Outcome): readonly string[] {
+function wrongIn({ written, fixed, changed, added, gone, copies, notes, sessions }: Outcome): readonly string[] {
   const texts = [...notes.map(({ text }) => text), ...sessions.map(({ note }) => note)]
   const all = new Set(texts.flatMap(wordsIn))
-  const wrong = written.filter((word) => !all.has(word)).map((word) => `lost ${word}`)
+  const wrong = written.filter((word) => !all.has(word) && !gone.has(word)).map((word) => `lost ${word}`)
+
+  // What happened in a session never changes (C1).
+  // One that no tab has had in a list yet, because it ended at the last hand-over, has nothing to compare it with.
+  wrong.push(...sessions.filter((session) => (copies.get(session.id) ?? happened(session)) !== happened(session)).map(({ id }) => `session ${id} isn't what it was`))
 
   // A word stays with the task it was written for. After a rename or a delete, another task can have it (N3, N5).
   if (!changed.named && !changed.deleted) {
@@ -433,7 +626,7 @@ function wrongIn({ written, fixed, changed, added, notes, sessions }: Outcome): 
   // its row and then came back with its name (N5), or a tab that couldn't read the notes added its text (W6).
   if (!changed.named && !added) {
     for (const text of texts) {
-      const words = wordsIn(text).filter((word) => /^w\d+x$/.test(word))
+      const words = wordsIn(text)
       if (new Set(words).size !== words.length) {
         wrong.push(`twice in ${JSON.stringify(text)}`)
       }
@@ -451,14 +644,18 @@ describe('words written at random', () => {
     const bad: string[] = []
     let words = 0
     let sessions = 0
-    let doubled = 0
+    let mayBeGone = 0
+    const inRows = { renamed: 0, wrote: 0, deleted: 0, undone: 0, again: 0 }
     for (let seed = 1; seed <= RUNS; seed++) {
       const outcome = await run(seed, kind)
       const wrong = [...wrongIn(outcome), ...errors.mock.calls.map(String)]
       errors.mockClear()
       words += outcome.written.length
       sessions += outcome.sessions.length
-      doubled += outcome.changed.named || outcome.added ? 1 : 0
+      mayBeGone += outcome.written.filter((word) => outcome.gone.has(word)).length
+      for (const what of Object.keys(inRows) as (keyof typeof inRows)[]) {
+        inRows[what] += outcome.inRows[what]
+      }
       if (wrong.length > 0) {
         bad.push(`seed ${seed}: ${wrong.join('; ')}\n${outcome.did.join(', ')}`)
       }
@@ -467,6 +664,8 @@ describe('words written at random', () => {
     // The runs are worth something: many words, and many sessions.
     expect(words).toBeGreaterThan(8 * RUNS)
     expect(sessions).toBeGreaterThan(RUNS / 2)
-    expect(doubled).toBeLessThan(0.9 * RUNS)
+    // Nearly every word had to be there, and every action in a row was done, and worked, many times.
+    expect(mayBeGone).toBeLessThan(words / 5)
+    expect(Math.min(...Object.values(inRows))).toBeGreaterThan(RUNS / 15)
   }, 120_000)
 })

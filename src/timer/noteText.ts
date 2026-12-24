@@ -226,7 +226,9 @@ export function noteBeforeWaiting(kept: string, text: string, notesUnread: boole
  * Where the cursor goes when the text around it changes from `before` to
  * `after` without being typed (two notes joined, say): it stays where the
  * typing was. With only spaces typed so far, or nothing, that is the end, and
- * so it is in a text that has nothing to do with the one before.
+ * so it is in a text that has nothing to do with the one before. At the end of
+ * a word that goes on now, because it was still being written elsewhere, it
+ * goes behind the whole word.
  */
 export function movedCaret(before: string, after: string, caret: number): number {
   if (!isWritten(before)) {
@@ -239,7 +241,8 @@ export function movedCaret(before: string, after: string, caret: number): number
     return place.start + Math.min(Math.max(caret - gone, 0), place.end - place.start)
   }
   if (after.startsWith(before.slice(0, caret))) {
-    return caret
+    const goesOn = caret === before.length && !isSpace(before[caret - 1])
+    return goesOn ? caret + (/^\S*/.exec(after.slice(caret))?.[0].length ?? 0) : caret
   }
   const behind = before.slice(caret)
   const rest = after.endsWith(behind) ? behind : behind.trimStart()

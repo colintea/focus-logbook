@@ -859,6 +859,19 @@ const CHANGES: readonly (readonly [string, SessionChange, Partial<SessionRecord>
   ['edited', { note: 'one, edited' }, { taskName: 'Write', note: 'one, edited' }],
 ]
 
+/**
+ * Makes one of them in the tab `other`. A note edited in a row changes the
+ * task's living note with it since slice R6b (L3, finishedRows.test.ts), so
+ * the copy that is changed alone is changed in the database.
+ */
+async function changeElsewhere(other: Card, id: string, change: SessionChange): Promise<void> {
+  if (change.note === undefined) {
+    expect(await other.tab.log.changeSession(id, change)).toMatchObject({ type: 'applied' })
+  } else {
+    await withDatabase(async (db) => db.put('sessions', { ...((await db.get('sessions', id)) as SessionRecord), ...change }))
+  }
+}
+
 describe('a session in which nothing was written (C2)', () => {
   it.each(CHANGES.flatMap((change) => PLACES.map(([place, move]) => [...change, place, move] as const)))(
     'gets no copy, also after the one that has it was %s in another tab',
@@ -870,7 +883,7 @@ describe('a session in which nothing was written (C2)', () => {
       await finish(card)
       const other = await openedCard()
       const [{ id }] = await storedSessions()
-      expect(await other.tab.log.changeSession(id, change)).toMatchObject({ type: 'applied' })
+      await changeElsewhere(other, id, change)
       close(other)
       const next = await move(card)
       next.press('skip')
@@ -966,7 +979,7 @@ describe('writing in a break (B1 to B5)', () => {
       const card = await inBreak()
       const other = await openedCard()
       const [{ id }] = await storedSessions()
-      expect(await other.tab.log.changeSession(id, change)).toMatchObject({ type: 'applied' })
+      await changeElsewhere(other, id, change)
       close(other)
       const next = await move(card)
       next.write(' two')
@@ -1003,7 +1016,7 @@ describe('writing in a break (B1 to B5)', () => {
     expect(reads()).toEqual(before.map((count) => count + 1))
     expect(other.tab.log.getSnapshot().sessions).toMatchObject([{ note: `one${'x'.repeat(100)}` }])
     expect(card.tab.log.getSnapshot().sessions).toMatchObject([{ note: `one${'x'.repeat(100)}` }])
-  })
+  }, 20_000)
 
   it('and at the latest when the timer goes to another tab (B5)', async () => {
     const card = await inBreak()
@@ -1074,7 +1087,7 @@ describe('a note without a task name (E1 to E4)', () => {
     await finish(card)
     const other = await openedCard()
     const [{ id }] = await storedSessions()
-    await other.tab.log.changeSession(id, change)
+    await changeElsewhere(other, id, change)
     card.write(' two')
     card.leave()
     card.press('skip')

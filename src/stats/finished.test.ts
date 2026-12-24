@@ -100,7 +100,8 @@ describe('their order (L2)', () => {
 describe('what a row says', () => {
   it('the task’s name, or "Focus" without one (L3)', () => {
     expect(rowOf(at('Choose the tag colors', '14:00')).name).toBe('Choose the tag colors')
-    expect(rowOf(at('', '14:00')).name).toBe('Focus')
+    expect(rowOf(at('', '14:00'))).toMatchObject({ name: 'Focus', hasName: false })
+    expect(rowOf(at('Focus', '14:00'))).toMatchObject({ name: 'Focus', hasName: true })
   })
 
   describe('its tag (L4)', () => {
@@ -256,5 +257,55 @@ describe('which rows have just joined (L8)', () => {
     // Nothing to work out again after it.
     expect(finishedList(one, { ...one.from })).toBe(one)
     expect(joined(finishedList(rowDropped(one, b.id), from([a, b, c])))).toEqual([])
+  })
+
+  it('not one that was changed since it was saved: it comes back with Undo, or another tab renamed it (R1, D-179)', () => {
+    const back = { ...b, changedAt: '2026-12-08T17:00:00.000Z' }
+    expect(joined(reads([a], [a, back]))).toEqual([])
+    expect(names(reads([a], [a, back]))).toEqual(['B', 'A'])
+    // Next to it, a new one still drops in.
+    expect(joined(reads([a], [a, back, c]))).toEqual(['C'])
+    // Changed after it dropped in, it isn't new.
+    expect(joined(reads([a, b], [a, back]))).toEqual([])
+  })
+})
+
+describe('a row with a note (O2, O3)', () => {
+  it('says so at the end, once, and has the note; one of only spaces is none', () => {
+    const row = rowOf(at('Read', '18:10', { note: 'Pages 3 to 9' }))
+    expect(plain(row.spoken)).toBe('Read, 1:10 PM, 25 minutes, has a note')
+    expect(row.note).toBe('Pages 3 to 9')
+    expect(plain(rowOf(at('Read', '18:10', { note: ' \n' })).spoken)).toBe('Read, 1:10 PM, 25 minutes')
+  })
+})
+
+describe('the row you are typing in (F4)', () => {
+  const [a, b] = [at('A', '14:00'), at('B', '15:00')]
+
+  it('stays in the list at midnight, alone', () => {
+    const list = finishedList(finishedList(null, from([a, b], { held: a })), from([a, b], { held: a, today: '2026-12-09' }))
+    expect(names(list)).toEqual(['A'])
+    expect(joined(list)).toEqual([])
+    // You left it.
+    expect(names(finishedList(list, from([a, b], { today: '2026-12-09' })))).toEqual([])
+  })
+
+  it('stays where it was after a delete in another tab', () => {
+    const c = at('C', '16:00')
+    const list = finishedList(finishedList(null, from([a, b, c], { held: b })), from([a, c], { held: b }))
+    expect(names(list)).toEqual(['C', 'B', 'A'])
+  })
+
+  it('stays alone while the sessions can’t be read, and nothing drops in once they can', () => {
+    const before = finishedList(null, from([a, b], { held: b }))
+    const alone = finishedList(before, { ...from([]), sessions: null, held: b })
+    expect(names(alone)).toEqual(['B'])
+    expect(finishedList(before, { ...from([]), sessions: null })).toBeNull()
+    expect(joined(finishedList(alone, from([a, b], { held: b })))).toEqual([])
+  })
+
+  it('is there once, as it is saved by now', () => {
+    const list = finishedList(null, from([{ ...a, taskName: 'Renamed' }, b], { held: a }))
+    expect(names(list)).toEqual(['B', 'Renamed'])
   })
 })

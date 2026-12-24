@@ -212,6 +212,13 @@ describe('movedCaret (N8)', () => {
     expect(moved('Ask Da|na', 'Tell Dana')).toBe('Tell Da|na')
   })
 
+  it('goes behind the whole word when the word before it was still being written elsewhere', () => {
+    expect(moved('Ask Da|', 'Ask Dana')).toBe('Ask Dana|')
+    expect(moved('Ask Da|', 'Ask Dana and Bo')).toBe('Ask Dana| and Bo')
+    // Not when it stands in the middle of the text.
+    expect(moved('Ask Da| Bo', 'Ask Dana Bo')).toBe('Ask Da|na Bo')
+  })
+
   it('is never outside the text', () => {
     expect(moved('Ask Dana|', '')).toBe('|')
   })

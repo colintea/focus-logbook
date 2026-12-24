@@ -20,6 +20,9 @@
  * - What was written while a name waited is only in the saved timer. A new timer
  *   that replaces one that was never read (D-176) takes those words out of it
  *   first, for that name's note, if the transaction can read it.
+ * - A session that was renamed or deleted while it waited to be saved (D-179)
+ *   does to its task's living note what it would have done as a saved one
+ *   (taskNote.ts), now that the other sessions can be read.
  */
 
 import { livingNoteOf, type NotesOnCard, notesWithWaiting, type WaitingName, withNote, withNotesAround } from './cardNote.ts'
@@ -30,6 +33,7 @@ import { isWritten, joinedNote, rebasedNote } from './noteText.ts'
 import { type CheckedSavedTimer, checkSavedTimer } from './savedTimer.ts'
 import type { SessionRecord } from './session.ts'
 import { changedSession } from './sessionChange.ts'
+import { type CardNames, countingNamed, notesWithChange } from './taskNote.ts'
 import { checkSessionRecord, isNote, isTaskName, isUuid } from './validation.ts'
 
 /** What was written in a break, for the session it follows. */
@@ -50,6 +54,30 @@ export interface NoteToSave {
   readonly typing?: boolean
 }
 
+/**
+ * A session that was renamed or deleted while it waited to be saved, and what
+ * the save, which can read the other sessions, still has to decide about its
+ * task's living note. What the card decides is settled at the change itself:
+ * the note of a task that was on the card then never goes with it.
+ */
+export interface WaitingChange {
+  readonly sessionId: string
+  /** What it was called when its note can last have been its task's: another name than now if a rename may take the note along. */
+  readonly was: string
+  /** What its note said then. What was written in it since comes after the rename. */
+  readonly note: string
+  /** It was deleted while its task wasn't on the card, so the living note goes with the task's last session. */
+  readonly empties: boolean
+}
+
+/** What the rules for a session that was renamed or deleted while it waited go by, besides what is stored (D-179). */
+export interface ChangedWaiting {
+  readonly sessions: readonly WaitingChange[]
+  readonly card: CardNames
+  /** The living notes here. */
+  readonly notes: readonly LivingNote[]
+}
+
 /** Everything about the notes that one save has to write. */
 export interface NotesToSave {
   readonly notes: readonly NoteToSave[]
@@ -60,12 +88,16 @@ export interface NotesToSave {
   readonly sessions: readonly SessionRecord[]
   /** The living notes here, if this save replaces a saved timer that was never read; null if not. */
   readonly replacing: Pick<NotesOnCard, 'notes' | 'notesUnread'> | null
+  /** Left out if none of `sessions` was renamed or deleted while it waited. */
+  readonly changed?: ChangedWaiting
 }
 
 /** What is stored as the transaction runs, unchecked: whatever is under the keys and IDs asked for. */
 export interface StoredNow {
   readonly notes: readonly unknown[]
   readonly sessions: readonly unknown[]
+  /** Every stored session, if that was asked for. */
+  readonly around?: readonly unknown[]
   /** The saved timer about to be replaced, if that was asked for and it can be read. */
   readonly timer?: unknown
 }
@@ -82,19 +114,35 @@ export interface NotesDecided {
   readonly sessionNotes: ReadonlyMap<string, string>
   /** The sessions that didn't take what was written in their break. */
   readonly refused: ReadonlySet<string>
+  /** The living note that a deleted session's task had, by the session's ID, if it was emptied with it. Undo needs it. */
+  readonly emptied: ReadonlyMap<string, LivingNote>
 }
 
 /** Is there anything to do? */
-export function hasNotesToSave({ notes, writes, empties, replacing }: NotesToSave): boolean {
-  return notes.length > 0 || writes.length > 0 || empties !== null || replacing !== null
+export function hasNotesToSave({ notes, writes, empties, replacing, changed }: NotesToSave): boolean {
+  return notes.length > 0 || writes.length > 0 || empties !== null || replacing !== null || changed !== undefined
+}
+
+/** The sessions that were renamed or deleted while they waited, as they were and as they are now, for the rules (taskNote.ts). */
+function changedWaiting({ sessions, changed }: NotesToSave): readonly { readonly before: SessionRecord; readonly after: SessionRecord }[] {
+  if (changed === undefined) {
+    return []
+  }
+  return sessions.flatMap((session) => {
+    const change = changed.sessions.find(({ sessionId }) => sessionId === session.id)
+    return change === undefined ? [] : [{ before: { ...session, deleted: false, taskName: change.was, note: change.note }, after: { ...session, deleted: session.deleted && change.empties } }]
+  })
 }
 
 /** The keys of the living notes, and the IDs of the sessions, that decideNotes goes by. */
-export function neededForNotes({ notes, writes, empties }: NotesToSave): { readonly noteKeys: readonly string[]; readonly sessionIds: readonly string[] } {
+export function neededForNotes(job: NotesToSave): { readonly noteKeys: readonly string[]; readonly sessionIds: readonly string[]; readonly allSessions?: true } {
+  const { notes, writes, empties, changed } = job
   const claimed = [...notes.map(({ note }) => note.copiedTo), empties?.copiedTo ?? null].filter((id) => id !== null)
+  const names = changedWaiting(job).flatMap(({ before, after }) => [nameKey(before.taskName), nameKey(after.taskName)])
   return {
-    noteKeys: [...new Set([...notes.map(({ note }) => note.key), ...(empties === null ? [] : [empties.key])])],
+    noteKeys: [...new Set([...notes.map(({ note }) => note.key), ...(empties === null ? [] : [empties.key]), ...names])],
     sessionIds: [...new Set([...writes.map(({ sessionId }) => sessionId), ...claimed])],
+    ...(changed === undefined ? {} : { allSessions: true }),
   }
 }
 
@@ -221,6 +269,42 @@ export function decideNotes(job: NotesToSave, records: StoredNow, now: Instant):
     }
   }
 
+  // --- Sessions that were renamed or deleted while they waited ---
+  const emptied = new Map<string, LivingNote>()
+  if (job.changed !== undefined) {
+    const { card } = job.changed
+    const waiting = changedWaiting(job)
+    const names = waiting.flatMap(({ before, after }) => [before.taskName, after.taskName])
+    /** Every counting session with one of these names, as it was until the change to it is reached. */
+    const around = new Map(countingNamed(records.around ?? [], names).map((session) => [session.id, session]))
+    for (const session of sessions.values()) {
+      around.set(session.id, waiting.find(({ after }) => after.id === session.id)?.before ?? session)
+    }
+    for (const { before, after } of waiting) {
+      around.delete(after.id)
+      const others = [...around.values()].filter(({ deleted }) => !deleted)
+      const living = new Map([...storedNotes, ...written])
+      // Written in since the delete, on the card: those words never go with a session that was gone already.
+      const isNewer = [before, after].some(({ taskName }) => (living.get(nameKey(taskName))?.updatedAt ?? '') > (after.changedAt ?? ''))
+      const change = notesWithChange(before, isNewer ? { ...after, deleted: false } : after, { others, notes: [...living.values()], card, emptied: null }, now)
+      for (const note of change.notes) {
+        written.set(note.key, note)
+      }
+      if (change.emptied !== null) {
+        emptied.set(after.id, change.emptied)
+      }
+      around.set(after.id, after)
+    }
+    // Deleted together, whichever went last: Undo of that one brings the note back.
+    for (const note of [...emptied.values()]) {
+      for (const { after } of waiting) {
+        if (after.deleted && sameName(after.taskName, note.name)) {
+          emptied.set(after.id, note)
+        }
+      }
+    }
+  }
+
   // --- The note without a name ---
   if (job.empties !== null) {
     const { key, copiedTo } = job.empties
@@ -232,12 +316,18 @@ export function decideNotes(job: NotesToSave, records: StoredNow, now: Instant):
   }
 
   const saved = [...notes.map(({ note }) => note), ...(job.empties === null || notes.some(({ note }) => note.key === '') ? [] : [job.empties])]
+  for (const { key, name } of written.values()) {
+    if (!saved.some((note) => note.key === key)) {
+      saved.push(livingNoteOf(job.changed?.notes ?? [], key) ?? livingNote(name, '', now)) // It changed with a session that waited.
+    }
+  }
   return {
     notes: [...written.values()],
     sessions: [...sessions.values()],
     stored: saved.map((sent) => ({ sent, now: written.get(sent.key) ?? storedNotes.get(sent.key) ?? sent })),
     sessionNotes,
     refused: new Set(job.writes.map(({ sessionId }) => sessionId).filter((id) => !sessionNotes.has(id))),
+    emptied,
   }
 }
 
@@ -250,6 +340,11 @@ export function noteToEmpty({ noteName, waiting, follows, notes }: Pick<NotesOnC
   }
   const note = livingNoteOf(notes, '')
   return note !== undefined && note.copiedTo !== null && isWritten(note.text) ? note : null
+}
+
+/** The same for one that isn't on the card any more: Work on this again, in its break, left it where it was (D-179). */
+export function noteLeftToEmpty(state: Pick<NotesOnCard, 'noteName' | 'waiting' | 'follows' | 'notes'>): LivingNote | null {
+  return state.noteName === '' ? null : noteToEmpty({ ...state, noteName: '' })
 }
 
 type WithNotes = Pick<NotesOnCard, 'notes' | 'noteName' | 'waiting' | 'notesUnread'>
@@ -371,6 +466,22 @@ export function checkHandedWrite(input: unknown): Handed<BreakWrite> {
     return { ok: false, check: 'task_name' }
   }
   return isNote(text) && isNote(was) ? { ok: true, value: { sessionId, name, text, was } } : { ok: false, check: 'note' }
+}
+
+/** What a session that was renamed or deleted while it waited was before, as another tab hands it over (D-179). */
+export function checkHandedChange(input: unknown): Handed<WaitingChange> {
+  const field = fieldsOf(input)
+  const [sessionId, was, note, empties] = [field('sessionId'), field('was'), field('note'), field('empties')]
+  if (typeof sessionId !== 'string' || typeof was !== 'string' || typeof note !== 'string' || typeof empties !== 'boolean') {
+    return { ok: false, check: 'fields' }
+  }
+  if (!isUuid(sessionId)) {
+    return { ok: false, check: 'session_id' }
+  }
+  if (!isTaskName(was)) {
+    return { ok: false, check: 'task_name' }
+  }
+  return isNote(note) ? { ok: true, value: { sessionId, was, note, empties } } : { ok: false, check: 'note' }
 }
 
 /** A living note to hand over, with the version it was made from, if that is known. */

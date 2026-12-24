@@ -10,23 +10,45 @@
  *   it has gone, Ctrl+Z works until your next change.
  *
  * One message at a time. Each kind has its own words and its own Undo here;
- * slices R6 to R8 add theirs. One that says a name is taken has no Undo, and
- * while it is the last one Ctrl+Z does nothing: it took the place of the one
- * before, whose Undo went with it (D-177).
+ * slices R7 and R8 add theirs. One that says a name is taken, or that a change
+ * couldn't be saved, has no Undo, and while it is the last one Ctrl+Z does
+ * nothing: it took the place of the one before, whose Undo went with it (D-177).
+ *
+ * Undo of a deleted session has to be saved, so it takes a moment (D-179):
+ * until then the message stays, and pressing again does nothing. If it can't be
+ * saved, the next message says so and has an Undo of its own.
  */
 
+import type { RowEditsSnapshot } from '../storage/rowEdits.ts'
 import type { SessionLogSnapshot } from '../storage/sessionLog.ts'
 import type { TimerSnapshot, TimerStore } from '../timer/timerStore.ts'
 
 /** The messages, by what they are about. */
-export type MessageKind = 'stopped_early' | 'preset_deleted' | 'name_taken'
+export type MessageKind =
+  | 'stopped_early'
+  | 'preset_deleted'
+  | 'name_taken'
+  /** A finished session was deleted. */
+  | 'session_deleted'
+  /** Bringing it back couldn't be saved. */
+  | 'undo_failed'
+  /** Any other change that couldn't be saved. */
+  | 'save_failed'
+
+const COULD_NOT_SAVE = "Couldn't save that. Try again."
 
 /** Each message's words, with the name it is about, for those that name something. */
 const MESSAGE_TEXTS: { readonly [K in MessageKind]: (name: string) => string } = {
   stopped_early: () => "Sessions under 15 minutes aren't saved.",
   preset_deleted: (name) => `Deleted ${name}.`,
   name_taken: (name) => `You already have a preset called ${name}.`,
+  session_deleted: (name) => `Deleted ${name}.`,
+  undo_failed: () => COULD_NOT_SAVE,
+  save_failed: () => COULD_NOT_SAVE,
 }
+
+/** The ones there is nothing to undo after. */
+const WITHOUT_UNDO: ReadonlySet<MessageKind> = new Set(['name_taken', 'save_failed'])
 
 export const UNDO_WORD = 'Undo'
 
@@ -39,7 +61,7 @@ export type Holder = 'pointer' | 'focus'
 export interface Message {
   /** The last message, shown or gone, as long as it can still be undone; null for none. */
   readonly kind: MessageKind | null
-  /** The preset it is about, as its name is written; empty for one that names nothing. */
+  /** The preset or the session it is about, as its name is written; empty for one that names nothing. */
   readonly name: string
   readonly shown: boolean
   /** What holds it now. */
@@ -63,7 +85,7 @@ export type MessageEvent =
   | { readonly type: 'let_go'; readonly by: Holder; readonly at: number }
   /** Its countdown ran out: the one of message number `count`, at `at`. */
   | { readonly type: 'time_up'; readonly count: number; readonly at: number }
-  /** Your next change: any timer step, a letter in the task name included, or a tag changed in this tab. */
+  /** Your next change: any timer step, a letter in the task name included, a finished session or a tag changed in this tab. */
   | { readonly type: 'changed' }
   /** Undo was used, whether it brought anything back or not. */
   | { readonly type: 'used' }
@@ -80,15 +102,25 @@ export function messageText({ kind, name, shown }: Pick<Message, 'kind' | 'name'
   return shown && kind !== null ? MESSAGE_TEXTS[kind](name) : ''
 }
 
-/** There is something for its Undo and Ctrl+Z to bring back, whether it still shows or not. */
-export function offersUndo({ kind }: Pick<Message, 'kind'>): boolean {
-  return kind !== null && kind !== 'name_taken'
+/** It names a task, which can have 120 letters, so it stops after two lines (D-179). Every other message shows whole. */
+export function namesTask({ kind }: Pick<Message, 'kind'>): boolean {
+  return kind === 'session_deleted'
 }
 
-/** What Undo brought back: a session, which is on Today, or a preset, which leaves you on the page you're on (D-177). */
+/** There is something for its Undo and Ctrl+Z to bring back, whether it still shows or not. */
+export function offersUndo({ kind }: Pick<Message, 'kind'>): boolean {
+  return kind !== null && !WITHOUT_UNDO.has(kind)
+}
+
+/** Its Undo brings back a finished session, which has to be saved first (D-179). */
+export function undoesDelete({ kind }: Pick<Message, 'kind'>): boolean {
+  return kind === 'session_deleted' || kind === 'undo_failed'
+}
+
+/** What Undo brought back: a stopped session, which is on Today's card, or a preset, which leaves you on the page you're on (D-177). */
 export type BroughtBack = 'session' | 'preset'
 
-/** Runs the message's own Undo on the store. Null when nothing came back. */
+/** Runs the message's own Undo on the timer, at once. Null when nothing came back. Not for a finished session (undoesDelete). */
 export function undoMessage({ kind }: Pick<Message, 'kind'>, store: Pick<TimerStore, 'undoStop' | 'undoDelete'>): BroughtBack | null {
   if (kind === 'stopped_early') {
     return store.undoStop() ? 'session' : null
@@ -145,11 +177,11 @@ export function messageStep(message: Message, event: MessageEvent): Message {
  * What a change of the timer store means for the message: Stop threw a
  * session away, a preset was deleted or can't have the name it was given, one
  * was added, or any other timer step. Null for a tick, which changes only
- * what the clock shows.
+ * what the clock shows, and for notes that only follow what is stored.
  */
 export function messageFromTimer(
-  before: Pick<TimerSnapshot, 'state' | 'undoableStops' | 'presetNews'>,
-  after: Pick<TimerSnapshot, 'state' | 'undoableStops' | 'presetNews'>,
+  before: Pick<TimerSnapshot, 'state' | 'undoableStops' | 'presetNews' | 'notesInStep'>,
+  after: Pick<TimerSnapshot, 'state' | 'undoableStops' | 'presetNews' | 'notesInStep'>,
   at: number,
 ): MessageEvent | null {
   if (after.undoableStops > before.undoableStops) {
@@ -158,10 +190,22 @@ export function messageFromTimer(
   if (after.presetNews !== null && after.presetNews !== before.presetNews) {
     return { type: 'say', kind: after.presetNews.kind, name: after.presetNews.name, at }
   }
-  if (after.state === before.state) {
+  if (after.state === before.state || after.notesInStep > before.notesInStep) {
     return null
   }
   return after.state.presets.length > before.state.presets.length ? { type: 'cleared' } : { type: 'changed' }
+}
+
+/**
+ * What a change in the finished rows means for the message (D-179): a session
+ * was deleted, something couldn't be saved, or a name or a note was changed,
+ * which is your next change.
+ */
+export function messageFromRows(before: Pick<RowEditsSnapshot, 'news' | 'changes'>, after: Pick<RowEditsSnapshot, 'news' | 'changes'>, at: number): MessageEvent | null {
+  if (after.news !== null && after.news.count !== before.news?.count) {
+    return { type: 'say', kind: after.news.kind, name: after.news.name, at }
+  }
+  return after.changes > before.changes ? { type: 'changed' } : null
 }
 
 /** What a change of the session log means for the message: a tag added, or changed in another way, in this tab. */

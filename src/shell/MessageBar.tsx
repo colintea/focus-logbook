@@ -1,6 +1,6 @@
 import type { FocusEvent } from 'react'
 import { useStatusRegion } from '../components/useStatusRegion.ts'
-import { type Message, type MessageEvent, messageText, offersUndo, UNDO_WORD } from './message.ts'
+import { type Message, type MessageEvent, messageText, namesTask, offersUndo, UNDO_WORD } from './message.ts'
 import './MessageBar.css'
 
 interface MessageBarProps {
@@ -44,7 +44,9 @@ export function MessageBar({ message, onEvent, onUndo }: MessageBarProps) {
           onFocus={() => onEvent({ type: 'hold', by: 'focus', at: performance.now() })}
           onBlur={onBlur}
         >
-          <span className="message-text" aria-hidden="true">{text}</span>
+          <span className={namesTask(message) ? 'message-text message-text-task' : 'message-text'} aria-hidden="true">
+            {text}
+          </span>
           {offersUndo(message) && (
             <button type="button" className="message-undo" onClick={onUndo}>
               {UNDO_WORD}

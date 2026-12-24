@@ -6,7 +6,7 @@ import { POMODORO_AND_DEEP_WORK } from '../testing/presets.ts'
 import { heard } from '../testing/statusRegion.ts'
 import { AZ_104, WRITING } from '../testing/tags.ts'
 import { createTimerStore } from '../timer/timerStore.ts'
-import { type Holder, type Message, MESSAGE_MS, type MessageEvent, messageFromTags, messageFromTimer, messageStep, messageText, NO_MESSAGE, offersUndo, timeLeft, undoMessage, UNDO_WORD } from './message.ts'
+import { type Holder, type Message, MESSAGE_MS, type MessageEvent, type MessageKind, messageFromRows, messageFromTags, messageFromTimer, messageStep, messageText, namesTask, NO_MESSAGE, offersUndo, timeLeft, undoesDelete, undoMessage, UNDO_WORD } from './message.ts'
 import { MessageBar } from './MessageBar.tsx'
 
 // The message at the bottom and its Undo (spec 3.8, handoff 4.11; D-149,
@@ -246,6 +246,20 @@ describe('what the timer and the tags say', () => {
     expect(canUndo(app.message())).toBe(true)
   })
 
+  it('notes that only follow what is stored, because another tab changed one, are no change of yours (slice R6b, M5)', () => {
+    const app = listening()
+    app.stopAfter(MINUTE)
+    app.events()
+    app.wait(MESSAGE_MS)
+    app.store.changeNotes((state) => ({ ...state, notes: [{ key: 'write', name: 'Write', text: 'From another tab', updatedAt: '2026-12-10T14:00:00.000Z', copiedTo: null }] }))
+    expect(app.store.getSnapshot().state.notes).toHaveLength(1)
+    expect(app.events()).toEqual([])
+    expect(canUndo(app.message())).toBe(true)
+    app.store.setNote('A letter of yours')
+    expect(app.events()).toEqual(['changed'])
+    expect(canUndo(app.message())).toBe(false)
+  })
+
   it.each([
     ['a letter in the name', (app: ReturnType<typeof listening>) => app.store.setTaskName('R')],
     ['a tag picked', (app: ReturnType<typeof listening>) => app.store.setTag(AZ_104.id)],
@@ -327,11 +341,90 @@ describe('what the timer and the tags say', () => {
   })
 })
 
+describe('what the finished rows say (D-179)', () => {
+  const rows = (changes: number, count = 0, kind: 'session_deleted' | 'undo_failed' | 'save_failed' = 'session_deleted', name = '') => ({ changes, news: count === 0 ? null : { count, kind, name } })
+  /** The message after these states of the rows, in turn, one a second. */
+  const heardFrom = (...states: ReturnType<typeof rows>[]): Message =>
+    states.slice(1).reduce((message, state, index) => {
+      const event = messageFromRows(states[index], state, index * 1_000)
+      return event === null ? message : messageStep(message, event)
+    }, NO_MESSAGE)
+
+  it('a deleted session is named, or "Focus" without a name, with Undo (M1)', () => {
+    for (const [name, words] of [['Reply to emails', 'Deleted Reply to emails.'], ['Focus', 'Deleted Focus.']]) {
+      const message = heardFrom(rows(0), rows(0, 1, 'session_deleted', name))
+      expect(messageText(message)).toBe(words)
+      expect(canUndo(message)).toBe(true)
+      expect(undoesDelete(message)).toBe(true)
+    }
+  })
+
+  it('an Undo that couldn’t be saved says so, and can be tried again, also after it has gone (M3)', () => {
+    const failed = heardFrom(rows(0), rows(0, 1, 'session_deleted', 'Write'), rows(0, 2, 'undo_failed'))
+    expect(messageText(failed)).toBe("Couldn't save that. Try again.")
+    for (const message of [failed, timeUp(failed, 60_000)]) {
+      expect(canUndo(message)).toBe(true)
+      expect(undoesDelete(message)).toBe(true)
+    }
+    // The same words again are read out again.
+    expect(heardFrom(rows(0), rows(0, 1, 'undo_failed'), rows(0, 2, 'undo_failed')).count).toBe(2)
+  })
+
+  it('any other change that couldn’t be saved says the same, with nothing to undo: not an older delete either (M4)', () => {
+    const failed = heardFrom(rows(0), rows(0, 1, 'session_deleted', 'Write'), rows(1, 1, 'session_deleted', 'Write'), rows(1, 2, 'save_failed'))
+    expect(messageText(failed)).toBe("Couldn't save that. Try again.")
+    for (const message of [failed, timeUp(failed, 60_000)]) {
+      expect(canUndo(message)).toBe(false)
+      expect(undoesDelete(message)).toBe(false)
+    }
+  })
+
+  it('a rename or a letter in a note is your next change: a delete can’t be undone once its message has gone (M5)', () => {
+    const shown = heardFrom(rows(0), rows(0, 1, 'session_deleted', 'Write'), rows(1, 1, 'session_deleted', 'Write'))
+    expect(canUndo(shown)).toBe(true)
+    expect(canUndo(timeUp(shown, 60_000))).toBe(false)
+    const gone = timeUp(heardFrom(rows(0), rows(0, 1, 'session_deleted', 'Write')), 60_000)
+    expect(canUndo(gone)).toBe(true)
+    expect(canUndo(messageStep(gone, { type: 'changed' }))).toBe(false)
+  })
+
+  it('nothing else is: a field typed in, or a row held, changes nothing', () => {
+    expect(messageFromRows(rows(1, 1), rows(1, 1), 0)).toBeNull()
+  })
+
+  it('the timer’s own Undo never brings back a session that was deleted', () => {
+    const store = { undoStop: () => true, undoDelete: () => true }
+    expect(undoMessage({ kind: 'session_deleted' }, store)).toBeNull()
+    expect(undoMessage({ kind: 'undo_failed' }, store)).toBeNull()
+    expect(undoMessage({ kind: 'save_failed' }, store)).toBeNull()
+  })
+})
+
 describe('where it sits', () => {
   it('moves right of the sidebar at the width where the sidebar shows, and is 24 px from the bottom', () => {
     const css = readFileSync(new URL('MessageBar.css', import.meta.url), 'utf8')
     expect(css).toMatch(/@media \(width >= 796px\) \{\s*\.message \{\s*left: calc\(50% \+ 118px\);/)
     expect(css).toMatch(/bottom: 24px;/)
+  })
+
+  it('is as wide as its words only in a narrow window, and never less than 16 px from an edge (D-179)', () => {
+    const css = readFileSync(new URL('MessageBar.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/max-width: calc\(100% - 32px\);/)
+    expect(css.split('max-content')).toHaveLength(2)
+    expect(css).toMatch(/@media \(width < 796px\) \{\s*\.message \{\s*width: max-content;\s*\}\s*\}/)
+  })
+
+  it('stops after two lines only with a task’s name in it; every other message shows whole (D-179)', () => {
+    const css = readFileSync(new URL('MessageBar.css', import.meta.url), 'utf8')
+    expect(css.split('-webkit-line-clamp')).toHaveLength(2)
+    expect(css).toMatch(/\.message-text-task \{[^}]*-webkit-line-clamp: 2;[^}]*overflow: hidden;/)
+    expect(css.match(/\.message-text \{[^}]*\}/)?.[0]).not.toContain('overflow: hidden')
+    const kinds: Readonly<Record<MessageKind, boolean>> = { session_deleted: true, stopped_early: false, preset_deleted: false, name_taken: false, undo_failed: false, save_failed: false }
+    for (const [kind, isCut] of Object.entries(kinds) as [MessageKind, boolean][]) {
+      const message = after({ type: 'say', kind, name: 'W'.repeat(24), at: 0 })
+      expect(namesTask(message), kind).toBe(isCut)
+      expect(renderToStaticMarkup(createElement(MessageBar, { message, onEvent: () => undefined, onUndo: () => undefined })).includes('message-text-task'), kind).toBe(isCut)
+    }
   })
 
   it('its status line is always in the page, just before the message and its Undo, and fixed, so it makes no page taller', () => {
@@ -343,6 +436,11 @@ describe('where it sits', () => {
     // One with nothing to undo has no button.
     const taken = after({ type: 'say', kind: 'name_taken', name: 'Short', at: 0 })
     expect(bar(taken)).toBe(`${line(messageText(taken))}<div class="message"><span class="message-text" aria-hidden="true">You already have a preset called Short.</span></div>`)
+    // A name is shown as it was typed, and heard whole however short the message is cut (G1).
+    const name = `<b>${'W'.repeat(100)}</b>`
+    const long = bar(after({ type: 'say', kind: 'session_deleted', name, at: 0 }))
+    expect(long.split(`Deleted &lt;b&gt;${'W'.repeat(100)}&lt;/b&gt;.`)).toHaveLength(3)
+    expect(long).toContain(UNDO_WORD)
     // Both classes, so it wins over the position of .visually-hidden, whichever stylesheet comes first.
     const css = readFileSync(new URL('MessageBar.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.message-status\.visually-hidden \{\s*position: fixed;\s*\}/)

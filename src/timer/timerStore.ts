@@ -27,6 +27,7 @@
  */
 
 import { type RunEnd, whenEnded } from './alerts.ts'
+import type { NamedSession } from './cardNote.ts'
 import { announcement, type TimerAction } from './display.ts'
 import { type Preset, type PresetDraft, pomodoroPreset } from './presets.ts'
 import { type CheckedSavedTimer, NOTHING_STORED, restoreTimer, type RestoredTimer, type StoredForNotes } from './savedTimer.ts'
@@ -62,6 +63,7 @@ import {
   type StoppedFocus,
   stoppedFocus,
   switchPreset,
+  type TaskAgain,
   TIMER_ERRORS,
   type TimerContext,
   type TimerState,
@@ -70,6 +72,7 @@ import {
   undoStop,
   viewTimer,
   withStoredPresets,
+  workOnAgain,
 } from './timer.ts'
 
 /** What the message at the bottom says about a preset (handoff 4.3, 4.11). */
@@ -127,6 +130,12 @@ export interface TimerSnapshot {
   readonly presetNews: PresetNews | null
   /** The cursor is in the note on the card (holdNote). */
   readonly inNote: boolean
+  /**
+   * How many times the notes here were brought in step with the stored ones
+   * (changeNotes): after a save, say, or a change in another tab. That is no
+   * change of yours, so it doesn't end an older Undo (D-152).
+   */
+  readonly notesInStep: number
 }
 
 export interface TimerStore {
@@ -227,6 +236,15 @@ export interface TimerStore {
    */
   readonly finishName: (earlier: EarlierTasks, lookUpTag?: boolean) => void
   /**
+   * Work on this again (D-179): a finished session's task and its own tag come
+   * onto the card, with the task's note, and the note that was there stays
+   * where it was (workOnAgain, timer.ts). `sessions` are all that are known. A
+   * timer step; another tag than before is read out, like a pick. Returns
+   * false, with nothing changed, while a session is under way, and in a tab
+   * that doesn't run the timer.
+   */
+  readonly workOnAgain: (task: TaskAgain, sessions: readonly NamedSession[]) => boolean
+  /**
    * What the note on the card says now, as it is typed (D-147, D-178), in any
    * mode and status: a timer step at each letter. It takes at most 5,000
    * characters, and a full one keeps its end (takeNote).
@@ -326,6 +344,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     undoableStops: 0,
     presetNews: null,
     inNote: false,
+    notesInStep: 0,
   }
   const listeners = new Set<() => void>()
   /** The tags in use as of the last setTagsInUse, or null while they can't be read (or haven't been yet). */
@@ -422,14 +441,20 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       undoableStops: discarded === null ? snapshot.undoableStops : snapshot.undoableStops + 1,
       presetNews: gone === null ? snapshot.presetNews : news('preset_deleted', gone.preset.name),
       inNote: snapshot.inNote,
+      notesInStep: snapshot.notesInStep,
     })
     return step.error
   }
 
-  /** Reads out a tag that came back with a name, like a pick (D-107, D-147). */
+  /** Reads out the tag that is on the card now, or that there is none, like a pick (D-107). */
+  function sayTag(name: string | null): void {
+    publish({ ...snapshot, announcement: chosenAnnouncement(name), announcementCount: snapshot.announcementCount + 1 })
+  }
+
+  /** The same for a tag that came back with a name (D-147), if one did. */
   function sayChosen(tag: Tag | null): void {
     if (tag !== null) {
-      publish({ ...snapshot, announcement: chosenAnnouncement(tag.name), announcementCount: snapshot.announcementCount + 1 })
+      sayTag(tag.name)
     }
   }
 
@@ -546,6 +571,16 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       })
       sayChosen(tag)
     },
+    workOnAgain: (task, sessions) => {
+      const before = snapshot.state.tagId
+      const refusal = apply((state, context) => workOnAgain(state, task, sessions, tags, context))
+      const { tagId } = snapshot.state
+      const tag = tagInUse(tags ?? [], tagId)
+      if (refusal === null && tagId !== before && (tagId === null || tag !== undefined)) {
+        sayTag(tag?.name ?? null)
+      }
+      return refusal === null
+    },
     setNote: (typed) => {
       apply((state, context) => setNote(state, typed, context))
     },
@@ -558,7 +593,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     },
     changeNotes: (change) => {
       if (snapshot.loaded) {
-        publish({ ...snapshot, state: change(snapshot.state) })
+        publish({ ...snapshot, state: change(snapshot.state), notesInStep: snapshot.notesInStep + 1 })
       }
     },
     setTagsInUse: (next) => {
@@ -602,6 +637,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
         undoableStops: snapshot.undoableStops,
         presetNews: snapshot.presetNews,
         inNote: snapshot.inNote,
+        notesInStep: snapshot.notesInStep,
       })
       return restored.changed
     },

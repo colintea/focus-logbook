@@ -17,7 +17,7 @@
  * end, so it is never lost.
  */
 
-import { copyForSession, type NotesOnCard, noteOfCard, withCopyIn, writeNote } from './cardNote.ts'
+import { copyForSession, type NamedSession, type NotesOnCard, noteOfCard, putTaskOnCard, withCopyIn, writeNote } from './cardNote.ts'
 import {
   afterBreak,
   addCountedSession,
@@ -60,7 +60,7 @@ import {
   PRESET_WORDS,
   sameLengths,
 } from './presets.ts'
-import { endFocusSession, type FocusEnd } from './session.ts'
+import { endFocusSession, type FocusEnd, type SessionRecord } from './session.ts'
 import { type Tag, TAG_WORDS, tagInUse } from './tags.ts'
 import {
   type BreakMode,
@@ -190,6 +190,8 @@ export const TIMER_ERRORS = {
   skipOnFocus: 'Skip break works only during a break.',
   lengthLocked: 'The length can only be changed before the timer starts.',
   tagOnBreak: 'Breaks have no tag.',
+  /** Work on this again, which isn't offered then (D-172). */
+  sessionUnderWay: 'Another task can only be picked up again once this session has ended.',
   unknownTimeZone: 'The device time zone is not a known IANA time zone.',
   /** The timer runs in another tab, or hasn't been read yet (D-81, D-88). */
   notLoaded: "This tab isn't running the timer.",
@@ -644,6 +646,25 @@ export function bringBackTag(state: TimerState, tagId: string, tags: readonly Ta
   return tagId === caughtUp.state.tagId || tagInUse(tags, tagId) === undefined
     ? caughtUp
     : { ...caughtUp, state: { ...caughtUp.state, tagId } }
+}
+
+/** A finished session's task, to be worked on again. */
+export type TaskAgain = Pick<SessionRecord, 'taskName' | 'tagId'>
+
+/**
+ * Work on this again (spec 3.5; D-172, D-179): the task and that session's own
+ * tag come onto the card, with the note the task has. A tag that isn't one of
+ * `tags` in use, or none, leaves the card without one; while they can't be read
+ * (null) it is taken as it is, like the one on the card. Before a session and
+ * on a break, but never during a session. `sessions` as in putTaskOnCard.
+ */
+export function workOnAgain(state: TimerState, { taskName, tagId }: TaskAgain, sessions: readonly NamedSession[], tags: readonly Tag[] | null, context: TimerContext): Step {
+  const caughtUp = advanceTimer(state, context)
+  if (caughtUp.state.timer.mode === 'focus' && runUnderWay(caughtUp.state)) {
+    return { ...caughtUp, error: TIMER_ERRORS.sessionUnderWay }
+  }
+  const next = putTaskOnCard(caughtUp.state, keptTaskName(taskName), sessions, nowOf(context))
+  return { ...caughtUp, state: { ...next, tagId: tags === null || tagInUse(tags, tagId) !== undefined ? tagId : null } }
 }
 
 /**

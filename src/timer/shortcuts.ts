@@ -18,7 +18,7 @@ import type { TimerView } from './timer.ts'
  * What a shortcut does: a timer screen event, T opening the tag picker
  * (D-101), or closing it while it is only one line (D-176), E opening or
  * closing the presets, N opening or closing the notes (D-178), or Esc closing
- * one of the two (D-150).
+ * the open row in a list of sessions (D-179) or one of the two (D-150).
  */
 export type ShortcutEvent =
   | ScreenEvent
@@ -28,6 +28,7 @@ export type ShortcutEvent =
   | { readonly type: 'close_presets' }
   | { readonly type: 'toggle_notes' }
   | { readonly type: 'close_notes' }
+  | { readonly type: 'close_row' }
 
 /**
  * What has keyboard focus, as far as shortcuts care: a field that takes
@@ -105,6 +106,8 @@ export interface ShortcutContext {
    * pop-out: N does nothing there.
    */
   readonly notesOpen?: boolean
+  /** A finished session's row is open (D-179). Esc in its fields is handled by the fields. */
+  readonly rowOpen?: boolean
   /**
    * The tag picker is open (D-101). Its own keys (Up, Down, Enter, Esc, Tab)
    * are handled by the picker. 'one_line' while the tags can't be read: with
@@ -135,6 +138,15 @@ export interface ShortcutResult {
 const IGNORED: ShortcutResult = Object.freeze({ event: null, preventDefault: false })
 
 /**
+ * Esc that closes the open row (D-179): not in a field, which it leaves first.
+ * In a tab without the timer this is the only key there is, so the page asks
+ * for it alone.
+ */
+export function closesRow(press: KeyPress, { target, rowOpen = false }: Pick<ShortcutContext, 'target' | 'rowOpen'>): boolean {
+  return press.key === 'Escape' && rowOpen && target !== 'field' && !press.repeat && !press.ctrlKey && !press.metaKey && !press.altKey
+}
+
+/**
  * What a key press does on the Timer page (D-75). Ignored while typing in a
  * field, with Ctrl, Cmd or Alt held (browser shortcuts keep working), on key
  * auto-repeat, while the tag picker is open (D-101), all but T while it is
@@ -144,8 +156,8 @@ const IGNORED: ShortcutResult = Object.freeze({ event: null, preventDefault: fal
  * on offer (D-150).
  *
  * Esc closes one thing at a time (handoff 4.10): the field you are in and an
- * open list or box have their own, so it closes the presets or the notes only
- * after those.
+ * open list or box have their own, so it closes the open row only after those,
+ * and the presets or the notes after that.
  *
  * Space on a focused button is left to the browser, which presses that
  * button: Space never acts twice. Space on a greyed-out control (aria-disabled)
@@ -179,6 +191,9 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
   }
   if (context.promptOpen) {
     return press.key === 'Escape' ? { event: { type: 'keep_going' }, preventDefault: true } : ignored
+  }
+  if (closesRow(press, context)) {
+    return { event: { type: 'close_row' }, preventDefault: true }
   }
   if (press.key === 'Escape' && context.presetsOpen && !press.repeat) {
     return { event: { type: 'close_presets' }, preventDefault: true }

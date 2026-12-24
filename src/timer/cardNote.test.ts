@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ONLY_POMODORO } from '../testing/presets.ts'
 import { sessionOn, type SessionOptions } from '../testing/sessions.ts'
 import { AZ_104, READING_DELETED, tagRecord } from '../testing/tags.ts'
-import { hasNote, noteOnCard, notesWithWaiting, withNotesAround } from './cardNote.ts'
+import { hasNote, noteOnCard, notesWithWaiting, putTaskOnCard, withNotesAround, withRowNote } from './cardNote.ts'
 import { type LivingNote, livingNote } from './notes.ts'
 import type { SessionRecord } from './session.ts'
 import type { Tag } from './tags.ts'
@@ -528,5 +528,88 @@ describe('the limit, on the store', () => {
     expect(page.note()).toBe('📚'.repeat(5000))
     page.write('a'.repeat(6000))
     expect(page.note()).toBe('a'.repeat(5000))
+  })
+})
+
+describe('Work on this again (W1, W2, D-179)', () => {
+  const at = (taskName: string, options: SessionOptions = {}): SessionRecord => sessionOn('2026-12-07', { taskName, ...options })
+
+  it.each([
+    ['a task with finished sessions', 'Plan', [at('Plan')]],
+    ['a name with none', 'Plan', []],
+    ['no name', '', []],
+  ])('the note of %s stays where it was', (_whose, name, others) => {
+    const write = at('Write', { note: 'Slides', tagId: AZ_104.id })
+    const page = card({ sessions: [write, ...others], notes: [livingNote('Write', 'Slides', T0, write.id)] })
+    page.enter(name)
+    page.write('Rooms')
+    page.leave()
+    expect(page.store.workOnAgain(write, page.earlier().sessions ?? [])).toBe(true)
+    expect(page.state()).toMatchObject({ taskName: 'Write', noteName: 'Write', tagId: AZ_104.id, waiting: null })
+    expect(page.note()).toBe('Slides')
+    expect(page.noteOf(name)).toBe('Rooms')
+  })
+
+  it('that session’s own tag comes, not the task’s last one; none, and a deleted one, take the card’s away', () => {
+    const [first, last] = [at('Write', { tagId: AZ_104.id }), sessionOn('2026-12-08', { taskName: 'Write', tagId: READING.id })]
+    const page = card({ sessions: [first, last] })
+    const heard = () => page.store.getSnapshot().announcement
+    page.store.workOnAgain(first, [first, last])
+    expect(page.state().tagId).toBe(AZ_104.id)
+    expect(heard()).toBe('AZ-104 study chosen')
+    page.store.workOnAgain({ ...last, tagId: READING_DELETED.id }, [first, last])
+    expect(page.state().tagId).toBeNull()
+    expect(heard()).toBe('No tag chosen')
+    page.store.workOnAgain(last, [first, last])
+    page.store.workOnAgain({ ...last, tagId: null }, [first, last])
+    expect(page.state().tagId).toBeNull()
+  })
+
+  it('is refused while a session runs or is paused, and works on a break (W3)', () => {
+    const write = at('Write', { tagId: AZ_104.id })
+    const page = card({ sessions: [write] })
+    page.enter('Plan')
+    page.press('start')
+    const running = page.state()
+    expect(page.store.workOnAgain(write, [write])).toBe(false)
+    page.press('pause')
+    expect(page.store.workOnAgain(write, [write])).toBe(false)
+    expect(page.state()).toMatchObject({ taskName: running.taskName, tagId: running.tagId })
+    page.press('resume')
+    page.passes(25)
+    page.press('start')
+    expect(page.store.workOnAgain(write, [write])).toBe(true)
+    expect(page.state()).toMatchObject({ taskName: 'Write', tagId: AZ_104.id, timer: { mode: 'short_break', countdown: { status: 'running' } } })
+  })
+
+  it('what was written while a name waited is that name’s, and the task starts with its newest session’s note', () => {
+    const page = card({ sessions: null, notes: [livingNote('Plan', 'Rooms', T0)] })
+    page.enter('Plan')
+    page.enter('Read')
+    page.write(`${page.note()}Pages`)
+    const write = at('Write', { note: 'Slides' })
+    const state = putTaskOnCard(page.state(), 'Write', [write], T0)
+    expect(state).toMatchObject({ taskName: 'Write', noteName: 'Write', waiting: null })
+    expect(noteOnCard(state)).toBe('Slides')
+    expect(state.notes.find(({ key }) => key === 'read')?.text).toContain('Pages')
+  })
+})
+
+describe('what is written in the row of the session that ended, while its name waits (T1, D-179)', () => {
+  const ended = sessionOn('2026-12-08', { taskName: 'Write', note: 'Slides' })
+  const waiting = { name: 'Write', text: 'Rooms\n\nSlides', from: 'Rooms', notesUnread: false, tagPicked: false, copiedTo: ended.id }
+
+  it('is on the card too, next to what the old task’s note says', () => {
+    expect(withRowNote({ waiting }, { ...ended, note: 'Slides done' }, 'Slides').waiting?.text).toBe('Rooms\n\nSlides done')
+  })
+
+  it.each([
+    ['no name waits', null],
+    ['another one does', { ...waiting, name: 'Read' }],
+    ['what is on the card isn’t that session’s', { ...waiting, copiedTo: null }],
+    ['it isn’t known what the note said before', { ...waiting, from: null }],
+  ])('nothing changes there when %s', (_when, state) => {
+    const before = { waiting: state }
+    expect(withRowNote(before, { ...ended, note: 'Slides done' }, 'Slides')).toBe(before)
   })
 })

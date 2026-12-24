@@ -1,0 +1,46 @@
+/*
+ * A note's field (handoff 4.4, 4.5; D-178), under the card and in a finished
+ * row. Each sets its own --note-padding and --note-height (its least).
+ */
+
+/* The field over a hidden copy of its text, which is as high as the text is. The space keeps an empty last line. */
+.notes-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.notes-text::after {
+  content: attr(data-text) ' ';
+  visibility: hidden;
+}
+
+.notes-text::after,
+.notes-text > textarea {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--note-height);
+  margin: 0;
+  padding: var(--note-padding);
+  line-height: 1.55;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+/* The cursor alone shows that you're in it, as in the task's name (handoff 4.2). */
+.notes-text > textarea {
+  display: block;
+  overflow: hidden;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.55;
+  resize: none;
+}
+
+.notes-text > textarea::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 1;
+}
