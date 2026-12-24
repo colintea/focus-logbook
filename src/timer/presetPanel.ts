@@ -201,6 +201,8 @@ export type PanelEvent =
   | { readonly type: 'close' }
   /** Another page opens, or the card leaves this one. No field that goes with it fires a blur. */
   | { readonly type: 'leave_page' }
+  /** The notes slide out: the two are never open together (D-178). */
+  | { readonly type: 'notes_opened' }
   | { readonly type: 'pick'; readonly presetId: string }
   | { readonly type: 'add' }
   | { readonly type: 'delete' }
@@ -337,6 +339,7 @@ export function panelStep(previous: PanelState, event: PanelEvent, { state, unre
       return step({ ...closed, open: true }, [...finish, ...(said === '' ? [] : [{ type: 'say', text: said } as const])])
     }
     case 'leave_page':
+    case 'notes_opened':
       return step(PANEL_CLOSED, [...finish, { type: 'drop_untouched' }])
     case 'once_leave':
       return once === null ? step(panel) : step({ ...panel, once: null }, finishedOnce(once, state))

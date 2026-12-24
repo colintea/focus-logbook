@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { nameLength } from './names.ts'
-import { takeNote, takeTaskName } from './typedText.ts'
+import { partThatFits, takeNote, takeTaskName } from './typedText.ts'
 import { NOTE_MAX_CHARACTERS, STORED_NOTE_MAX_CHARACTERS, TASK_NAME_MAX_CHARACTERS } from './validation.ts'
 
 // Spec 3.7 and 14 (D-178): what a full note or task name takes. The numbers
@@ -88,5 +88,39 @@ describe('the task name (T4)', () => {
     const full = `  ${'a'.repeat(120)}`
     expect(takeTaskName('', full).text).toBe(full)
     expect(takeTaskName(full, `${full}b`, 123).text).toBe(full)
+  })
+})
+
+describe('what a field puts in instead of what was typed or pasted (T1, T3, T4)', () => {
+  const full = 'a'.repeat(4990)
+
+  it('nothing instead while all of it fits', () => {
+    expect(partThatFits('Slides', 6, 6, '!', takeNote)).toBeNull()
+    expect(partThatFits(full, 10, 20, 'b'.repeat(20), takeNote)).toBeNull()
+  })
+
+  it('a paste as far as it fits, in place of what is selected, and nothing in a full note', () => {
+    expect(partThatFits(full, 10, 10, 'b'.repeat(6000), takeNote)).toBe('b'.repeat(10))
+    expect(partThatFits(full, 10, 15, 'b'.repeat(6000), takeNote)).toBe('b'.repeat(15))
+    expect(partThatFits('a'.repeat(5000), 10, 10, 'b', takeNote)).toBe('')
+    expect(partThatFits('a'.repeat(5000), 10, 11, 'b', takeNote)).toBeNull()
+  })
+
+  it('also when it begins or ends like the text around it, and never half an emoji', () => {
+    expect(partThatFits(full, 10, 10, 'a'.repeat(6000), takeNote)).toBe('a'.repeat(10))
+    expect(partThatFits('a'.repeat(4999), 4999, 4999, '📚📚', takeNote)).toBe('📚')
+    expect(partThatFits('a'.repeat(5000), 5000, 5000, '📚', takeNote)).toBe('')
+  })
+
+  it('in a note over 5,000, only what doesn’t make it longer', () => {
+    const over = 'a'.repeat(6000)
+    expect(partThatFits(over, 10, 10, 'b', takeNote)).toBe('')
+    expect(partThatFits(over, 10, 12, 'b', takeNote)).toBeNull()
+  })
+
+  it('the name takes one line, and a full one nothing: its end stays', () => {
+    const name = `${'n'.repeat(115)}WXYZ!`
+    expect(partThatFits(name, 5, 5, 'a', takeTaskName)).toBe('')
+    expect(partThatFits('Write', 5, 5, ' the\ncopy', takeTaskName)).toBe(' the copy')
   })
 })

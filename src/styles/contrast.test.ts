@@ -104,6 +104,8 @@ const TEXT_CHECKS: readonly Check[] = [
   ...withHover(['accent', 'break'], ['bg', 'surface']),
   // The plus in the presets' panel (handoff 4.3).
   ...withHover(['accent'], ['paper']),
+  // The notes (D-178) are among the pairs above: the note and its hint are `text` and `text-secondary` on `paper`, the
+  // Notes button `text-secondary` on `surface`, and its icon `accent` there, both with the hover color over it too.
   ...(
     [
       ['accent', 'accent-tint'],

@@ -1,4 +1,4 @@
-import { type ChangeEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
+import { type ChangeEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
 import { focusIsLost, pageTitleElement } from '../components/focus.ts'
 import { TodayIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
@@ -12,7 +12,9 @@ import { type FinishedFrom, type FinishedList as FinishedListView, finishedList,
 import { headerTotal } from '../stats/today.ts'
 import { timerPagePhase } from '../storage/sessionLog.ts'
 import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
+import { hasNote } from '../timer/cardNote.ts'
 import { type DotState, dotStates, formatClock, lengthName, modeName, progressLabel, sessionLabel, timerControls, upNext } from '../timer/display.ts'
+import { type NotesEvent, notesButton, notesStep, paperShows } from '../timer/notesPaper.ts'
 import {
   currentPanel,
   PANEL_CLOSED,
@@ -55,9 +57,11 @@ import {
 } from '../timer/timerScreen.ts'
 import { takeTaskName } from '../timer/typedText.ts'
 import { useTimer } from '../timer/useTimer.ts'
+import { keepToLimit } from './fieldTyping.ts'
 import { FinishedList } from './FinishedList.tsx'
 import { JUST_ONCE_ID, JustOnce } from './JustOnce.tsx'
 import { MessageCard } from './MessageCard.tsx'
+import { NotesButton, NotesPaper } from './NotesPaper.tsx'
 import { PresetButton, PresetPanel } from './PresetPanel.tsx'
 import { TagPicker, type TagPickerHandle } from './TagPicker.tsx'
 import './TimerPage.css'
@@ -80,11 +84,17 @@ function presetControlWithFocus(): Element | null {
   return document.activeElement?.closest('[data-preset-control]') ?? null
 }
 
+/** Whether the notes are open, kept above the page: they stay open while you visit another one (D-178). */
+interface NotesOpen {
+  readonly open: boolean
+  readonly set: (open: boolean) => void
+}
+
 /**
- * The card with the session on it, and the presets under it (handoff 4.2,
- * 4.3). Display only (D-69): every rule and every word shown comes from
- * src/timer. The task name's field follows taskName.ts, the presets and "Just
- * this once" presetPanel.ts, the timer's buttons and where focus goes after a
+ * The card with the session on it, and the presets and the notes under it
+ * (handoff 4.2 to 4.4). Display only (D-69): every rule and every word shown
+ * comes from src/timer. The task name's field follows taskName.ts, the presets
+ * and "Just this once" presetPanel.ts, the notes notesPaper.ts, the timer's buttons and where focus goes after a
  * step timerScreen.ts, the tag pill and the tag picker tagPicker.ts, and the
  * shortcuts shortcuts.ts; this component renders their state, runs the timer
  * commands they return, creates a tag through the session log, and moves
@@ -107,7 +117,7 @@ function presetControlWithFocus(): Element | null {
  * while another page is open. What a start or a pick in it closes here follows
  * from the timer (currentPanel).
  */
-function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<boolean> }) {
+function TimerScreen({ focusOnShowRef, notes }: { readonly focusOnShowRef: RefObject<boolean>; readonly notes: NotesOpen }) {
   const { snapshot, store } = useTimer()
   const { state, view } = snapshot
 
@@ -126,6 +136,13 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
   const presetNameField = useRef<HTMLInputElement>(null)
   const onceField = useRef<HTMLInputElement>(null)
   const pendingPanelFocus = useRef<Exclude<PanelFocus, 'preset_name_from_panel'> | null>(null)
+  const notesButtonElement = useRef<HTMLButtonElement>(null)
+  const noteField = useRef<HTMLTextAreaElement>(null)
+  // Whether the notes are open, for a key that comes before React re-renders.
+  const latestNotesOpen = useRef(notes.open)
+  const pendingNotesFocus = useRef<'note' | 'button' | null>(null)
+  // The N that opened the notes is still held down: its repeats aren't typed into the note.
+  const openedByHeldKey = useRef(false)
   // Focus moves after a render. A name put back where it was changes nothing else, so this asks for one.
   const [, renderForFocus] = useReducer((count: number) => count + 1, 0)
   // The timer changed with focus on a part of the presets: if that part goes, focus goes to the main button.
@@ -201,6 +218,31 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
     runCommand(() => runScreenCommand(store, result.command))
   }
 
+  /**
+   * Runs a press on the Notes button, its key, or Esc (handoff 4.4, D-178):
+   * whether the notes are open next, and where focus goes after the render.
+   * Opening them closes the presets, and the other way round.
+   */
+  function dispatchNotes(event: NotesEvent): void {
+    const result = notesStep(latestNotesOpen.current, event)
+    if (result.open && !latestNotesOpen.current) {
+      dispatchPanel({ type: 'notes_opened' })
+    }
+    if (result.open !== latestNotesOpen.current) {
+      latestNotesOpen.current = result.open
+      notes.set(result.open)
+    }
+    if (result.focus === 'primary') {
+      pendingFocus.current = 'primary'
+    } else if (result.focus !== 'preset_name_from_note') {
+      pendingNotesFocus.current = result.focus
+    } else if (document.activeElement === noteField.current) {
+      // Safari doesn't give a button focus when it is pressed, and the note can't keep it.
+      pendingPanelFocus.current = 'preset_name'
+    }
+    renderForFocus()
+  }
+
   /** The timer and the presets as the panel sees them right now. */
   function panelContextNow(): PanelContext {
     return { state: store.getSnapshot().state, unread: storageSnapshot().presetsUnread }
@@ -225,6 +267,9 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
     store.tick()
     const result = panelStep(latestPanel.current, event, panelContextNow())
     setPanel(result.panel)
+    if (result.panel.open && latestNotesOpen.current) {
+      dispatchNotes({ type: 'presets_opened' })
+    }
     if (result.focus !== 'preset_name_from_panel') {
       pendingPanelFocus.current = result.focus ?? pendingPanelFocus.current
     } else if (presetControlWithFocus() !== null) {
@@ -274,11 +319,21 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
     runNameStep(store, result, earlierTasks())
   }
 
+  // A full name takes no more, and keeps its end (D-178): asked before the browser changes the field.
+  const attachNameField = useCallback((field: HTMLInputElement) => {
+    nameField.current = field
+    const stop = keepToLimit(field, takeTaskName)
+    return () => {
+      nameField.current = null
+      stop()
+    }
+  }, [])
+
   function onNameChange({ target }: ChangeEvent<HTMLInputElement>): void {
     const before = latestNameEdit.current?.text ?? store.getSnapshot().state.taskName
     const { text, caret } = takeTaskName(before, target.value, target.selectionStart ?? undefined)
     if (text !== target.value) {
-      // Full (or a line break became a space): put it in the field here, so the cursor keeps its place and the name its end (D-178).
+      // Where the field couldn't ask before, a word that was composed, say: cut to its length here, with the cursor where it was.
       target.value = text
       target.setSelectionRange(caret, caret)
     }
@@ -426,6 +481,16 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
     if (panelTarget !== null) {
       movePanelFocus(panelTarget)
     }
+    const notesTarget = pendingNotesFocus.current
+    pendingNotesFocus.current = null
+    if (notesTarget === 'button') {
+      notesButtonElement.current?.focus()
+    } else if (notesTarget === 'note' && noteField.current !== null) {
+      // The cursor goes to the end of the text, every time (D-178). The page stays where it is, as in the prototype.
+      const { length } = noteField.current.value
+      noteField.current.focus({ preventScroll: true })
+      noteField.current.setSelectionRange(length, length)
+    }
     const tagTarget = pendingTagFocus.current
     pendingTagFocus.current = null
     if (tagTarget !== null) {
@@ -435,6 +500,11 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
 
   // Shortcuts work while the timer is shown on this page, and only then (D-75, D-81).
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (openedByHeldKey.current && event.repeat) {
+      event.preventDefault()
+      return
+    }
+    openedByHeldKey.current = false
     const { state: stateNow, view: now } = store.getSnapshot()
     const result = shortcutFor(event, {
       // Whether a minus or plus is greyed out is read from the element (D-177).
@@ -442,6 +512,7 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
       // Only the pop-out asks before it discards (D-149).
       promptOpen: false,
       presetsOpen: currentPanel(latestPanel.current, stateNow).open,
+      notesOpen: latestNotesOpen.current,
       tagPickerOpen: currentTagPicker(latestTagPicker.current, tagContextNow()) === null ? false : latestTags.current === null ? 'one_line' : true,
       // As the session log has it now: another tab's change applies at once, with no reload (D-114, D-115).
       shortcutsOn: settingsInEffect(storageSnapshot()).keyboardShortcuts,
@@ -459,6 +530,11 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
       dispatchPanel({ type: 'toggle', by: 'key' })
     } else if (result.event?.type === 'close_presets') {
       dispatchPanel({ type: 'close' })
+    } else if (result.event?.type === 'toggle_notes') {
+      dispatchNotes({ type: 'toggle', by: 'key' })
+      openedByHeldKey.current = latestNotesOpen.current
+    } else if (result.event?.type === 'close_notes') {
+      dispatchNotes({ type: 'close' })
     } else if (result.event !== null) {
       dispatch(result.event)
     }
@@ -470,6 +546,7 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
 
   const { once } = panel
   const { keyboardShortcuts } = settingsInEffect(storage)
+  const written = hasNote(state)
   const time = formatClock(view.remainingSeconds)
 
   let timeElement: ReactNode
@@ -517,7 +594,7 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
               // It isn't a timer control (data-timer-control): a step never takes focus from it (D-77).
               <input
                 key="name"
-                ref={nameField}
+                ref={attachNameField}
                 className="card-name"
                 type="text"
                 aria-label={TASK_NAME_WORDS.hint}
@@ -586,10 +663,19 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
             </div>
             <p className="card-sessions-label">{sessionLabel(view)}</p>
           </div>
-          <div className="card-buttons" data-timer-control="">
+          {/* The two at the right are the timer's own controls (data-timer-control, D-77). Notes isn't. */}
+          <div className="card-buttons">
+            <NotesButton
+              key="notes"
+              ref={notesButtonElement}
+              view={notesButton({ open: notes.open, written, shortcutsOn: keyboardShortcuts })}
+              open={notes.open}
+              written={written}
+              onPress={() => dispatchNotes({ type: 'toggle', by: 'press' })}
+            />
             {/* Only while there is something to stop or skip. Before the main button, which so keeps its place and its element. */}
             {secondary.enabled && (
-              <button key="secondary" type="button" className="card-button card-secondary" onClick={() => dispatch({ type: 'act', action: secondary.action })}>
+              <button key="secondary" type="button" className="card-button card-secondary" data-timer-control="" onClick={() => dispatch({ type: 'act', action: secondary.action })}>
                 {secondary.label}
               </button>
             )}
@@ -599,6 +685,7 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
               ref={primaryButton}
               type="button"
               className="card-button card-primary"
+              data-timer-control=""
               data-timer-primary=""
               onKeyDown={(event) => {
                 // An Enter still held down from the name's field, or from starting, presses nothing (D-174).
@@ -620,6 +707,7 @@ function TimerScreen({ focusOnShowRef }: { readonly focusOnShowRef: RefObject<bo
         nameField={presetNameField}
         onEvent={dispatchPanel}
       />
+      <NotesPaper shows={paperShows({ open: notes.open, written, presetsOpen: panel.open })} field={noteField} onEscape={() => dispatchNotes({ type: 'escape' })} />
     </>
   )
 }
@@ -659,7 +747,11 @@ function QuietLine({ line }: { readonly line: CardLine }) {
 export interface TimerPageProps {
   /** What has been loading for more than half a second (Shell.tsx). */
   readonly slow?: SlowLoading
+  /** Whether the notes are open, and what changes it (Shell.tsx). */
+  readonly notes?: NotesOpen
 }
+
+const NOTES_CLOSED: NotesOpen = { open: false, set: () => undefined }
 
 /**
  * The Today page (spec 3.2, 6.2; handoff 4.2, 4.5, 4.13, 4.15): the day's
@@ -672,7 +764,7 @@ export interface TimerPageProps {
  * and what waits for the card from aroundCard.ts, and the list from
  * finished.ts. The shell reads the message and the line out.
  */
-export function TimerPage({ slow = NOTHING_SLOW }: TimerPageProps) {
+export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED }: TimerPageProps) {
   const { snapshot } = useTimer()
   const { view, announcement, announcementCount, loaded } = snapshot
   const storage = useSessionLog()
@@ -708,7 +800,7 @@ export function TimerPage({ slow = NOTHING_SLOW }: TimerPageProps) {
         )}
       </PageHeader>
 
-      {ready && <TimerScreen focusOnShowRef={focusOnShowRef} />}
+      {ready && <TimerScreen focusOnShowRef={focusOnShowRef} notes={notes} />}
       {message !== null && <MessageCard message={message} onUseHere={onUseHere} focusOnShowRef={focusOnShowRef} />}
 
       <TroubleRow line={trouble} />

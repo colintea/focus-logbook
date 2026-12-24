@@ -129,6 +129,16 @@ export function StepIcon({ sign }: { sign: 'minus' | 'plus' }) {
   )
 }
 
+/** The Notes button: a sheet with three lines (handoff 4.4). */
+export function NotesIcon({ className }: IconProps) {
+  return (
+    <PageIcon className={className} strokeWidth={1.6}>
+      <rect x="3.5" y="2.5" width="11" height="13" rx="2" />
+      <path d="M6.5 6.5h5M6.5 9.5h5M6.5 12.5h2.5" />
+    </PageIcon>
+  )
+}
+
 /** 14 px, after the preset's name on the card. It points down, and up while the presets are open (PresetPanel.css). */
 export function PresetChevronIcon({ className }: IconProps) {
   return (

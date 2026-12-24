@@ -1,7 +1,7 @@
 /**
  * Keyboard shortcuts on the Today page (spec 6.2, D-75): Space start / pause,
- * E presets, S stop / skip break, T tag (D-101). The Keyboard shortcuts
- * setting turns them off (D-76, D-115). Undo, Ctrl+Z or Cmd+Z, is at the end
+ * E presets, S stop / skip break, T tag (D-101), N notes (D-178). The Keyboard
+ * shortcuts setting turns them off (D-76, D-115). Undo, Ctrl+Z or Cmd+Z, is at the end
  * (isUndoKey): it works on every page, and with the setting off (D-152).
  *
  * A pure function from a key press, and where it happened, to the screen
@@ -16,7 +16,8 @@ import type { TimerView } from './timer.ts'
 /**
  * What a shortcut does: a timer screen event, T opening the tag picker
  * (D-101), or closing it while it is only one line (D-176), E opening or
- * closing the presets, or Esc closing them (D-150).
+ * closing the presets, N opening or closing the notes (D-178), or Esc closing
+ * one of the two (D-150).
  */
 export type ShortcutEvent =
   | ScreenEvent
@@ -24,6 +25,8 @@ export type ShortcutEvent =
   | { readonly type: 'close_tag_picker' }
   | { readonly type: 'toggle_presets' }
   | { readonly type: 'close_presets' }
+  | { readonly type: 'toggle_notes' }
+  | { readonly type: 'close_notes' }
 
 /**
  * What has keyboard focus, as far as shortcuts care: a field that takes
@@ -96,16 +99,22 @@ export interface ShortcutContext {
   /** The presets are open under the card (D-150). The keys in their fields are handled by the fields. */
   readonly presetsOpen: boolean
   /**
+   * The notes are open under the card (D-178). Esc in the note itself is
+   * handled by the note. Left out where there are no notes, as in the old
+   * pop-out: N does nothing there.
+   */
+  readonly notesOpen?: boolean
+  /**
    * The tag picker is open (D-101). Its own keys (Up, Down, Enter, Esc, Tab)
    * are handled by the picker. 'one_line' while the tags can't be read: with
    * no field to type in, T closes it again (D-176).
    */
   readonly tagPickerOpen: boolean | 'one_line'
   /**
-   * The Keyboard shortcuts setting (D-76, D-115). Off, Space, E, S and T do
+   * The Keyboard shortcuts setting (D-76, D-115). Off, Space, E, S, T and N do
    * nothing, Space on a greyed-out control included, and none of them is
    * kept from the browser: keys that act on the focused control work as
-   * usual. Esc still closes the presets, and keeps going in the discard
+   * usual. Esc still closes the presets or the notes, and keeps going in the discard
    * prompt: it isn't a character shortcut (D-74, D-150).
    */
   readonly shortcutsOn: boolean
@@ -117,7 +126,7 @@ export interface ShortcutResult {
   readonly event: ShortcutEvent | null
   /**
    * Stop the browser's own handling of the key: Space scrolling the page, or
-   * the E or T just pressed being typed into the field it opens.
+   * the T or N just pressed being typed into the field it opens.
    */
   readonly preventDefault: boolean
 }
@@ -134,7 +143,8 @@ const IGNORED: ShortcutResult = Object.freeze({ event: null, preventDefault: fal
  * on offer (D-150).
  *
  * Esc closes one thing at a time (handoff 4.10): the field you are in and an
- * open list or box have their own, so it closes the presets only after those.
+ * open list or box have their own, so it closes the presets or the notes only
+ * after those.
  *
  * Space on a focused button is left to the browser, which presses that
  * button: Space never acts twice. Space on a greyed-out control (aria-disabled)
@@ -147,7 +157,7 @@ const IGNORED: ShortcutResult = Object.freeze({ event: null, preventDefault: fal
  * nothing is prevented: Space on a focused button presses it, Space on a
  * greyed-out control presses it too (which does nothing, like a click), and
  * Space elsewhere does what the browser does. Only Esc still closes the
- * presets, and keeps going in the discard prompt.
+ * presets or the notes, and keeps going in the discard prompt.
  */
 export function shortcutFor(press: KeyPress, context: ShortcutContext): ShortcutResult {
   const isSpace = press.key === ' '
@@ -172,6 +182,9 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
   if (press.key === 'Escape' && context.presetsOpen && !press.repeat) {
     return { event: { type: 'close_presets' }, preventDefault: true }
   }
+  if (press.key === 'Escape' && context.notesOpen === true && !press.repeat) {
+    return { event: { type: 'close_notes' }, preventDefault: true }
+  }
   if (!context.shortcutsOn || press.repeat) {
     return ignored
   }
@@ -187,6 +200,9 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
   } else if (letter === 't' && context.view.mode === 'focus') {
     // During focus, ready, running or paused; breaks have no tag (D-101).
     event = { type: 'open_tag_picker' }
+  } else if (letter === 'n' && context.notesOpen !== undefined) {
+    // Whenever the card has a timer, on a break too (D-178).
+    event = { type: 'toggle_notes' }
   }
   return event === null ? ignored : { event, preventDefault: true }
 }

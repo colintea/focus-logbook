@@ -96,3 +96,20 @@ export function takeTaskName(before: string, typed: string, caret?: number): Tak
   const at = caret === undefined ? undefined : oneLine(typed.slice(0, caret)).length
   return takeTyped(before, line, TASK_NAME_MAX_CHARACTERS, at, (text) => nameLength(text.trimStart()))
 }
+
+/** How a field takes text: takeNote or takeTaskName. */
+export type Take = (before: string, typed: string, caret?: number) => Taken
+
+/**
+ * What a field that says `value`, with `start` to `end` selected, takes of
+ * `put`, which is about to be typed or pasted there: null for all of it as it
+ * is, else the part to put in instead, '' for nothing.
+ */
+export function partThatFits(value: string, start: number, end: number, put: string, take: Take): string | null {
+  const typed = value.slice(0, start) + put + value.slice(end)
+  const { text } = take(value, typed, start + put.length)
+  if (text === typed) {
+    return null
+  }
+  return text === value ? '' : text.slice(start, text.length - (value.length - end))
+}
