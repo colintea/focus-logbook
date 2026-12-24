@@ -17,7 +17,7 @@ Wellspent ("Time well spent.") is a multi-user focus tracker: a Pomodoro timer r
 
 ## Before any work
 
-Read [docs/spec.md](docs/spec.md) and [docs/decisions-log.md](docs/decisions-log.md). The spec is the source of truth for what you can't see; the design decides the rest (see the top of this file). A change to any rule in the spec must be recorded in the decisions log.
+Read [docs/spec.md](docs/spec.md) and [docs/decisions-log.md](docs/decisions-log.md). The log starts at D-145, the redesign. D-01 to D-144 are in [docs/decisions-log-before-redesign.md](docs/decisions-log-before-redesign.md), which is for looking up the decisions a brief names. The spec is the source of truth for what you can't see; the design decides the rest (see the top of this file). A change to any rule in the spec must be recorded in the decisions log.
 
 ## How changes reach main
 

@@ -1,6 +1,6 @@
 # Dependabot version updates: one grouped pull request per ecosystem per month.
 # Every update goes through the required `ci` check and is reviewed, never
-# auto-merged. See docs/decisions-log.md D-51.
+# auto-merged. See docs/decisions-log-before-redesign.md D-51.
 
 version: 2
 updates:

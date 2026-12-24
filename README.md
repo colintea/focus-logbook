@@ -47,7 +47,7 @@ Then open the local URL that Vite prints (by default http://localhost:5173).
 - **Where the tokens live:** every color, plus spacing, radius and the type scale, is a CSS custom property in [`src/styles/tokens.css`](src/styles/tokens.css). Light values are on `:root`, dark values on `:root[data-theme="dark"]`. Components use the tokens, never hard-coded colors, so every screen supports both themes.
 - **Contrast is tested:** [`src/styles/contrast.test.ts`](src/styles/contrast.test.ts) reads the tokens and fails CI if any text/background pair drops below 4.5:1 (WCAG AA) in either theme.
 - **How the theme is chosen:** [`public/theme-init.js`](public/theme-init.js) runs in the page `<head>` before anything is drawn. It uses the choice saved by the sun/moon toggle if there is one, otherwise the device's light/dark setting, and sets `data-theme` on `<html>`. Until you choose a theme, the app follows changes to the device setting live.
-- **Why localStorage:** the choice is saved under the key `logbook.theme` in this browser only; it isn't synced. localStorage can be read instantly, before the first paint. IndexedDB answers asynchronously, so a dark-theme user would see a white flash on every reload. The script is a file rather than an inline `<script>`, so a strict Content Security Policy stays possible ([D-53](docs/decisions-log.md)).
+- **Why localStorage:** the choice is saved under the key `logbook.theme` in this browser only; it isn't synced. localStorage can be read instantly, before the first paint. IndexedDB answers asynchronously, so a dark-theme user would see a white flash on every reload. The script is a file rather than an inline `<script>`, so a strict Content Security Policy stays possible ([D-53](docs/decisions-log-before-redesign.md)).
 
 ## How changes reach main
 
@@ -60,7 +60,8 @@ Then open the local URL that Vite prints (by default http://localhost:5173).
 ## Documentation
 
 - [Specification](docs/spec.md): the source of truth for features, rules and architecture.
-- [Decisions log](docs/decisions-log.md): what was decided, why, and the alternatives considered.
+- [Decisions log](docs/decisions-log.md): what was decided, why, and the alternatives considered, from the redesign on (D-145 and later).
+- [Decisions log: before the redesign](docs/decisions-log-before-redesign.md): the same for D-01 to D-144.
 
 ## License
 
