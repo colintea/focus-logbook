@@ -280,13 +280,28 @@
   color: var(--color-text-inactive);
 }
 
-/* A select can't hold its own tooltip, so its box shows it on keyboard focus (hover is global.css's). */
-.popout-switcher:has(> .popout-switcher-select:focus-visible) > .tooltip {
+/*
+ * The tooltips here show at once, on hover and keyboard focus, until this
+ * pop-out goes (slice R11). The main window's have rules of their own (D-180).
+ * A select can't hold its own tooltip, so its box shows it.
+ */
+.popout-section .has-tooltip:is(:focus-visible, :has(> .popout-switcher-select:focus-visible)) > .tooltip {
   width: max-content;
   height: auto;
   overflow: visible;
   clip-path: none;
   white-space: normal;
+}
+
+/* Hover only where there is a real pointer, so a tap on a touch screen doesn't leave a tooltip behind. */
+@media (hover: hover) {
+  .popout-section .has-tooltip:hover > .tooltip {
+    width: max-content;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
 }
 
 /* The tooltips stay inside the 320 px window (D-121). */

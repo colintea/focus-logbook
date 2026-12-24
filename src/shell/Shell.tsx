@@ -16,6 +16,7 @@ import { isUndoElsewhere, isUndoKey } from '../timer/shortcuts.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { isQuiet } from './aroundCard.ts'
 import { cardMessage, spokenCardMessage } from './cardMessage.ts'
+import { followTooltips } from './followTooltips.ts'
 import { MessageBar } from './MessageBar.tsx'
 import { addressOf, browserTitle, pageAt, type ShownPage, tagsAreLoading } from './pages.ts'
 import { NARROW_QUERY, type Panel, PANEL_AT_REST, type PanelEvent, panelKey, panelStep } from './panel.ts'
@@ -144,6 +145,9 @@ export function Shell() {
   const menu = useRef<HTMLDivElement>(null)
   const sidebarButton = useRef<HTMLButtonElement>(null)
   const main = useRef<HTMLElement>(null)
+
+  // Every tooltip in this window but the grid's days (tooltips.ts). The clock only goes forward.
+  useEffect(() => followTooltips(() => performance.now()), [])
 
   const title = browserTitle(page, clock)
   useEffect(() => {

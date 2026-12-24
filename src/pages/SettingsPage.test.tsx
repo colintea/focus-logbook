@@ -71,11 +71,10 @@ describe('what describes a setting’s switch (D-116)', () => {
     expect(html).not.toContain('setting-chime-message')
   })
 
-  it('greyed: its description then the page’s read-only notice (rendered by the page, App.test.tsx); the tooltip stays hidden and undescribed', () => {
+  it('greyed: its description then the page’s read-only notice (rendered by the page, App.test.tsx), and no tooltip (D-180)', () => {
     const html = render('chime', [], UNREADABLE)
     expect(describedBy(html)).toEqual(['setting-chime-description', 'settings-unreadable-notice'])
     expect(switchTag(html)).toContain('aria-disabled="true"')
-    expect(html).toMatch(/<span class="tooltip tooltip-end" aria-hidden="true">/)
-    expect(html).not.toMatch(/<span id="[^"]*" class="tooltip/)
+    expect(html).not.toContain('tooltip')
   })
 })

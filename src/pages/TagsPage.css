@@ -46,7 +46,6 @@
 }
 
 .tags-new-label {
-  position: relative;
   display: flex;
   flex: 1 1 220px;
   min-width: 0;
@@ -74,7 +73,6 @@
 
 /* Add: an outlined button (D-110). */
 .tags-add {
-  position: relative;
   min-height: var(--size-hit);
   padding: 0 18px;
   border: 1px solid var(--color-border-strong);
@@ -94,7 +92,7 @@
 /*
  * At 30 tags (D-102): greyed out like + Preset at 8 presets (D-96), outlines
  * in the Lines color and text in text-inactive, still focusable, with the
- * limit as the tooltip. The field's tooltip shows while it has focus too.
+ * limit under the field.
  */
 .tags-new[data-greyed='true'] .tags-new-field {
   border-color: var(--color-line);
@@ -110,14 +108,6 @@
   border-color: var(--color-line);
   color: var(--color-text-inactive);
   cursor: default;
-}
-
-.tags-new-label:focus-within > .tooltip {
-  width: max-content;
-  height: auto;
-  overflow: visible;
-  clip-path: none;
-  white-space: normal;
 }
 
 /* A message under a field or in a row says what's wrong, in primary text; the limit up front in secondary text, as in the mockup. */

@@ -1,4 +1,5 @@
 import { type CSSProperties, type FocusEvent, type KeyboardEvent, memo, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { canHover } from '../components/canHover.ts'
 import { ChevronIcon } from '../components/icons.tsx'
 import {
   HEAT_TOOLTIP_START,
@@ -27,11 +28,6 @@ const YEAR_TITLE_ID = 'stats-heat-year'
 
 /** Room kept around a day for its focus ring (1.5 + 3 px), in px: the box's padding and each day's scroll margin (StatsHeatMap.css). */
 const RING_ROOM = 5
-
-/** Hover tooltips only where there is a real pointer, as the app's other tooltips (global.css). */
-function canHover(event: PointerEvent): boolean {
-  return event.pointerType !== 'touch' && window.matchMedia('(hover: hover)').matches
-}
 
 function hidePopover(element: HTMLElement): void {
   if (element.matches(':popover-open')) {

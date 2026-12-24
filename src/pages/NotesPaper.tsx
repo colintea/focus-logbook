@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type Ref, type RefObject, useEffect, useState } from 'react'
 import { NotesIcon } from '../components/icons.tsx'
 import { noteOnCard } from '../timer/cardNote.ts'
-import { NOTES_WORDS, type NotesButtonView, type PaperShows } from '../timer/notesPaper.ts'
+import { NOTES_WORDS, notesButtonName, type PaperShows } from '../timer/notesPaper.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { noteTyping } from './fieldTyping.ts'
 import './NotesPaper.css'
@@ -11,7 +11,6 @@ const PAPER_ID = 'notes'
 
 export interface NotesButtonProps {
   readonly ref: Ref<HTMLButtonElement>
-  readonly view: NotesButtonView
   readonly open: boolean
   /** There is a note: the icon is blue. */
   readonly written: boolean
@@ -23,23 +22,20 @@ export interface NotesButtonProps {
  * timer's own controls (no data-timer-control): a session that ends leaves
  * focus on it (D-77).
  */
-export function NotesButton({ ref, view, open, written, onPress }: NotesButtonProps) {
+export function NotesButton({ ref, open, written, onPress }: NotesButtonProps) {
   return (
     <button
       ref={ref}
       type="button"
-      className="card-button card-notes has-tooltip"
+      className="card-button card-notes"
       data-written={written}
-      aria-label={view.name}
+      aria-label={notesButtonName(written)}
       aria-expanded={open}
       aria-controls={PAPER_ID}
       onClick={onPress}
     >
       <NotesIcon className="card-notes-icon" />
       {NOTES_WORDS.notes}
-      <span className="tooltip tooltip-inside" aria-hidden="true">
-        {view.tooltip}
-      </span>
     </button>
   )
 }

@@ -7,9 +7,9 @@
 
 /*
  * The card's tag pill (handoff 4.2): words on a fill, no icon, 28 px tall. It
- * looks the same on hover, so only the tooltip and the hand cursor say it can
- * be pressed. It takes a press 44 px tall (::before). The picker opens just
- * below it (position-anchor below).
+ * looks the same on hover, so only the hand cursor says it can be pressed. It
+ * takes a press 44 px tall (::before). The picker opens just below it
+ * (position-anchor below).
  *
  * A name wider than the card, a long one without spaces in a narrow window,
  * breaks inside (D-109), and the pill grows taller rather than spill out.

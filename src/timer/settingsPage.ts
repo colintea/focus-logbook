@@ -148,8 +148,6 @@ export interface SettingRowView {
   readonly checked: boolean
   /** Settings can't be read: the switch is greyed out, still focusable, and a press does nothing (D-114). */
   readonly greyed: boolean
-  /** The greyed switch's tooltip, or null. */
-  readonly tooltip: string | null
   /** Under the row: why its last change didn't happen, or null. */
   readonly problem: string | null
   readonly labelId: string
@@ -242,7 +240,6 @@ export function settingsPageView(page: SettingsPage, context: SettingsPageContex
       ...SETTING_ROWS[name],
       checked: readOnly ? context.inEffect[name] : (page.saving[name] ?? context.inEffect[name]),
       greyed: readOnly,
-      tooltip: readOnly ? SETTINGS_WORDS.unreadable : null,
       problem,
       labelId: SETTINGS_IDS.label(name),
       descriptionId: SETTINGS_IDS.description(name),

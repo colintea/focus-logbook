@@ -27,9 +27,6 @@ import type { TimerMode } from './validation.ts'
 export const TAG_PICKER_WORDS = {
   /** The pill with no tag chosen, and its accessible name: the same words, so a speech-control user can say them (D-108). */
   addTag: 'Add a tag',
-  /** The pill's tooltip, with its key while the shortcuts are on (handoff 4.2). */
-  tooltip: 'Pick a tag',
-  tooltipWithKey: 'Pick a tag (T)',
   /** A chosen tag whose name was never read (D-106). */
   unknownTag: 'Tag',
   /** The picker's accessible name, as in the mockup. */

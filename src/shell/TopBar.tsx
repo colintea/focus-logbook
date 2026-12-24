@@ -63,14 +63,11 @@ export function TopBar({ panelOpen, onOpenSidebar, clock, popOut, menu, sidebarB
         {clock !== null && (
           <Link
             to={PATHS.today}
-            className="top-clock tabular-nums has-tooltip"
+            className="top-clock tabular-nums"
             data-tone={clock.tone}
             aria-label={`${clock.time}, ${PAGE_WORDS.goToToday}`}
           >
             {clock.time}
-            <span className="tooltip tooltip-below" aria-hidden="true">
-              {PAGE_WORDS.goToToday}
-            </span>
           </Link>
         )}
       </div>

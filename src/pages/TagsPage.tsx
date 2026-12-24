@@ -54,16 +54,11 @@ interface NewTagFieldProps {
 
 /**
  * The New tag field and Add (D-102, D-110). Enter adds. At 30 tags both are
- * greyed out but stay focusable, with the limit under the field and as their
- * tooltip; the field takes no typing then (read-only, aria-disabled).
+ * greyed out but stay focusable, with the limit under the field; the field
+ * takes no typing then (read-only, aria-disabled).
  */
 function NewTagField({ view, field, dispatch }: NewTagFieldProps) {
   const { greyed, message } = view
-  const tooltip = greyed && message !== null ? (
-    <span className="tooltip" aria-hidden="true">
-      {message}
-    </span>
-  ) : null
   return (
     <form
       className="tags-new"
@@ -74,7 +69,7 @@ function NewTagField({ view, field, dispatch }: NewTagFieldProps) {
       }}
     >
       <div className="tags-new-row">
-        <label className="tags-new-label has-tooltip">
+        <label className="tags-new-label">
           <input
             ref={field}
             className="tags-new-field"
@@ -91,16 +86,14 @@ function NewTagField({ view, field, dispatch }: NewTagFieldProps) {
             aria-describedby={message !== null ? NEW_MESSAGE_ID : undefined}
             onChange={(event) => dispatch({ type: 'new_text', text: event.target.value })}
           />
-          {tooltip}
         </label>
         <button
           type="submit"
-          className="tags-add has-tooltip"
+          className="tags-add"
           aria-disabled={greyed ? true : undefined}
           aria-describedby={greyed ? NEW_MESSAGE_ID : undefined}
         >
           {TAGS_PAGE_WORDS.add}
-          {tooltip}
         </button>
       </div>
       {message !== null && (

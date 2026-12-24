@@ -92,8 +92,6 @@ describe('the words of the pill and the picker (D-101, D-106, D-107)', () => {
   it('are word for word', () => {
     expect(TAG_PICKER_WORDS).toEqual({
       addTag: 'Add a tag',
-      tooltip: 'Pick a tag',
-      tooltipWithKey: 'Pick a tag (T)',
       unknownTag: 'Tag',
       dialog: 'Choose a tag',
       field: 'Find or create a tag',

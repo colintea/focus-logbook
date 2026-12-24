@@ -261,8 +261,8 @@ function upNextLine(html: string): string | null {
 /** The words on the card's buttons, in order: only the ones that show. */
 function buttonsOf(html: string): string[] {
   const row = html.match(/<div class="card-buttons">(.*?)<\/div>/)?.[1] ?? ''
-  // Without the icon and the tooltip of the Notes button.
-  return [...row.replace(/<svg.*?<\/svg>|<span class="tooltip.*?<\/span>/g, '').matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1])
+  // Without the icon of the Notes button.
+  return [...row.replace(/<svg.*?<\/svg>/g, '').matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1])
 }
 
 /** The states of the card's dots, in order. */
@@ -333,13 +333,13 @@ describe('App', () => {
     expect(buttonsOf(html)).toEqual(['Notes', 'Start focus'])
     // During focus the tag pill is under the name, not Up next (D-101).
     expect(html).not.toContain('Up next')
-    expect(html).toMatch(/<div class="card-side"><input [^>]*\/><div class="card-choices"><button type="button" class="card-tag has-tooltip"/)
+    expect(html).toMatch(/<div class="card-side"><input [^>]*\/><div class="card-choices"><button type="button" class="card-tag"/)
   })
 
   it('puts the quiet "Add a tag" pill under the name with no tag chosen: named "Add a tag", a timer control that opens a closed dialog (D-101, D-108)', () => {
     const html = renderTimerPage(storeWithClock().store)
     expect(html).toMatch(
-      /<button type="button" class="card-tag has-tooltip" data-chosen="false" aria-label="Add a tag" aria-haspopup="dialog" aria-expanded="false" data-timer-control=""><span class="card-tag-text">Add a tag<\/span><span class="tooltip tooltip-below" aria-hidden="true">Pick a tag \(T\)<\/span><\/button>/,
+      /<button type="button" class="card-tag" data-chosen="false" aria-label="Add a tag" aria-haspopup="dialog" aria-expanded="false" data-timer-control=""><span class="card-tag-text">Add a tag<\/span><\/button>/,
     )
     // The picker is in the page only while it is open.
     expect(html).not.toContain('class="tag-picker"')
@@ -352,7 +352,7 @@ describe('App', () => {
     expect(timer.store.setTag(AZ_104.id)).toBeNull()
     const html = renderTimerPage(timer.store, log)
     expect(html).toMatch(
-      /<button type="button" class="card-tag has-tooltip" data-chosen="true" aria-label="Tag: AZ-104 study. Change tag" aria-haspopup="dialog" aria-expanded="false" data-timer-control=""><span class="card-tag-text">AZ-104 study<\/span><span class="tooltip tooltip-below" aria-hidden="true">Pick a tag \(T\)<\/span><\/button>/,
+      /<button type="button" class="card-tag" data-chosen="true" aria-label="Tag: AZ-104 study. Change tag" aria-haspopup="dialog" aria-expanded="false" data-timer-control=""><span class="card-tag-text">AZ-104 study<\/span><\/button>/,
     )
   })
 
@@ -365,33 +365,33 @@ describe('App', () => {
     expect(html.match(/AZ-104 study chosen/g)).toHaveLength(1)
   })
 
-  it('puts the preset’s name beside the tag, named "Preset: Pomodoro", with what it holds in its tooltip (C1 to C3)', () => {
+  it('puts the preset’s name beside the tag, named "Preset: Pomodoro", with what it holds as its description, for screen readers only (C1 to C3, D-180)', () => {
     const html = renderTimerPage(storeWithClock().store)
-    const button = html.match(/<\/button>(<button type="button" class="card-preset .*?<\/button>)<\/div><\/div><button type="button" class="card-clock/)?.[1]
+    const button = html.match(/<\/button>(<button type="button" class="card-preset".*?<\/button>)<\/div><\/div><button type="button" class="card-clock/)?.[1]
     expect(button).toMatch(
-      /^<button type="button" class="card-preset has-tooltip" data-shown="true" aria-label="Preset: Pomodoro" aria-expanded="false" aria-controls="presets" aria-describedby="card-preset-tooltip" data-timer-control="" data-preset-control="">/,
+      /^<button type="button" class="card-preset" data-shown="true" aria-label="Preset: Pomodoro" aria-expanded="false" aria-controls="presets" aria-describedby="card-preset-description" data-timer-control="" data-preset-control="">/,
     )
     expect(button).toContain('<span class="card-preset-text">Pomodoro</span>')
-    expect(button).toContain('aria-hidden="true">Preset: 25 min focus, 5 min break, 15 min long break after 4 sessions (E)</span>')
+    expect(button).toContain('<span id="card-preset-description" hidden="">Preset: 25 min focus, 5 min break, 15 min long break after 4 sessions (E)</span>')
   })
 
-  it('it reads "Just this once" while such a length is set, and its tooltip has no "(E)" with the keys off (C2, C3)', async () => {
+  it('it reads "Just this once" while such a length is set, and its description has no "(E)" with the keys off (C2, C3)', async () => {
     const timer = storeWithClock({ loaded: false })
     const log = await startedLog(timer, { settings: [{ name: 'keyboardShortcuts', value: false, updatedAt: '2026-12-08T13:00:00.000Z' }] })
     timer.store.editLength(40)
     const html = renderTimerPage(timer.store, log)
     expect(html).toContain('aria-label="Preset: Just this once"')
     expect(html).toContain('<span class="card-preset-text">Just this once</span>')
-    expect(html).toContain(`aria-hidden="true">${presetButton(timer.store.getSnapshot().state, false).tooltip}</span>`)
+    expect(html).toContain(`<span id="card-preset-description" hidden="">${presetButton(timer.store.getSnapshot().state, false).description}</span>`)
     expect(html).not.toContain('(E)')
   })
 
   it('once a session starts it is still there, but nothing can reach it; on a break it is gone (C1)', () => {
     const { store, clock } = storeWithClock()
     store.act('start')
-    expect(renderTimerPage(store)).toMatch(/class="card-preset has-tooltip" data-shown="false" inert=""/)
+    expect(renderTimerPage(store)).toMatch(/class="card-preset" data-shown="false" inert=""/)
     store.act('pause')
-    expect(renderTimerPage(store)).toMatch(/class="card-preset has-tooltip" data-shown="false" inert=""/)
+    expect(renderTimerPage(store)).toMatch(/class="card-preset" data-shown="false" inert=""/)
     store.act('resume')
     clock.now += 25 * 60 * 1000
     store.tick()
@@ -407,7 +407,7 @@ describe('App', () => {
     const { store } = storeWithClock({ loaded: false })
     store.load(null, POMODORO_AND_DEEP_WORK)
     const two = presetsOf(renderTimerPage(store))
-    expect(two).toMatch(/<div class="presets-names" role="group" aria-label="Preset">.*<input [^>]*aria-label="Preset name"[^>]*value="Pomodoro"\/>.*<span class="presets-cut">Deep work<\/span><\/button><button [^>]*aria-label="New preset"/)
+    expect(two).toMatch(/<div class="presets-names" role="group" aria-label="Preset">.*<input [^>]*aria-label="Preset name"[^>]*value="Pomodoro"\/>.*<span class="presets-cut" data-may-be-cut="">Deep work<\/span><span class="tooltip tooltip-inside" aria-hidden="true">Deep work<\/span><\/button><button [^>]*aria-label="New preset"/)
     expect([...(two ?? '').matchAll(/<span class="presets-label">([^<]*)<\/span>/g)].map(([, label]) => label)).toEqual(['Focus', 'Short break', 'Sessions', 'Long break'])
     expect(two).toContain('<span aria-hidden="true">4 sessions with breaks take 2h 10m.</span><span class="visually-hidden">4 sessions with breaks take 2 hours 10 minutes.</span>')
     expect(two).toContain('class="presets-delete"')
@@ -701,7 +701,7 @@ describe('App', () => {
     expect(field).toContain('placeholder="New tag"')
     expect(field).not.toMatch(/readonly/i)
     expect(field).not.toContain('aria-disabled')
-    expect(html).toContain('<button type="submit" class="tags-add has-tooltip">Add</button>')
+    expect(html).toContain('<button type="submit" class="tags-add">Add</button>')
     expect(html).toContain('<ul class="tags-list" aria-label="Tags">')
     expect(tagNames(html)).toEqual(['AZ-104 study', 'Writing'])
     for (const name of ['AZ-104 study', 'Writing']) {
@@ -723,7 +723,7 @@ describe('App', () => {
     expect(html).not.toContain('tags-list')
   })
 
-  it('at 30 tags, greys out the field and Add but keeps both focusable, with the limit under the field and as their tooltip (D-102, D-110)', async () => {
+  it('at 30 tags, greys out the field and Add but keeps both focusable, with the limit under the field, once, and in no tooltip (D-102, D-110, D-180)', async () => {
     const timer = storeWithClock()
     const thirty = Array.from({ length: MAX_TAGS }, (_, index) => tagRecord(index + 10, `tag ${String(index + 1).padStart(2, '0')}`))
     const html = renderTagsPage(timer.store, await startedLog(timer, { tags: thirty }))
@@ -739,7 +739,7 @@ describe('App', () => {
     expect(add).toContain('aria-describedby="tags-new-message"')
     expect(`${field}${add}`).not.toMatch(/\sdisabled=/)
     expect(html).toContain('<p id="tags-new-message" class="tags-message" data-limit="true">You can have up to 30 tags.</p>')
-    expect(html.match(/<span class="tooltip" aria-hidden="true">You can have up to 30 tags\.<\/span>/g)).toHaveLength(2)
+    expect(html.match(/You can have up to 30 tags\./g)).toHaveLength(1)
     expect(tagNames(html)).toHaveLength(30)
   })
 
@@ -758,15 +758,16 @@ describe('App', () => {
     expect(html).not.toContain('<button')
   })
 
-  it('leaves the key out of the tag pill’s tooltip while keyboard shortcuts are off; the total stays (D-115, C6)', async () => {
-    const tooltipWith = async (settings: unknown[]) => {
+  it('leaves the key out of what the preset’s name says while keyboard shortcuts are off; the total stays (D-115, C6)', async () => {
+    const descriptionWith = async (settings: unknown[]) => {
       const timer = storeWithClock({ loaded: false })
       const html = renderTimerPage(timer.store, await startedLog(timer, { todaySeconds: 30 * 60, settings }))
       expect(html).toContain('30m focused')
-      return html.match(/<span class="tooltip tooltip-below" aria-hidden="true">([^<]*)<\/span>/)?.[1]
+      return html.match(/<span id="card-preset-description" hidden="">([^<]*)<\/span>/)?.[1]
     }
-    expect(await tooltipWith([])).toBe('Pick a tag (T)')
-    expect(await tooltipWith([{ name: 'keyboardShortcuts', value: false, updatedAt: '2026-12-08T13:00:00.000Z' }])).toBe('Pick a tag')
+    const holds = 'Preset: 25 min focus, 5 min break, 15 min long break after 4 sessions'
+    expect(await descriptionWith([])).toBe(`${holds} (E)`)
+    expect(await descriptionWith([{ name: 'keyboardShortcuts', value: false, updatedAt: '2026-12-08T13:00:00.000Z' }])).toBe(holds)
   })
 
   it('serves the Settings page at /settings, titled "Settings · Wellspent" and marked in the sidebar; only its heading shows until the settings are read', () => {
@@ -797,7 +798,7 @@ describe('App', () => {
       expect(html).toContain(`<p id="setting-${name}-description" class="settings-description">${description}</p>`)
       const button = openingTag(html, 'button', `aria-labelledby="setting-${name}-label"`)
       expect(button).toBe(
-        `<button type="button" role="switch" class="settings-switch has-tooltip" aria-checked="true" aria-labelledby="setting-${name}-label" aria-describedby="setting-${name}-description" data-greyed="false">`,
+        `<button type="button" role="switch" class="settings-switch" aria-checked="true" aria-labelledby="setting-${name}-label" aria-describedby="setting-${name}-description" data-greyed="false">`,
       )
     }
     expect(html).not.toContain('aria-disabled')
@@ -869,7 +870,8 @@ describe('App', () => {
     // Still focusable: greyed with aria-disabled, never disabled.
     expect(shortcuts).not.toMatch(/\sdisabled=/)
     expect(openingTag(html, 'button', 'setting-chime-label')).toContain('aria-checked="true"')
-    expect(html.match(new RegExp(`<span class="tooltip tooltip-end" aria-hidden="true">${words}</span>`, 'g'))).toHaveLength(2)
+    // Their reason is in words above them, and only there (D-180).
+    expect(html.split(words)).toHaveLength(3)
     // The notifications row doesn't depend on storage: as usual, with Turn on (D-113). Play the chime still works.
     expect(html).toContain('class="settings-turn-on" aria-label="Turn on notifications"')
     expect(html).toContain('class="settings-play"')
@@ -1349,11 +1351,11 @@ describe('the notes under the card (handoff 4.4, D-178)', () => {
   const button = (html: string): string => html.match(/<button [^>]*class="card-button card-notes.*?<\/button>/)?.[0] ?? ''
   const paper = (html: string): string => html.match(NOTES)?.[1] ?? ''
 
-  it('the button says "Notes", or "Notes, has a note", and whether they are open (G2, G3)', async () => {
+  it('the button says "Notes", or "Notes, has a note", and whether they are open (G2, G3)', () => {
     const { store } = storeWithClock()
     const none = button(render(store))
     expect(none).toContain('data-written="false" aria-label="Notes" aria-expanded="false" aria-controls="notes"')
-    expect(none).toMatch(/<\/svg>Notes<span class="tooltip tooltip-inside" aria-hidden="true">Open the notes \(N\)<\/span><\/button>$/)
+    expect(none).toMatch(/<\/svg>Notes<\/button>$/)
 
     store.setNote(' \n')
     expect(button(render(store))).toBe(none) // Only spaces are no note.
@@ -1361,11 +1363,6 @@ describe('the notes under the card (handoff 4.4, D-178)', () => {
     expect(button(render(store))).toContain('data-written="true" aria-label="Notes, has a note" aria-expanded="false"')
     const open = button(render(store, { open: true }))
     expect(open).toContain('aria-label="Notes, has a note" aria-expanded="true"')
-    expect(open).toContain('Tuck the notes away (N)')
-
-    const timer = storeWithClock({ loaded: false })
-    const keysOff = await startedLog(timer, { settings: [{ name: 'keyboardShortcuts', value: false, updatedAt: '2026-12-01T10:00:00.000Z' }] })
-    expect(button(render(timer.store, { open: false }, keysOff))).toContain('aria-hidden="true">Open the notes</span>')
   })
 
   it('closed, nothing in the paper can be reached, and only a note shows its edge (G4, G6)', () => {
@@ -1457,7 +1454,7 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
 
     const history = renderShell('/history', store, log)
     expect(sidebarOf(history)).toContain('<span class="sidebar-name">Today</span><span class="sidebar-time tabular-nums"><span aria-hidden="true">24:13</span>')
-    expect(topBarOf(history)).toMatch(/<a class="top-clock tabular-nums has-tooltip" data-tone="focus" aria-label="24:13, Go to Today" href="\/"[^>]*>24:13</)
+    expect(topBarOf(history)).toMatch(/<a class="top-clock tabular-nums" data-tone="focus" aria-label="24:13, Go to Today" href="\/"[^>]*>24:13</)
     const today = renderShell('/', store, log)
     expect(sidebarOf(today)).toContain('<span aria-hidden="true">1h 55m</span>')
     expect(topBarOf(today)).not.toContain('top-clock')
