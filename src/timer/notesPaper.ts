@@ -16,6 +16,8 @@ export const NOTES_WORDS = {
   hint: 'Jot it down and get back to it',
   open: 'Open the notes',
   close: 'Tuck the notes away',
+  /** Read out when N or Esc closes them (D-178). */
+  closed: 'Notes closed',
 } as const
 
 export interface NotesButtonView {
@@ -60,18 +62,27 @@ export interface NotesStep {
    * if the cursor is in the note, which closes.
    */
   readonly focus: 'note' | 'primary' | 'button' | 'preset_name_from_note' | null
+  /**
+   * What is read out: only that a key closed the notes (D-178). Opening them
+   * moves the cursor into the field, whose name is read; the button says by
+   * itself whether they are open; and E says that the presets are.
+   */
+  readonly says: string | null
 }
 
 /** What an event does to the paper. One thing at a time: Esc leaves the note first, and closes the paper after that. */
 export function notesStep(open: boolean, event: NotesEvent): NotesStep {
   switch (event.type) {
     case 'toggle':
-      return open ? { open: false, focus: event.by === 'press' ? 'button' : null } : { open: true, focus: 'note' }
+      if (!open) {
+        return { open: true, focus: 'note', says: null }
+      }
+      return event.by === 'press' ? { open: false, focus: 'button', says: null } : { open: false, focus: null, says: NOTES_WORDS.closed }
     case 'escape':
-      return { open, focus: 'primary' }
+      return { open, focus: 'primary', says: null }
     case 'close':
-      return { open: false, focus: null }
+      return { open: false, focus: null, says: NOTES_WORDS.closed }
     case 'presets_opened':
-      return { open: false, focus: 'preset_name_from_note' }
+      return { open: false, focus: 'preset_name_from_note', says: null }
   }
 }

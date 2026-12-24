@@ -220,8 +220,8 @@ function TimerScreen({ focusOnShowRef, notes }: { readonly focusOnShowRef: RefOb
 
   /**
    * Runs a press on the Notes button, its key, or Esc (handoff 4.4, D-178):
-   * whether the notes are open next, and where focus goes after the render.
-   * Opening them closes the presets, and the other way round.
+   * whether the notes are open next, what is read out, and where focus goes
+   * after the render. Opening them closes the presets, and the other way round.
    */
   function dispatchNotes(event: NotesEvent): void {
     const result = notesStep(latestNotesOpen.current, event)
@@ -231,6 +231,10 @@ function TimerScreen({ focusOnShowRef, notes }: { readonly focusOnShowRef: RefOb
     if (result.open !== latestNotesOpen.current) {
       latestNotesOpen.current = result.open
       notes.set(result.open)
+    }
+    const { says } = result
+    if (says !== null) {
+      runCommand(() => store.announce(says))
     }
     if (result.focus === 'primary') {
       pendingFocus.current = 'primary'
@@ -808,7 +812,7 @@ export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED }: TimerPa
       {cardShown && list !== null && list.rows.length > 0 && <FinishedList list={list} onDropped={onDropped} />}
 
       {/* Always in the page, so each message is read out when it appears. */}
-      {/* Changes of state only: session ended, break started, paused (spec 6.3), a preset picked or its number changed (D-177), a tag chosen (D-107). */}
+      {/* Changes of state only: session ended, break started, paused (spec 6.3), a preset picked or its number changed (D-177), a tag chosen (D-107), the notes closed with a key (D-178). */}
       <p className="visually-hidden" role="status">
         {spoken}
       </p>

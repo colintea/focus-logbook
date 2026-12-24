@@ -35,13 +35,13 @@ describe('the paper', () => {
   })
 
   it.each<readonly [string, boolean, NotesEvent, ReturnType<typeof notesStep>]>([
-    ['the button opens it with the cursor in the note (F1)', false, { type: 'toggle', by: 'press' }, { open: true, focus: 'note' }],
-    ['N too (F1)', false, { type: 'toggle', by: 'key' }, { open: true, focus: 'note' }],
-    ['the button closes it and keeps focus (F3)', true, { type: 'toggle', by: 'press' }, { open: false, focus: 'button' }],
-    ['N closes it and leaves focus where it is (F1)', true, { type: 'toggle', by: 'key' }, { open: false, focus: null }],
-    ['Esc in the note goes to the main button, and the paper stays open (F2)', true, { type: 'escape' }, { open: true, focus: 'primary' }],
-    ['the next Esc closes it (F2)', true, { type: 'close' }, { open: false, focus: null }],
-    ['the presets opening close it (G9)', true, { type: 'presets_opened' }, { open: false, focus: 'preset_name_from_note' }],
+    ['the button opens it with the cursor in the note (F1)', false, { type: 'toggle', by: 'press' }, { open: true, focus: 'note', says: null }],
+    ['N too (F1)', false, { type: 'toggle', by: 'key' }, { open: true, focus: 'note', says: null }],
+    ['the button closes it and keeps focus (F3)', true, { type: 'toggle', by: 'press' }, { open: false, focus: 'button', says: null }],
+    ['N closes it, says so, and leaves focus where it is (F1, A1)', true, { type: 'toggle', by: 'key' }, { open: false, focus: null, says: 'Notes closed' }],
+    ['Esc in the note goes to the main button, and the paper stays open (F2)', true, { type: 'escape' }, { open: true, focus: 'primary', says: null }],
+    ['the next Esc closes it, and says so (F2, A1)', true, { type: 'close' }, { open: false, focus: null, says: 'Notes closed' }],
+    ['the presets opening close it, and only they are read out (G9, A2)', true, { type: 'presets_opened' }, { open: false, focus: 'preset_name_from_note', says: null }],
   ])('%s', (_what, open, event, expected) => {
     expect(notesStep(open, event)).toEqual(expected)
   })

@@ -59,6 +59,17 @@ describe.each(LIMITS)('a full %s (T1, T2, T4)', (_field, take, max) => {
     // Two that share their first half: 📚 and 📙.
     expect(take(...putIn(`📚|${'a'.repeat(max - 1)}`, '📙')).text).toBe(`📚${'a'.repeat(max - 1)}`)
   })
+
+  it('cuts none in half when one with the same second half takes its place: 🔖 and 🤖 (G3)', () => {
+    expect('🔖'[1]).toBe('🤖'[1])
+    const head = 'a'.repeat(max - 3)
+    const taken = { text: `${head}🤖🤖🤖`, caret: max + 3 }
+    // Where the field can only look afterwards: the cursor isn't known, or is in front of what was dropped in.
+    expect(take(`${head}bb🔖`, `${head}🤖🤖🤖🤖`)).toEqual(taken)
+    expect(take(`${head}bb🔖`, `${head}🤖🤖🤖🤖`, head.length)).toEqual(taken)
+    // Where it isn't the end of the text.
+    expect(take(`bb🔖${head}`, `🤖🤖🤖🤖${head}`, 0)).toEqual({ text: `🤖🤖🤖${head}`, caret: 6 })
+  })
 })
 
 describe('a note over 5,000, because two were kept as one (T3)', () => {

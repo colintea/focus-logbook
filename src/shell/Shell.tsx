@@ -12,7 +12,7 @@ import { statsPageLoading } from '../stats/statsPage.ts'
 import { type SessionLogSnapshot, type TimerPagePhase, timerPagePhase } from '../storage/sessionLog.ts'
 import { useSessionLog } from '../storage/useSessionLog.ts'
 import { useFollowDeviceTheme } from '../theme/useTheme.ts'
-import { isUndoKey } from '../timer/shortcuts.ts'
+import { isUndoElsewhere, isUndoKey } from '../timer/shortcuts.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { isQuiet } from './aroundCard.ts'
 import { cardMessage, spokenCardMessage } from './cardMessage.ts'
@@ -187,6 +187,16 @@ export function Shell() {
   useEffect(() => {
     window.addEventListener('keydown', onUndoKey)
     return () => window.removeEventListener('keydown', onUndoKey)
+  }, [])
+  // In a text field the browser's own undo and redo run, and never change another field (D-178).
+  useEffect(() => {
+    const onBeforeInput = (event: InputEvent): void => {
+      if (isUndoElsewhere(event, document.activeElement)) {
+        event.preventDefault()
+      }
+    }
+    document.addEventListener('beforeinput', onBeforeInput, true)
+    return () => document.removeEventListener('beforeinput', onBeforeInput, true)
   }, [])
 
   // After Undo, focus goes to the main button, once Today shows it (spec 6.8). An Undo that only closed the message,

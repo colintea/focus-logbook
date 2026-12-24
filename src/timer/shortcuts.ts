@@ -2,7 +2,8 @@
  * Keyboard shortcuts on the Today page (spec 6.2, D-75): Space start / pause,
  * E presets, S stop / skip break, T tag (D-101), N notes (D-178). The Keyboard
  * shortcuts setting turns them off (D-76, D-115). Undo, Ctrl+Z or Cmd+Z, is at the end
- * (isUndoKey): it works on every page, and with the setting off (D-152).
+ * (isUndoKey): it works on every page, and with the setting off (D-152). So is
+ * what keeps the browser's own undo in its field (isUndoElsewhere, D-178).
  *
  * A pure function from a key press, and where it happened, to the screen
  * event it means, so every rule is tested here (D-69). The Timer page listens
@@ -235,4 +236,21 @@ export interface UndoKeyPress extends KeyPress {
  */
 export function isUndoKey(press: UndoKeyPress, focused: FocusedElement | null): boolean {
   return press.key.toLowerCase() === 'z' && (press.ctrlKey || press.metaKey) && !press.altKey && !press.shiftKey && !takesText(focused)
+}
+
+/** The parts of a beforeinput event that say what an undo is about to change. An InputEvent fits. */
+export interface BrowserUndo {
+  readonly inputType: string
+  /** The field it is about to change. */
+  readonly target: unknown
+}
+
+/**
+ * Is the browser about to undo or redo something in another field than the
+ * one you are in (D-178)? Chrome keeps one history for the whole page, so one
+ * press too many would change that field and move the cursor there. It asks
+ * first, while the cursor is still where you left it.
+ */
+export function isUndoElsewhere({ inputType, target }: BrowserUndo, focused: unknown): boolean {
+  return (inputType === 'historyUndo' || inputType === 'historyRedo') && target !== focused
 }
