@@ -861,7 +861,7 @@ const CHANGES: readonly (readonly [string, SessionChange, Partial<SessionRecord>
 
 /**
  * Makes one of them in the tab `other`. A note edited in a row changes the
- * task's living note with it since slice R6b (L3, sessionNotes.test.ts), so
+ * task's living note with it since slice R6b (L3, finishedRows.test.ts), so
  * the copy that is changed alone is changed in the database.
  */
 async function changeElsewhere(other: Card, id: string, change: SessionChange): Promise<void> {
