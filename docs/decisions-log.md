@@ -1439,13 +1439,16 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
   - **Esc** leaves the note for the main button, and a second Esc closes the paper. Screen readers hear "Notes, has a note".
   - **Opening the note** with N or the button puts the cursor at the end of the text, every time (my choice, 2026-12-23). In the prototype it's at the start the first time.
   - **Enter in front of a bullet's text** adds a bullet. In the prototype it takes the bullet away.
+- **From the PR #33 review** (my choices, 2026-12-23):
+  - **Ctrl+Z never leaves the field you're in.** Chrome keeps one undo history for the whole page, so one press too many in the note changed the task name and moved the cursor there. The same happened between a preset's name and the task name since R5. The app now stops an undo that would change another field.
+  - **"Notes closed" is read out** when N or Esc closes the notes. Opening them isn't, because the cursor moves into the field, whose name is read. The button says by itself whether they're open.
 - **From the trial,** following from D-147 and D-172:
   - **A session takes what was written in its break** only if it isn't deleted, still has that name, and its note wasn't changed elsewhere meanwhile. The transaction that saves it decides, and what a session doesn't take stays with the task, or on the card.
   - **A tab that couldn't read the notes** never replaces or empties a stored one. What was written there is added to it.
   - **If one text already holds all of the other,** only the longer one stays. Otherwise a note that comes along could be added to itself.
 - **Why:** A change of name never drops a note (D-147), and "I couldn't read it" isn't "there is nothing" (D-172). Cutting the longer note, or leaving the waiting name out of the saved timer, would each lose text without a sign of it.
 - **Alternatives:** For the length: cut at 5,000 (loses text), or refuse the name (you can't work on that task). For the waiting name: leave it in memory (a reload forgets it, and the note ends up under the wrong task). For the note without a name: leave it behind (it would be on no card and in no list). For the end of the break: empty it at once (your sentence is cut in two).
-- **Known limitations:** Older builds can't open the data any more once version 7 has. Until R6b, sessions keep notes you can't open yet. A joined note that would pass 100,000 characters is cut there; it takes twenty full notes in one.
+- **Known limitations:** When only the notes can't be read, nothing on screen says so. What you type is kept and added to the stored note. Sessions and notes are in one database, so it should be very rare, and it isn't worth its own message. Older builds can't open the data any more once version 7 has. Until R6b, sessions keep notes you can't open yet. A joined note that would pass 100,000 characters is cut there; it takes twenty full notes in one.
 - **Found by:** slice R6 planning, with a rough build in Chrome and random runs with reloads, two tabs, Use here and failing saves.
 - **Built in:** R6a. Reaches the repo with R6a's docs commit.
 
