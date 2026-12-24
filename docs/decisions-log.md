@@ -1466,6 +1466,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
   - **A message with a long name in it** stops after two lines. Screen readers hear all of it. In the trial, a name of 120 letters made it 659 px high in a 320 px window.
   - **Work on this again** moves focus to the main button, and the old task keeps its note. It's hidden for sessions without a name. If the session has no tag, the card's tag goes, as in the prototype.
 - **From the trial:** the session and its task's living note are saved in one transaction, and the rules of spec 3.5 go by what is stored at that moment. The name on the card counts too, read from the saved timer in a tab without the timer.
+- **Clarified (before R6b, 2026-12-23),** as in the prototype: Work on this again puts that session's own tag on the card, not the task's last one. The note that was on the card stays where it was, also one without a name, or under a name with no finished sessions. Typing a name still takes such a note along (D-178).
 - **Why:** What you type is never lost or run as shortcuts, and two tabs can't each act on half of the facts.
 - **Alternatives:** For the row: remove it and move focus to the page's title (the letters after it would run as shortcuts); save and close it (the sentence is cut in two). For a rename: save it letter by letter, as on the card (the living note would move through every name on the way).
 - **Found by:** slice R6 planning, with a rough build in Chrome.
@@ -1477,6 +1478,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
   - **Esc closes it,** which the spec already asked for (D-126) and only the grid did. Esc still does what it does otherwise, so it never takes an extra press.
 - **Why:** They showed the moment the pointer touched something, which is busier than other apps. The prototype uses the browser's own, which wait. "Stop (S)" on a button that says Stop adds little. But without them, a mouse user couldn't see a day's time, the rest of a long name, why an arrow is greyed, or what an unfamiliar icon does.
 - **Alternatives:** Keep them all, but calmer (still a tooltip on every button); none on icon buttons either (pop-out and distraction-free aren't obvious to a first-time visitor); none at all (a day's time in the grid would be out of reach with a mouse).
+- **As built (PR #34):** a tooltip stays 0.12 seconds after the mouse leaves its button, so you can get onto it. A press on a tooltip hides it and presses nothing. With the mouse on one button and focus on another, the one that came last shows. Focus that Esc puts on a button shows its tooltip. One of the grid's days and one button can show together.
 - **Known limitation:** the keys are only in Settings now, and nothing on screen says that a preset can be renamed or dragged.
 - **Asked for by me** while trying slice R6a, 2026-12-23.
 - **Built in:** its own small PR, before R6b. Later slices build no tooltips but these four kinds, whatever the prototype shows. The old pop-out keeps its own until R11.
