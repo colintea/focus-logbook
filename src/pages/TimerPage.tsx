@@ -14,7 +14,7 @@ import { timerPagePhase } from '../storage/sessionLog.ts'
 import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
 import { hasNote } from '../timer/cardNote.ts'
 import { type DotState, dotStates, formatClock, lengthName, modeName, progressLabel, sessionLabel, timerControls, upNext } from '../timer/display.ts'
-import { type NotesEvent, notesButton, notesStep, paperShows } from '../timer/notesPaper.ts'
+import { type NotesEvent, notesStep, paperShows } from '../timer/notesPaper.ts'
 import {
   currentPanel,
   PANEL_CLOSED,
@@ -33,7 +33,6 @@ import {
   chosenTagName,
   currentTagPicker,
   runTagChoice,
-  TAG_PICKER_WORDS,
   type TagPicker as TagPickerState,
   type TagPickerContext,
   type TagPickerEvent,
@@ -621,7 +620,6 @@ function TimerScreen({ focusOnShowRef, notes }: { readonly focusOnShowRef: RefOb
                 <TagPicker
                   ref={tagPickerHandle}
                   pill={tagPill(tagName)}
-                  tooltip={keyboardShortcuts ? TAG_PICKER_WORDS.tooltipWithKey : TAG_PICKER_WORDS.tooltip}
                   picker={tagPicker === null ? null : tagPickerView(tagPicker, tagContext)}
                   onOpen={openTagPicker}
                   onEvent={dispatchTag}
@@ -672,7 +670,6 @@ function TimerScreen({ focusOnShowRef, notes }: { readonly focusOnShowRef: RefOb
             <NotesButton
               key="notes"
               ref={notesButtonElement}
-              view={notesButton({ open: notes.open, written, shortcutsOn: keyboardShortcuts })}
               open={notes.open}
               written={written}
               onPress={() => dispatchNotes({ type: 'toggle', by: 'press' })}
@@ -707,7 +704,6 @@ function TimerScreen({ focusOnShowRef, notes }: { readonly focusOnShowRef: RefOb
       <PresetPanel
         open={panel.open}
         view={panelView(panel, { state, unread: storage.presetsUnread })}
-        naming={panel.field?.kind === 'name'}
         nameField={presetNameField}
         onEvent={dispatchPanel}
       />

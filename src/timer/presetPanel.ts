@@ -31,8 +31,6 @@ export const PANEL_WORDS = {
   names: 'Preset',
   /** The field that is the name of the preset in use. */
   nameField: 'Preset name',
-  /** On that field, gone while the cursor is in it. */
-  nameTooltip: 'Click to rename, or drag to reorder',
   add: 'New preset',
   delete: 'Delete',
   minutes: 'min',
@@ -515,15 +513,15 @@ export interface PresetButtonView {
   readonly text: string
   /** Its spoken name: "Preset: Pomodoro". */
   readonly name: string
-  /** "Preset: 25 min focus, 5 min break, 15 min long break after 4 sessions (E)". */
-  readonly tooltip: string
+  /** What it holds, for screen readers: "Preset: 25 min focus, 5 min break, 15 min long break after 4 sessions (E)". */
+  readonly description: string
 }
 
 export function presetButton(state: TimerState, shortcutsOn: boolean): PresetButtonView {
   const { preset } = state
   const text = state.justOnce === true ? PANEL_WORDS.justOnce : (presetInUse(state.presets, state.presetId)?.name ?? '')
   const lengths = `${preset.focusMinutes} min focus, ${preset.shortBreakMinutes} min break, ${preset.longBreakMinutes} min long break`
-  return { text, name: `Preset: ${text}`, tooltip: `Preset: ${lengths} after ${preset.longBreakAfter} sessions${shortcutsOn ? ' (E)' : ''}` }
+  return { text, name: `Preset: ${text}`, description: `Preset: ${lengths} after ${preset.longBreakAfter} sessions${shortcutsOn ? ' (E)' : ''}` }
 }
 
 export interface PanelName {

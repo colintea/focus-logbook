@@ -76,10 +76,11 @@ button {
 }
 
 /*
- * Tooltips, for the buttons at the top, the sidebar's Settings and the pages. Hidden visually (screen readers can
- * still read them unless they are aria-hidden) until the trigger is hovered or
- * has keyboard focus. Above the trigger by default. The trigger needs
- * position: relative.
+ * Tooltips: only where they tell you something you can't see, so on buttons
+ * with only an icon and on names that are cut short (spec 6.3, D-180). Hidden
+ * visually (screen readers can still read them unless they are aria-hidden)
+ * until data-tooltip-shown is on the trigger: shell/tooltips.ts says when.
+ * Above the trigger by default. The trigger needs position: relative.
  */
 .tooltip {
   position: absolute;
@@ -116,8 +117,8 @@ button {
 
 /*
  * Below the trigger, level with its left edge, and moved left as far as it
- * must to stay inside the nearest positioned box around the trigger: the card
- * or the presets' paper, and so the window (spec 6.3). The trigger has no
+ * must to stay inside the nearest positioned box around the trigger: the
+ * presets' paper, and so the window (spec 6.3). The trigger has no
  * position of its own. Without anchor positioning it does, and the tooltip
  * just starts at its left edge.
  */
@@ -147,23 +148,27 @@ button {
   }
 }
 
-.has-tooltip:focus-visible > .tooltip {
+/* The mouse can go onto it (WCAG 1.4.13), and only while it shows. A press on it does nothing but hide it. */
+.has-tooltip[data-tooltip-shown] > .tooltip {
   width: max-content;
   height: auto;
   overflow: visible;
   clip-path: none;
   white-space: normal;
+  pointer-events: auto;
+  cursor: default;
 }
 
-/* Hover only where there is a real pointer, so a tap on a touch screen doesn't leave a tooltip behind. */
-@media (hover: hover) {
-  .has-tooltip:hover > .tooltip {
-    width: max-content;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
-    white-space: normal;
-  }
+/* Over the space between the two, so the mouse doesn't leave them on its way. */
+.has-tooltip[data-tooltip-shown] > .tooltip::before {
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--space-2);
+  content: '';
+}
+
+.has-tooltip[data-tooltip-shown] > :is(.tooltip-below, .tooltip-inside)::before {
+  inset: auto 0 100%;
 }
 
 /* Nothing moves with reduced motion (spec 6.3). */

@@ -727,9 +727,9 @@ describe('"Just this once" (O5, T1, T3, T4)', () => {
 describe('the preset’s name on the card (C2, C3)', () => {
   it('is the preset in use, or "Just this once" while such a length is set', () => {
     const app = page(POMODORO_AND_DEEP_WORK)
-    const tooltip = 'Preset: 25 min focus, 5 min break, 15 min long break after 4 sessions'
-    expect(presetButton(app.state(), true)).toEqual({ text: 'Pomodoro', name: 'Preset: Pomodoro', tooltip: `${tooltip} (E)` })
-    expect(presetButton(app.state(), false).tooltip).toBe(tooltip)
+    const holds = 'Preset: 25 min focus, 5 min break, 15 min long break after 4 sessions'
+    expect(presetButton(app.state(), true)).toEqual({ text: 'Pomodoro', name: 'Preset: Pomodoro', description: `${holds} (E)` })
+    expect(presetButton(app.state(), false).description).toBe(holds)
     app.store.editLength(40)
     expect(presetButton(app.state(), true)).toMatchObject({ text: 'Just this once', name: 'Preset: Just this once' })
     app.store.editLength(25)

@@ -261,7 +261,7 @@
   }
 }
 
-/* While a name is dragged (dragNames.ts) nothing cuts it off, and no tooltip shows. */
+/* While a name is dragged (dragNames.ts) nothing cuts it off. No tooltip shows: the press hid it. */
 .presets-roll:has([data-dragging]) {
   overflow: visible;
 }
@@ -269,10 +269,6 @@
 .presets-names[data-dragging],
 .presets-names[data-dragging] * {
   cursor: grabbing;
-}
-
-.presets-names[data-dragging] .tooltip {
-  display: none;
 }
 
 /* The held one lies on top, on the card's color, until it has landed. The one in use keeps its own color. */

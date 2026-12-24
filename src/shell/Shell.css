@@ -96,7 +96,6 @@
 
 /* Blue for focus, green for a break (D-33). */
 .top-clock {
-  position: relative;
   display: inline-flex;
   align-items: center;
   min-height: 36px;

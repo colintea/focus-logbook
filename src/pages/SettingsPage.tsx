@@ -29,8 +29,7 @@ import './SettingsPage.css'
  * read-only notice while greyed or the row's failed-save message while it
  * shows (row.describedBy); screen readers read out its state, so a change
  * needs no announcement of its own. While settings can't be read, it is
- * greyed out but stays focusable, with the reason as its tooltip, and a
- * press does nothing (D-114).
+ * greyed out but stays focusable, and a press does nothing (D-114).
  */
 export function SettingRow({ row, dispatch }: { readonly row: SettingRowView; readonly dispatch: (event: SettingsPageEvent) => void }) {
   return (
@@ -59,7 +58,7 @@ export function SettingRow({ row, dispatch }: { readonly row: SettingRowView; re
       <button
         type="button"
         role="switch"
-        className="settings-switch has-tooltip"
+        className="settings-switch"
         aria-checked={row.checked}
         aria-labelledby={row.labelId}
         aria-describedby={row.describedBy}
@@ -70,11 +69,6 @@ export function SettingRow({ row, dispatch }: { readonly row: SettingRowView; re
         <span className="settings-track" aria-hidden="true">
           <span className="settings-knob" />
         </span>
-        {row.tooltip !== null && (
-          <span className="tooltip tooltip-end" aria-hidden="true">
-            {row.tooltip}
-          </span>
-        )}
       </button>
     </li>
   )

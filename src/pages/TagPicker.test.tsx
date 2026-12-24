@@ -17,7 +17,6 @@ function openList(tags: TagPickerContext['tags']): string {
     <TagPicker
       ref={null}
       pill={tagPill(AZ_104.name)}
-      tooltip="Pick a tag (T)"
       picker={tagPickerView(picker as TagPickerState, context)}
       onOpen={() => undefined}
       onEvent={() => undefined}

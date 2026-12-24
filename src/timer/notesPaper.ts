@@ -14,20 +14,13 @@ export const NOTES_WORDS = {
   /** The button's spoken name when there is a note (D-178). */
   written: 'Notes, has a note',
   hint: 'Jot it down and get back to it',
-  open: 'Open the notes',
-  close: 'Tuck the notes away',
   /** Read out when N or Esc closes them (D-178). */
   closed: 'Notes closed',
 } as const
 
-export interface NotesButtonView {
-  /** Its spoken name. */
-  readonly name: string
-  readonly tooltip: string
-}
-
-export function notesButton({ open, written, shortcutsOn }: { readonly open: boolean; readonly written: boolean; readonly shortcutsOn: boolean }): NotesButtonView {
-  return { name: written ? NOTES_WORDS.written : NOTES_WORDS.notes, tooltip: `${open ? NOTES_WORDS.close : NOTES_WORDS.open}${shortcutsOn ? ' (N)' : ''}` }
+/** The Notes button's spoken name. */
+export function notesButtonName(written: boolean): string {
+  return written ? NOTES_WORDS.written : NOTES_WORDS.notes
 }
 
 /**

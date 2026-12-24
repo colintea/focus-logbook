@@ -225,7 +225,7 @@ export interface NewTagView {
   readonly text: string
   /**
    * At 30 tags the field and Add are greyed out, still focusable, with the
-   * limit as their tooltip and under the field before anyone types (D-102).
+   * limit under the field before anyone types (D-102).
    */
   readonly greyed: boolean
   /** Under the field: the limit at 30 tags, otherwise why the last add didn't happen; null for none. */

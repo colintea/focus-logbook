@@ -78,7 +78,7 @@ describe('what the Settings page shows (spec 6.7, D-116)', () => {
   })
 
   it('each switch shows the value in effect: on by default', () => {
-    expect(rowOf(run([]).view, 'chime')).toMatchObject({ checked: true, greyed: false, tooltip: null, problem: null })
+    expect(rowOf(run([]).view, 'chime')).toMatchObject({ checked: true, greyed: false, problem: null })
     expect(rowOf(run([], log({ settings: SHORTCUTS_OFF })).view, 'keyboardShortcuts').checked).toBe(false)
     expect(rowOf(run([], log({ settings: CHIME_OFF })).view, 'chime').checked).toBe(false)
   })
@@ -157,10 +157,10 @@ describe('a save that fails (D-114, D-109)', () => {
 describe('while settings can’t be read (D-114)', () => {
   const unreadable = (lastReadSettings: Settings | null) => log({ status: 'stepped_aside', settings: null, lastReadSettings })
 
-  it('shows the last values read, greyed out, with the reason as each switch’s tooltip', () => {
+  it('shows the last values read, greyed out', () => {
     const { view } = run([], unreadable(SHORTCUTS_OFF))
     expect(view.readOnly).toBe(true)
-    expect(rowOf(view, 'keyboardShortcuts')).toMatchObject({ checked: false, greyed: true, tooltip: SETTINGS_WORDS.unreadable })
+    expect(rowOf(view, 'keyboardShortcuts')).toMatchObject({ checked: false, greyed: true })
     expect(rowOf(view, 'chime')).toMatchObject({ checked: true, greyed: true })
   })
 

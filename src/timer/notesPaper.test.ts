@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NOTES_WORDS, notesButton, type NotesEvent, notesStep, paperShows } from './notesPaper.ts'
+import { NOTES_WORDS, notesButtonName, type NotesEvent, notesStep, paperShows } from './notesPaper.ts'
 import { PANEL_CLOSED, panelStep } from './presetPanel.ts'
 import { type ShortcutContext, shortcutFor } from './shortcuts.ts'
 import { focusOnTimerChange, focusToMove, isFocusOnTimer } from './timerScreen.ts'
@@ -10,11 +10,9 @@ import { ONLY_POMODORO } from '../testing/presets.ts'
 // its keys and where focus goes: slice R6a's checks G1 to G9 and F1 to F5.
 
 describe('the Notes button', () => {
-  it('says whether there is a note, and what it does (G2, G3)', () => {
-    expect(notesButton({ open: false, written: false, shortcutsOn: true })).toEqual({ name: 'Notes', tooltip: 'Open the notes (N)' })
-    expect(notesButton({ open: true, written: false, shortcutsOn: true })).toEqual({ name: 'Notes', tooltip: 'Tuck the notes away (N)' })
-    expect(notesButton({ open: false, written: true, shortcutsOn: false })).toEqual({ name: 'Notes, has a note', tooltip: 'Open the notes' })
-    expect(notesButton({ open: true, written: true, shortcutsOn: false })).toEqual({ name: 'Notes, has a note', tooltip: 'Tuck the notes away' })
+  it('says whether there is a note (G2)', () => {
+    expect(notesButtonName(false)).toBe('Notes')
+    expect(notesButtonName(true)).toBe('Notes, has a note')
     // The words on screen are in the spoken name (D-108).
     expect(NOTES_WORDS.written).toContain(NOTES_WORDS.notes)
     expect(NOTES_WORDS.hint).toBe('Jot it down and get back to it')

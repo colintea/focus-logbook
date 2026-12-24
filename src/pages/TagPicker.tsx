@@ -280,8 +280,6 @@ export interface TagPickerHandle {
 export interface TagPickerProps {
   readonly ref: Ref<TagPickerHandle>
   readonly pill: TagPillView
-  /** "Pick a tag (T)", or without the key while the shortcuts are off. */
-  readonly tooltip: string
   /** What the open picker shows, or null while it is closed. */
   readonly picker: TagPickerView | null
   /** A press on the pill. */
@@ -301,7 +299,7 @@ export interface TagPickerProps {
  * as on the timer's controls, so after a timer step it moves to Start/Pause
  * (D-77, D-101).
  */
-export function TagPicker({ ref, pill, tooltip, picker, onOpen, onEvent }: TagPickerProps) {
+export function TagPicker({ ref, pill, picker, onOpen, onEvent }: TagPickerProps) {
   const pillButton = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
@@ -323,7 +321,7 @@ export function TagPicker({ ref, pill, tooltip, picker, onOpen, onEvent }: TagPi
       <button
         ref={pillButton}
         type="button"
-        className="card-tag has-tooltip"
+        className="card-tag"
         data-chosen={pill.chosen}
         aria-label={pill.name}
         aria-haspopup="dialog"
@@ -334,11 +332,6 @@ export function TagPicker({ ref, pill, tooltip, picker, onOpen, onEvent }: TagPi
       >
         {/* Its own element, so a name wider than the card can break inside (D-109). */}
         <span className="card-tag-text">{pill.text}</span>
-        {picker === null && (
-          <span className="tooltip tooltip-below" aria-hidden="true">
-            {tooltip}
-          </span>
-        )}
       </button>
       {picker !== null && (
         <PickerPanel

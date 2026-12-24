@@ -47,7 +47,7 @@ export function settingRecord(name: SettingName, value: boolean, now: Instant): 
 export const SETTINGS_WORDS = {
   /** A change that couldn't be saved, under its row (D-114). */
   saveFailed: "Couldn't save the setting. Try again.",
-  /** Above the greyed-out switches while settings can't be read (D-114), and as each switch's tooltip then. */
+  /** Above the greyed-out switches while settings can't be read (D-114), and as the tooltip of the old pop-out's Chime then. */
   unreadable: "Settings can't be changed in this tab right now.",
 } as const
 

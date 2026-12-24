@@ -1,4 +1,4 @@
-import { type ChangeEvent, type KeyboardEvent, type MouseEvent, type Ref, type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { type ChangeEvent, type KeyboardEvent, type MouseEvent, type Ref, type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { PresetChevronIcon, StepIcon } from '../components/icons.tsx'
 import { cutName, NAME_MAX_CHARACTERS } from '../timer/names.ts'
 import { NEW_PRESET_NAME } from '../timer/presets.ts'
@@ -12,7 +12,7 @@ import './PresetPanel.css'
 const PANEL_ID = 'presets'
 /** The line under the strip: a number's limits while you are in its field, which it so describes. */
 const LINE_ID = 'presets-line'
-const TOOLTIP_ID = 'card-preset-tooltip'
+const DESCRIPTION_ID = 'card-preset-description'
 
 export interface PresetButtonProps {
   readonly ref: Ref<HTMLButtonElement>
@@ -38,13 +38,13 @@ export function PresetButton({ ref, view, open, shown, onPress }: PresetButtonPr
     <button
       ref={ref}
       type="button"
-      className="card-preset has-tooltip"
+      className="card-preset"
       data-shown={shown}
       inert={!shown}
       aria-label={view.name}
       aria-expanded={open}
       aria-controls={PANEL_ID}
-      aria-describedby={open ? undefined : TOOLTIP_ID}
+      aria-describedby={open ? undefined : DESCRIPTION_ID}
       data-timer-control=""
       data-preset-control=""
       onClick={onPress}
@@ -54,9 +54,10 @@ export function PresetButton({ ref, view, open, shown, onPress }: PresetButtonPr
         <span className="card-preset-text">{view.text}</span>
         <PresetChevronIcon className="card-preset-chevron" />
       </span>
+      {/* Only for screen readers: the card and the panel say it to the eye. */}
       {!open && (
-        <span id={TOOLTIP_ID} className="tooltip tooltip-inside" aria-hidden="true">
-          {view.tooltip}
+        <span id={DESCRIPTION_ID} hidden>
+          {view.description}
         </span>
       )}
     </button>
@@ -67,9 +68,7 @@ export interface PresetPanelProps {
   readonly open: boolean
   /** What it shows, or null while the presets can't be read: then it is one line (D-177). */
   readonly view: PanelView | null
-  /** The cursor is in the name of the preset in use. */
-  readonly naming: boolean
-  /** The field that is that name. */
+  /** The field that is the name of the preset in use. */
   readonly nameField: Ref<HTMLInputElement>
   readonly onEvent: (event: PanelEvent) => void
 }
@@ -83,7 +82,7 @@ export interface PresetPanelProps {
  * It is in the page while it is closed too, so it can slide back in; closed,
  * nothing in it can be focused or read out (inert).
  */
-export function PresetPanel({ open, view, naming, nameField, onEvent }: PresetPanelProps) {
+export function PresetPanel({ open, view, nameField, onEvent }: PresetPanelProps) {
   const row = useNameDrags(open, view, onEvent)
   return (
     <div id={PANEL_ID} className="presets" data-open={open} data-timer-control="" data-preset-control="">
@@ -97,7 +96,7 @@ export function PresetPanel({ open, view, naming, nameField, onEvent }: PresetPa
                 {view.names.map(({ id, name, inUse }) => {
                   const onMove = (by: 1 | -1): void => onEvent({ type: 'move', presetId: id, by })
                   return inUse ? (
-                    <NameField key={id} ref={nameField} text={view.nameText} naming={naming} onMove={onMove} onEvent={onEvent} />
+                    <NameField key={id} ref={nameField} text={view.nameText} onMove={onMove} onEvent={onEvent} />
                   ) : (
                     <NameButton key={id} name={name} onMove={onMove} onPick={() => onEvent({ type: 'pick', presetId: id })} />
                   )
@@ -203,29 +202,21 @@ interface NameButtonProps {
 
 /** A preset that isn't in use: a press picks it. Its tooltip is the whole name, only when it is cut short in the row (D-177). */
 function NameButton({ name, onMove, onPick }: NameButtonProps) {
-  const [cut, setCut] = useState(false)
-  // Looked at when the tooltip would show, and not before: the font may still be loading when the panel is drawn.
-  function look({ currentTarget }: { readonly currentTarget: HTMLButtonElement }): void {
-    const text = currentTarget.querySelector('.presets-cut')
-    setCut(text !== null && text.scrollWidth > text.clientWidth)
-  }
   return (
     <button
       type="button"
       className="presets-name has-tooltip"
       aria-pressed="false"
       data-preset-name=""
-      onPointerEnter={look}
-      onFocus={look}
       onKeyDown={(event) => moveKey(event, onMove)}
       onClick={onPick}
     >
-      <span className="presets-cut">{name}</span>
-      {cut && (
-        <span className="tooltip tooltip-inside" aria-hidden="true">
-          {name}
-        </span>
-      )}
+      <span className="presets-cut" data-may-be-cut="">
+        {name}
+      </span>
+      <span className="tooltip tooltip-inside" aria-hidden="true">
+        {name}
+      </span>
     </button>
   )
 }
@@ -233,7 +224,6 @@ function NameButton({ name, onMove, onPick }: NameButtonProps) {
 interface NameFieldProps {
   readonly ref: Ref<HTMLInputElement>
   readonly text: string
-  readonly naming: boolean
   readonly onMove: (by: 1 | -1) => void
   readonly onEvent: (event: PanelEvent) => void
 }
@@ -247,7 +237,7 @@ interface NameFieldProps {
  * it (PresetPanel.css): holding a finger on a field selects its text, and here
  * it lifts the name. So a tap puts the cursor in it from here.
  */
-function NameField({ ref, text, naming, onMove, onEvent }: NameFieldProps) {
+function NameField({ ref, text, onMove, onEvent }: NameFieldProps) {
   function onTap({ currentTarget }: MouseEvent<HTMLSpanElement>): void {
     const field = currentTarget.querySelector('input')
     if (field !== null && field !== document.activeElement) {
@@ -280,7 +270,7 @@ function NameField({ ref, text, naming, onMove, onEvent }: NameFieldProps) {
   }
 
   return (
-    <span className="presets-name-in-use has-tooltip" data-preset-name="" onClick={onTap}>
+    <span className="presets-name-in-use" data-preset-name="" onClick={onTap}>
       <span className="presets-name presets-name-field" data-text={text === '' ? NEW_PRESET_NAME : text}>
         <input
           ref={ref}
@@ -299,11 +289,6 @@ function NameField({ ref, text, naming, onMove, onEvent }: NameFieldProps) {
           onBlur={() => onEvent({ type: 'finish' })}
         />
       </span>
-      {!naming && (
-        <span className="tooltip tooltip-inside" aria-hidden="true">
-          {PANEL_WORDS.nameTooltip}
-        </span>
-      )}
     </span>
   )
 }
