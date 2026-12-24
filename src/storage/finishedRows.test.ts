@@ -986,6 +986,31 @@ describe('the row you are typing in (F4)', () => {
     expect(one.rows.getSnapshot().held).toBeNull()
   })
 
+  it('goes when you delete it yourself, also straight from one of its fields; not if that can’t be saved', async () => {
+    const { newest, sessions, notes } = tasks('one')
+    await seed({ sessions, notes })
+    const one = await tabs.open()
+    one.rows.hold(newest.id)
+    one.storage.trouble.savesFail = true
+    expect(await one.rows.remove(newest.id)).toBe(false)
+    expect(one.rows.getSnapshot().held).toMatchObject({ id: newest.id, deleted: false })
+    one.storage.trouble.savesFail = false
+    expect(await one.rows.remove(newest.id)).toBe(true)
+    expect(one.rows.getSnapshot().held).toBeNull()
+  })
+
+  it('goes too when you delete one that another tab had already deleted', async () => {
+    const { newest, sessions, notes } = tasks('one')
+    await seed({ sessions, notes })
+    const [one, two] = [await tabs.open(), await tabs.open()]
+    one.rows.hold(newest.id)
+    await two.rows.remove(newest.id)
+    await tabs.settle()
+    expect(one.rows.getSnapshot().held).toMatchObject({ id: newest.id })
+    expect(await one.rows.remove(newest.id)).toBe(true)
+    expect(one.rows.getSnapshot()).toMatchObject({ held: null, news: null })
+  })
+
   it('follows a name that another tab gives it', async () => {
     const { newest, sessions, notes } = tasks('one')
     await seed({ sessions, notes })

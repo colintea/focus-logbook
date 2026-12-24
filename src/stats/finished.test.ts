@@ -100,7 +100,8 @@ describe('their order (L2)', () => {
 describe('what a row says', () => {
   it('the task’s name, or "Focus" without one (L3)', () => {
     expect(rowOf(at('Choose the tag colors', '14:00')).name).toBe('Choose the tag colors')
-    expect(rowOf(at('', '14:00')).name).toBe('Focus')
+    expect(rowOf(at('', '14:00'))).toMatchObject({ name: 'Focus', hasName: false })
+    expect(rowOf(at('Focus', '14:00'))).toMatchObject({ name: 'Focus', hasName: true })
   })
 
   describe('its tag (L4)', () => {

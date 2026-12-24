@@ -916,7 +916,7 @@ function renderPopOutBar(store: TimerStore): string {
 describe('around the card (slice R3b)', () => {
   /** What shows under Today's title, in order: the card or the message in its place, the line, and the list with its rows. */
   function under(html: string): string[] {
-    const parts = html.matchAll(/<div class="(card(?: message-card)?)"|<p class="(trouble-words|timer-line)"[^>]*>(.*?)<\/p>|<h2 class="finished-heading">([^<]*)|<span class="visually-hidden">([^<]*)<\/span><\/li>/g)
+    const parts = html.matchAll(/<div class="(card(?: message-card)?)"|<p class="(trouble-words|timer-line)"[^>]*>(.*?)<\/p>|<h2 class="finished-heading">([^<]*)|<button type="button" class="finished-hit"[^>]* aria-label="([^"]*)"/g)
     return [...parts].map(([, place, line, words, heading, row]) => place ?? heading ?? row ?? plain(`${line}: ${words}`))
   }
 
@@ -953,18 +953,29 @@ describe('around the card (slice R3b)', () => {
     expect(under((await page({ sessions: TODAYS })).html)).toEqual(['card', 'Finished', ...ROWS])
   })
 
-  it('a row for the eye: the check, the name and the tag, the start and the length; nothing to press or to Tab to, and none drops in when the page opens', async () => {
+  it('a row for the eye: the check, the name and the tag, the start and the length; one button, closed, that says all of it once, nothing else to press or to Tab to, and none drops in when the page opens (O1, O2, O4)', async () => {
     const { html } = await page({ sessions: TODAYS })
     const list = html.match(/<section class="finished".*?<\/section>/)?.[0] ?? ''
     expect(list).toMatch(/^<section class="finished" aria-label="Finished today"><h2 class="finished-heading">Finished<\/h2><ul class="finished-list" data-hours="false">/)
     expect(list).toContain(
-      '<span class="finished-words" aria-hidden="true"><span class="finished-name">Choose the tag colors</span><span class="finished-tag">AZ-104 study</span></span>' +
+      '<span class="finished-words" aria-hidden="true" data-wraps="true"><span class="finished-name">Choose the tag colors</span><span class="finished-meta"><span class="finished-tag">AZ-104 study</span></span></span>' +
         `<span class="finished-start tabular-nums" aria-hidden="true">${clockAt('2026-12-08T11:00:00.000Z')}</span>` +
         '<span class="finished-length tabular-nums" aria-hidden="true">25m</span>',
     )
     expect(list).toContain('<span class="finished-name">Reply to emails</span></span>')
-    expect(list.match(/<li class="finished-row" data-joined="false"><svg [^>]*aria-hidden="true">/g)).toHaveLength(2)
-    expect(list).not.toMatch(/<a\b|<button|tabindex|role=|aria-live|data-joined="true"/i)
+    const rows = list.match(/<li .*?<\/li>/g) ?? []
+    expect(rows).toHaveLength(2)
+    rows.forEach((row, index) => {
+      // The row itself, and what is under it, which is inert: neither focused nor heard.
+      const [, top, under] = /^<li class="finished-row" data-joined="false" data-open="false">(<div class="finished-top">.*?)(<div id="[^"]+" class="finished-paper" inert="">.*)<\/li>$/.exec(row) ?? []
+      expect(under).toBeDefined()
+      expect(top).toMatch(new RegExp(`^<div class="finished-top"><button type="button" class="finished-hit" data-session="[^"]+" aria-expanded="false" aria-controls="[^"]+" aria-label="${ROWS[index]}"></button><svg [^>]*aria-hidden="true">`))
+      expect(top.match(/<button|<textarea|<input|<a\b|tabindex/gi)).toEqual(['<button'])
+      // Apart from the button, all of it is for the eye only.
+      expect(top.match(/<span class="finished-(?:words|start|length)[^"]*" aria-hidden="true"/g)).toHaveLength(3)
+      expect(top).not.toMatch(/role=|aria-live|visually-hidden/)
+    })
+    expect(list).not.toMatch(/data-joined="true"|data-open="true"/i)
   })
 
   it('the lengths get the wider column when one is an hour or more (S4)', async () => {

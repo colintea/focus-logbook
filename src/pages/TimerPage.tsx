@@ -1,4 +1,4 @@
-import { type ChangeEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
+import { type ChangeEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, type RefObject, useCallback, useEffect, useEffectEvent, useImperativeHandle, useReducer, useRef, useState } from 'react'
 import { focusIsLost, pageTitleElement } from '../components/focus.ts'
 import { TodayIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
@@ -8,7 +8,6 @@ import { cardMessage } from '../shell/cardMessage.ts'
 import { PAGE_WORDS } from '../shell/pages.ts'
 import { NOTHING_SLOW, type SlowLoading } from '../shell/troubleLine.ts'
 import { TroubleRow } from '../shell/TroubleRow.tsx'
-import { type FinishedFrom, type FinishedList as FinishedListView, finishedList, rowDropped } from '../stats/finished.ts'
 import { headerTotal } from '../stats/today.ts'
 import { timerPagePhase } from '../storage/sessionLog.ts'
 import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
@@ -28,7 +27,7 @@ import {
   runPanelCommands,
 } from '../timer/presetPanel.ts'
 import { settingsInEffect } from '../timer/settings.ts'
-import { keyTargetOf, shortcutFor } from '../timer/shortcuts.ts'
+import { closesRow, keyTargetOf, shortcutFor } from '../timer/shortcuts.ts'
 import {
   chosenTagName,
   currentTagPicker,
@@ -57,11 +56,12 @@ import {
 import { takeTaskName } from '../timer/typedText.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { keepToLimit } from './fieldTyping.ts'
-import { FinishedList } from './FinishedList.tsx'
+import { type FinishedHandle, FinishedList } from './FinishedList.tsx'
 import { JUST_ONCE_ID, JustOnce } from './JustOnce.tsx'
 import { MessageCard } from './MessageCard.tsx'
 import { NotesButton, NotesPaper } from './NotesPaper.tsx'
 import { PresetButton, PresetPanel } from './PresetPanel.tsx'
+import { reducedMotion } from './scrolling.ts'
 import { TagPicker, type TagPickerHandle } from './TagPicker.tsx'
 import './TimerPage.css'
 
@@ -87,6 +87,22 @@ function presetControlWithFocus(): Element | null {
 interface NotesOpen {
   readonly open: boolean
   readonly set: (open: boolean) => void
+}
+
+/** Work on this again put a finished session's task on the card (D-179). */
+interface CardHandle {
+  readonly showTask: () => void
+}
+
+/** The note slides out this long after the page started to scroll up to it, as in the prototype. */
+const NOTE_AFTER_MS = 280
+
+interface TimerScreenProps {
+  readonly focusOnShowRef: RefObject<boolean>
+  readonly notes: NotesOpen
+  readonly handle: Ref<CardHandle>
+  /** The finished sessions under it, whose open row Esc closes first. */
+  readonly finished: RefObject<FinishedHandle | null>
 }
 
 /**
@@ -116,7 +132,7 @@ interface NotesOpen {
  * while another page is open. What a start or a pick in it closes here follows
  * from the timer (currentPanel).
  */
-function TimerScreen({ focusOnShowRef, notes }: { readonly focusOnShowRef: RefObject<boolean>; readonly notes: NotesOpen }) {
+function TimerScreen({ focusOnShowRef, notes, handle, finished }: TimerScreenProps) {
   const { snapshot, store } = useTimer()
   const { state, view } = snapshot
 
@@ -140,6 +156,8 @@ function TimerScreen({ focusOnShowRef, notes }: { readonly focusOnShowRef: RefOb
   // Whether the notes are open, for a key that comes before React re-renders.
   const latestNotesOpen = useRef(notes.open)
   const pendingNotesFocus = useRef<'note' | 'button' | null>(null)
+  // The note of the task that Work on this again put on the card is about to slide out, unless you do something first.
+  const noteTimeout = useRef<number | undefined>(undefined)
   // The N that opened the notes is still held down: its repeats aren't typed into the note.
   const openedByHeldKey = useRef(false)
   // Focus moves after a render. A name put back where it was changes nothing else, so this asks for one.
@@ -223,6 +241,7 @@ function TimerScreen({ focusOnShowRef, notes }: { readonly focusOnShowRef: RefOb
    * after the render. Opening them closes the presets, and the other way round.
    */
   function dispatchNotes(event: NotesEvent): void {
+    window.clearTimeout(noteTimeout.current)
     const result = notesStep(latestNotesOpen.current, event)
     if (result.open && !latestNotesOpen.current) {
       dispatchPanel({ type: 'notes_opened' })
@@ -245,6 +264,26 @@ function TimerScreen({ focusOnShowRef, notes }: { readonly focusOnShowRef: RefOb
     }
     renderForFocus()
   }
+
+  /**
+   * A finished session's task is on the card now (D-179): focus goes to the
+   * main button and the page to its top, what is open under the card closes,
+   * and the task's note slides out once it can be seen, if it has one.
+   */
+  useImperativeHandle(handle, () => ({
+    showTask: () => {
+      dispatchPanel({ type: 'notes_opened' })
+      dispatchNotes({ type: 'task_taken' })
+      primaryButton.current?.focus({ preventScroll: true })
+      window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' })
+      noteTimeout.current = window.setTimeout(() => {
+        if (hasNote(store.getSnapshot().state)) {
+          dispatchNotes({ type: 'task_has_note' })
+        }
+      }, NOTE_AFTER_MS)
+    },
+  }))
+  useEffect(() => () => window.clearTimeout(noteTimeout.current), [])
 
   /** The timer and the presets as the panel sees them right now. */
   function panelContextNow(): PanelContext {
@@ -270,8 +309,11 @@ function TimerScreen({ focusOnShowRef, notes }: { readonly focusOnShowRef: RefOb
     store.tick()
     const result = panelStep(latestPanel.current, event, panelContextNow())
     setPanel(result.panel)
-    if (result.panel.open && latestNotesOpen.current) {
-      dispatchNotes({ type: 'presets_opened' })
+    if (result.panel.open) {
+      window.clearTimeout(noteTimeout.current)
+      if (latestNotesOpen.current) {
+        dispatchNotes({ type: 'presets_opened' })
+      }
     }
     if (result.focus !== 'preset_name_from_panel') {
       pendingPanelFocus.current = result.focus ?? pendingPanelFocus.current
@@ -516,6 +558,7 @@ function TimerScreen({ focusOnShowRef, notes }: { readonly focusOnShowRef: RefOb
       promptOpen: false,
       presetsOpen: currentPanel(latestPanel.current, stateNow).open,
       notesOpen: latestNotesOpen.current,
+      rowOpen: finished.current?.isOpen(),
       tagPickerOpen: currentTagPicker(latestTagPicker.current, tagContextNow()) === null ? false : latestTags.current === null ? 'one_line' : true,
       // As the session log has it now: another tab's change applies at once, with no reload (D-114, D-115).
       shortcutsOn: settingsInEffect(storageSnapshot()).keyboardShortcuts,
@@ -538,6 +581,8 @@ function TimerScreen({ focusOnShowRef, notes }: { readonly focusOnShowRef: RefOb
       openedByHeldKey.current = latestNotesOpen.current
     } else if (result.event?.type === 'close_notes') {
       dispatchNotes({ type: 'close' })
+    } else if (result.event?.type === 'close_row') {
+      finished.current?.close()
     } else if (result.event !== null) {
       dispatch(result.event)
     }
@@ -712,22 +757,6 @@ function TimerScreen({ focusOnShowRef, notes }: { readonly focusOnShowRef: RefOb
   )
 }
 
-/**
- * The Finished list for what it is made from now (null: nothing), which also
- * knows what the list was before, so a row that joins can drop in. It follows
- * the sessions from the moment the page opens, before the list shows, and
- * starts over with the page: none drops in when you come back to it.
- */
-function useFinishedList(from: FinishedFrom | null): { readonly list: FinishedListView | null; readonly onDropped: (id: string) => void } {
-  const [last, setLast] = useState<FinishedListView | null>(null)
-  // Worked out during the render, as React advises for state that follows props. The same list unless something changed.
-  const list = finishedList(last, from)
-  if (list !== last) {
-    setLast(list)
-  }
-  return { list, onDropped: (id) => setLast((now) => (now === null ? now : rowDropped(now, id))) }
-}
-
 /** The quiet line under the card: "Finished sessions show up here.", or the streak that needs you today. */
 function QuietLine({ line }: { readonly line: CardLine }) {
   return (
@@ -766,7 +795,7 @@ const NOTES_CLOSED: NotesOpen = { open: false, set: () => undefined }
  */
 export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED }: TimerPageProps) {
   const { snapshot } = useTimer()
-  const { view, announcement, announcementCount, loaded } = snapshot
+  const { state, view, announcement, announcementCount, loaded } = snapshot
   const storage = useSessionLog()
   const { tags, lastReadTags } = storage
   const { askForTimer } = useSessionLogActions()
@@ -778,8 +807,8 @@ export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED }: TimerPa
   const focusOnShowRef = useRef(false)
 
   const { trouble, line, sessions, totalShown, cardShown } = aroundCard(storage, phase, slow)
-  // Start times as the browser writes them (D-175).
-  const { list, onDropped } = useFinishedList(sessions === null ? null : { sessions, today: view.today, tags, lastReadTags, locale: undefined })
+  const card = useRef<CardHandle>(null)
+  const finished = useRef<FinishedHandle>(null)
   const message = cardMessage(phase, storage.tab)
   const total = totalShown ? headerTotal(storage.todaySeconds) : null
 
@@ -787,6 +816,23 @@ export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED }: TimerPa
     focusOnShowRef.current = true
     askForTimer()
   }
+
+  // Esc closes the open row in a tab without the timer too, where nothing else on the page listens for keys (D-179).
+  // With the timer the card does it, among its own keys.
+  useEffect(() => {
+    if (ready) {
+      return undefined
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const target = keyTargetOf(event.target instanceof HTMLElement ? event.target : null)
+      if (closesRow(event, { target, rowOpen: finished.current?.isOpen() })) {
+        event.preventDefault()
+        finished.current?.close()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [ready])
 
   return (
     <section className="timer" data-mode={ready ? view.mode : 'focus'} aria-labelledby="timer-heading">
@@ -800,12 +846,19 @@ export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED }: TimerPa
         )}
       </PageHeader>
 
-      {ready && <TimerScreen focusOnShowRef={focusOnShowRef} notes={notes} />}
+      {ready && <TimerScreen focusOnShowRef={focusOnShowRef} notes={notes} handle={card} finished={finished} />}
       {message !== null && <MessageCard message={message} onUseHere={onUseHere} focusOnShowRef={focusOnShowRef} />}
 
       <TroubleRow line={trouble} />
       {line !== null && <QuietLine line={line} />}
-      {cardShown && list !== null && list.rows.length > 0 && <FinishedList list={list} onDropped={onDropped} />}
+      {/* Start times as the browser writes them (D-175). */}
+      <FinishedList
+        ref={finished}
+        from={{ sessions, today: view.today, tags, lastReadTags, locale: undefined }}
+        shown={cardShown}
+        card={{ hasTimer: ready, taskName: state.taskName, view }}
+        onAgain={() => card.current?.showTask()}
+      />
 
       {/* Always in the page, so each message is read out when it appears. */}
       {/* Changes of state only: session ended, break started, paused (spec 6.3), a preset picked or its number changed (D-177), a tag chosen (D-107), the notes closed with a key (D-178). */}

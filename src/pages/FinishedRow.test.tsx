@@ -1,0 +1,149 @@
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import type { FinishedRow as FinishedRowView } from '../stats/finished.ts'
+import type { TypedInRow } from '../storage/rowEdits.ts'
+import { SessionLogContext } from '../storage/useSessionLog.ts'
+import { type Clock, openTab, toronto } from '../testing/logHarness.ts'
+import { troubledStorage } from '../testing/troubledStorage.ts'
+import { TimerStoreContext } from '../timer/useTimer.ts'
+import { FinishedRow } from './FinishedRow.tsx'
+
+// What a finished session's row says and shows, open and closed (slice R6b;
+// handoff 4.5; D-179, D-180), from a server render: the numbers are the brief's
+// checks. Its presses, its keys and where focus goes are checked in a headless
+// browser, and what typing in it saves in storage/finishedRows.test.ts.
+
+const ROW: FinishedRowView = {
+  id: '6a9d2f4e-6a1c-4c3e-9f57-2d8e1a7b3c41',
+  name: 'Reply to emails',
+  hasName: true,
+  note: 'Ask Dana\n• the invoice',
+  tag: 'Admin',
+  start: '1:40 PM',
+  length: '25m',
+  spokenLength: '25 minutes',
+  spoken: 'Reply to emails, Admin, 1:40 PM, 25 minutes, has a note',
+}
+
+interface Shown {
+  readonly row?: Partial<FinishedRowView>
+  readonly typed?: TypedInRow
+  readonly open?: boolean
+  readonly onCard?: string
+  readonly hasTimer?: boolean
+  readonly running?: boolean
+}
+
+function render({ row = {}, typed, open = true, onCard = 'Write', hasTimer = true, running = false }: Shown = {}): string {
+  const clock: Clock = { now: toronto('2026-12-10', '14:30') }
+  const tab = openTab({ clock, open: troubledStorage(clock).open })
+  const nothing = (): void => undefined
+  try {
+    return renderToString(
+      <TimerStoreContext value={tab.timer}>
+        <SessionLogContext value={tab.log}>
+          <FinishedRow
+            row={{ ...ROW, ...row }}
+            typed={typed}
+            open={open}
+            joined={false}
+            card={{ hasTimer, taskName: onCard, view: { mode: 'focus', status: running ? 'running' : 'idle' } }}
+            onToggle={nothing}
+            onBackToRow={nothing}
+            onDelete={nothing}
+            onAgain={nothing}
+            onDropped={nothing}
+          />
+        </SessionLogContext>
+      </TimerStoreContext>,
+    )
+  } finally {
+    tab.stop()
+  }
+}
+
+/** The row itself, and the paper under it. */
+function parts(html: string): { readonly top: string; readonly paper: string } {
+  const at = html.indexOf('<div id=')
+  return { top: html.slice(0, at), paper: html.slice(at) }
+}
+
+/** Every button and field, by what a screen reader calls it. */
+const controls = (html: string): string[] =>
+  [...html.matchAll(/<(button|textarea)([^>]*)>([^<]*)/g)].map(([, , attributes, text]) => /aria-label="([^"]*)"/.exec(attributes)?.[1] ?? text)
+
+describe('a closed row', () => {
+  it('is one button that says all of it once, with the note’s icon at 15 px (O1, O2, O3)', () => {
+    const { top } = parts(render({ open: false }))
+    expect(controls(top)).toEqual([ROW.spoken])
+    expect(top).toContain('aria-expanded="false"')
+    expect(top).toMatch(/<svg class="finished-note-icon" width="15" height="15"/)
+    expect(top).toMatch(/<span class="finished-words" aria-hidden="true"/)
+    expect(top.match(/has a note/g)).toHaveLength(1)
+  })
+
+  it('has nothing under it to focus or to hear (O4)', () => {
+    expect(parts(render({ open: false })).paper).toMatch(/^<div id="[^"]+" class="finished-paper" inert="">/)
+  })
+
+  it('has no icon without a note, or with one of only spaces, and shows no tag it doesn’t have', () => {
+    for (const note of ['', ' \n']) {
+      expect(render({ open: false, row: { note } })).not.toContain('finished-note-icon')
+    }
+    expect(render({ open: false, row: { note: '', tag: null } })).not.toContain('finished-meta')
+    // Alone, it is still where the tag would be (G3).
+    expect(render({ open: false, row: { tag: null } })).toMatch(/<span class="finished-meta"><svg class="finished-note-icon"/)
+  })
+})
+
+describe('an open row', () => {
+  it('is its button, the name, the note, Delete and Work on this again, in that order (N1, T1, D1, W1)', () => {
+    const html = render()
+    expect(controls(html)).toEqual([ROW.spoken, 'Task name', 'Note for Reply to emails', 'Delete', 'Work on this again'])
+    expect(html).toContain('aria-expanded="true"')
+    expect(html).not.toContain('inert')
+    expect(parts(html).paper).toContain('placeholder="Add a note"')
+  })
+
+  it('shows its tag as quiet text, which can’t be pressed, and says neither the tag nor the icon a second time', () => {
+    const { top } = parts(render())
+    expect(top).toMatch(/<span class="finished-meta" aria-hidden="true"><span class="finished-tag">Admin<\/span><svg/)
+    // The name's field is heard, so what holds it isn't hidden.
+    expect(top).toMatch(/<span class="finished-words" data-wraps="true">/)
+  })
+
+  it('a session without a name has "Focus" in its field, and there is no task to work on (N4, W3)', () => {
+    const html = render({ row: { name: 'Focus', hasName: false, spoken: 'Focus, 1:40 PM, 25 minutes' } })
+    expect(html).toMatch(/<textarea[^>]*aria-label="Task name"[^>]*>Focus<\/textarea>/)
+    expect(controls(html)).not.toContain('Work on this again')
+  })
+
+  it('Work on this again is hidden for the task on the card, while a session runs, and without the timer (W3)', () => {
+    for (const where of [{ onCard: 'reply to EMAILS' }, { running: true }, { hasTimer: false }]) {
+      expect(controls(render(where))).toEqual([ROW.spoken, 'Task name', 'Note for Reply to emails', 'Delete'])
+    }
+    // Also once another name is typed over it.
+    expect(controls(render({ typed: { name: 'Write' } }))).not.toContain('Work on this again')
+  })
+
+  it('shows what is typed and couldn’t be saved, also after it was closed (T2)', () => {
+    for (const open of [true, false]) {
+      const html = render({ open, typed: { name: 'Answer emails', note: 'Ask Dana first' } })
+      expect(html).toContain('aria-label="Answer emails, Admin, 1:40 PM, 25 minutes, has a note"')
+      expect(html).toMatch(/<textarea[^>]*aria-label="Note for Answer emails"[^>]*>Ask Dana first<\/textarea>/)
+    }
+  })
+
+  it('has no tooltips (D-180)', () => {
+    expect(render()).not.toMatch(/title=|tooltip/)
+  })
+
+  it('shows <b> and <script> in a name, a tag and a note as they were typed', () => {
+    const typed = '<b>bold</b><script>alert(1)</script>'
+    for (const open of [true, false]) {
+      const html = render({ open, row: { name: typed, tag: '<i>tag</i>', note: typed, spoken: `${typed}, 25 minutes` } })
+      expect(html).not.toMatch(/<b>|<script|<i>/)
+      expect(html).toContain('&lt;b&gt;bold&lt;/b&gt;&lt;script&gt;')
+    }
+  })
+})

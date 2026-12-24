@@ -50,7 +50,7 @@ export function MoonIcon({ className }: IconProps) {
  * 26 px beside the page's title, drawn on an 18-unit grid. Each has the line
  * weight the prototype gives it.
  */
-type PageIconProps = { size?: 18 | 26 }
+type PageIconProps = { size?: 15 | 18 | 26 }
 
 function PageIcon({ className, size = 18, strokeWidth, children }: PageIconProps & IconProps & { strokeWidth: number; children: ReactNode }) {
   return (
@@ -129,10 +129,10 @@ export function StepIcon({ sign }: { sign: 'minus' | 'plus' }) {
   )
 }
 
-/** The Notes button: a sheet with three lines (handoff 4.4). */
-export function NotesIcon({ className }: IconProps) {
+/** The Notes button: a sheet with three lines (handoff 4.4). 15 px in a finished row that has a note (4.5). */
+export function NotesIcon({ className, size }: IconProps & PageIconProps) {
   return (
-    <PageIcon className={className} strokeWidth={1.6}>
+    <PageIcon className={className} size={size} strokeWidth={1.6}>
       <rect x="3.5" y="2.5" width="11" height="13" rx="2" />
       <path d="M6.5 6.5h5M6.5 9.5h5M6.5 12.5h2.5" />
     </PageIcon>

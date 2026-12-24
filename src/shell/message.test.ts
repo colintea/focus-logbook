@@ -246,6 +246,20 @@ describe('what the timer and the tags say', () => {
     expect(canUndo(app.message())).toBe(true)
   })
 
+  it('notes that only follow what is stored, because another tab changed one, are no change of yours (slice R6b, M5)', () => {
+    const app = listening()
+    app.stopAfter(MINUTE)
+    app.events()
+    app.wait(MESSAGE_MS)
+    app.store.changeNotes((state) => ({ ...state, notes: [{ key: 'write', name: 'Write', text: 'From another tab', updatedAt: '2026-12-10T14:00:00.000Z', copiedTo: null }] }))
+    expect(app.store.getSnapshot().state.notes).toHaveLength(1)
+    expect(app.events()).toEqual([])
+    expect(canUndo(app.message())).toBe(true)
+    app.store.setNote('A letter of yours')
+    expect(app.events()).toEqual(['changed'])
+    expect(canUndo(app.message())).toBe(false)
+  })
+
   it.each([
     ['a letter in the name', (app: ReturnType<typeof listening>) => app.store.setTaskName('R')],
     ['a tag picked', (app: ReturnType<typeof listening>) => app.store.setTag(AZ_104.id)],

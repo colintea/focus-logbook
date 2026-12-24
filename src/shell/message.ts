@@ -172,11 +172,11 @@ export function messageStep(message: Message, event: MessageEvent): Message {
  * What a change of the timer store means for the message: Stop threw a
  * session away, a preset was deleted or can't have the name it was given, one
  * was added, or any other timer step. Null for a tick, which changes only
- * what the clock shows.
+ * what the clock shows, and for notes that only follow what is stored.
  */
 export function messageFromTimer(
-  before: Pick<TimerSnapshot, 'state' | 'undoableStops' | 'presetNews'>,
-  after: Pick<TimerSnapshot, 'state' | 'undoableStops' | 'presetNews'>,
+  before: Pick<TimerSnapshot, 'state' | 'undoableStops' | 'presetNews' | 'notesInStep'>,
+  after: Pick<TimerSnapshot, 'state' | 'undoableStops' | 'presetNews' | 'notesInStep'>,
   at: number,
 ): MessageEvent | null {
   if (after.undoableStops > before.undoableStops) {
@@ -185,7 +185,7 @@ export function messageFromTimer(
   if (after.presetNews !== null && after.presetNews !== before.presetNews) {
     return { type: 'say', kind: after.presetNews.kind, name: after.presetNews.name, at }
   }
-  if (after.state === before.state) {
+  if (after.state === before.state || after.notesInStep > before.notesInStep) {
     return null
   }
   return after.state.presets.length > before.state.presets.length ? { type: 'cleared' } : { type: 'changed' }

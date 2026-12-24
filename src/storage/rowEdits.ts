@@ -273,13 +273,19 @@ export function createRowEdits(log: LogForRows, timer: Pick<TimerStore, 'workOnA
       return false
     }
     const result = await log.changeSession(sessionId, { deleted: true })
+    if (!wasSaved(result)) {
+      update(news('save_failed'))
+      return false
+    }
+    // It goes now, also if you came to Delete from one of its fields, and so still held it (F4).
+    const held = snapshot.held?.id === sessionId ? null : snapshot.held
     if (result.type === 'applied') {
       deleted = result.session
-      update(news('session_deleted', shownName(result.session.taskName)))
-    } else if (result.type !== 'unchanged') {
-      update(news('save_failed'))
+      update({ held, ...news('session_deleted', shownName(result.session.taskName)) })
+    } else {
+      update({ held })
     }
-    return wasSaved(result)
+    return true
   }
 
   async function undoDelete(): Promise<string | null> {

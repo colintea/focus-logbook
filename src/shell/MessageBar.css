@@ -29,9 +29,18 @@
   }
 }
 
-/* A preset's or a tag's name can be 24 wide letters without a space: it wraps inside the message (D-109). */
+/*
+ * A preset's or a tag's name can be 24 wide letters without a space: it wraps
+ * inside the message (D-109). A task's can be 120: it stops after two lines,
+ * and Undo stays beside it (D-179). Screen readers hear all of it.
+ */
 .message-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   min-width: 0;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 

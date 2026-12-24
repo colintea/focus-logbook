@@ -50,6 +50,8 @@ export interface FinishedRow {
   readonly id: string
   /** The task's name, or "Focus" without one. */
   readonly name: string
+  /** It has a task: "Focus" can be a name too. */
+  readonly hasName: boolean
   /** What its note says; '' for none. */
   readonly note: string
   readonly tag: string | null
@@ -101,7 +103,7 @@ function finishedRow(session: SessionRecord, from: FinishedFrom): FinishedRow {
   const tag = rowTag(session.tagId, from)
   const start = clockTimeIn(Date.parse(session.startedAt), session.timeZone, from.locale)
   const spokenLength = spokenTotal(session.focusedSeconds)
-  return { id, name, note, tag, start, length: formatTotal(session.focusedSeconds), spokenLength, spoken: spokenRow({ name, tag, start, spokenLength, note }) }
+  return { id, name, hasName: session.taskName !== '', note, tag, start, length: formatTotal(session.focusedSeconds), spokenLength, spoken: spokenRow({ name, tag, start, spokenLength, note }) }
 }
 
 /**

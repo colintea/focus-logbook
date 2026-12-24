@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isUndoElsewhere, isUndoKey, type KeyPress, type KeyTarget, keyTargetOf, type ShortcutEvent, shortcutFor, type UndoKeyPress } from './shortcuts.ts'
+import { closesRow, isUndoElsewhere, isUndoKey, type KeyPress, type KeyTarget, keyTargetOf, type ShortcutEvent, shortcutFor, type UndoKeyPress } from './shortcuts.ts'
 import type { ScreenEvent } from './timerScreen.ts'
 import type { TimerView } from './timer.ts'
 
@@ -39,6 +39,8 @@ interface Where {
   readonly target?: KeyTarget
   readonly promptOpen?: boolean
   readonly presetsOpen?: boolean
+  readonly notesOpen?: boolean
+  readonly rowOpen?: boolean
   readonly tagPickerOpen?: boolean | 'one_line'
   /** The Keyboard shortcuts setting (D-115); on unless given. */
   readonly shortcutsOn?: boolean
@@ -48,9 +50,9 @@ interface Where {
 function shortcut(
   state: string,
   key: KeyPress,
-  { target = 'other', promptOpen = false, presetsOpen = false, tagPickerOpen = false, shortcutsOn = true }: Where = {},
+  { target = 'other', promptOpen = false, presetsOpen = false, notesOpen, rowOpen, tagPickerOpen = false, shortcutsOn = true }: Where = {},
 ) {
-  return shortcutFor(key, { target, promptOpen, presetsOpen, tagPickerOpen, shortcutsOn, view: STATES[state] })
+  return shortcutFor(key, { target, promptOpen, presetsOpen, notesOpen, rowOpen, tagPickerOpen, shortcutsOn, view: STATES[state] })
 }
 
 /** The states during focus, where T opens the tag picker, and during a break, where it does nothing (D-101). */
@@ -431,6 +433,49 @@ describe('isUndoElsewhere: the browser’s own undo stays in its field', () => {
   it('nothing else is stopped', () => {
     for (const inputType of ['insertText', 'insertFromPaste', 'insertLineBreak', 'deleteContentBackward', '']) {
       expect(isUndoElsewhere({ inputType, target: name }, note)).toBe(false)
+    }
+  })
+})
+
+// Slice R6b, F1 (handoff 4.10; D-179): one thing at a time, the open row before what is out from under the card.
+describe('Esc and an open row', () => {
+  const ESC = press('Escape')
+  const CLOSE_ROW = { event: { type: 'close_row' }, preventDefault: true }
+
+  it.each(STATE_NAMES)('closes the row, and the notes or the presets only after it, while the timer is %s', (state) => {
+    expect(shortcut(state, ESC, { rowOpen: true, notesOpen: true })).toEqual(CLOSE_ROW)
+    expect(shortcut(state, ESC, { rowOpen: true, presetsOpen: true })).toEqual(CLOSE_ROW)
+    expect(shortcut(state, ESC, { rowOpen: false, notesOpen: true })).toEqual({ event: { type: 'close_notes' }, preventDefault: true })
+    expect(shortcut(state, ESC, { rowOpen: false, presetsOpen: true })).toEqual({ event: { type: 'close_presets' }, preventDefault: true })
+  })
+
+  it('also from the row’s own button, and with the shortcuts off, since it isn’t a letter key', () => {
+    expect(shortcut('ready', ESC, { rowOpen: true, target: 'space_control' })).toEqual(CLOSE_ROW)
+    expect(shortcut('ready', ESC, { rowOpen: true, shortcutsOn: false })).toEqual(CLOSE_ROW)
+  })
+
+  it('not from a field, which it leaves first, nor held down, nor while the tag picker is open', () => {
+    for (const where of [{ target: 'field' }, { tagPickerOpen: true }, { tagPickerOpen: 'one_line' }] as const) {
+      expect(shortcut('ready', ESC, { rowOpen: true, ...where }).event).toBeNull()
+    }
+    expect(shortcut('ready', press('Escape', { repeat: true }), { rowOpen: true, notesOpen: true }).event).toBeNull()
+  })
+
+  it('works by itself in a tab without the timer, where nothing else on the page listens for keys', () => {
+    expect(closesRow(ESC, { target: 'other', rowOpen: true })).toBe(true)
+    expect(closesRow(ESC, { target: 'space_control', rowOpen: true })).toBe(true)
+    expect(closesRow(ESC, { target: 'field', rowOpen: true })).toBe(false)
+    expect(closesRow(ESC, { target: 'other', rowOpen: false })).toBe(false)
+    expect(closesRow(ESC, { target: 'other' })).toBe(false)
+    for (const held of [{ repeat: true }, { ctrlKey: true }, { metaKey: true }, { altKey: true }]) {
+      expect(closesRow(press('Escape', held), { target: 'other', rowOpen: true })).toBe(false)
+    }
+    expect(closesRow(press('n'), { target: 'other', rowOpen: true })).toBe(false)
+  })
+
+  it('Space on a row presses the row, and never starts the timer (O1)', () => {
+    for (const state of STATE_NAMES) {
+      expect(shortcut(state, press(' '), { rowOpen: true, target: keyTargetOf({ tagName: 'BUTTON', type: 'button' }) })).toEqual({ event: null, preventDefault: false })
     }
   })
 })

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router'
 import { focusIsLost } from '../components/focus.ts'
 import { useShownAfter } from '../components/useShownAfter.ts'
@@ -25,7 +25,7 @@ import { runningClock, SHELL_WORDS, sidebarView } from './sidebarView.ts'
 import { TopBar } from './TopBar.tsx'
 import { asksBeforeClosing, LOADING_LINE_AFTER_MS, type SlowLoading, type TroubleLine, troubleLine } from './troubleLine.ts'
 import { TroubleRow } from './TroubleRow.tsx'
-import { useMessage } from './useMessage.ts'
+import { type CameBack, useMessage } from './useMessage.ts'
 import './Shell.css'
 import './quiet.css'
 
@@ -164,10 +164,24 @@ export function Shell() {
 
   // The message's Undo, or Ctrl+Z on any page. A session comes back on Today, so another page goes there first. A
   // preset comes back in the list only, so the page stays (D-177), and focus moves off Undo as when nothing came back.
+  // A finished session comes back on every page, and the page stays too (D-179): it answers once it is saved.
   const { message, onEvent: onMessageEvent, canUndo, undo } = useMessage()
-  const undone = useRef<'came_back' | 'closed' | null>(null)
-  function onUndo(): void {
-    const cameBack = undo()
+  const undone = useRef<'came_back' | 'closed' | { readonly session: string } | null>(null)
+  // The page that shows by the time an Undo has been saved.
+  const latestPage = useRef(page.kind)
+  useLayoutEffect(() => {
+    latestPage.current = page.kind
+  })
+  const [, renderForFocus] = useReducer((count: number) => count + 1, 0)
+  function onUndone(cameBack: CameBack): void {
+    if (cameBack !== null && typeof cameBack === 'object') {
+      undone.current = cameBack
+      if (latestPage.current === 'today') {
+        dispatch({ type: 'undone' })
+      }
+      renderForFocus()
+      return
+    }
     if (cameBack === null || (cameBack === 'preset' && page.kind !== 'today')) {
       undone.current = 'closed'
       return
@@ -178,6 +192,7 @@ export function Shell() {
       void navigate('/')
     }
   }
+  const onUndo = (): void => undo(onUndone)
   // Outside a text field Ctrl+Z is only ever this Undo. The browser's own would take back the last letters typed
   // anywhere on the page, so a second Ctrl+Z, or one held down, would empty the task's name out of sight.
   const onUndoKey = useEffectEvent((event: KeyboardEvent) => {
@@ -203,6 +218,16 @@ export function Shell() {
     return () => document.removeEventListener('beforeinput', onBeforeInput, true)
   }, [])
 
+  /** The row of the session that came back, on Today; or, if it isn't there (it is an older one, say), the page's title. */
+  function focusWhatCameBack({ session }: { readonly session: string }): void {
+    const row = page.kind === 'today' ? main.current?.querySelector<HTMLElement>(`[data-session="${CSS.escape(session)}"]`) : null
+    if (row === null || row === undefined) {
+      main.current?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true })
+    } else {
+      row.focus()
+    }
+  }
+
   // After Undo, focus goes to the main button, once Today shows it (spec 6.8). An Undo that only closed the message,
   // or brought a preset back from another page, moves focus only if it was on it. Before the rule below, which would give a new page's title the focus.
   useLayoutEffect(() => {
@@ -212,6 +237,16 @@ export function Shell() {
       if (primary !== null) {
         undone.current = null
         primary.focus()
+      }
+    } else if (undone.current !== null && typeof undone.current === 'object') {
+      // The session is in the list by the time its Undo is saved. The sidebar's panel stays open on another page: then
+      // the page can't take focus, and it only moves if it was on Undo.
+      const cameBack = undone.current
+      undone.current = null
+      if (!panel.open) {
+        focusWhatCameBack(cameBack)
+      } else if (focusIsLost()) {
+        currentLink(sidebar.current)?.focus({ preventScroll: true })
       }
     } else if (undone.current === 'closed') {
       undone.current = null

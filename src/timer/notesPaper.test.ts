@@ -39,6 +39,8 @@ describe('the paper', () => {
     ['N closes it, says so, and leaves focus where it is (F1, A1)', true, { type: 'toggle', by: 'key' }, { open: false, focus: null, says: 'Notes closed' }],
     ['Esc in the note goes to the main button, and the paper stays open (F2)', true, { type: 'escape' }, { open: true, focus: 'primary', says: null }],
     ['the next Esc closes it, and says so (F2, A1)', true, { type: 'close' }, { open: false, focus: null, says: 'Notes closed' }],
+    ['Work on this again closes it, without a word (slice R6b, W1)', true, { type: 'task_taken' }, { open: false, focus: null, says: null }],
+    ['and opens it when that task has a note, with the cursor left where it is (slice R6b, W1, F3)', false, { type: 'task_has_note' }, { open: true, focus: null, says: null }],
     ['the presets opening close it, and only they are read out (G9, A2)', true, { type: 'presets_opened' }, { open: false, focus: 'preset_name_from_note', says: null }],
   ])('%s', (_what, open, event, expected) => {
     expect(notesStep(open, event)).toEqual(expected)

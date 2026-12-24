@@ -31,15 +31,62 @@
   --length-width: 48px;
 }
 
-/* It reaches 10 px past the text on each side: from slice R6 it can be pressed. */
+/* It reaches 10 px past the text on each side, so there is room around it to press. */
 .finished-row {
+  margin: 0 -10px;
+  transition: margin 0.4s var(--ease);
+}
+
+.finished-row[data-open='true'] {
+  margin-top: 8px;
+  margin-bottom: 16px;
+}
+
+/* The row itself. It lies over the paper that slides out from under it. */
+.finished-top {
   position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 12px;
   min-height: 42px;
-  margin: 0 -10px;
   padding: 5px 10px;
+  border-radius: 8px;
+}
+
+/* The button under all of it. */
+.finished-hit {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: none;
+  border-radius: inherit;
+  background-color: transparent;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .finished-row[data-open='false'] > .finished-top:has(> .finished-hit:hover) {
+    background-color: var(--color-hover);
+  }
+}
+
+/* Open, it lifts: a card of its own, over the paper. */
+.finished-top::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-paper);
+  content: '';
+  opacity: 0;
+  transition: opacity 0.22s ease 0.14s;
+}
+
+.finished-row[data-open='true'] > .finished-top::before {
+  opacity: 1;
+  transition: opacity 0.14s ease;
 }
 
 /* A session that joins drops in from the card, once (handoff 3.4). Not with reduced motion (global.css). */
@@ -66,20 +113,115 @@
   stroke: var(--color-surface);
 }
 
-/* The name, and the tag beside it, or under it where there isn't room for both. Long ones wrap and are never cut. */
+/* What is in the row lets presses through to the button, all but the name's field. */
+.finished-check,
+.finished-words,
+.finished-start,
+.finished-length {
+  position: relative;
+  pointer-events: none;
+}
+
+/*
+ * The name, and beside it the tag and the icon of a note, or under it where
+ * there isn't room. Long ones wrap and are never cut.
+ */
 .finished-words {
   display: flex;
   flex: 1;
-  flex-wrap: wrap;
   align-items: center;
   gap: 0 8px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
+.finished-words[data-wraps='true'] {
+  flex-wrap: wrap;
+}
+
+.finished-row[data-open='true'] .finished-words {
+  gap: 6px 10px;
+}
+
 .finished-name,
+.finished-meta,
 .finished-tag {
   min-width: 0;
+}
+
+.finished-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.finished-note-icon {
+  flex: none;
+  color: var(--color-text-secondary);
+  transition: color 0.25s;
+}
+
+.finished-row[data-open='true'] .finished-note-icon {
+  color: var(--color-accent);
+}
+
+/*
+ * The name's field over a hidden copy of its text, so it wraps as the closed
+ * row's name does. The 2 px for the cursor at its end lie past its column, and
+ * don't make it wrap sooner.
+ */
+.finished-name-field {
+  position: relative;
+  display: grid;
+  min-width: 64px;
+  max-width: calc(100% + 2px);
+  margin-right: -2px;
+  border-radius: 5px;
+  pointer-events: auto;
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.finished-name-field::after {
+  padding-right: 2px;
+  content: attr(data-text);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  visibility: hidden;
+}
+
+.finished-name-field > textarea {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 2px 0 0;
+  overflow: hidden;
+  border: none;
+  outline: none;
+  background-color: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+  resize: none;
+  white-space: pre-wrap;
+}
+
+/* The cursor and this show that you're in it, as in the prototype. */
+.finished-name-field:focus-within {
+  background-color: var(--color-hover);
+  box-shadow: 0 0 0 4px var(--color-hover);
+}
+
+@media (hover: hover) {
+  .finished-name-field:hover {
+    background-color: var(--color-hover);
+    box-shadow: 0 0 0 4px var(--color-hover);
+  }
 }
 
 .finished-tag,
@@ -102,15 +244,97 @@
   white-space: nowrap;
 }
 
-/* In a narrow window the tag is always under the name. */
+/* --- What slides out from under an open row ---------------------------------- */
+
+/* 8 px in from the row, which covers its first 10 px. Closed it is 0 high, and nothing in it can be focused (inert). */
+.finished-paper {
+  margin: -10px 8px 0;
+  padding-top: 10px;
+  border-radius: 0 0 10px 10px;
+  background-color: var(--color-paper);
+  box-shadow: var(--shadow-paper);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.16s ease 0.24s,
+    visibility 0s 0.4s;
+}
+
+.finished-row[data-open='true'] > .finished-paper {
+  opacity: 1;
+  visibility: visible;
+  transition: none;
+}
+
+/* Its height goes from nothing to its content's, which is uncovered and not stretched (handoff 3.4). */
+.finished-roll {
+  display: grid;
+  grid-template-rows: 0fr;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: clip;
+  transition: grid-template-rows 0.4s var(--ease);
+}
+
+.finished-row[data-open='true'] .finished-roll {
+  grid-template-rows: 1fr;
+}
+
+/* The note's text starts under the row's name (NoteField.css). */
+.finished-content {
+  min-height: 0;
+
+  --note-height: 0;
+  --note-padding: 13px 12px 13px 32px;
+}
+
+.finished-buttons {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -8px;
+  padding: 0 4px 4px 20px;
+}
+
+.finished-button {
+  min-height: var(--size-hit);
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--color-accent);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.finished-delete {
+  color: var(--color-text-secondary);
+}
+
+@media (hover: hover) {
+  .finished-button:hover {
+    background-color: var(--color-hover);
+  }
+}
+
+/* In a narrow window the tag and the icon are always under the name. */
 @media (width <= 560px) {
-  .finished-tag {
+  .finished-words {
+    flex-wrap: wrap;
+  }
+
+  .finished-meta {
     flex-basis: 100%;
   }
 }
 
+/* A finger needs 44 px. The name gets them past its own line, so the row stays as high as it is. */
 @media (pointer: coarse) {
-  .finished-row {
+  .finished-top {
     min-height: 46px;
+  }
+
+  .finished-name-field > textarea {
+    inset: -12px 0;
+    height: calc(100% + 24px);
+    padding: 12px 2px 12px 0;
   }
 }

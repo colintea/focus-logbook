@@ -130,6 +130,12 @@ export interface TimerSnapshot {
   readonly presetNews: PresetNews | null
   /** The cursor is in the note on the card (holdNote). */
   readonly inNote: boolean
+  /**
+   * How many times the notes here were brought in step with the stored ones
+   * (changeNotes): after a save, say, or a change in another tab. That is no
+   * change of yours, so it doesn't end an older Undo (D-152).
+   */
+  readonly notesInStep: number
 }
 
 export interface TimerStore {
@@ -338,6 +344,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     undoableStops: 0,
     presetNews: null,
     inNote: false,
+    notesInStep: 0,
   }
   const listeners = new Set<() => void>()
   /** The tags in use as of the last setTagsInUse, or null while they can't be read (or haven't been yet). */
@@ -434,6 +441,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       undoableStops: discarded === null ? snapshot.undoableStops : snapshot.undoableStops + 1,
       presetNews: gone === null ? snapshot.presetNews : news('preset_deleted', gone.preset.name),
       inNote: snapshot.inNote,
+      notesInStep: snapshot.notesInStep,
     })
     return step.error
   }
@@ -585,7 +593,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     },
     changeNotes: (change) => {
       if (snapshot.loaded) {
-        publish({ ...snapshot, state: change(snapshot.state) })
+        publish({ ...snapshot, state: change(snapshot.state), notesInStep: snapshot.notesInStep + 1 })
       }
     },
     setTagsInUse: (next) => {
@@ -629,6 +637,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
         undoableStops: snapshot.undoableStops,
         presetNews: snapshot.presetNews,
         inNote: snapshot.inNote,
+        notesInStep: snapshot.notesInStep,
       })
       return restored.changed
     },

@@ -93,50 +93,10 @@
     visibility 0s;
 }
 
+/* The note itself (NoteField.css). */
 .notes-content {
   min-height: 0;
-}
 
-/* --- The note ---------------------------------------------------------------- */
-
-/* The field over a hidden copy of its text, which is as high as the text is. The space keeps an empty last line. */
-.notes-text {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.notes-text::after {
-  content: attr(data-text) ' ';
-  visibility: hidden;
-}
-
-.notes-text::after,
-.notes-text > textarea {
-  grid-area: 1 / 1;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 96px;
-  margin: 0;
-  padding: 16px 12px;
-  line-height: 1.55;
-  overflow-wrap: break-word;
-  white-space: pre-wrap;
-}
-
-/* The cursor alone shows that you're in it, as in the task's name (handoff 4.2). */
-.notes-text > textarea {
-  display: block;
-  overflow: hidden;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  line-height: 1.55;
-  resize: none;
-}
-
-.notes-text > textarea::placeholder {
-  color: var(--color-text-secondary);
-  opacity: 1;
+  --note-height: 96px;
+  --note-padding: 16px 12px;
 }

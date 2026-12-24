@@ -46,6 +46,10 @@ export type NotesEvent =
   | { readonly type: 'close' }
   /** The presets slide out. */
   | { readonly type: 'presets_opened' }
+  /** Work on this again put another task on the card: the paper slides back in (D-179). */
+  | { readonly type: 'task_taken' }
+  /** A moment later: that task has a note. The cursor stays on the main button. */
+  | { readonly type: 'task_has_note' }
 
 export interface NotesStep {
   readonly open: boolean
@@ -77,5 +81,9 @@ export function notesStep(open: boolean, event: NotesEvent): NotesStep {
       return { open: false, focus: null, says: NOTES_WORDS.closed }
     case 'presets_opened':
       return { open: false, focus: 'preset_name_from_note', says: null }
+    case 'task_taken':
+      return { open: false, focus: null, says: null }
+    case 'task_has_note':
+      return { open: true, focus: null, says: null }
   }
 }

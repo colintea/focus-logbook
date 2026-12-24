@@ -106,6 +106,9 @@ const TEXT_CHECKS: readonly Check[] = [
   ...withHover(['accent'], ['paper']),
   // The notes (D-178) are among the pairs above: the note and its hint are `text` and `text-secondary` on `paper`, the
   // Notes button `text-secondary` on `surface`, and its icon `accent` there, both with the hover color over it too.
+  // So is a finished row (D-179): its name `text` on `bg`, its tag, its start and its note's icon `text-secondary`, with
+  // the hover color over it too; open, all of it on `surface`, the name's field with the hover color, and the icon
+  // `accent`; and on the `paper` under it the note, Delete (`text-secondary`) and Work on this again (`accent`).
   ...(
     [
       ['accent', 'accent-tint'],
@@ -172,22 +175,27 @@ const HEAT_CHECKS: readonly Check[] = [check('heat map darkest shade', 'heat-4',
  * the page. The sidebar fades as a whole, so its own fill, and its selected
  * row's, are mixed into the page as the text is.
  */
-const QUIET_CHECKS: readonly Check[] = (
-  [
-    ['on the background', 'bg'],
-    ['inside the sidebar', 'sidebar'],
-    ["on the sidebar's selected row", ['sidebar', 'hover']],
-  ] as const
-).map(([place, layers]) => ({
+const QUIET_PLACES: readonly (readonly [place: string, on: Layers, ink?: ColorToken])[] = [
+  ['on the background', 'bg'],
+  ['inside the sidebar', 'sidebar'],
+  ["on the sidebar's selected row", ['sidebar', 'hover']],
+  // An open row in the Finished list, and what slid out from under it. On a break, Work on this again is there too.
+  ['on an open row', 'surface'],
+  ["on an open row's paper", 'paper'],
+  ["on an open row, its note's icon", 'surface', 'accent'],
+  ["on an open row's paper, Work on this again", 'paper', 'accent'],
+]
+
+const QUIET_CHECKS: readonly Check[] = QUIET_PLACES.map(([place, layers, ink = 'text-secondary']) => ({
   name: `quiet text ${place}`,
   min: NON_TEXT_MIN_RATIO,
-  tokens: ['text-secondary', 'bg', ...layersOf(layers)] as const,
-  pair: (colors: Colors, quiet: number) => {
+  tokens: [ink, 'bg', ...layersOf(layers)],
+  pair: (colors, quiet) => {
     const page = flatten(colors, 'bg')
     return [
-      layOver({ rgb: flatten(colors, 'text-secondary'), alpha: quiet }, page),
+      layOver({ rgb: flatten(colors, ink), alpha: quiet }, page),
       layOver({ rgb: flatten(colors, layers), alpha: quiet }, page),
-    ] as const
+    ]
   },
 }))
 
