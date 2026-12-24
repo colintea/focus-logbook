@@ -1,8 +1,8 @@
 # Wellspent — Specification
 
 **App name:** Wellspent ("Time well spent.") · **Repo:** `focus-logbook` (public, GitHub) [D-38, D-146]
-**Version:** 1.65
-**Last updated:** 2026-12-23
+**Version:** 1.66
+**Last updated:** 2026-12-24
 **Status:** Phases 0, 1 and 2 complete (2026-12-08, 2026-12-19 and 2026-12-20). The redesign (slices R1 to R12) comes before phase 3; phase status is tracked in section 13.
 **Design:** `design/` in the repo: `wellspent-design-handoff.md` (called "the handoff" here), a working prototype and pictures of every screen. The same screens to click through: https://claude.ai/artifact/9GcZgvhuqmdRLCGAvpJvSp#page-final. The old canvas (https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw) is kept as history.
 
@@ -242,7 +242,7 @@ Colors, type, sizes, motion and icons are in handoff 3.1 to 3.5. Colors are desi
 - **Press areas:** on a touchscreen (`pointer: coarse`) at least 44 px. With a mouse, controls can be smaller, never under 24 px. [D-161] Known limitation: in a 320 px window, a tag long enough to push the preset onto its own row leaves both of them 37 to 38 px high for a press. The rows are 2 px apart in the design. At 375 px and up, only 24 very wide letters do that.
 - **Color is never the only signal** for a state. One accepted exception: in the pop-out, the blue note icon is the only sign that there's a note. [D-33, D-157]
 - **Names:** every control's spoken name includes the words on screen. A name that is cut short is still whole for screen readers. [D-108, D-109] The Notes button is "Notes, has a note" when there is one. [D-178]
-- **No sideways scrolling** at 320 px wide (WCAG 1.4.10), even with a 24-character name without spaces, or with a tooltip showing. A message at the bottom with a long name in it stops after two lines. [D-179] Menus stay at least 16 px from each edge of the window. [D-109, D-160]
+- **No sideways scrolling** at 320 px wide (WCAG 1.4.10), even with a 24-character name without spaces, or with a tooltip showing. A message at the bottom shows whole, except one with a long task name, which stops after two lines. In a window under 796 px it can be as wide as the window, less 16 px on each side. [D-179] Menus stay at least 16 px from each edge of the window. [D-109, D-160]
 - **Tooltips** are only where they tell you something you can't see [D-180]: the grid's days, names that are cut short, the grid's arrows (with their reason when greyed), and buttons with only an icon. Buttons and fields with words on them have none; their keys are in Settings.
   - They are the app's own, not the browser's, show on hover and keyboard focus, close with Esc and stay while the pointer is on them (WCAG 1.4.13). [D-126]
   - With the mouse one waits 0.6 seconds, also with reduced motion, and goes when you press the button, until the pointer leaves it. With the keyboard it shows at once. The grid's days don't wait, because you read along them. [D-180]
@@ -512,7 +512,7 @@ Platform notes:
 - Deleting a task's last session deletes its living note unless the task is on the card; Undo brings back both.
 - An edit in one tab shows in the others without a reload.
 - Work on this again: the card gets that session's own tag, or none, also on a break; the note that was on the card stays with its own task, with no finished sessions too, and one without a name stays without one. [D-179]
-- A session and its living note change together or not at all, also when the save fails halfway. [D-179]
+- A session and its living note change together or not at all, also when the save fails halfway. A delete right after typing in the row waits for the last letters, so Undo brings those back too. [D-179]
 - A row that comes back with Undo doesn't drop in, and one that just finished does. A row with the cursor in it survives midnight, a delete in another tab and a read that fails, and the letters typed then don't run as shortcuts. [D-179]
 - Undo: puts back only that one thing and keeps later changes; the countdown pauses on hover and on keyboard focus; Ctrl+Z works after the message has gone until the next change, and not in a text field; outside one, the browser's own undo never runs, so a second or held Ctrl+Z leaves the task name alone; in one, more Ctrl+Z than there is to undo changes no other field and doesn't move the cursor [D-178]; a new message replaces it. [D-152, D-174]
 
@@ -555,7 +555,7 @@ Platform notes:
 - Contrast test: every text pair at least 4.5:1, progress, outline, switch and greyed-out pairs at least 3:1, and quiet text at least 3:1 at its opacity, in both themes, hover included; the quiet opacity is 1 with `prefers-contrast: more`. [D-58, D-156, D-165]
 - Going quiet: only on Today, and only while the clock runs, on a break too; pausing, pointing or tabbing brings a part back; the buttons at the top, the trouble lines and an open sidebar panel never fade; nothing goes quiet when another tab's clock runs. In distraction-free, hidden parts can't be focused, and a focused button doesn't fade. [D-156]
 - Narrow windows: under 796 px the sidebar is a panel; opening it moves focus in and makes the page behind inert; Esc, a click beside it or picking a page closes it and returns focus. [D-160]
-- At 320 px, with a 24-character name without spaces in every place a tag or preset name shows and a 120-character task name, nothing scrolls sideways and menus keep 16 px to both sides. On a touchscreen every press area is at least 44 px. [D-109, D-161]
+- At 320 px, with a 24-character name without spaces in every place a tag or preset name shows and a 120-character task name, nothing scrolls sideways and menus keep 16 px to both sides. So does the message at the bottom, and it shows whole, unless it names a task and takes more than two lines. [D-179] On a touchscreen every press area is at least 44 px. [D-109, D-161]
 - Themes: the first visit follows the device; Light or Dark wins over it and survives a reload with no flash; Auto removes the stored choice and follows the device live; an invalid stored value counts as Auto. [D-53, D-155]
 - Addresses: `/stats` goes to `/history` and `/tags` to `/`; a renamed tag's address still works; a deleted tag's and an unknown one show "Nothing here"; tab titles as in handoff 4.17. [D-164]
 - Pop-out: the button is hidden where the window can't open and in a tab without the timer; both windows show the same session, name and note text, while what's open is separate; it opens at 380 by 110 with nothing open every time; opening and closing notes or presets ten times leaves it the same size, even when the browser lands each resize a pixel or two off; it is never resized without a click or key press in it; Space, S, E and N act on it, T and D do nothing; closing it leaves the timer running; Use here in another tab, or this tab going out of date, closes it; no notification while it is open; "Not saved" and Undo show in it. [D-120 to D-122, D-157]
