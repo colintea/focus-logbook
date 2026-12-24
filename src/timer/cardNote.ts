@@ -68,7 +68,7 @@ export interface NotesOnCard {
 }
 
 /** A text, and the session that has a copy of exactly it. */
-interface Copied {
+export interface Copied {
   readonly text: string
   readonly copiedTo: string | null
 }
@@ -178,7 +178,7 @@ export function canLookUp(state: Pick<NotesOnCard, 'notesUnread'>, sessions: rea
 }
 
 /** The note the task `name` starts with if it never had a living one: the one of its newest session that has one (D-178). */
-function noteOfNewestSession(sessions: readonly NamedSession[], name: string): Copied {
+export function noteOfNewestSession(sessions: readonly NamedSession[], name: string): Copied {
   let newest: NamedSession | null = null
   for (const session of sessions) {
     if (!session.deleted && isWritten(session.note) && sameName(session.taskName, name) && (newest === null || session.startedAt > newest.startedAt)) {
@@ -272,6 +272,25 @@ function lookedUp<State extends NotesOnCard>(state: State, sessions: readonly Na
   return { ...state, noteName: taskName, waiting: null, notes: next }
 }
 
+/**
+ * Work on this again puts the task `name` on the card (D-179). Unlike with a
+ * name you type, the note that was there always stays where it was, also one
+ * without a name, or under a name with no finished sessions; what was written
+ * while a name waited is that name's. The card gets the note the task has by
+ * now. `sessions` are all that are known.
+ */
+export function putTaskOnCard<State extends NotesOnCard>(state: State, name: string, sessions: readonly NamedSession[], now: Instant): State {
+  const notes = notesWithWaiting(state, now)
+  const own = livingNoteOf(notes, name) === undefined ? noteOfNewestSession(sessions, name) : NOTHING
+  return {
+    ...state,
+    taskName: name,
+    noteName: name,
+    waiting: null,
+    notes: own.text === '' ? notes : withNote(notes, livingNote(name, own.text, now, own.copiedTo)),
+  }
+}
+
 // --- When the card's timer goes away ---------------------------------------------
 
 /**
@@ -297,6 +316,29 @@ export function notesWithWaiting(
 }
 
 // --- When the living notes change around the card ----------------------------------
+
+/**
+ * What was written in the row of a finished session (it said `was`), done to
+ * the note on the card too, while the card's name waits and that session has a
+ * copy of what was written there since (D-179). No living note has those words
+ * yet. In any other case the state stays as it is: the living notes tell.
+ */
+export function withRowNote<State extends Pick<NotesOnCard, 'waiting'>>(state: State, { id, taskName, note }: Pick<SessionRecord, 'id' | 'taskName' | 'note'>, was: string): State {
+  const { waiting } = state
+  if (waiting === null || waiting.from === null || waiting.copiedTo !== id || !sameName(waiting.name, taskName)) {
+    return state
+  }
+  return { ...state, waiting: { ...waiting, text: rebasedNote(waiting.text, was, note, true) } }
+}
+
+/**
+ * The note of the session that the break follows was changed in its row, and
+ * the one on the card is another one (D-179): what is written there from now
+ * on doesn't go to that session any more, so it never replaces those words.
+ */
+export function withoutFollowing<State extends Pick<NotesOnCard, 'follows' | 'followsName'>>(state: State, sessionId: string): State {
+  return state.follows === sessionId ? { ...state, follows: null, followsName: undefined } : state
+}
 
 /**
  * A timer as it comes onto the card in a tab that can't read the notes, with

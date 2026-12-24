@@ -182,6 +182,8 @@ export interface HandedOver {
   readonly notes?: readonly unknown[]
   /** What was written in a break and isn't in its session yet (D-178). Missing when there is nothing. */
   readonly written?: readonly unknown[]
+  /** What some of the `sessions` were before they were renamed or deleted while they waited, for their tasks' living notes (D-179). Missing when there is nothing. */
+  readonly changed?: readonly unknown[]
   /**
    * Only from a tab that never read the stored timer: when the first session
    * was started over it, UTC, ISO 8601. The stored timer ends at that moment
@@ -345,16 +347,18 @@ function readMessage(data: unknown): Message | null {
   const sessions = handed !== null && Object.hasOwn(handed, 'sessions') ? handed.sessions : undefined
   // A 7b tab sends no presets; any other tab sends a list.
   const presets = handed !== null && Object.hasOwn(handed, 'presets') ? handed.presets : []
-  // A tab from before slice R6a sends neither of these, and any other only what it has (D-178).
+  // A tab from before slice R6a sends none of these, one from before R6b no names, and any other only what it has (D-178, D-179).
   const notes = handed !== null && Object.hasOwn(handed, 'notes') ? handed.notes : undefined
   const written = handed !== null && Object.hasOwn(handed, 'written') ? handed.written : undefined
+  const changed = handed !== null && Object.hasOwn(handed, 'changed') ? handed.changed : undefined
   if (
     handed === null ||
     !Object.hasOwn(handed, 'timer') ||
     !Array.isArray(sessions) ||
     !Array.isArray(presets) ||
     !(notes === undefined || Array.isArray(notes)) ||
-    !(written === undefined || Array.isArray(written))
+    !(written === undefined || Array.isArray(written)) ||
+    !(changed === undefined || Array.isArray(changed))
   ) {
     return null
   }
@@ -369,6 +373,7 @@ function readMessage(data: unknown): Message | null {
       presets: presets as readonly unknown[],
       ...(notes === undefined ? {} : { notes: notes as readonly unknown[] }),
       ...(written === undefined ? {} : { written: written as readonly unknown[] }),
+      ...(changed === undefined ? {} : { changed: changed as readonly unknown[] }),
       ...moment,
     },
   }

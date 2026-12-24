@@ -202,6 +202,26 @@ describe('one tab runs the timer (D-81)', () => {
     expect(taken).toStrictEqual(handedOver)
   })
 
+  it('carries what sessions were before they were renamed or deleted there, has none when none was, and is no hand-over if it isn’t a list (C6, D-179)', async () => {
+    const a = openTab('A')
+    await settle()
+    const b = openTab('B')
+    await settle()
+    let answer = (_state: HandedOver | null): void => undefined
+    a.handlers.handOver.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    b.coordinator.askForTimer()
+    await settle()
+    const stranger = channels.forTab('elsewhere')()
+    stranger.postMessage({ type: 'handover', request: firstRequest(), state: { ...HANDED_OVER, changed: 'not a list' } })
+    await settle()
+    expect(b.handlers.takeCharge).not.toHaveBeenCalled()
+    const handedOver = { ...HANDED_OVER, changed: [{ sessionId: 'as it was sent' }] }
+    answer(handedOver)
+    await settle()
+    const [[taken]] = b.handlers.takeCharge.mock.calls
+    expect(taken).toStrictEqual(handedOver)
+  })
+
   it('a hand-over with no moment has none on arrival, as from every tab before slice R1 (D-172)', async () => {
     const a = openTab('A')
     await settle()
@@ -212,6 +232,7 @@ describe('one tab runs the timer (D-81)', () => {
     await settle()
     const [[taken]] = b.handlers.takeCharge.mock.calls
     expect(taken).not.toHaveProperty('firstStartedAt')
+    expect(taken).not.toHaveProperty('changed')
   })
 
   it('a hand-over whose save worked carries nothing: the asking tab reads the stored record (D-89)', async () => {

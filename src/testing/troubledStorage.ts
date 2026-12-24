@@ -32,8 +32,8 @@ export interface TroubledStorage {
   readonly saved: StepToSave[]
   /** Sessions saved on their own, without the timer, in order. */
   readonly sessionsAlone: (readonly SessionRecord[])[]
-  /** How often the database was asked to open, a save was tried, and the saved timer and all sessions were read. */
-  readonly tries: { opens: number; saves: number; timerReads: number; sessionReads: number }
+  /** How often the database was asked to open, a save was tried, a finished session was asked to change, and the saved timer and all sessions were read. */
+  readonly tries: { opens: number; saves: number; sessionChanges: number; timerReads: number; sessionReads: number }
   /** The older tab closes: an opening it holds up goes on. */
   readonly letOpen: () => void
   /** Holds back the next openings, saves or reads of the saved timer, until the returned function is called. */
@@ -54,7 +54,7 @@ export function troubledStorage(clock: Clock): TroubledStorage {
   const trouble: Trouble = { open: 'works', savesFail: false, timerReadsFail: false, presetReadsFail: false, noteReadsFail: false, readsFail: false }
   const saved: StepToSave[] = []
   const sessionsAlone: (readonly SessionRecord[])[] = []
-  const tries = { opens: 0, saves: 0, timerReads: 0, sessionReads: 0 }
+  const tries = { opens: 0, saves: 0, sessionChanges: 0, timerReads: 0, sessionReads: 0 }
   const held = new Map<string, Promise<void>>()
   let open: { readonly storage: LogbookStorage; readonly events: OpenEvents } | null = null
   let letOpen = (): void => undefined
@@ -138,6 +138,12 @@ export function troubledStorage(clock: Clock): TroubledStorage {
             await storage.saveSessions(sessions)
             sessionsAlone.push(sessions)
           }),
+        changeSession: async (sessionId, decide, notes) => {
+          tries.sessionChanges += 1
+          await held.get('save')
+          const failing = trouble.savesFail
+          await storage.changeSession(sessionId, (stored) => (failing ? failure() : decide(stored)), notes)
+        },
         changeTags: async (decide) => {
           await held.get('save')
           await storage.changeTags((stored) => {

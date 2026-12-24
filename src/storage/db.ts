@@ -189,6 +189,8 @@ export interface NotesInStep {
    * Returns the keys of the living notes that is decided from.
    */
   readonly noteKeysForTimer?: (record: unknown) => readonly string[]
+  /** Every session is read too: one saved now was renamed or deleted while it waited, and the others decide what becomes of its task's note (D-179). */
+  readonly allSessions?: boolean
   /**
    * What to write: the living notes, and the sessions, the step's own ones
    * included. Must not wait for anything, or the transaction would close
@@ -233,6 +235,37 @@ export interface TagWrite {
  * write nothing (a refused change, or one that changes nothing).
  */
 export type SessionWrite = SessionRecord | null
+
+/** What is read around a session that changes, to decide what the change does to its task's living note (D-179). */
+export interface AroundSessionChange {
+  /** The living notes, by key. */
+  readonly noteKeys: readonly string[]
+  /**
+   * The sessions: all of them, or those from this local date on, or none.
+   * Reading thousands takes a while, and a letter in a note doesn't need them.
+   */
+  readonly sessions: 'all' | { readonly from: string } | 'none'
+  /** The saved timer, for the name on the card, in a tab that doesn't have the timer. */
+  readonly timer: boolean
+}
+
+/** What is stored around it as the transaction runs, unchecked. */
+export interface StoredAround {
+  readonly notes: readonly unknown[]
+  readonly sessions: readonly unknown[]
+  readonly timer?: unknown
+}
+
+/**
+ * The living notes that change with a session (D-179), decided and written in
+ * the same transaction: both are saved, or neither. Only asked for once there
+ * is a session to write. Neither part may wait for anything, or the
+ * transaction would close under it.
+ */
+export interface NotesWithSession {
+  readonly needs: () => AroundSessionChange
+  readonly decide: (around: StoredAround) => readonly LivingNote[]
+}
 
 /** What the app can do with the database. */
 export interface LogbookStorage {
@@ -286,10 +319,11 @@ export interface LogbookStorage {
    * stored under `sessionId` again, unchecked (undefined if there is none),
    * hands it to `decide`, and saves what it returns in its place. As with
    * changeTags, the rules run against what is stored at that moment, and
-   * `decide` must not wait for anything. Rejects if it can't be saved, or if
-   * `decide` throws.
+   * `decide` must not wait for anything. With `notes`, what the change does to
+   * the living notes is decided and saved with it (D-179). Rejects if it can't
+   * be saved, or if anything it is given throws.
    */
-  readonly changeSession: (sessionId: string, decide: (stored: unknown) => SessionWrite) => Promise<void>
+  readonly changeSession: (sessionId: string, decide: (stored: unknown) => SessionWrite, notes?: NotesWithSession) => Promise<void>
   /** Every living note exactly as stored, emptied ones included, unchecked (D-147, D-173). */
   readonly readNotes: () => Promise<unknown[]>
   /** Saves one living note in one transaction, replacing the one with its key (D-147). */
@@ -374,14 +408,32 @@ export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked, n
   type WriteTransaction = IDBPTransaction<LogbookSchema, StoreNames<LogbookSchema>[], 'readwrite'>
 
   /** What the notes in a step are decided from, read in its own transaction. */
-  async function readForNotes(transaction: WriteTransaction, { noteKeys, sessionIds, noteKeysForTimer }: NotesInStep): Promise<StoredNow> {
+  async function readForNotes(transaction: WriteTransaction, { noteKeys, sessionIds, noteKeysForTimer, allSessions }: NotesInStep): Promise<StoredNow> {
     const timer = noteKeysForTimer === undefined ? undefined : await readReplaced(transaction)
     const keys = new Set([...noteKeys, ...(noteKeysForTimer?.(timer) ?? [])])
-    const [notes, sessions] = await Promise.all([
-      Promise.all([...keys].map((key) => transaction.objectStore('notes').get(key))),
+    const [notes, sessions, around] = await Promise.all([
+      readNotesUnder(transaction, [...keys]),
       Promise.all(sessionIds.map((id) => transaction.objectStore('sessions').get(id))),
+      allSessions === true ? transaction.objectStore('sessions').getAll() : [],
     ])
-    return { notes: notes.filter((note) => note !== undefined), sessions: sessions.filter((session) => session !== undefined), timer }
+    return { notes, sessions: sessions.filter((session) => session !== undefined), around, timer }
+  }
+
+  /** The living notes stored under these keys, those there are. */
+  async function readNotesUnder(transaction: WriteTransaction, keys: readonly string[]): Promise<readonly unknown[]> {
+    const notes = await Promise.all(keys.map((key) => transaction.objectStore('notes').get(key)))
+    return notes.filter((note) => note !== undefined)
+  }
+
+  /** What is stored around a session that changes, read in its own transaction. */
+  async function readAround(transaction: WriteTransaction, { noteKeys, sessions, timer }: AroundSessionChange): Promise<StoredAround> {
+    const store = transaction.objectStore('sessions')
+    const [notes, others, saved] = await Promise.all([
+      readNotesUnder(transaction, noteKeys),
+      sessions === 'all' ? store.getAll() : sessions === 'none' ? [] : store.index('localDate').getAll(IDBKeyRange.lowerBound(sessions.from)),
+      timer ? transaction.objectStore('timer').get(TIMER_KEY) : undefined,
+    ])
+    return { notes, sessions: others, timer: saved }
   }
 
   /**
@@ -502,13 +554,18 @@ export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked, n
     },
     // Typed as SessionRecord by the schema, but untrusted until checked.
     readSessions: async (): Promise<unknown[]> => db.getAll('sessions'),
-    changeSession: (sessionId, decide) =>
-      inOneTransaction(['sessions'], async (transaction, writes) => {
+    changeSession: (sessionId, decide, notes) =>
+      inOneTransaction(notes === undefined ? ['sessions'] : ['sessions', 'notes', 'timer'], async (transaction, writes) => {
         const sessions = transaction.objectStore('sessions')
-        // No other wait between the read and the write, so the transaction stays open.
+        // No wait but for reads in this transaction, so it stays open.
         const record = decide(await sessions.get(sessionId))
-        if (record !== null) {
-          writes.push(sessions.put(record))
+        if (record === null) {
+          return
+        }
+        const changed = notes === undefined ? [] : notes.decide(await readAround(transaction, notes.needs()))
+        writes.push(sessions.put(record))
+        for (const note of changed) {
+          writes.push(transaction.objectStore('notes').put(note))
         }
       }),
     readNotes: () => db.getAll('notes'),
