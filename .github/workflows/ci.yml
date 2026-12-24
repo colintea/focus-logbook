@@ -1,7 +1,7 @@
 name: CI
 
 # The `ci` job is the required status check for main (ruleset protect-main).
-# See docs/decisions-log.md D-48 and D-50.
+# See docs/decisions-log-before-redesign.md D-48 and D-50.
 
 on:
   pull_request:
