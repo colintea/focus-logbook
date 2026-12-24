@@ -1,7 +1,7 @@
 # Wellspent — Specification
 
 **App name:** Wellspent ("Time well spent.") · **Repo:** `focus-logbook` (public, GitHub) [D-38, D-146]
-**Version:** 1.63
+**Version:** 1.64
 **Last updated:** 2026-12-23
 **Status:** Phases 0, 1 and 2 complete (2026-12-08, 2026-12-19 and 2026-12-20). The redesign (slices R1 to R12) comes before phase 3; phase status is tracked in section 13.
 **Design:** `design/` in the repo: `wellspent-design-handoff.md` (called "the handoff" here), a working prototype and pictures of every screen. The same screens to click through: https://claude.ai/artifact/9GcZgvhuqmdRLCGAvpJvSp#page-final. The old canvas (https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw) is kept as history.
@@ -9,7 +9,7 @@
 **What decides what** [D-145]:
 - **The handoff** decides what's on screen and how it behaves: layout, colors, sizes, motion and words. This spec doesn't repeat those; it names the handoff's section, like [handoff 4.3].
 - **This spec** decides what you can't see: how time is kept, which sessions count, streaks, saving, sync, security, accessibility and tests.
-- Seven changes to the handoff were agreed, and they win over it: how notes follow a task name, and when one without a name empties [D-147, D-178], how long Undo lasts [D-152], Export and Import [D-168], when "Start a session" and "Work on this again" are hidden [D-172], what the task name's field does on Enter, on Esc and when a session ends [D-174], what happens to a preset change that can't be saved [D-177], and a finished row that stays while you're typing in it [D-179].
+- Eight changes to the handoff were agreed, and they win over it: how notes follow a task name, and when one without a name empties [D-147, D-178], how long Undo lasts [D-152], Export and Import [D-168], when "Start a session" and "Work on this again" are hidden [D-172], what the task name's field does on Enter, on Esc and when a session ends [D-174], what happens to a preset change that can't be saved [D-177], a finished row that stays while you're typing in it [D-179], and which tooltips there are [D-180].
 - If neither covers something, ask. Don't fill the gap.
 
 Any change to a rule here must be recorded in the decisions log (decision numbers in brackets, e.g. [D-07]). A copy lives in the repo as `docs/spec.md` so Claude Code can read it; keep both in sync. **New decision numbers are assigned in the project copy first**, then copied into the repo, so the two never reuse a number.
@@ -243,7 +243,10 @@ Colors, type, sizes, motion and icons are in handoff 3.1 to 3.5. Colors are desi
 - **Color is never the only signal** for a state. One accepted exception: in the pop-out, the blue note icon is the only sign that there's a note. [D-33, D-157]
 - **Names:** every control's spoken name includes the words on screen. A name that is cut short is still whole for screen readers. [D-108, D-109] The Notes button is "Notes, has a note" when there is one. [D-178]
 - **No sideways scrolling** at 320 px wide (WCAG 1.4.10), even with a 24-character name without spaces, or with a tooltip showing. A message at the bottom with a long name in it stops after two lines. [D-179] Menus stay at least 16 px from each edge of the window. [D-109, D-160]
-- **Tooltips** are the app's own, not the browser's: they show on hover and keyboard focus, close with Esc and stay while the pointer is on them (WCAG 1.4.13). [D-126]
+- **Tooltips** are only where they tell you something you can't see [D-180]: the grid's days, names that are cut short, the grid's arrows (with their reason when greyed), and buttons with only an icon. Buttons and fields with words on them have none; their keys are in Settings.
+  - They are the app's own, not the browser's, show on hover and keyboard focus, close with Esc and stay while the pointer is on them (WCAG 1.4.13). [D-126]
+  - With the mouse one waits 0.6 seconds, also with reduced motion, and goes when you press the button, until the pointer leaves it. With the keyboard it shows at once. The grid's days don't wait, because you read along them. [D-180]
+  - Taking a tooltip away changes nothing that a screen reader hears.
 - **Time limits:** a message with Undo can be held and outlasted (3.8, WCAG 2.2.1). [D-152]
 - **Reduced motion:** nothing moves when the system asks for less motion. [handoff 3.4]
 - Real buttons, links and inputs; visible keyboard focus; switches use `role="switch"`; single-key shortcuts can be turned off (6.8).
@@ -459,7 +462,7 @@ GitHub: public repo, GitHub Actions on standard hosted runners, rulesets, secret
 | 0 | Interview, spec, design mockups | **Done** (2026-12-08) |
 | 1 | Core timer and settings, running locally (both themes) | **Done** (2026-12-19; slices 1–11b, 2026-12-08 to 2026-12-19: repo, CI, protected `main`, app shell, timer logic, timer screen, time edit popover and keyboard shortcuts, blue palette, saving sessions and Today's total, resume after reload and one tab in charge, presets, tags with the picker and the Tags page, settings, alerts and the pop-out mini timer). Includes the pop-out mini timer (D-71). The README rewrite and screenshots moved to phase 5 (D-129, D-138). |
 | 2 | Streaks and heat map (Stats page) | **Done** (2026-12-20; slices 13–16, planned 2026-12-19, D-123 to D-137: stats logic, the Stats page, the heat map, the streak in the footer and the pop-out's numbers). The wrap-up slice was dropped: the README rewrite and the manual test checklist moved to phase 5 (D-138). |
-| Redesign | The new design from `design/`: Today, History, tag pages, task names and notes, and the new name (D-145 to D-165, D-168 to D-179), in slices R1 to R12 | **Next** (planned 2026-12-22). Not live until phase 4, so the app can look half old and half new meanwhile |
+| Redesign | The new design from `design/`: Today, History, tag pages, task names and notes, and the new name (D-145 to D-165, D-168 to D-180), in slices R1 to R12 | **Next** (planned 2026-12-22). Not live until phase 4, so the app can look half old and half new meanwhile |
 | 3 | Accounts and database (sync), with the account screens from handoff 4.16 (D-166) | **Planned** (approved 2026-12-21), after the redesign. Runs locally against a SQL Server container (D-140); starts with the budget alert, then the external tenant and app registrations, set up by hand with a runbook (D-141) |
 | 4 | Azure deployment: Terraform, GitHub Actions, Key Vault, RBAC, monitoring | Starts by looking again at how task names and notes are protected (D-167). The budget alert is already there from phase 3 (D-141) |
 | 5 | Ops polish: README with architecture diagram and screenshots, `docs/manual-test-checklist.md`, security write-up, practice incident | Includes the README work moved from phases 1 and 2 (D-129, D-138) |
@@ -547,6 +550,7 @@ Platform notes:
 **Screens, keys and accessibility**
 - Keys: each key does the right thing in each timer state and on each page, and nothing where it doesn't apply; E, T and N go to Today first; ignored in text fields, with Ctrl/Cmd/Alt held (except Undo and moving a preset) and on auto-repeat; Space never acts twice and never scrolls; Esc closes one thing at a time; all six off with the setting, in the pop-out too, while Esc and Undo still work; the setting applies in other tabs without a reload. [D-75, D-76, D-115, D-158]
 - Keyboard focus: after Stop, Skip break or a timer reaching zero with focus on the timer's controls, the next Space starts or pauses; with the cursor in the task name or a note, in the main window or the pop-out, a session ending leaves it there and the next letters are typed, not run as shortcuts, and the name's field goes only once you leave it [D-174]; after a delete or Undo, focus is on something sensible, never lost; after picking or deleting a preset, or Undo of that, the next Space starts, and Space on a minus at its limit never does. [D-77, D-120, D-177]
+- Tooltips: only the kinds in 6.3 have one; with the mouse it isn't there at 0.5 seconds and is at 0.7, also with reduced motion; not after a press until the pointer has left; at once with keyboard focus; Esc closes it and still does what it does otherwise; none after a tap on a touchscreen. [D-126, D-180]
 - Contrast test: every text pair at least 4.5:1, progress, outline, switch and greyed-out pairs at least 3:1, and quiet text at least 3:1 at its opacity, in both themes, hover included; the quiet opacity is 1 with `prefers-contrast: more`. [D-58, D-156, D-165]
 - Going quiet: only on Today, and only while the clock runs, on a break too; pausing, pointing or tabbing brings a part back; the buttons at the top, the trouble lines and an open sidebar panel never fade; nothing goes quiet when another tab's clock runs. In distraction-free, hidden parts can't be focused, and a focused button doesn't fade. [D-156]
 - Narrow windows: under 796 px the sidebar is a panel; opening it moves focus in and makes the page behind inert; Esc, a click beside it or picking a page closes it and returns focus. [D-160]
