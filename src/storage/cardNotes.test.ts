@@ -852,6 +852,44 @@ describe('the copy of a session that ended while the app was closed (C5)', () =>
   })
 })
 
+/** What another tab can do to a session of "Write" with the note "one", and what is stored of it then. */
+const CHANGES: readonly (readonly [string, SessionChange, Partial<SessionRecord>])[] = [
+  ['renamed', { taskName: 'Read' }, { taskName: 'Read', note: 'one' }],
+  ['deleted', { deleted: true }, { taskName: 'Write', note: 'one', deleted: true }],
+  ['edited', { note: 'one, edited' }, { taskName: 'Write', note: 'one, edited' }],
+]
+
+describe('a session in which nothing was written (C2)', () => {
+  it.each(CHANGES.flatMap((change) => PLACES.map(([place, move]) => [...change, place, move] as const)))(
+    'gets no copy, also after the one that has it was %s in another tab',
+    async (_how, change, left, _place, move) => {
+      const card = await openedCard()
+      card.enter('Write')
+      card.write('one')
+      card.leave()
+      await finish(card)
+      const other = await openedCard()
+      const [{ id }] = await storedSessions()
+      expect(await other.tab.log.changeSession(id, change)).toMatchObject({ type: 'applied' })
+      close(other)
+      const next = await move(card)
+      next.press('skip')
+      await finish(next)
+      expect(await storedSessions()).toMatchObject([
+        { id, ...left },
+        { taskName: 'Write', note: '' },
+      ])
+      // The task keeps its note, and it is copied again once something is written.
+      expect(await storedNotes()).toEqual({ write: 'one' })
+      next.press('skip')
+      next.write(' two')
+      next.leave()
+      await finish(next)
+      expect((await storedSessions()).map((record) => record.note)).toEqual([left.note, '', 'one two'])
+    },
+  )
+})
+
 describe('writing in a break (B1 to B5)', () => {
   /** A session of "Write" with a note just ended, its break is offered, and the cursor is in the note. */
   async function inBreak(name = 'Write'): Promise<Card> {
@@ -922,11 +960,6 @@ describe('writing in a break (B1 to B5)', () => {
     expect(await storedSessions()).toMatchObject([{ note: 'one two three' }])
   })
 
-  const CHANGES: readonly (readonly [string, SessionChange, Partial<SessionRecord>])[] = [
-    ['renamed', { taskName: 'Read' }, { taskName: 'Read', note: 'one' }],
-    ['deleted', { deleted: true }, { taskName: 'Write', note: 'one', deleted: true }],
-    ['edited', { note: 'one, edited' }, { taskName: 'Write', note: 'one, edited' }],
-  ]
   it.each(CHANGES.flatMap((change) => PLACES.map(([place, move]) => [...change, place, move] as const)))(
     'a session %s in another tab takes nothing any more; the words stay with the task (B4)',
     async (_how, change, left, _place, move) => {

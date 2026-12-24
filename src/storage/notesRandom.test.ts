@@ -173,8 +173,10 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
     }
     if (wordsIn(text()).includes(word)) {
       written.push(word)
-      const { state } = timer.getSnapshot()
-      const has = one.tab.log.earlierTasks().sessions?.some(({ taskName, deleted }) => !deleted && sameName(taskName, state.taskName)) ?? false
+      // Counted here, and not asked of the look-up: the sessions in the list, and the ones that ended in this tab, saved or not (N3).
+      const { state, records } = timer.getSnapshot()
+      const finished = [...(one.tab.log.getSnapshot().sessions ?? []), ...records]
+      const has = finished.some(({ taskName, deleted }) => !deleted && sameName(taskName, state.taskName))
       if (has && state.taskName !== '' && state.waiting === null && !nameUnfinished(state)) {
         fixed.set(word, nameKey(state.taskName))
       }
