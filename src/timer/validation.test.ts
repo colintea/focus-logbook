@@ -4,6 +4,7 @@ import {
   checkSessionRecord,
   isLocalDate,
   NOTE_MAX_CHARACTERS,
+  STORED_NOTE_MAX_CHARACTERS,
   parseUtcSecond,
   type SessionCheck,
   TASK_NAME_MAX_CHARACTERS,
@@ -188,16 +189,21 @@ describe('checkSessionRecord: the session rules (spec 9, D-89)', () => {
     ['no text', ''],
     ['5,000 characters', 'a'.repeat(5000)],
     ['5,000 emoji', '📚'.repeat(5000)],
+    ['5,001 characters: two notes that were kept as one (D-178)', 'a'.repeat(5001)],
+    ['100,000 characters', 'a'.repeat(100_000)],
+    ['100,000 emoji', '📚'.repeat(100_000)],
     ['spaces and line breaks at the ends, kept as typed', '\n  - one\n  - two \n\n'],
   ])('accepts a note with %s, exactly as it is', (_what, note) => {
     expect(checkSessionRecord(withChanges({ note }))).toEqual({ ok: true, value: { ...GOOD, note } })
   })
 
-  it('counts emoji as one character each: 121 in a name and 5,001 in a note are too many (S3)', () => {
+  it('counts emoji as one character each: 121 in a name and 100,001 in a note are too many (S3)', () => {
     expect(checkSessionRecord(withChanges({ taskName: '📚'.repeat(121) }))).toEqual({ ok: false, check: 'task_name' })
-    expect(checkSessionRecord(withChanges({ note: '📚'.repeat(5001) }))).toEqual({ ok: false, check: 'note' })
+    expect(checkSessionRecord(withChanges({ note: '📚'.repeat(100_001) }))).toEqual({ ok: false, check: 'note' })
     expect(TASK_NAME_MAX_CHARACTERS).toBe(120)
+    // What you can type, and what is stored (D-178).
     expect(NOTE_MAX_CHARACTERS).toBe(5000)
+    expect(STORED_NOTE_MAX_CHARACTERS).toBe(100_000)
   })
 
   it('accepts the bounds: exactly 15 minutes focused, and focused time equal to the planned length', () => {
@@ -234,7 +240,7 @@ describe('checkSessionRecord: the session rules (spec 9, D-89)', () => {
     ['task_name', 'a task name with a space at the start', withChanges({ taskName: ' Reply to emails' })],
     ['task_name', 'a task name with a space at the end', withChanges({ taskName: 'Reply to emails ' })],
     ['task_name', 'a task name of spaces', withChanges({ taskName: '  ' })],
-    ['note', 'a note of 5,001 characters', withChanges({ note: 'a'.repeat(5001) })],
+    ['note', 'a note of 100,001 characters', withChanges({ note: 'a'.repeat(100_001) })],
     ['timestamps', 'a time of change not in toISOString form', withChanges({ changedAt: '2026-12-10T14:30:00Z' })],
     ['timestamps', 'a time of change that is not a whole second', withChanges({ changedAt: '2026-12-10T14:30:00.500Z' })],
     ['timestamps', 'a start not in toISOString form', withChanges({ startedAt: '2026-12-10T14:00:00Z' })],

@@ -73,7 +73,7 @@ describe('what the Settings page shows (spec 6.7, D-116)', () => {
     expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(['alerts', 'keyboard'])
     expect(SETTING_ROWS.chime.description).toBe('A soft sound when a focus session or a break ends.')
     expect(SETTING_ROWS.keyboardShortcuts.description).toBe(
-      'Space starts or pauses, E opens presets, S stops or skips the break, T picks a tag. Turn them off if you use speech control, which can press them by accident.',
+      'Space starts or pauses, E opens presets, N opens notes, S stops or skips the break, T picks a tag. Turn them off if you use speech control, which can press them by accident.',
     )
   })
 

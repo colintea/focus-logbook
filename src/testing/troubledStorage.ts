@@ -18,6 +18,8 @@ export interface Trouble {
   savesFail: boolean
   timerReadsFail: boolean
   presetReadsFail: boolean
+  /** Reads of the living notes. */
+  noteReadsFail: boolean
   /** Reads of the sessions, the tags and the settings. */
   readsFail: boolean
 }
@@ -30,8 +32,8 @@ export interface TroubledStorage {
   readonly saved: StepToSave[]
   /** Sessions saved on their own, without the timer, in order. */
   readonly sessionsAlone: (readonly SessionRecord[])[]
-  /** How often the database was asked to open, and how often a save was tried. */
-  readonly tries: { opens: number; saves: number; timerReads: number }
+  /** How often the database was asked to open, a save was tried, and the saved timer and all sessions were read. */
+  readonly tries: { opens: number; saves: number; timerReads: number; sessionReads: number }
   /** The older tab closes: an opening it holds up goes on. */
   readonly letOpen: () => void
   /** Holds back the next openings, saves or reads of the saved timer, until the returned function is called. */
@@ -49,10 +51,10 @@ const failure = (): never => {
 }
 
 export function troubledStorage(clock: Clock): TroubledStorage {
-  const trouble: Trouble = { open: 'works', savesFail: false, timerReadsFail: false, presetReadsFail: false, readsFail: false }
+  const trouble: Trouble = { open: 'works', savesFail: false, timerReadsFail: false, presetReadsFail: false, noteReadsFail: false, readsFail: false }
   const saved: StepToSave[] = []
   const sessionsAlone: (readonly SessionRecord[])[] = []
-  const tries = { opens: 0, saves: 0, timerReads: 0 }
+  const tries = { opens: 0, saves: 0, timerReads: 0, sessionReads: 0 }
   const held = new Map<string, Promise<void>>()
   let open: { readonly storage: LogbookStorage; readonly events: OpenEvents } | null = null
   let letOpen = (): void => undefined
@@ -155,7 +157,11 @@ export function troubledStorage(clock: Clock): TroubledStorage {
           return trouble.timerReadsFail ? failure() : storage.readTimer()
         },
         readPresets: async () => (trouble.presetReadsFail ? failure() : storage.readPresets()),
-        readSessions: readingAll(storage.readSessions),
+        readNotes: async () => (trouble.noteReadsFail ? failure() : storage.readNotes()),
+        readSessions: () => {
+          tries.sessionReads += 1
+          return readingAll(storage.readSessions)()
+        },
         readTags: readingAll(storage.readTags),
         readSettings: readingAll(storage.readSettings),
       }

@@ -89,7 +89,7 @@ describe('changedSession (S6)', () => {
     ['a name of 121 characters', { taskName: 'a'.repeat(121) }, 'task_name'],
     ['a name with a space at the end', { taskName: 'Plan ' }, 'task_name'],
     ['a name that is not text', { taskName: 7 }, 'fields'],
-    ['a note of 5,001 characters', { note: 'a'.repeat(5001) }, 'note'],
+    ['a note of 100,001 characters', { note: 'a'.repeat(100_001) }, 'note'],
     ['a tag name instead of an ID', { tagId: 'Writing' }, 'tag_id'],
     ['a deleted flag as text', { deleted: 'yes' }, 'fields'],
     ['one good value and one bad one', { note: 'fine', taskName: 'Plan ' }, 'task_name'],
@@ -104,7 +104,7 @@ describe('changedSession (S6)', () => {
   })
 
   it('accepts the longest name and note', () => {
-    const change = { taskName: '📚'.repeat(120), note: '📚'.repeat(5000) }
+    const change = { taskName: '📚'.repeat(120), note: '📚'.repeat(100_000) }
     expect(written(STORED, change)).toEqual({ ...STORED, ...change, changedAt: CHANGED_AT })
   })
 })

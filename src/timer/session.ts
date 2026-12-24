@@ -22,7 +22,7 @@ export interface SessionRecord {
   /** What was worked on, at most 120 characters with no spaces at the ends; '' for no name (D-147). */
   readonly taskName: string
   readonly tagId: string | null
-  /** Plain text, at most 5,000 characters, exactly as typed; '' for none (D-147). */
+  /** Plain text, exactly as typed; '' for none (D-147). At most 100,000 characters: 5,000 can be typed, but two notes can be kept as one (D-178). */
   readonly note: string
   /** A deleted session is kept with this flag set and counts nowhere, so the deletion can be undone, and can sync in phase 3 (D-148). */
   readonly deleted: boolean
@@ -65,7 +65,14 @@ const toIso = (instant: number): string => new Date(instant).toISOString()
  */
 export function endFocusSession(
   countdown: EndedCountdown,
-  details: { readonly taskName: string; readonly tagId: string | null; readonly timeZone: string; readonly newSessionId: () => string },
+  details: {
+    readonly taskName: string
+    readonly tagId: string | null
+    /** Its copy of the note on the card, or nothing if it gets none (D-178). */
+    readonly note?: string
+    readonly timeZone: string
+    readonly newSessionId: () => string
+  },
 ): FocusEnd {
   const outcome = FOCUS_OUTCOME[countdown.endReason]
   const stretches = countdown.stretches.filter((stretch) => stretch.end > stretch.start)
@@ -79,7 +86,7 @@ export function endFocusSession(
       id: details.newSessionId(),
       taskName: details.taskName,
       tagId: details.tagId,
-      note: '',
+      note: details.note ?? '',
       deleted: false,
       changedAt: null,
       startedAt: toIso(countdown.startedAt),

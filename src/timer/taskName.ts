@@ -11,15 +11,18 @@
  *
  * The name is on the card, and saved, as it is typed, so a reload keeps it.
  * Only the look-up waits until you finish: letter by letter, "Reply to emails
- * from Dana" would pass through an earlier "Reply to emails" and take its tag.
+ * from Dana" would pass through an earlier "Reply to emails" and take its tag
+ * and its note.
  */
 
+import { finishName, nameUnfinished, type NotesOnCard } from './cardNote.ts'
+import type { Instant } from './countdown.ts'
 import { sameName, trimName } from './names.ts'
 import type { SessionRecord } from './session.ts'
-import { chosenAnnouncement } from './tagPicker.ts'
 import { type Tag, tagInUse } from './tags.ts'
 import type { TimerStore } from './timerStore.ts'
-import { keptTaskName, type TimerMode, typedTaskName } from './validation.ts'
+import { takeTaskName } from './typedText.ts'
+import { keptTaskName, type TimerMode } from './validation.ts'
 
 export const TASK_NAME_WORDS = {
   /** The empty field's hint, and its accessible name. */
@@ -63,8 +66,10 @@ export interface NameStep {
   readonly edit: NameEdit | null
   /** The name to put on the card, or null to leave it. */
   readonly name: string | null
-  /** Look for an earlier task with the name on the card. */
+  /** Look for an earlier task with the name on the card, and bring back its tag. */
   readonly lookUp: boolean
+  /** The name is finished, an emptied one too, though the field is still open: its note comes onto the card (D-178). */
+  readonly finished?: true
   /** Focus goes to the main button. */
   readonly focus: 'primary' | null
 }
@@ -91,7 +96,8 @@ export function nameStep(edit: NameEdit | null, event: NameEvent, context: NameC
   if (event.type === 'type') {
     // A letter that comes with no word of focus first, after the window came back: the field is open from here.
     const open = edit ?? { before: context.name, settled: context.name }
-    const text = typedTaskName(event.text)
+    // A full name takes no more letters, and never loses its end to one (D-178).
+    const { text } = takeTaskName(edit?.text ?? context.name, event.text)
     return step({ ...open, text }, { name: text })
   }
   if (edit === null) {
@@ -101,12 +107,18 @@ export function nameStep(edit: NameEdit | null, event: NameEvent, context: NameC
     case 'enter':
       return step(null, { lookUp: isOther(edit), focus: 'primary' })
     case 'escape':
-      return step(null, { name: edit.before, focus: 'primary' })
+      // After a start with another name in the field, that one was looked up, so the old one is too.
+      return step(null, { name: edit.before, lookUp: !sameName(edit.before, edit.settled) && edit.before !== '', focus: 'primary' })
     case 'leave':
       // On a break the field goes now, and focus with it unless it has moved on.
       return step(null, { lookUp: isOther(edit), focus: context.mode !== 'focus' && !event.focusMoved ? 'primary' : null })
-    case 'started':
-      return isOther(edit) ? step({ ...edit, settled: keptTaskName(edit.text) }, { lookUp: true }) : step(edit)
+    case 'started': {
+      const name = keptTaskName(edit.text)
+      if (isOther(edit)) {
+        return step({ ...edit, settled: name }, { lookUp: true })
+      }
+      return sameName(name, edit.settled) ? step(edit) : step({ ...edit, settled: name }, { finished: true })
+    }
   }
 }
 
@@ -139,8 +151,12 @@ export function nameKey({ key, isComposing }: { readonly key: string; readonly i
 
 /** What an earlier task is looked for in: null while the sessions or the tags can't be read. */
 export interface EarlierTasks {
-  /** The saved sessions, in any order. A deleted one is never looked at. */
-  readonly sessions: readonly Pick<SessionRecord, 'taskName' | 'tagId' | 'startedAt' | 'deleted'>[] | null
+  /**
+   * The saved sessions, in any order, with the ones finished here that aren't
+   * in that list yet (earlierTasks, sessionLog.ts). A deleted one is never
+   * looked at.
+   */
+  readonly sessions: readonly Pick<SessionRecord, 'id' | 'taskName' | 'tagId' | 'note' | 'startedAt' | 'deleted'>[] | null
   /** The tags in use. */
   readonly tags: readonly Tag[] | null
 }
@@ -165,26 +181,49 @@ export function tagOfTask(name: string, { sessions, tags }: EarlierTasks): Tag |
   return newest === null || newest.tagId === null ? null : (tagInUse(tags, newest.tagId) ?? null)
 }
 
+/** What is on the card that a finished name can change. */
+type OnCard = NotesOnCard & { readonly tagId: string | null }
+
+/**
+ * The name on the card is finished, or one that waited can be looked up now:
+ * its task's note and tag come onto the card, in one step (D-147, D-178).
+ * Changes nothing if it is the name the note on the card has already. While
+ * the sessions or the notes can't be read, the name waits, and the tag stays.
+ * A tag picked by hand while it waited stays too. `lookUpTag` false leaves the
+ * tag alone in any case. `typing`: the cursor is in the note (finishName).
+ */
+export function finishedTask<State extends OnCard>(
+  state: State,
+  earlier: EarlierTasks,
+  now: Instant,
+  lookUpTag = true,
+  typing = false,
+): { readonly state: State; readonly tag: Tag | null } {
+  if (state.waiting === null && !nameUnfinished(state)) {
+    return { state: finishName(state, earlier.sessions, now, typing), tag: null }
+  }
+  // Picked for the name that waited, not for another one.
+  const picked = state.waiting !== null && state.waiting.tagPicked && !nameUnfinished(state)
+  const next = finishName(state, earlier.sessions, now, typing)
+  const tag = lookUpTag && !picked && next.waiting === null ? tagOfTask(next.taskName, earlier) : null
+  return tag === null || tag.id === next.tagId ? { state: next, tag: null } : { state: { ...next, tagId: tag.id }, tag }
+}
+
 /**
  * Runs a step in the field on the timer store: the name goes on the card, and
- * an earlier task's tag comes back and is read out like a pick, "Reading
- * chosen" (D-107). A tag that is on the card already changes nothing and says
- * nothing.
+ * once it is finished, its task's note comes with it (D-178), and its tag,
+ * read out like a pick, "Reading chosen" (D-107). A tag that is on the card
+ * already changes nothing and says nothing.
  */
 export function runNameStep(
-  store: Pick<TimerStore, 'getSnapshot' | 'setTaskName' | 'bringBackTag' | 'announce'>,
-  { name, lookUp }: Pick<NameStep, 'name' | 'lookUp'>,
+  store: Pick<TimerStore, 'getSnapshot' | 'setTaskName' | 'finishName'>,
+  { edit, name, lookUp, finished }: Pick<NameStep, 'edit' | 'name' | 'lookUp' | 'finished'>,
   earlier: EarlierTasks,
 ): void {
   if (name !== null) {
     store.setTaskName(name)
   }
-  if (!lookUp) {
-    return
-  }
-  const { taskName, tagId } = store.getSnapshot().state
-  const tag = tagOfTask(taskName, earlier)
-  if (tag !== null && tag.id !== tagId && store.bringBackTag(tag.id)) {
-    store.announce(chosenAnnouncement(tag.name))
+  if (edit === null || lookUp || finished === true) {
+    store.finishName(earlier, lookUp)
   }
 }

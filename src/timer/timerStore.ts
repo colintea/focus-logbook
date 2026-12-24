@@ -29,9 +29,11 @@
 import { type RunEnd, whenEnded } from './alerts.ts'
 import { announcement, type TimerAction } from './display.ts'
 import { type Preset, type PresetDraft, pomodoroPreset } from './presets.ts'
-import { type CheckedSavedTimer, restoreTimer, type RestoredTimer } from './savedTimer.ts'
+import { type CheckedSavedTimer, NOTHING_STORED, restoreTimer, type RestoredTimer, type StoredForNotes } from './savedTimer.ts'
 import type { SessionRecord } from './session.ts'
-import type { Tag } from './tags.ts'
+import { chosenAnnouncement } from './tagPicker.ts'
+import { type Tag, tagInUse } from './tags.ts'
+import { type EarlierTasks, finishedTask } from './taskName.ts'
 import {
   addPreset,
   advanceTimer,
@@ -44,10 +46,12 @@ import {
   dropUntouched,
   editPreset,
   keptState,
+  leaveNote,
   movePreset,
   newPreset,
   pauseTimer,
   resumeTimer,
+  setNote,
   setPlannedMinutes,
   setTag,
   setTaskName,
@@ -121,6 +125,8 @@ export interface TimerSnapshot {
   readonly undoableStops: number
   /** The latest message about a preset, or null until the first. */
   readonly presetNews: PresetNews | null
+  /** The cursor is in the note on the card (holdNote). */
+  readonly inNote: boolean
 }
 
 export interface TimerStore {
@@ -213,6 +219,32 @@ export interface TimerStore {
    */
   readonly bringBackTag: (tagId: string) => boolean
   /**
+   * The name on the card is finished (Enter, leaving the field, Start), or one
+   * that waited may be looked up now (D-147, D-178): its task's note comes onto
+   * the card, and its tag, which is read out like a pick, "Reading chosen".
+   * One timer step, or none if nothing changes. While the sessions or the notes
+   * can't be read, the name waits. `lookUpTag` false leaves the tag as it is.
+   */
+  readonly finishName: (earlier: EarlierTasks, lookUpTag?: boolean) => void
+  /**
+   * What the note on the card says now, as it is typed (D-147, D-178), in any
+   * mode and status: a timer step at each letter. It takes at most 5,000
+   * characters, and a full one keeps its end (takeNote).
+   */
+  readonly setNote: (typed: string) => void
+  /**
+   * The cursor is in the note on the card, or has left it. A note without a
+   * name then stays when its break ends, until you leave it (D-178). Not a
+   * timer step, unless leaving it ends that.
+   */
+  readonly holdNote: (inNote: boolean) => void
+  /**
+   * The living notes as they are now that some were saved, read or handed
+   * over: `change` is given the state and returns the one with them. Not
+   * something you did, so nothing is said, and Undo stays.
+   */
+  readonly changeNotes: (change: (state: TimerState) => TimerState) => void
+  /**
    * The tags in use, as the session log just read them, or null while they
    * can't be read (D-103). Choosing a tag checks against them. In the tab
    * running the timer, a chosen tag that isn't one of them is dropped at
@@ -235,9 +267,11 @@ export interface TimerStore {
    * timer for null. A focus session that ended while the app was closed joins
    * `records`. Returns whether the replay changed the saved state (a run
    * ended, or a deleted tag was dropped, say), in which case the record is
-   * saved again. Such an end is reported as replayed (lastEnd).
+   * saved again. Such an end is reported as replayed (lastEnd). `stored` has
+   * the living notes, and what a name that was never finished, or that waits,
+   * is looked up in (D-178).
    */
-  readonly load: (saved: CheckedSavedTimer | null, presets: readonly Preset[]) => boolean
+  readonly load: (saved: CheckedSavedTimer | null, presets: readonly Preset[], stored?: StoredForNotes) => boolean
   /**
    * The presets as they are stored, read only now because they couldn't be
    * when the timer was loaded (D-172, D-176), with `presetId` selected. The
@@ -291,6 +325,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     lastEnd: null,
     undoableStops: 0,
     presetNews: null,
+    inNote: false,
   }
   const listeners = new Set<() => void>()
   /** The tags in use as of the last setTagsInUse, or null while they can't be read (or haven't been yet). */
@@ -319,6 +354,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       next.loaded === snapshot.loaded &&
       next.endCount === snapshot.endCount &&
       next.presetNews === snapshot.presetNews &&
+      next.inNote === snapshot.inNote &&
       sameView(next.view, snapshot.view)
     if (unchanged) {
       return // Keep the same snapshot, so nothing re-renders.
@@ -359,7 +395,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     if (!snapshot.loaded) {
       return TIMER_ERRORS.notLoaded // No timer runs here yet, or any more (D-81, D-88).
     }
-    const context = contextAt()
+    const context: TimerContext = { ...contextAt(), inNote: snapshot.inNote }
     const step = operation(snapshot.state, context)
     const { ended } = step
     // Once per step that says something; a tick with nothing to say keeps the last words, not read again.
@@ -385,8 +421,16 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       ...endFields(step, view, context.now, false),
       undoableStops: discarded === null ? snapshot.undoableStops : snapshot.undoableStops + 1,
       presetNews: gone === null ? snapshot.presetNews : news('preset_deleted', gone.preset.name),
+      inNote: snapshot.inNote,
     })
     return step.error
+  }
+
+  /** Reads out a tag that came back with a name, like a pick (D-107, D-147). */
+  function sayChosen(tag: Tag | null): void {
+    if (tag !== null) {
+      publish({ ...snapshot, announcement: chosenAnnouncement(tag.name), announcementCount: snapshot.announcementCount + 1 })
+    }
   }
 
   /** Adds a preset, which leaves nothing to undo (spec 3.8). Plus adds none while there is one nobody touched. */
@@ -490,6 +534,33 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       apply((state, context) => bringBackTag(state, tagId, tags ?? [], context))
       return snapshot.state.tagId !== before
     },
+    finishName: (earlier, lookUpTag = true) => {
+      let tag: Tag | null = null
+      apply((state, context) => {
+        const caughtUp = advanceTimer(state, context)
+        // A tag deleted since the list was read never comes back.
+        const inUse = earlier.tags?.filter(({ id }) => tagInUse(tags ?? [], id) !== undefined) ?? null
+        const finished = finishedTask(caughtUp.state, { ...earlier, tags: inUse }, context.now, lookUpTag, snapshot.inNote)
+        tag = finished.tag
+        return finished.state === caughtUp.state ? caughtUp : { ...caughtUp, state: finished.state }
+      })
+      sayChosen(tag)
+    },
+    setNote: (typed) => {
+      apply((state, context) => setNote(state, typed, context))
+    },
+    holdNote: (inNote) => {
+      if (inNote === snapshot.inNote) {
+        return
+      }
+      const state = inNote || !snapshot.loaded ? snapshot.state : leaveNote(snapshot.state)
+      publish({ ...snapshot, state, inNote })
+    },
+    changeNotes: (change) => {
+      if (snapshot.loaded) {
+        publish({ ...snapshot, state: change(snapshot.state) })
+      }
+    },
     setTagsInUse: (next) => {
       tags = next
       if (!snapshot.loaded) {
@@ -506,13 +577,16 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
         publish({ ...snapshot, announcement: text, announcementCount: snapshot.announcementCount + 1 })
       }
     },
-    load: (saved, presets) => {
+    load: (saved, presets, stored = NOTHING_STORED) => {
       const context = contextAt()
+      const { notes } = stored
       const restored: RestoredTimer =
-        saved === null ? { state: createTimerState(presets), ended: null, changed: false } : restoreTimer(saved, presets, tags, context)
-      const { state, ended } = restored
-      // A run that ended while the app was closed is announced with what comes next.
-      const said = ended === null ? '' : (announcement(state, { state, ended, error: null }) ?? '')
+        saved === null
+          ? { state: { ...createTimerState(presets), notes, notesUnread: stored.notesUnread ? true : undefined }, ended: null, changed: false }
+          : restoreTimer(saved, presets, tags, context, stored)
+      const { state, ended, tag } = restored
+      // A run that ended while the app was closed is announced with what comes next; else a tag that came back with a name.
+      const said = ended === null ? (tag === undefined ? '' : chosenAnnouncement(tag.name)) : (announcement(state, { state, ended, error: null }) ?? '')
       const view = viewTimer(state, context)
       stopped = null
       deleted = null
@@ -527,6 +601,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
         ...endFields({ state, ended }, view, context.now, true),
         undoableStops: snapshot.undoableStops,
         presetNews: snapshot.presetNews,
+        inNote: snapshot.inNote,
       })
       return restored.changed
     },
@@ -538,11 +613,12 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     },
     unload: () => {
       finishEdit()
-      const { kept } = snapshot
+      // The note goes with the card, so you have left it.
+      const kept = leaveNote(snapshot.kept)
       stopped = null
       deleted = null
       const fresh = createTimerState(kept.presets, kept.presetId)
-      publish({ ...snapshot, state: fresh, view: viewTimer(fresh, contextAt()), announcement: '', loaded: false })
+      publish({ ...snapshot, state: fresh, view: viewTimer(fresh, contextAt()), announcement: '', loaded: false, inNote: false })
       return kept
     },
   }

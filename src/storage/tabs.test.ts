@@ -716,7 +716,8 @@ describe('out-of-date tabs (D-95)', () => {
     await settle(a)
     expect(a.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', tab: 'uncoordinated' })
     expect(phaseOf(a)).toBe('ready')
-    expect(a.timer.getSnapshot().state).toEqual(freshTimerOf(a))
+    // Nor can it read the notes, which its timer knows (D-178).
+    expect(a.timer.getSnapshot().state).toEqual({ ...freshTimerOf(a), notesUnread: true })
   })
 
   it("a Use here from an 8b tab (version 3) is turned away: the tab in charge keeps its running timer, hands nothing over and writes nothing; the 8b tab lets go of the handover lock and steps back", async () => {
@@ -778,7 +779,7 @@ describe('out-of-date tabs (D-95)', () => {
     expect(await savedTimerRecord()).toEqual(record)
   })
 
-  it("an 8b tab in charge that couldn't save hands over a version 2 timer and a session: this version reads both, carries on and saves them, the timer as version 4", async () => {
+  it("an 8b tab in charge that couldn't save hands over a version 2 timer and a session: this version reads both, carries on and saves them, the timer as version 5", async () => {
     // The 8b tab's running session, with a tag in its focus run as version 2 keeps it.
     const scratch = timerOn(clock)
     scratch.load(null, ONLY_POMODORO)
@@ -804,7 +805,7 @@ describe('out-of-date tabs (D-95)', () => {
     expect(a.timer.getSnapshot().state).toEqual(stateIn8b)
     expect(await savedSessions()).toEqual([session])
     expect(await savedTimerRecord()).toEqual(toSavedTimer(stateIn8b, clock.now))
-    expect(await savedTimerRecord()).toMatchObject({ version: 4, state: { tagId: AZ_104.id } })
+    expect(await savedTimerRecord()).toMatchObject({ version: 5, state: { tagId: AZ_104.id } })
   })
 
   it('an 8b tab running the timer when this version upgrades the database: it keeps the timer, hands it over at Use here, and never takes it back, even when the new tab reloads', async () => {
@@ -834,7 +835,7 @@ describe('out-of-date tabs (D-95)', () => {
     expect(b.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'running', remainingSeconds: 15 * 60 })
     expect(old.log.getSnapshot().tab).toBe('out_of_date')
     expect(phaseOf(old)).toBe('out_of_date')
-    expect(await savedTimerRecord()).toMatchObject({ version: 4, state: { tagId: null } })
+    expect(await savedTimerRecord()).toMatchObject({ version: 5, state: { tagId: null } })
 
     // B reloads: its locks are let go, and neither 8b tab takes the timer.
     b.crash()
@@ -874,14 +875,22 @@ describe('out-of-date tabs (D-95)', () => {
 /** Slice 9c's database version (D-104): the old tabs at the version 5 upgrade (D-114). */
 const VERSION_9C = 4
 
+/** Adds the first tag to a database from before there were living notes, as the tabs of that time did: in a transaction without them. */
+async function firstTagAtAnyVersion(decide: Parameters<LogbookStorage['changeTags']>[0]): Promise<void> {
+  const { tag } = decide([])
+  const db = await openDB(DB_NAME)
+  await db.put('tags', tag)
+  db.close()
+}
+
 /**
  * Opens the database at version 4, as a 9c tab does: it upgrades no further,
- * and has no settings store (9c never reads one). The rest runs on this code,
- * which is all the tabs need of it.
+ * has no settings store (9c never reads one) and no living notes. The rest
+ * runs on this code, which is all the tabs need of it.
  */
 async function openAtVersion4(events: OpenEvents): Promise<LogbookStorage> {
   const real = await openLogbook({ ...events, version: VERSION_9C, now: () => clock.now })
-  return { ...real, readSettings: async () => [] }
+  return { ...real, readSettings: async () => [], readNotes: async () => [], changeTags: firstTagAtAnyVersion }
 }
 
 describe('the version 5 upgrade: 9c tabs are the out-of-date ones (D-95, D-114)', () => {
@@ -925,11 +934,11 @@ describe('the version 5 upgrade: 9c tabs are the out-of-date ones (D-95, D-114)'
     old.timer.act('start')
     await settle(old)
     expect(await storedVersion()).toBe(VERSION_9C)
-    expect(await timerRecordAtAnyVersion()).toMatchObject({ version: 4, state: { tagId: added.tag.id } })
+    expect(await timerRecordAtAnyVersion()).toMatchObject({ version: 5, state: { tagId: added.tag.id } })
 
     const b = tabNamed('B')
     await settle(old, b)
-    expect(await storedVersion()).toBe(6)
+    expect(await storedVersion()).toBe(DB_VERSION)
     expect(old.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', tab: 'in_charge' })
     expect(b.log.getSnapshot()).toMatchObject({ status: 'ready', tab: 'waiting' })
 
@@ -939,7 +948,7 @@ describe('the version 5 upgrade: 9c tabs are the out-of-date ones (D-95, D-114)'
     expect(b.log.getSnapshot().tab).toBe('in_charge')
     expect(b.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'running', remainingSeconds: 15 * 60, tagId: added.tag.id })
     expect(old.log.getSnapshot().tab).toBe('out_of_date')
-    expect(await savedTimerRecord()).toMatchObject({ version: 4, state: { tagId: added.tag.id } })
+    expect(await savedTimerRecord()).toMatchObject({ version: 5, state: { tagId: added.tag.id } })
     expect(await withDatabase((db) => db.getAll('settings'))).toEqual([])
   })
 })
@@ -949,12 +958,12 @@ const VERSION_16 = 5
 
 /**
  * Opens the database at version 5, as a slice 16 tab does: it upgrades no
- * further, and saves its timer in format 3. The rest runs on this code, which
- * is all the tabs need of it.
+ * further, saves its timer in format 3 and has no living notes. The rest runs
+ * on this code, which is all the tabs need of it.
  */
 async function openAtVersion5(events: OpenEvents): Promise<LogbookStorage> {
   const real = await openLogbook({ ...events, version: VERSION_16, now: () => clock.now })
-  return { ...real, saveStep: (step) => real.saveStep({ ...step, timer: asVersion3(step.timer) as SavedTimer }) }
+  return { ...real, readNotes: async () => [], saveStep: (step) => real.saveStep({ ...step, timer: asVersion3(step.timer) as SavedTimer }) }
 }
 
 describe('the version 6 upgrade: slice 16 tabs are the out-of-date ones (U3, D-95, D-147)', () => {
@@ -980,7 +989,7 @@ describe('the version 6 upgrade: slice 16 tabs are the out-of-date ones (U3, D-9
     expect(old.log.getSnapshot().tab).toBe('out_of_date')
   })
 
-  it('a version 5 tab running a session when this version upgrades the database keeps it, and the session carries on here at Use here, saved in format 4 at the next step', async () => {
+  it('a version 5 tab running a session when this version upgrades the database keeps it, and the session carries on here at Use here, saved in format 5 at the next step', async () => {
     const old = tabNamed('old', { open: openAtVersion5, tabs: deviceFor('old', VERSION_16) })
     await settle(old)
     old.timer.act('start')
@@ -1004,7 +1013,7 @@ describe('the version 6 upgrade: slice 16 tabs are the out-of-date ones (U3, D-9
     expect(phaseOf(old)).toBe('out_of_date')
     b.timer.act('pause')
     await settle(old, b)
-    expect(await savedTimerRecord()).toMatchObject({ version: 4, state: { taskName: '', timer: { countdown: { status: 'paused' } } } })
+    expect(await savedTimerRecord()).toMatchObject({ version: 5, state: { taskName: '', timer: { countdown: { status: 'paused' } } } })
   })
 })
 

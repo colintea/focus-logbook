@@ -12,7 +12,7 @@ import { statsPageLoading } from '../stats/statsPage.ts'
 import { type SessionLogSnapshot, type TimerPagePhase, timerPagePhase } from '../storage/sessionLog.ts'
 import { useSessionLog } from '../storage/useSessionLog.ts'
 import { useFollowDeviceTheme } from '../theme/useTheme.ts'
-import { isUndoKey } from '../timer/shortcuts.ts'
+import { isUndoElsewhere, isUndoKey } from '../timer/shortcuts.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { isQuiet } from './aroundCard.ts'
 import { cardMessage, spokenCardMessage } from './cardMessage.ts'
@@ -33,13 +33,15 @@ interface PageContentProps {
   readonly slow: SlowLoading
   /** The page's line about trouble, or null. Today works out its own, with what else is around the card (aroundCard.ts). */
   readonly trouble: TroubleLine | null
+  /** Whether the notes are open under Today's card. Kept here, so they stay open while you visit another page (D-178). */
+  readonly notes: { readonly open: boolean; readonly set: (open: boolean) => void }
 }
 
 /** The page itself. While a tag's address waits for the tags, at most the line that says so; nothing while an old address moves on. */
-function PageContent({ page, slow, trouble }: PageContentProps): ReactNode {
+function PageContent({ page, slow, trouble, notes }: PageContentProps): ReactNode {
   switch (page.kind) {
     case 'today':
-      return <TimerPage slow={slow} />
+      return <TimerPage slow={slow} notes={notes} />
     case 'history':
       return <StatsPage trouble={trouble} />
     case 'tag':
@@ -129,6 +131,7 @@ export function Shell() {
   const onCard = page.kind === 'today' ? cardMessage(phase, log.tab) : null
   useAskBeforeClosing(asksBeforeClosing(log, phase))
 
+  const [notesOpen, setNotesOpen] = useState(false)
   const [panel, setPanel] = useState<Panel>(PANEL_AT_REST)
   const dispatch = (event: PanelEvent): void => setPanel((last) => panelStep(last, event))
   // Any change of page closes the panel, Back too: worked out while rendering, so the new page never shows behind it.
@@ -184,6 +187,16 @@ export function Shell() {
   useEffect(() => {
     window.addEventListener('keydown', onUndoKey)
     return () => window.removeEventListener('keydown', onUndoKey)
+  }, [])
+  // In a text field the browser's own undo and redo run, and never change another field (D-178).
+  useEffect(() => {
+    const onBeforeInput = (event: InputEvent): void => {
+      if (isUndoElsewhere(event, document.activeElement)) {
+        event.preventDefault()
+      }
+    }
+    document.addEventListener('beforeinput', onBeforeInput, true)
+    return () => document.removeEventListener('beforeinput', onBeforeInput, true)
   }, [])
 
   // After Undo, focus goes to the main button, once Today shows it (spec 6.8). An Undo that only closed the message,
@@ -302,7 +315,7 @@ export function Shell() {
         <main ref={main} className="app-page-area">
           {/* Keyed by its address, so each page is new: it starts at rest and fades in. */}
           <div key={pathname} className="app-page">
-            <PageContent page={page} slow={slow} trouble={trouble} />
+            <PageContent page={page} slow={slow} trouble={trouble} notes={{ open: notesOpen, set: setNotesOpen }} />
           </div>
         </main>
       </div>

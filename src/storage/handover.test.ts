@@ -192,7 +192,7 @@ function savedBy(act: (tab: { readonly timer: Tab['timer']; readonly clock: Cloc
   timer.setTagsInUse([AZ_104])
   timer.setTag(AZ_104.id)
   act({ timer, clock: own })
-  return toSavedTimer({ ...timer.getSnapshot().state, taskName: 'Saved task' }, own.now)
+  return toSavedTimer({ ...timer.getSnapshot().state, taskName: 'Saved task', noteName: 'Saved task' }, own.now)
 }
 
 /** Started at 9:00 and running. */
@@ -569,7 +569,8 @@ describe('a tab without a database, with a session started there (H6, H8)', () =
       ended === null ? [] : [expect.objectContaining({ taskName: 'Saved task', note: '', tagId: AZ_104.id, startedAt: iso(AT_9), ...ended })],
     )
     // The session started there carries on, on its own, in the saved timer's place.
-    expect(a.timer.getSnapshot().state).toEqual({ ...state, presets: a.timer.getSnapshot().state.presets })
+    // In that tab the notes couldn't be read either; here they can.
+    expect(a.timer.getSnapshot().state).toEqual({ ...state, notesUnread: undefined, presets: a.timer.getSnapshot().state.presets })
     expect(viewOf(a)).toMatchObject({ mode: 'focus', status: 'running', remainingSeconds: 20 * 60, dots: 0 })
     expect(a.log.getSnapshot()).toMatchObject({ restoreFailed: false, unsaved: null })
     // One transaction, and nothing for the alerter to report: no chime, no notification (D-111).
@@ -993,7 +994,7 @@ describe('what is handed over is checked (H11, H12)', () => {
     expect(a.log.getSnapshot().restoreFailed).toBe(true)
     expect(viewOf(a)).toMatchObject({ status: 'running', remainingSeconds: 21 * 60 })
     expect(await savedSessions()).toEqual([])
-    expect(await savedTimerRecord()).toMatchObject({ version: 4, state: { taskName: MARKER } })
+    expect(await savedTimerRecord()).toMatchObject({ version: 5, state: { taskName: MARKER } })
   })
 
   it('H11: both fail: a fresh timer and the notice, and the saved record is deleted', async () => {
@@ -1043,6 +1044,6 @@ describe('what is handed over is checked (H11, H12)', () => {
     })
     expect(await savedPresets()).toEqual([POMODORO_PRESET, reading])
     expect(await savedSessions()).toEqual([session])
-    expect(await savedTimerRecord()).toMatchObject({ version: 4, state: { taskName: '' } })
+    expect(await savedTimerRecord()).toMatchObject({ version: 5, state: { taskName: '' } })
   })
 })

@@ -22,11 +22,12 @@ export function useSessionLog(): SessionLogSnapshot {
 /**
  * The session log's snapshot and change listener, for a screen that must act
  * on a change before it re-renders: the tag picker closes when the tags stop
- * being readable, while focus is still inside it (D-107).
+ * being readable, while focus is still inside it (D-107). And what a finished
+ * task name is looked up in at that moment (D-178).
  */
-export function useSessionLogSource(): Pick<SessionLog, 'getSnapshot' | 'subscribe'> {
-  const { getSnapshot, subscribe } = useLog()
-  return { getSnapshot, subscribe }
+export function useSessionLogSource(): Pick<SessionLog, 'getSnapshot' | 'subscribe' | 'earlierTasks'> {
+  const { getSnapshot, subscribe, earlierTasks } = useLog()
+  return { getSnapshot, subscribe, earlierTasks }
 }
 
 /**

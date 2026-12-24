@@ -203,9 +203,12 @@ const PANEL = /<\/button><\/div><\/div><\/div>(<div id="presets" class="presets"
 /** The preset's name on the card, or the presets under it. */
 const NO_PRESETS = /card-preset|class="presets"/
 
-/** The line right after the card and the presets under it, or null without one there. */
+/** The paper with the note, after the presets' (NotesPaper.tsx). */
+const NOTES = /(<div id="notes" class="notes"[^>]*><div class="notes-roll"[^>]*><div class="notes-content"><div class="notes-text"[^>]*><textarea[^>]*>[^<]*<\/textarea><\/div><\/div><\/div><\/div>)/
+
+/** The line right after the card, the presets and the note under it, or null without one there. */
 function lineUnderCard(html: string): string | null {
-  return html.match(new RegExp(`${PANEL.source}<div class="trouble"><p class="trouble-words" tabindex="-1">([^<]*)</p>`))?.[2] ?? null
+  return html.match(new RegExp(`${PANEL.source}${NOTES.source}<div class="trouble"><p class="trouble-words" tabindex="-1">([^<]*)</p>`))?.[3] ?? null
 }
 
 /** The presets' panel (PresetPanel.tsx), or null without one under the card. */
@@ -257,8 +260,9 @@ function upNextLine(html: string): string | null {
 
 /** The words on the card's buttons, in order: only the ones that show. */
 function buttonsOf(html: string): string[] {
-  const row = html.match(/<div class="card-buttons" data-timer-control="">(.*?)<\/div>/)?.[1] ?? ''
-  return [...row.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1])
+  const row = html.match(/<div class="card-buttons">(.*?)<\/div>/)?.[1] ?? ''
+  // Without the icon and the tooltip of the Notes button.
+  return [...row.replace(/<svg.*?<\/svg>|<span class="tooltip.*?<\/span>/g, '').matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1])
 }
 
 /** The states of the card's dots, in order. */
@@ -326,7 +330,7 @@ describe('App', () => {
     expect(html).toContain('<p class="card-sessions-label">Session 1 of 4</p>')
     expect(html).toMatch(/>25:00</)
     // The button is its words, with no icon, and there is nothing to stop yet (C4).
-    expect(buttonsOf(html)).toEqual(['Start focus'])
+    expect(buttonsOf(html)).toEqual(['Notes', 'Start focus'])
     // During focus the tag pill is under the name, not Up next (D-101).
     expect(html).not.toContain('Up next')
     expect(html).toMatch(/<div class="card-side"><input [^>]*\/><div class="card-choices"><button type="button" class="card-tag has-tooltip"/)
@@ -1245,34 +1249,34 @@ describe('the card, in every timer state', () => {
     const timer = storeWithClock()
     const { store, clock } = timer
     store.setTaskName('Reply to emails')
-    const ready = { tone: 'focus', name: 'Reply to emails', under: 'Add a tag', time: '25:00', dots: 'current todo todo todo | Session 1 of 4', buttons: ['Start focus'] }
+    const ready = { tone: 'focus', name: 'Reply to emails', under: 'Add a tag', time: '25:00', dots: 'current todo todo todo | Session 1 of 4', buttons: ['Notes', 'Start focus'] }
     expect(card(store)).toEqual(ready)
     store.act('start')
     clock.now += 60 * 1000
     store.tick()
-    expect(card(store)).toEqual({ ...ready, time: '24:00', buttons: ['Stop', 'Pause'] })
+    expect(card(store)).toEqual({ ...ready, time: '24:00', buttons: ['Notes', 'Stop', 'Pause'] })
     store.act('pause')
-    expect(card(store)).toEqual({ ...ready, time: '24:00', buttons: ['Stop', 'Resume'] })
+    expect(card(store)).toEqual({ ...ready, time: '24:00', buttons: ['Notes', 'Stop', 'Resume'] })
     store.stopWithUndo()
     expect(card(store)).toEqual(ready)
     expect(store.undoStop()).toBe(true)
-    expect(card(store)).toEqual({ ...ready, time: '24:00', buttons: ['Stop', 'Resume'] })
+    expect(card(store)).toEqual({ ...ready, time: '24:00', buttons: ['Notes', 'Stop', 'Resume'] })
   })
 
   it('a short break: on offer, running and paused, with the session just done checked and no current one (D-67)', () => {
     const timer = storeWithClock()
     const { store, clock } = timer
     run(timer)
-    const offered = { tone: 'short_break', name: 'Short break', under: 'Up next: session 2', time: '05:00', dots: 'done todo todo todo | 1 of 4 done', buttons: ['Skip break', 'Start break'] }
+    const offered = { tone: 'short_break', name: 'Short break', under: 'Up next: session 2', time: '05:00', dots: 'done todo todo todo | 1 of 4 done', buttons: ['Notes', 'Skip break', 'Start break'] }
     expect(card(store)).toEqual(offered)
     store.act('start')
     clock.now += 60 * 1000
     store.tick()
-    expect(card(store)).toEqual({ ...offered, time: '04:00', buttons: ['Skip break', 'Pause'] })
+    expect(card(store)).toEqual({ ...offered, time: '04:00', buttons: ['Notes', 'Skip break', 'Pause'] })
     store.act('pause')
-    expect(card(store)).toEqual({ ...offered, time: '04:00', buttons: ['Skip break', 'Resume'] })
+    expect(card(store)).toEqual({ ...offered, time: '04:00', buttons: ['Notes', 'Skip break', 'Resume'] })
     store.act('skip')
-    expect(card(store)).toEqual({ tone: 'focus', name: '', under: 'Add a tag', time: '25:00', dots: 'done current todo todo | Session 2 of 4', buttons: ['Start focus'] })
+    expect(card(store)).toEqual({ tone: 'focus', name: '', under: 'Add a tag', time: '25:00', dots: 'done current todo todo | Session 2 of 4', buttons: ['Notes', 'Start focus'] })
   })
 
   it('the long break after four sessions, and session 1 again after it', () => {
@@ -1291,7 +1295,7 @@ describe('the card, in every timer state', () => {
       under: 'Up next: Write landing page copy',
       time: '15:00',
       dots: 'done done done done | 4 of 4 done',
-      buttons: ['Skip break', 'Start break'],
+      buttons: ['Notes', 'Skip break', 'Start break'],
     })
     run(timer)
     expect(card(store)).toEqual({
@@ -1300,7 +1304,7 @@ describe('the card, in every timer state', () => {
       under: 'Add a tag',
       time: '25:00',
       dots: 'current todo todo todo | Session 1 of 4',
-      buttons: ['Start focus'],
+      buttons: ['Notes', 'Start focus'],
     })
   })
 
@@ -1313,11 +1317,93 @@ describe('the card, in every timer state', () => {
     expect(field).not.toMatch(/maxlength|data-timer-control/i)
   })
 
+  it('the main button and Stop are the timer’s own controls, and the Notes button and the note aren’t (F4)', () => {
+    const { store } = storeWithClock()
+    store.act('start')
+    const html = renderTimerPage(store)
+    for (const label of ['Stop', 'Pause']) {
+      expect(html).toMatch(new RegExp(`<button [^>]*data-timer-control=""[^>]*>${label}</button>`))
+    }
+    expect(html).toContain('<div class="card-buttons"><button')
+    expect(openingTag(html, 'button', 'card-notes')).not.toContain('data-timer-control')
+    expect(html.match(NOTES)?.[1]).not.toContain('data-timer-control')
+  })
+
   it('the main button is the one the shell finds after Undo, and there is only one', () => {
     const { store } = storeWithClock()
     expect(renderTimerPage(store).match(/data-timer-primary/g)).toHaveLength(1)
     store.act('start')
     expect(renderTimerPage(store)).toMatch(/data-timer-primary="">Pause</)
+  })
+})
+
+describe('the notes under the card (handoff 4.4, D-178)', () => {
+  const render = (store: TimerStore, notes?: { readonly open: boolean }, log = openingLog(store)): string =>
+    renderToString(
+      <TimerStoreContext value={store}>
+        <SessionLogContext value={log}>
+          <TimerPage notes={notes === undefined ? undefined : { ...notes, set: () => undefined }} />
+        </SessionLogContext>
+      </TimerStoreContext>,
+    )
+  const button = (html: string): string => html.match(/<button [^>]*class="card-button card-notes.*?<\/button>/)?.[0] ?? ''
+  const paper = (html: string): string => html.match(NOTES)?.[1] ?? ''
+
+  it('the button says "Notes", or "Notes, has a note", and whether they are open (G2, G3)', async () => {
+    const { store } = storeWithClock()
+    const none = button(render(store))
+    expect(none).toContain('data-written="false" aria-label="Notes" aria-expanded="false" aria-controls="notes"')
+    expect(none).toMatch(/<\/svg>Notes<span class="tooltip tooltip-inside" aria-hidden="true">Open the notes \(N\)<\/span><\/button>$/)
+
+    store.setNote(' \n')
+    expect(button(render(store))).toBe(none) // Only spaces are no note.
+    store.setNote('Slides')
+    expect(button(render(store))).toContain('data-written="true" aria-label="Notes, has a note" aria-expanded="false"')
+    const open = button(render(store, { open: true }))
+    expect(open).toContain('aria-label="Notes, has a note" aria-expanded="true"')
+    expect(open).toContain('Tuck the notes away (N)')
+
+    const timer = storeWithClock({ loaded: false })
+    const keysOff = await startedLog(timer, { settings: [{ name: 'keyboardShortcuts', value: false, updatedAt: '2026-12-01T10:00:00.000Z' }] })
+    expect(button(render(timer.store, { open: false }, keysOff))).toContain('aria-hidden="true">Open the notes</span>')
+  })
+
+  it('closed, nothing in the paper can be reached, and only a note shows its edge (G4, G6)', () => {
+    const { store } = storeWithClock()
+    expect(paper(render(store))).toMatch(/^<div id="notes" class="notes" data-shows="nothing"><div class="notes-roll" inert="">/)
+    store.setNote('Slides')
+    expect(paper(render(store))).toMatch(/^<div id="notes" class="notes" data-shows="edge"><div class="notes-roll" inert="">/)
+    const open = paper(render(store, { open: true }))
+    expect(open).toMatch(/^<div id="notes" class="notes" data-shows="open"><div class="notes-roll">/)
+    expect(open).toContain('aria-label="Notes" placeholder="Jot it down and get back to it"')
+  })
+
+  it('it is there in every state of the timer, and gone without one (G1)', () => {
+    const { store, clock } = storeWithClock()
+    for (const act of ['start', 'pause', 'resume'] as const) {
+      store.act(act)
+      expect(button(render(store))).not.toBe('')
+      expect(paper(render(store, { open: true }))).toContain('data-shows="open"')
+    }
+    clock.now += 25 * 60_000
+    store.tick()
+    expect(store.getSnapshot().view.mode).toBe('short_break')
+    expect(paper(render(store, { open: true }))).toContain('data-shows="open"')
+    store.unload()
+    expect(render(store)).not.toMatch(/card-notes|id="notes"/)
+  })
+
+  it('shows a note as it was typed, never as HTML, nor in the page’s title or an address (P1, P2)', () => {
+    const { store } = storeWithClock()
+    const markup = '<b>bold</b> <script>alert(1)</script>'
+    store.setTaskName(markup)
+    store.setNote(markup)
+    const html = renderShell('/', store)
+    const shown = markup.replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    expect(html).not.toMatch(/<b>|<script/)
+    expect(html).toContain(`<textarea rows="3" aria-label="Notes" placeholder="Jot it down and get back to it">${shown}</textarea>`)
+    expect(html).toContain(`data-text="${shown}"`)
+    expect([...html.matchAll(/(?:href|title)="([^"]*)"/g)].map(([, value]) => value).join()).not.toMatch(/bold|alert/)
   })
 })
 

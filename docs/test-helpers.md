@@ -4,7 +4,7 @@ These snippets support the manual checks in [manual-test-checklist.md](manual-te
 
 ## Move the saved timer into the past (skip ahead)
 
-Paste into the Console of the tab running the timer. It shifts every time in the saved timer back by N minutes and reloads; on reload the app replays the timer at the current time (D-64, D-86). Works with saved timer formats 1 to 4, because it only shifts times.
+Paste into the Console of the tab running the timer. It shifts every time in the saved timer back by N minutes and reloads; on reload the app replays the timer at the current time (D-64, D-86). Works with saved timer formats 1 to 5, because it only shifts times.
 
 ```js
 // Logbook test helper: move the saved timer N minutes into the past, then reload.
@@ -144,12 +144,12 @@ Checked on 2026-12-20 against `fake-indexeddb` and the app's own `checkSessionRe
 ## Where things are in DevTools
 
 - Edge and Chrome: Application > IndexedDB > `logbook`. Firefox: Storage > Indexed DB > origin > `logbook`.
-- Database version 6 (since slice R1). Stores: `sessions` (deleted ones kept with `deleted: true`), `meta`, `timer` (key `current`; format 4, with the tag at `state.tagId` and the task name at `state.taskName`), `presets` (Pomodoro's ID is `33388577-12b5-4dfb-988c-96b3f9950429`; `order` is the place in the list), `tags` (deleted ones kept with `deleted: true`), `settings` (one record per setting: Chime, Keyboard shortcuts) and `notes` (one living note per task name).
+- Database version 7 (since slice R6a). Stores: `sessions` (deleted ones kept with `deleted: true`), `meta`, `timer` (key `current`; format 5, with the tag at `state.tagId` and the task name at `state.taskName`), `presets` (Pomodoro's ID is `33388577-12b5-4dfb-988c-96b3f9950429`; `order` is the place in the list), `tags` (deleted ones kept with `deleted: true`), `settings` (one record per setting: Chime, Keyboard shortcuts) and `notes` (one living note per task name; an emptied one stays with empty text, and `copiedTo` is the session that has a copy of exactly this text).
 - `await navigator.storage.persisted()` shows whether persistent storage was granted.
 
 ## Make a tab step aside (throwaway profile only)
 
-Running `indexedDB.open('logbook', N)` in the Console of another tab on the same origin, with N one above the app's database version (so 7 while the app is at version 6), makes open Logbook tabs step aside as if a newer version had shipped: a tab without the timer says "Wellspent was updated in another tab", and the tab running the timer keeps it and says to reload, or to open a new tab once something there isn't saved (D-170). This permanently moves that profile's database to version N, which the app can't open: use a throwaway profile, or delete the `logbook` database afterwards.
+Running `indexedDB.open('logbook', N)` in the Console of another tab on the same origin, with N one above the app's database version (so 8 while the app is at version 7), makes open Logbook tabs step aside as if a newer version had shipped: a tab without the timer says "Wellspent was updated in another tab", and the tab running the timer keeps it and says to reload, or to open a new tab once something there isn't saved (D-170). This permanently moves that profile's database to version N, which the app can't open: use a throwaway profile, or delete the `logbook` database afterwards.
 
 ## Make saving or loading fail (throwaway profile only)
 

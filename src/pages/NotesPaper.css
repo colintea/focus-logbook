@@ -1,0 +1,142 @@
+/*
+ * The Notes button on the card, and the note that slides out from under it
+ * (handoff 4.2, 4.4; D-178). Sizes follow the prototype; colors come from
+ * tokens only. The paper is the presets' (PresetPanel.css).
+ */
+
+/* --- The Notes button on the card -------------------------------------------- */
+
+.card-notes {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
+}
+
+.card-notes[aria-expanded='true'] {
+  background-color: var(--color-hover);
+}
+
+@media (hover: hover) {
+  .card-notes:hover {
+    background-color: var(--color-hover);
+  }
+}
+
+.card-notes-icon {
+  flex: none;
+}
+
+/* There is a note. */
+.card-notes[data-written='true'] > .card-notes-icon {
+  color: var(--color-accent);
+}
+
+/* --- The paper --------------------------------------------------------------- */
+
+/*
+ * 8 px in from the card, which covers its first 14 px. With nothing of it
+ * showing it is see-through and lets presses pass: while the presets are open,
+ * those 14 px lie over the end of their paper.
+ */
+.notes {
+  position: relative;
+  margin: -14px -12px 0;
+  padding-top: 14px;
+  border-radius: 0 0 12px 12px;
+  background-color: transparent;
+  pointer-events: none;
+  transition:
+    padding-top 0.4s var(--ease),
+    box-shadow 0.3s,
+    background-color 0s 0.4s;
+}
+
+.notes[data-shows='edge'],
+.notes[data-shows='open'] {
+  background-color: var(--color-paper);
+  box-shadow: var(--shadow-paper);
+  transition:
+    padding-top 0.4s var(--ease),
+    box-shadow 0.3s;
+}
+
+/* Its edge: 7 px below the card. Not a button (D-178). */
+.notes[data-shows='edge'] {
+  padding-top: 21px;
+}
+
+.notes[data-shows='open'] {
+  pointer-events: auto;
+}
+
+/* Its height goes from nothing to its text's, which is uncovered and not stretched (handoff 3.4). */
+.notes-roll {
+  display: grid;
+  grid-template-rows: 0fr;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: clip;
+  visibility: hidden;
+  transition:
+    grid-template-rows 0.4s var(--ease),
+    visibility 0s 0.4s;
+}
+
+.notes[data-shows='open'] > .notes-roll {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition:
+    grid-template-rows 0.4s var(--ease),
+    visibility 0s;
+}
+
+.notes-content {
+  min-height: 0;
+}
+
+/* --- The note ---------------------------------------------------------------- */
+
+/* The field over a hidden copy of its text, which is as high as the text is. The space keeps an empty last line. */
+.notes-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.notes-text::after {
+  content: attr(data-text) ' ';
+  visibility: hidden;
+}
+
+.notes-text::after,
+.notes-text > textarea {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 96px;
+  margin: 0;
+  padding: 16px 12px;
+  line-height: 1.55;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+/* The cursor alone shows that you're in it, as in the task's name (handoff 4.2). */
+.notes-text > textarea {
+  display: block;
+  overflow: hidden;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.55;
+  resize: none;
+}
+
+.notes-text > textarea::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 1;
+}

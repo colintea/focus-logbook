@@ -641,6 +641,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **First used by D-104 (slice 9a):** database version 4 is the first upgrade with 8b tabs as the old ones; it also ships saved timer format version 3, as the rule above requires.
 - **Changed by D-163 (redesign):** only how it looks.
 - **Extended by D-170 (redesign):** the words and buttons in the tab running the timer, until Use here is pressed in another tab.
+- **Used again by D-178 (redesign):** database version 7 has an empty step, and ships saved timer format 5.
 
 ### D-96 Greyed-out chips use two inactive tokens, checked at 3:1
 - **Superseded by D-150 and D-165.** One rule stays: greyed-out controls are at least 3:1, checked by the contrast test (D-58).
@@ -713,6 +714,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** One field for one fact. Reading older formats matters most during the upgrade itself: an 8b tab left open hands over a version 2 timer (D-89, D-93), and discarding it would lose the running session.
 - **Alternatives:** Keep format version 2 and start each focus session untagged (rejected with D-100); keep version 2 and keep the chosen tag in the meta store (two records would hold the timer's state, and the one-transaction rule, D-86, would have to include meta); a version 3 that keeps both the run's tag and a separate "next tag" (two fields to keep in step).
 - **Changed by D-147 (redesign):** saved timer format version 4 adds the task name; database version 6 ships it. Version 3 is read as a timer with no name.
+- **Changed by D-178 (redesign):** saved timer format version 5, for notes; database version 7 ships it.
 
 ---
 
@@ -1139,6 +1141,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Found by:** checking the design against this log, by running the prototype's own rules.
 - **Extended by D-172:** what happens to the name, tag and note in a tab that can't read its sessions, and when one task ends up with two notes.
 - **Extended by D-174:** Enter and Esc in the name, a session that ends while you're typing it, and what's saved as you type.
+- **Extended by D-178:** the limit when two notes are kept, a name that waits to be looked up, a note written without a name, and what a session takes in its break.
 
 ### D-148 What happened stays fixed; what you called it can change
 - **What:** A session's times, length, day, running stretches and ending never change. Its task name, tag and note can change at any time, and a session can be deleted (kept as a tombstone). There's still no adding sessions by hand and no changing times. [4.5]
@@ -1146,6 +1149,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Alternatives:** Keep D-08 as it was, with notes only while the session runs; allow changing times too, which would make History less trustworthy.
 - **Sync:** the changeable part syncs like a tag (D-16): the most recent change wins, per session, by server time. Uploading the same session twice still never makes a duplicate, and must not undo an edit or bring back a deleted session.
 - **Known limitation:** a note edited on two devices while one is offline keeps only the later version. The other version's text is lost.
+- **Extended by D-179:** when a rename counts, what is saved together, and a row you're typing in.
 
 ### D-149 Stopping early offers Undo instead of asking first
 - **What:** Under 15 minutes, Stop resets the timer at once and says "Sessions under 15 minutes aren't saved." with Undo, which brings the session back, paused. The paused timer waits in memory only, so a reload or another tab taking over ends the chance. How long Undo lasts is in D-152; it does nothing once a new session has started. In the pop-out, "Not saved" and Undo take the place of the dots. From 15 minutes on, Stop works as before: the session is saved, fills a dot and offers the break. [4.2, 4.12]
@@ -1171,6 +1175,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Why:** Faster than asking, and tombstones (D-16) already make it possible. For a deleted session, Undo is the only way back, and 7 seconds is too short for some people: WCAG 2.2.1 (level A) says a time limit must be possible to extend or avoid.
 - **Alternatives:** Ask first, with the safe answer focused; a fixed 7 seconds, as first designed.
 - **Extended by D-177:** what Undo brings back for a preset after other changes.
+- **Extended by D-179:** Undo of a deleted session on every page, and when it can't be saved.
 
 ### D-153 History replaces Stats
 - **What:** A sentence (this week, the streak), the last 7 days, a grid of half a year with arrows that also move the list below, one line with this year's time, its sessions and the longest streak, then every session by day. Gone from the page on purpose: This month, All time, the completion rate, the full-year view, the legend and the weekday labels. How each session ended is still stored, so a completion rate can come back. [4.6]
@@ -1219,6 +1224,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **What:** On a touchscreen (`pointer: coarse`) every control has a press area of at least 44 px. With a mouse, rows can be shorter: 37 px in the sidebar, 42 px in lists. [3.3]
 - **Why:** The rule is about fingers. WCAG 2.2 asks for 24 px at level AA (2.5.8); 44 px is level AAA (2.5.5).
 - **Alternatives:** 44 px everywhere, which makes the sidebar and every list longer.
+- **Known limitation (PR #32 review):** in a 320 px window, a tag long enough to push the preset onto its own row leaves both of them 37 to 38 px high for a press, not 44. The rows are 2 px apart in the design. At 375 px and up, only 24 very wide letters do that.
 
 ### D-162 One quiet line says when something is wrong or empty
 - **What:** It's always in the same place: under the card on Today, under the title on other pages. Where trying again can help, it has a Try again button. A change that can't be saved goes back, and the message at the bottom says so. Empty pages get one line too, and there's no welcome tour. The timer works in every one of these. [4.13]
@@ -1271,6 +1277,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Alternatives:** Settle each one in the slice that meets it (they'd be decided while coding).
 - **Changed by D-171:** a tag that was changed in the last 30 days doesn't tuck away either, whatever its sessions.
 - **Changed by D-177:** after picking or deleting a preset, or Undo of that, focus goes to the main button.
+- **Extended by D-178:** a note without a task name that you're still typing in when the break ends.
 
 ### D-170 The tab with the timer goes out of date, and tags that can't be read
 - **What:** The last two screens slice R4 was waiting for. [4.7, 4.13, 4.15]
@@ -1311,7 +1318,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
   - **Two notes for one task are both kept.** If something was written in the note after the name was entered, and the task already has another note, the earlier one comes first and the new one under it, after an empty line. The same goes for a note that was changed in two tabs. A handed-over note replaces the stored one only if the stored one is still the version that tab started from.
 - **Why:** "I couldn't read it" and "there is nothing" are different answers, and only the second may be written over what is saved. In today's code, a tab whose database never opened hands over an empty timer, and Use here saves it over a session that is still running. Notes follow D-147: a change of name never replaces or drops a note.
 - **Alternatives:** For the timer: always hand it over (as built since slice 7b; loses a running session), or drop the saved one when a session was started in the other tab (loses real focus time). For the buttons: leave them, and do nothing when pressed. For notes: the later one wins, as between devices (D-148; simpler, but text is lost on one device with no sign of it).
-- **To settle in R6:** two notes that are over 5,000 characters together (D-147).
+- **Settled in D-178:** two notes that are over 5,000 characters together, and how a name that waits to be looked up survives a reload and Use here.
 - **Known limitation:** without the tab lock (plain HTTP during development, D-88), a new tab has no Use here, so "Open a new tab" doesn't help there.
 - **Found by:** Claude Code, trying to prove D-170 wrong (PR #26). It reproduced the lost session.
 - **Built in:** the hand-over fix in R1; the line and the buttons in R4 and R8; the notes in R6.
@@ -1353,6 +1360,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
   - Ctrl+Y and Ctrl+Shift+Z stay the browser's. They can put letters back into the name, but they also move the cursor there, so you see it happen.
 - **Found by:** slice R3 planning, running the prototype.
 - **Built in:** R3a. Reaches the repo with R3a's docs commit.
+- **Extended by D-178:** a full name doesn't take more letters, so its end is never cut off, and a reload in the middle of a name counts as finishing it.
 
 ### D-175 The Finished list's lengths and times, what drops in, and what goes quiet
 - **What:** The rules slice R3b needed for the list on Today. History uses the same rows (R7).
@@ -1369,6 +1377,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Known limitations:** A browser follows its own language for the clock format, not always the device's setting. If you click a link in the sidebar and press Space, the sidebar stays bright until focus moves, because focus is still in it.
 - **Found by:** slice R3b planning, with a rough build: "2h 55m" is 48 px wide and took two lines.
 - **Built in:** R3b. Reaches the repo with R3b's docs commit.
+- **Changed by D-179:** a session that was changed since it was saved doesn't drop in, so one that comes back with Undo doesn't either.
 
 ### D-176 Trouble lines: which one shows, what Try again does, and a saved timer that can't be read
 - **What:** The rules slice R4 needed that the design and the spec didn't have.
@@ -1413,3 +1422,48 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Known limitations:** With all site data blocked, presets can never be read, so none can be added. On a Mac, Option with Left or Right moves the preset, so it doesn't jump by a word in its name.
 - **Found by:** slice R5 planning, with a rough build in Chrome. It also found two bugs on `main`, there since slice 8a. While presets can't be read but saving works, the first change on the card saves the timer with Pomodoro as the preset in use, and changing the stand-in saves it over the real Pomodoro.
 - **Built in:** R5. Reaches the repo with R5's docs commit.
+- **Known limitation (PR #32 review):** the saved timer doesn't say that a running session's length was for just this once, so after a reload it's worked out by comparing with the preset. If the preset was changed to the same number, an early Stop then leaves the preset's length on the card.
+- **As built (PR #32 review):** plus selects the words "New preset" in the name's field. The prototype shows them as a gray hint in an empty field. Typing does the same in both.
+
+### D-178 Notes on the card: two that are kept as one, a name that waits, and what the break writes
+- **What:** The rules slice R6a needed where the documents disagreed or said nothing.
+  - **Two notes kept as one can be over 5,000 characters.** Both stay in full, and nothing can be added until the note is under 5,000 again. A session that gets a copy keeps all of it too. The limit for typing stays 5,000. The limit for what is stored, in living notes and sessions, goes up to 100,000.
+  - **A name that waits to be looked up (D-172)** survives a reload and Use here. The saved timer gets format 5: whose note is on the card, what was written while the name waits, and which session a break follows. Database version 7 ships it, with an empty step (D-95).
+  - **A note written without a name, or under one with no finished sessions,** comes along when you enter an earlier task's name. It goes under that task's own note, after an empty line.
+  - **The break ends while you're typing in a note without a name:** the note stays, and still goes to the session that ended, until you leave it. Then it empties. This changes the handoff (4.4) and D-169.
+- **Stated defaults in the R6 plan:**
+  - **The living note remembers which session got its last copy,** and forgets it when its text changes. That is how the app knows whether the note changed since. Comparing the text isn't enough: an older session's copy can be edited.
+  - **At the limit,** new letters aren't taken, and the end is never cut off. R6a fixes the task name the same way: since R3a, a letter typed in the middle of a full name cut off its last one.
+  - **A reload in the middle of a name** counts as finishing it. So its tag and note come onto the card too.
+  - **A task without a note of its own** starts with the one its newest session has, as in the prototype.
+  - **Esc** leaves the note for the main button, and a second Esc closes the paper. Screen readers hear "Notes, has a note".
+  - **Opening the note** with N or the button puts the cursor at the end of the text, every time (my choice, 2026-12-23). In the prototype it's at the start the first time.
+  - **Enter in front of a bullet's text** adds a bullet. In the prototype it takes the bullet away.
+- **From the PR #33 review** (my choices, 2026-12-23):
+  - **Ctrl+Z never leaves the field you're in.** Chrome keeps one undo history for the whole page, so one press too many in the note changed the task name and moved the cursor there. The same happened between a preset's name and the task name since R5. The app now stops an undo that would change another field.
+  - **"Notes closed" is read out** when N or Esc closes the notes. Opening them isn't, because the cursor moves into the field, whose name is read. The button says by itself whether they're open.
+- **From the trial,** following from D-147 and D-172:
+  - **A session takes what was written in its break** only if it isn't deleted, still has that name, and its note wasn't changed elsewhere meanwhile. The transaction that saves it decides, and what a session doesn't take stays with the task, or on the card.
+  - **A tab that couldn't read the notes** never replaces or empties a stored one. What was written there is added to it.
+  - **If one text already holds all of the other,** only the longer one stays. Otherwise a note that comes along could be added to itself.
+- **Why:** A change of name never drops a note (D-147), and "I couldn't read it" isn't "there is nothing" (D-172). Cutting the longer note, or leaving the waiting name out of the saved timer, would each lose text without a sign of it.
+- **Alternatives:** For the length: cut at 5,000 (loses text), or refuse the name (you can't work on that task). For the waiting name: leave it in memory (a reload forgets it, and the note ends up under the wrong task). For the note without a name: leave it behind (it would be on no card and in no list). For the end of the break: empty it at once (your sentence is cut in two).
+- **Known limitations:** When only the notes can't be read, nothing on screen says so. What you type is kept and added to the stored note. Sessions and notes are in one database, so it should be very rare, and it isn't worth its own message. Older builds can't open the data any more once version 7 has. Until R6b, sessions keep notes you can't open yet. A joined note that would pass 100,000 characters is cut there; it takes twenty full notes in one.
+- **Found by:** slice R6 planning, with a rough build in Chrome and random runs with reloads, two tabs, Use here and failing saves.
+- **Built in:** R6a. Reaches the repo with R6a's docs commit.
+
+### D-179 Finished rows: when a change counts, Undo, and a row you're typing in
+- **What:** The rules slice R6b needed.
+  - **A row that has to go while you're typing in it** stays until you leave its field: at midnight, after a delete in another tab, or when the sessions can't be read. Focus never leaves a field you're typing in (D-77), and in the trial the next letters started the timer.
+- **Stated defaults in the R6 plan:**
+  - **A new name is saved when you finish it,** a note as you type. Esc goes back to the row, and a second Esc closes it.
+  - **A session drops in from the card** only if it's new to the list and wasn't changed since it was saved. So one that comes back with Undo just reappears. This changes D-175.
+  - **Undo of a delete** works on every page and stays there. If it can't be saved, you can try it again.
+  - **A change that can't be saved** says "Couldn't save that. Try again.", as in the handoff (4.11). What you typed stays in its field, also after closing and opening the row, until it's saved or the page reloads.
+  - **A message with a long name in it** stops after two lines. Screen readers hear all of it. In the trial, a name of 120 letters made it 659 px high in a 320 px window.
+  - **Work on this again** moves focus to the main button, and the old task keeps its note. It's hidden for sessions without a name. If the session has no tag, the card's tag goes, as in the prototype.
+- **From the trial:** the session and its task's living note are saved in one transaction, and the rules of spec 3.5 go by what is stored at that moment. The name on the card counts too, read from the saved timer in a tab without the timer.
+- **Why:** What you type is never lost or run as shortcuts, and two tabs can't each act on half of the facts.
+- **Alternatives:** For the row: remove it and move focus to the page's title (the letters after it would run as shortcuts); save and close it (the sentence is cut in two). For a rename: save it letter by letter, as on the card (the living note would move through every name on the way).
+- **Found by:** slice R6 planning, with a rough build in Chrome.
+- **Built in:** R6b. Reaches the repo with R6a's docs commit.

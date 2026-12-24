@@ -423,7 +423,9 @@ describe('a failed save (D-85, D-86)', () => {
     // Start, then the end of the run: two steps, both failed.
     expect(storage.saveStep).toHaveBeenCalledTimes(2)
     expect(storageOf(h)).toEqual({ status: 'ready', todaySeconds: 0, unsaved: 'retrying' })
-    expect(h.timer.getSnapshot().state).toEqual(control.getSnapshot().state)
+    // The same timer, whose break follows its own session (D-178).
+    const follows = h.timer.getSnapshot().records[0].id
+    expect(h.timer.getSnapshot().state).toEqual({ ...control.getSnapshot().state, follows })
     expect(h.timer.getSnapshot().view).toMatchObject({ mode: 'short_break', status: 'idle', dots: 1 })
     expect(manager.persist).not.toHaveBeenCalled()
 

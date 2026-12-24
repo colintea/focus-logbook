@@ -84,6 +84,8 @@ function savedBy(act: (tab: { readonly timer: Tab['timer']; readonly clock: Cloc
   timer.setTagsInUse([AZ_104, WRITING])
   timer.setTag(AZ_104.id)
   timer.setTaskName('Saved task')
+  // Typed and finished: one that isn't would be looked up as the timer loads, and saved (D-178).
+  timer.finishName({ sessions: [], tags: [] })
   timer.act('start')
   act({ timer, clock: own })
   return toSavedTimer(timer.getSnapshot().state, own.now)
@@ -849,7 +851,7 @@ describe('Try again in a tab that never read the saved timer (A4)', () => {
     const { tab } = await withoutDatabase((there) => there.timer.setTaskName('Typed there'))
     await tryAgain(tab)
     expect(tab.log.getSnapshot().restoreFailed).toBe(true)
-    expect(await savedTimer()).toMatchObject({ version: 4, state: { taskName: 'Typed there' } })
+    expect(await savedTimer()).toMatchObject({ version: 5, state: { taskName: 'Typed there' } })
   })
 
   it('presets added there are kept beside the stored ones', async () => {

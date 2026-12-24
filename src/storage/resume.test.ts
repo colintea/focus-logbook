@@ -575,6 +575,7 @@ describe('start-up order (D-88)', () => {
     })
     expect(tab.log.getSnapshot()).toMatchObject({ status: 'unavailable', restoreFailed: false })
     expect(tab.timer.getSnapshot()).toMatchObject({ loaded: true })
-    expect(tab.timer.getSnapshot().state).toEqual(freshTimerOf(tab))
+    // Nor could the notes be read, which the timer knows (D-178).
+    expect(tab.timer.getSnapshot().state).toEqual({ ...freshTimerOf(tab), notesUnread: true })
   })
 })

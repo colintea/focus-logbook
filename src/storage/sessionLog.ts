@@ -48,10 +48,11 @@
  * - Use here in another tab (D-81): the timer is taken out of the store (the
  *   Timer page shows the notice, which closes any popover or prompt without
  *   applying it), saved, and the lock is let go. If it can't be saved and
- *   something here is unsaved, the timer, the sessions still waiting and the
- *   presets changed since the last save go to the other tab in the hand-over
- *   message instead (D-89, D-93). Unsaved means a finished session, a changed
- *   preset, or a timer that a reload wouldn't bring back as it is here, so
+ *   something here is unsaved, the timer, the sessions still waiting, the
+ *   presets and notes changed since the last save and what was written in a
+ *   break go to the other tab in the hand-over message instead (D-89, D-93,
+ *   D-178). Unsaved means a finished session, a changed preset or note, or a
+ *   timer that a reload wouldn't bring back as it is here, so
  *   not a one-off length (sameOnReload); and always the timer, once the
  *   browser has closed or cleared the database. With nothing unsaved, nothing
  *   is sent, and the other tab reads the saved timer (D-172).
@@ -131,9 +132,22 @@
  *   get the same data-free session_saved message as for a new session, and
  *   every tab, this one included, reads the sessions again. A deleted session
  *   stays stored and is left out of the list and of every number.
- * - Living notes (D-147) can be read, each one checked like the other records,
- *   and saved one at a time. Nothing in the app does that yet: when a note is
- *   written, copied, moved or cleared comes in slice R6.
+ * - Living notes (D-147, D-178) are read with the saved timer, each one checked
+ *   like the other records, and kept in the timer's state like the presets. A
+ *   note changed on the card is a timer step, saved in the same transaction as
+ *   the timer and a session that ended. That transaction reads the stored note
+ *   and the session again and decides what is written (timer/noteSaving.ts): a
+ *   stored note that isn't the version this tab started from is never replaced,
+ *   and a session takes what was written in its break only if nothing about it
+ *   changed elsewhere. The timer's state then gets each note as it is stored.
+ * - A tab that couldn't read the notes tries again after each save and each
+ *   read of the sessions, and with Try again. Until it can, and while the
+ *   sessions can't be read, a finished task name waits; it is looked up as soon
+ *   as both are here (lookUpWaiting), in the sessions read, the ones that wait
+ *   to be saved and the ones saved but not read back yet (earlierTasks).
+ * - What was written in a break doesn't make every tab read all sessions again
+ *   at each letter: the others are told once you leave the note, or when the
+ *   timer goes to another tab.
  * - Settings (D-114) follow the tags: read in every tab when the database
  *   opens (before the timer loads, so the shortcuts setting is known), and
  *   again whenever a tab says they changed. Each record is checked; one that
@@ -143,7 +157,6 @@
  *   read, the snapshot keeps the last values read. A change is saved in one
  *   transaction, then every other tab is told, with no data, and this tab
  *   reads them again too.
- *
  * - When the notification permission was asked for (D-113) is kept in the
  *   meta store. It is read each time this tab takes the timer, before the
  *   timer loads, so whether Start should ask is known at once, in memory,
@@ -167,7 +180,27 @@ import {
 } from '../tabs/tabCoordinator.ts'
 import type { RunEnd } from '../timer/alerts.ts'
 import { POMODORO_ID } from '../timer/defaults.ts'
+import { canLookUp, nameUnfinished, noteOfCard, notesWithWaiting, withNote, withNotesAround } from '../timer/cardNote.ts'
+import { nameKey, sameName } from '../timer/names.ts'
 import { checkNoteRecord, checkStoredNotes, type LivingNote, livingNote, type NoteCheck } from '../timer/notes.ts'
+import {
+  type BreakWrite,
+  checkHandedNote,
+  checkHandedWrite,
+  decideNotes,
+  handedNote,
+  hasNotesToSave,
+  neededForNotes,
+  neededForTimer,
+  type NotesDecided,
+  notesNextTo,
+  notesOfEndedTimer,
+  type NotesToSave,
+  noteToEmpty,
+  type NoteToSave,
+  withNotesRead,
+  withStoredNotes,
+} from '../timer/noteSaving.ts'
 import type { PopOutTab } from '../timer/popOut.ts'
 import { checkPresetRecord, checkStoredPresets, type Preset, presetInUse } from '../timer/presets.ts'
 import {
@@ -179,6 +212,7 @@ import {
   savedSessionTag,
   type SavedState,
   type SavedTimer,
+  type StoredForNotes,
   toSavedTimer,
 } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
@@ -193,10 +227,11 @@ import {
   type TagChange,
   tagsInUse,
 } from '../timer/tags.ts'
+import type { EarlierTasks } from '../timer/taskName.ts'
 import { createTimerState, dropMissingTag, type TimerState } from '../timer/timer.ts'
 import type { TimerStore } from '../timer/timerStore.ts'
 import { checkSessionRecord, type SessionCheck } from '../timer/validation.ts'
-import type { ClosedReason, LogbookStorage, StepToSave } from './db.ts'
+import type { ClosedReason, LogbookStorage, NotesInStep, StepToSave } from './db.ts'
 
 export type StorageStatus =
   /** Until the database answers. */
@@ -409,7 +444,10 @@ export interface OpenEvents {
 }
 
 export interface SessionLogOptions {
-  readonly timer: Pick<TimerStore, 'getSnapshot' | 'subscribe' | 'load' | 'unload' | 'setTagsInUse' | 'putStoredPresets'>
+  readonly timer: Pick<
+    TimerStore,
+    'getSnapshot' | 'subscribe' | 'load' | 'unload' | 'setTagsInUse' | 'putStoredPresets' | 'changeNotes' | 'finishName'
+  >
   /** Opens the database (openLogbook in the app), reporting its events. */
   readonly open: (events: OpenEvents) => Promise<LogbookStorage>
   /** navigator.storage in the app; undefined where the browser has none. */
@@ -472,6 +510,13 @@ export interface SessionLog {
   readonly readNotes: () => Promise<readonly LivingNote[] | null>
   /** Saves the living note of the task `name`, replacing the one it has. An empty text is a deleted note (D-173). */
   readonly saveNote: (name: string, text: string) => Promise<NoteSaveResult>
+  /**
+   * What a task name is looked up in now (D-147, D-178): the tags in use, and
+   * the saved sessions with the ones finished here that aren't in that list
+   * yet, because they wait to be saved or weren't read back. Null sessions
+   * while the saved ones can't be read: then the name waits.
+   */
+  readonly earlierTasks: () => EarlierTasks
   /**
    * The tag of the session in progress as the saved timer record tells it,
    * for a Tags page in a tab that doesn't run the timer (D-102): read now,
@@ -641,9 +686,8 @@ function sameTags(a: readonly Tag[] | null, b: readonly Tag[] | null): boolean {
  */
 interface TagDrop {
   readonly base: TimerState
-  /** The same state without the tag: what `step` saves. */
-  readonly dropped: TimerState
-  readonly step: StepToSave
+  /** The step that saves the same state without the tag. */
+  readonly prepared: PreparedStep
 }
 
 /** A save handed to the database that hasn't finished: what it saves. */
@@ -651,6 +695,17 @@ interface SaveUnderWay {
   /** The timer's state, presets included; null for one that leaves the stored timer alone. */
   readonly state: TimerState | null
   readonly sessions: readonly SessionRecord[]
+  /** The living notes it saves, as they are here. */
+  readonly notes: readonly LivingNote[]
+  /** What was written in a break and goes with it: to a stored session, or in one of `sessions`. */
+  readonly writes: readonly BreakWrite[]
+}
+
+/** A timer step ready to be saved: what it saves, and what its transaction decided about the notes once that ran. */
+interface PreparedStep {
+  readonly save: SaveUnderWay & { readonly state: TimerState }
+  readonly step: StepToSave
+  readonly decided: () => NotesDecided | null
 }
 
 /** What this tab knows of what is stored: what is left to save goes by it. */
@@ -663,6 +718,9 @@ interface KnownStored {
   readonly savedState: SavedState | null
   readonly savedTimerUnread: boolean
   readonly firstStart: number | null
+  readonly storedNotes: ReadonlyMap<string, LivingNote>
+  readonly notesLost: boolean
+  readonly writes: readonly BreakWrite[]
 }
 
 /** A database being opened again by Try again. */
@@ -811,6 +869,27 @@ export function createSessionLog({
    * preset is chosen here (D-172, D-177).
    */
   let unknownPresetId: string | null = null
+  /**
+   * Each living note as this tab last read or stored it, by its key (D-178):
+   * the version a change here was made from. One in the timer's state that
+   * isn't this very object is saved with the next step.
+   */
+  let storedNotes: ReadonlyMap<string, LivingNote> = new Map()
+  /** The browser closed or cleared the database since: every living note is written again, as the presets are (D-176, D-178). */
+  let notesLost = false
+  /** What was written in a break and isn't in its session yet, one for each session. In memory only. */
+  let writes: readonly BreakWrite[] = []
+  /** The note this tab, or the one before it, last stored in a session whose break it followed. */
+  let sessionNotes: ReadonlyMap<string, string> = new Map()
+  /** Sessions saved here that no read of the sessions has brought back yet: they count when a name is looked up (D-178). */
+  let unlisted: readonly SessionRecord[] = []
+  /** A stored session took what was written in its break, and the other tabs weren't told yet (D-178). */
+  let untold = false
+  let lastInNote = timer.getSnapshot().inNote
+  /** The timer's state is getting notes as they are stored: not a timer step. */
+  let absorbing = false
+  /** The last read of the notes failed: the console said so, and says it again only after a read that works. */
+  let notesReadFailed = false
   /** The last read of the tags failed: the console said so, and says it again only after a read that works. */
   let tagReadFailed = false
   /** The same, for the settings. */
@@ -895,7 +974,9 @@ export function createSessionLog({
       const thisRun = run
       const thisCharge = ++charge
       incoming = handedOver
-      enqueue(() => loadTimer(thisRun, thisCharge, handedOver))
+      // At start-up the open, still under way, has just read the sessions; a page that waited may have been frozen since.
+      const takesOver = snapshot.status !== 'opening'
+      enqueue(() => loadTimer(thisRun, thisCharge, handedOver, takesOver))
     },
     handOver: () => handOver(),
     // The message carries nothing: every tab, whether it runs the timer or not, reads the sessions itself (D-82, D-135).
@@ -917,6 +998,7 @@ export function createSessionLog({
       return
     }
     lostByBrowser = true
+    notesLost = true
     stopReading('closed_by_browser')
   }
 
@@ -1063,8 +1145,8 @@ export function createSessionLog({
 
   /**
    * The database is open again. If the browser had closed it, it may be a new,
-   * empty one, so the timer, every preset and the tag on the card are saved
-   * again (D-176). The line about saving stays until a save has worked, or
+   * empty one, so the timer, every preset, every living note and the tag on
+   * the card are saved again (D-176, D-178). The line about saving stays until a save has worked, or
    * until it is known that nothing is left to save (catchUp): a session may
    * have ended in a saved timer that still has to be read.
    */
@@ -1102,29 +1184,37 @@ export function createSessionLog({
         update({ notificationsAsked: snapshot.notificationsAsked ?? asked })
       }
     }
-    await refreshSessions()
+    await readSessionsAgain()
     await refreshTags()
     await refreshSettings()
+    // Last, so a name that waited brings its tag back too (D-172).
+    await lookUpWaiting()
   }
 
   /**
-   * In a tab that never read the saved timer, or the presets, reads them now
-   * (D-172, D-176). With no session started here, the saved timer comes onto
+   * In a tab that never read the saved timer, the presets or the notes, reads
+   * them now (D-172, D-176). With no session started here, the saved timer comes onto
    * the card, replayed as at start-up; without one there, the card stays and
    * is saved. With a session started, the card stays, and saveStep ends the
    * saved timer. Presets added or changed here are kept, on top of the stored
-   * ones; the Pomodoro this tab made up gives way to the real one.
+   * ones; the Pomodoro this tab made up gives way to the real one. What was
+   * written here is added to the stored notes, also when another card comes.
    */
   async function readWhatWasMissed(target: LogbookStorage, thisRun: number): Promise<void> {
-    if (!savedTimerUnread && !presetsUnread) {
+    const notesUnread = timer.getSnapshot().state.notesUnread === true
+    if (!savedTimerUnread && !presetsUnread && !notesUnread) {
       return
     }
     const thisCharge = charge
     const storedPresets = presetsUnread ? await readStoredPresets(target) : null
+    const notesRead = notesUnread ? await readSavedNotes(target) : null
     const stored = savedTimerUnread && firstStart === null ? await readStoredTimer(target) : null
     const { kept: state, loaded } = timer.getSnapshot()
     if (thisRun !== run || thisCharge !== charge || !loaded) {
       return // The timer went to another tab meanwhile, with everything unsaved here.
+    }
+    if (notesRead !== null) {
+      takeNotesRead(notesRead)
     }
     let presets = state.presets
     if (storedPresets !== null) {
@@ -1159,12 +1249,16 @@ export function createSessionLog({
   function putOnCard(saved: CheckedSavedTimer, presets: readonly Preset[]): void {
     const { presetId } = saved.state
     unknownPresetId = presetsUnread && presetInUse(presets, presetId) === undefined ? presetId : null
-    savedSteps = steps // Whatever was done to the card before is gone with it.
+    savedSteps = steps // Whatever was done to the card before is gone with it, but for what was written in its note.
+    const { state } = timer.getSnapshot()
+    const notes = notesWithWaiting(state, now())
+    const known = [...storedNotes.values()]
+    knowFollowed(saved.state, known)
     replacing = true
-    const changed = timer.load(saved, presets)
+    const changed = timer.load(saved, presets, { notes, known, notesUnread: state.notesUnread === true, earlier: earlierTasks() })
     replacing = false
     savedState = saved.state
-    if (changed || pending.length > 0 || presets.some((preset) => !savedPresets.includes(preset))) {
+    if (changed || pending.length > 0 || presets.some((preset) => !savedPresets.includes(preset)) || notesToSaveNow()) {
       steps += 1
     }
     update({ restoreFailed: false, ...savingNow() })
@@ -1190,7 +1284,7 @@ export function createSessionLog({
    * Use here meanwhile finds the hand-over either not touched yet, to pass
    * on, or loaded (D-172).
    */
-  async function loadTimer(thisRun: number, thisCharge: number, handedOver: HandedOver | null): Promise<void> {
+  async function loadTimer(thisRun: number, thisCharge: number, handedOver: HandedOver | null, takesOver: boolean): Promise<void> {
     if (thisRun !== run || thisCharge !== charge) {
       return
     }
@@ -1205,6 +1299,10 @@ export function createSessionLog({
     const replacesStored = handedOver !== null && handedOver.timer !== null && handedOver.firstStartedAt === undefined
     const stored = target === null || replacesStored ? null : await readStoredTimer(target)
     const asked = target === null ? null : await readNotificationsAsked(target)
+    const notesRead = target === null ? null : await readSavedNotes(target)
+    if (takesOver && needsLookUp(handedOver?.timer ?? stored?.record)) {
+      await refreshSessions() // The name is looked up as the timer loads (D-178), so in every session there is.
+    }
     if (thisRun !== run || thisCharge !== charge) {
       return
     }
@@ -1226,8 +1324,14 @@ export function createSessionLog({
     }
     tagToPutBack = false
     pauseEnd = null
+    const handed = takeHandedNotes(handedOver, notesRead)
+    let notes = notesNextTo(notesRead ?? [], handed)
     // Finished before anything the replay ends, so saved first. The saved timer's session was started before all of them.
-    const ended = received !== null && received.firstStart !== null && saved !== null ? endSavedTimer(saved, received.firstStart, newId) : null
+    const endsSaved = received !== null && received.firstStart !== null && saved !== null
+    const ended = endsSaved ? endSavedTimer(saved, received.firstStart, newId, notesRead) : null
+    if (endsSaved) {
+      notes = notesOfEndedTimer(saved, ended, { notes, notesUnread: notesRead === null ? true : undefined }, storedNotes, now())
+    }
     const sessions = [...(ended === null ? [] : [ended]), ...(handedOver === null ? [] : checkedSessions(handedOver.sessions))]
     pending = [...pending, ...sessions]
     // Asked in this page already: true, even if the save of that hasn't happened or failed.
@@ -1238,14 +1342,18 @@ export function createSessionLog({
     const toLoad = received === null ? saved : received.timer
     const selected = toLoad?.state.presetId ?? null
     unknownPresetId = storedPresets === null && selected !== null && presetInUse(presets.presets, selected) === undefined ? selected : null
-    const changed = timer.load(toLoad, presets.presets)
+    // The timer that was handed over was made next to the notes that came with it, the stored one next to the stored ones.
+    const known = (received === null ? [] : handed).reduce((all, { note }) => withNote(all, note), notesRead ?? [])
+    knowFollowed(toLoad?.state ?? null, known)
+    const forNotes: StoredForNotes = { notes, known, notesUnread: notesRead === null, earlier: earlierTasks() }
+    const changed = timer.load(toLoad, presets.presets, forNotes)
     // With no saved timer to go by, a reload gives a fresh one, as here.
     savedState = received !== null || savedTimerUnread ? null : (saved?.state ?? timer.getSnapshot().kept)
     update({ restoreFailed: failed })
 
     let isSaved = false
-    // A handed-over timer is newer than the stored record, so it is saved even if the replay changed nothing; so are sessions and presets not stored yet.
-    if (changed || received !== null || sessions.length > 0 || presets.presets.some((preset) => !presets.saved.includes(preset))) {
+    // A handed-over timer is newer than the stored record, so it is saved even if the replay changed nothing; so are sessions, presets and notes not stored yet.
+    if (changed || received !== null || sessions.length > 0 || presets.presets.some((preset) => !presets.saved.includes(preset)) || notesToSaveNow()) {
       steps += 1
       // A session this saves (a run that ended while the app was closed, or one handed over) is read back with the rest.
       isSaved = await saveStep()
@@ -1392,6 +1500,61 @@ export function createSessionLog({
     return passed
   }
 
+  /** Is there a name in this timer record, as stored or handed over, that is looked up as it loads (D-178)? */
+  function needsLookUp(record: unknown): boolean {
+    const checked = checkSavedTimer(record, now())
+    return checked.ok && (checked.value.state.waiting !== null || nameUnfinished(checked.value.state))
+  }
+
+  /**
+   * The living notes to load (D-172, D-178): the stored ones, `read` (null if
+   * they can't be read), with the ones another tab handed over. One of those
+   * replaces the stored one only if it was made from that very version;
+   * otherwise both are kept. What was written in a break there still has to go
+   * to its session. The console names each check that fails, never the text.
+   */
+  function takeHandedNotes(handedOver: HandedOver | null, read: readonly LivingNote[] | null): readonly NoteToSave[] {
+    const handed: NoteToSave[] = []
+    for (const input of handedOver?.notes ?? []) {
+      const checked = checkHandedNote(input)
+      if (checked.ok) {
+        handed.push(checked.value)
+      } else {
+        console.warn(`A note handed over by another tab was left out: it failed the "${checked.check}" check.`)
+      }
+    }
+    const written: BreakWrite[] = []
+    for (const input of handedOver?.written ?? []) {
+      const checked = checkHandedWrite(input)
+      if (checked.ok) {
+        written.push(checked.value)
+      } else {
+        console.warn(`What was written in a break was left out of its session: it failed the "${checked.check}" check.`)
+      }
+    }
+    writes = written
+    sessionNotes = new Map(written.map(({ sessionId, was }) => [sessionId, was]))
+    untold = false
+    const madeFrom = handed.map(({ base }) => base).filter((base) => base !== undefined && base !== null)
+    setStoredNotes(read ?? madeFrom)
+    return handed
+  }
+
+  /**
+   * What the session a break follows has as its note, as far as the saved
+   * timer and the stored notes tell: only then may it be replaced by what is
+   * written from now on (D-178).
+   */
+  function knowFollowed(state: SavedState | null, notes: readonly LivingNote[]): void {
+    const follows = state?.follows ?? null
+    if (state === null || follows === null || sessionNotes.has(follows)) {
+      return
+    }
+    const note = noteOfCard(withNotesAround({ ...state, notes }, notes, notes))
+    const has = note !== null && (state.waiting !== null || note.copiedTo === follows) ? note.text : ''
+    sessionNotes = new Map([...sessionNotes, [follows, has]])
+  }
+
   /**
    * Use here in another tab (D-81): input stops at once, and the page shows
    * the notice, which closes any popover or prompt without applying it. The
@@ -1423,13 +1586,20 @@ export function createSessionLog({
     return new Promise<HandedOver | null>((resolve) => {
       enqueue(async () => {
         const saved = thisRun !== run || (!savedTimerUnread && (await saveStep()))
+        // A save that was still under way may have joined a note with the stored one meanwhile.
+        const last = toSave ?? state
         toSave = null
+        if (untold) {
+          untold = false
+          tabCoordinator.sessionSaved() // What was written in a break, at the latest now (D-178).
+        }
         if (saved) {
           resolve(null)
           return
         }
-        const unsaved = leftUnsaved(state)
+        const unsaved = leftUnsaved(last)
         pending = []
+        writes = []
         saveFailed = false
         sessionRefused = false
         update(savingNow())
@@ -1444,6 +1614,9 @@ export function createSessionLog({
    *
    * - The finished sessions still waiting, and the presets changed since the
    *   last save (changedPresets), with a deleted Pomodoro this tab was handed.
+   * - The living notes changed since the last save, each with the version it
+   *   was made from, and what was written in a break for a session that is
+   *   stored already (D-178). One that waits has it with it.
    * - The timer, if anything here is unsaved: one of those, or a timer that a
    *   reload wouldn't bring back as it is here. Once the browser has closed or
    *   cleared the database, the timer always counts as unsaved.
@@ -1454,11 +1627,15 @@ export function createSessionLog({
    */
   function leftUnsaved(state: TimerState): HandedOver | null {
     const known = knownStored()
-    const sessions = known.pending
+    const { sessions, others } = withBreakWrites(known.pending, known.writes)
     const presets = passedOnPresets(state, known)
-    const more = sessions.length > 0 || presets.length > 0
-    if (known.savedTimerUnread && known.firstStart === null) {
-      return more ? { timer: null, sessions, presets } : null
+    const staysBehind = known.savedTimerUnread && known.firstStart === null
+    // With no timer to go along with, what was written while a name waits goes as that task's note.
+    const notes = unsavedNotes(staysBehind ? { ...state, notes: notesWithWaiting(state, now()) } : state, known).map(handedNote)
+    const written = { ...(notes.length === 0 ? {} : { notes }), ...(others.length === 0 ? {} : { written: others }) }
+    const more = sessions.length > 0 || presets.length > 0 || notes.length > 0 || others.length > 0
+    if (staysBehind) {
+      return more ? { timer: null, sessions, presets, ...written } : null
     }
     const timerUnsaved = lostByBrowser || known.savedState === null || !sameOnReload(state, known.savedState)
     if (!more && !timerUnsaved) {
@@ -1466,8 +1643,67 @@ export function createSessionLog({
     }
     const record = timerRecord(state)
     return known.firstStart === null
-      ? { timer: record, sessions, presets }
-      : { timer: record, sessions, presets, firstStartedAt: new Date(known.firstStart).toISOString() }
+      ? { timer: record, sessions, presets, ...written }
+      : { timer: record, sessions, presets, ...written, firstStartedAt: new Date(known.firstStart).toISOString() }
+  }
+
+  /** The living notes here that aren't stored as they are, each with the version it was made from (D-178). */
+  function unsavedNotes(state: Pick<TimerState, 'notes' | 'notesUnread' | 'noteName'>, known: Pick<KnownStored, 'storedNotes' | 'notesLost'> = knownStored()): readonly NoteToSave[] {
+    const { inNote } = timer.getSnapshot()
+    return state.notes
+      .filter((note) => known.notesLost || known.storedNotes.get(note.key) !== note)
+      .map((note) => {
+        const base = known.storedNotes.get(note.key) ?? (state.notesUnread === true ? undefined : null)
+        return inNote && note.key === nameKey(state.noteName) ? { note, base, typing: true } : { note, base }
+      })
+  }
+
+  /**
+   * The sessions that wait to be saved, each with what was written in its
+   * break since, and the writes left over, for sessions that are stored
+   * already, with the note that was last stored there (D-178).
+   */
+  function withBreakWrites(waiting: readonly SessionRecord[], all: readonly BreakWrite[]): { readonly sessions: readonly SessionRecord[]; readonly others: readonly BreakWrite[] } {
+    if (all.length === 0) {
+      return { sessions: waiting, others: all }
+    }
+    const sessions = waiting.map((record) => {
+      const text = all.find(({ sessionId }) => sessionId === record.id)?.text ?? record.note
+      return text === record.note ? record : { ...record, note: text }
+    })
+    const others = all.filter(({ sessionId }) => !waiting.some(({ id }) => id === sessionId))
+    return { sessions, others: others.map((write) => ({ ...write, was: sessionNotes.get(write.sessionId) ?? write.was })) }
+  }
+
+  /** Is there anything about the notes on the card that a save has to write? */
+  function notesToSaveNow(): boolean {
+    const { kept: state } = timer.getSnapshot()
+    return unsavedNotes(state).length > 0 || writes.length > 0 || noteToEmpty(state) !== null
+  }
+
+  /**
+   * The step that saves `state` as it is now, with every session, preset and
+   * note not saved yet (D-86, D-93, D-178). What becomes of the notes is
+   * decided in its transaction.
+   */
+  function preparedStep(state: TimerState, tag?: Tag): PreparedStep {
+    const { sessions, others } = withBreakWrites(pending, writes)
+    const job: NotesToSave = { notes: unsavedNotes(state), writes: others, empties: noteToEmpty(state), sessions, replacing: savedTimerUnread ? state : null }
+    let decided: NotesDecided | null = null
+    const notes: NotesInStep = {
+      ...neededForNotes(job),
+      ...(savedTimerUnread ? { noteKeysForTimer: (record: unknown) => neededForTimer(record, now()) } : {}),
+      decide: (stored) => {
+        decided = decideNotes(job, stored, now())
+        return decided
+      },
+    }
+    const presets = changedPresets(state, { savedPresets, madeUpPomodoro })
+    return {
+      save: { state, sessions, notes: job.notes.map(({ note }) => note), writes },
+      step: { timer: timerRecord(state), sessions, presets, ...(tag === undefined ? {} : { tag }), ...(hasNotesToSave(job) ? { notes } : {}) },
+      decided: () => decided,
+    }
   }
 
   /** The timer record to save or hand over: it names the preset that was in use, also while this tab can't read it (D-172, D-177). */
@@ -1492,23 +1728,28 @@ export function createSessionLog({
 
   /** What is stored as far as this tab knows, with the save under way, if there is one, counted as saved. */
   function knownStored(): KnownStored {
-    const known: KnownStored = { pending, savedPresets, madeUpPomodoro, handedPomodoro, savedState, savedTimerUnread, firstStart }
+    const known: KnownStored = { pending, savedPresets, madeUpPomodoro, handedPomodoro, savedState, savedTimerUnread, firstStart, storedNotes, notesLost, writes }
     return underWay === null ? known : onceSaved(known, underWay)
   }
 
   /**
    * What is stored once `save` has worked: its sessions, and, unless it left
    * the stored timer alone, the timer, with nothing older left to read or to
-   * end (D-172), and its presets, all but a Pomodoro this tab made up.
+   * end (D-172), its notes, and its presets, all but a Pomodoro this tab made
+   * up. What was written in a break while it was under way is still to save.
    */
-  function onceSaved(known: KnownStored, { state, sessions }: SaveUnderWay): KnownStored {
-    const waiting = known.pending.filter((record) => !sessions.includes(record))
+  function onceSaved(known: KnownStored, { state, sessions, notes, writes: written }: SaveUnderWay): KnownStored {
+    const waiting = known.pending.filter((record) => !sessions.some(({ id }) => id === record.id))
+    const stillToWrite = known.writes.filter((write) => !written.includes(write))
     if (state === null) {
-      return { ...known, pending: waiting }
+      return { ...known, pending: waiting, writes: stillToWrite }
     }
     return {
       ...known,
       pending: waiting,
+      writes: stillToWrite,
+      storedNotes: new Map([...known.storedNotes, ...notes.map((note) => [note.key, note] as const)]),
+      notesLost: false,
       savedPresets: state.presets,
       savedState: state,
       savedTimerUnread: false,
@@ -1518,12 +1759,125 @@ export function createSessionLog({
 
   /** A save has worked: what it saved is stored, and nothing waits for another try (D-176). */
   function recordSaved(save: SaveUnderWay): void {
-    ;({ pending, savedPresets, madeUpPomodoro, handedPomodoro, savedState, savedTimerUnread, firstStart } = onceSaved(
-      { pending, savedPresets, madeUpPomodoro, handedPomodoro, savedState, savedTimerUnread, firstStart },
+    ;({ pending, savedPresets, madeUpPomodoro, handedPomodoro, savedState, savedTimerUnread, firstStart, storedNotes, notesLost, writes } = onceSaved(
+      { pending, savedPresets, madeUpPomodoro, handedPomodoro, savedState, savedTimerUnread, firstStart, storedNotes, notesLost, writes },
       save,
     ))
+    sessionNotes = new Map([...sessionNotes, ...save.sessions.map(({ id, note }) => [id, note] as const)])
+    unlisted = [...unlisted, ...save.sessions]
     saveFailed = false
     sessionRefused = false
+  }
+
+  /**
+   * The timer's state gets notes that were read or stored: not a timer step,
+   * unless what is written while a name waits changed with them. A timer that
+   * is just leaving for another tab gets them too, before it is saved or
+   * handed over.
+   */
+  function changeNotes(change: (state: TimerState) => TimerState): void {
+    if (!timer.getSnapshot().loaded) {
+      toSave = toSave === null ? null : change(toSave)
+      return
+    }
+    const before = timer.getSnapshot().state.waiting?.text
+    absorbing = true
+    timer.changeNotes(change)
+    absorbing = false
+    if (timer.getSnapshot().state.waiting?.text !== before) {
+      saveSoon()
+    }
+  }
+
+  /** What a save's transaction decided about the notes is how they are stored now, and how the timer has them. */
+  function takeDecided({ stored, sessionNotes: inSessions, refused }: NotesDecided): void {
+    storedNotes = new Map([...storedNotes, ...stored.map(({ now: note }) => [note.key, note] as const)])
+    sessionNotes = new Map([...sessionNotes, ...inSessions])
+    changeNotes((state) => withStoredNotes(state, { stored, refused }))
+  }
+
+  function setStoredNotes(notes: readonly LivingNote[]): void {
+    storedNotes = new Map(notes.map((note) => [note.key, note]))
+    notesLost = false
+  }
+
+  /** The notes could be read at last: what was written here is added to them (D-172, D-178), and saved. */
+  function takeNotesRead(read: readonly LivingNote[]): void {
+    const { state } = timer.getSnapshot()
+    const changed = unsavedNotes(state)
+    setStoredNotes(read)
+    const { follows } = state
+    const living = follows === null ? undefined : read.find(({ copiedTo }) => copiedTo === follows)
+    if (follows !== null && living !== undefined) {
+      sessionNotes = new Map([...sessionNotes, [follows, living.text]])
+    }
+    changeNotes((current) => withNotesRead(current, read, changed))
+    if (notesToSaveNow()) {
+      saveSoon()
+    }
+  }
+
+  /** A session with what was written in its break, if that still waits to be saved and it will take it (decideNotes). */
+  function withBreakWrite(session: SessionRecord): SessionRecord {
+    const write = writes.find(({ sessionId }) => sessionId === session.id)
+    const takes = write !== undefined && sameName(session.taskName, write.name) && ['', write.was, sessionNotes.get(session.id)].includes(session.note)
+    return takes ? { ...session, note: write.text } : session
+  }
+
+  /** What a task name is looked up in now (D-147, D-178). */
+  function earlierTasks(): EarlierTasks {
+    const { sessions, tags } = snapshot
+    if (sessions === null) {
+      return { sessions, tags }
+    }
+    const all = [...sessions, ...pending, ...unlisted]
+    return { sessions: writes.length === 0 ? all : all.map(withBreakWrite), tags }
+  }
+
+  /**
+   * In the tab with the timer: reads the notes if they couldn't be read
+   * before, and looks up a name that waits as soon as the sessions and the
+   * notes are both here (D-172, D-178). Never one that is still being typed.
+   */
+  async function lookUpWaiting(): Promise<void> {
+    const target = storage
+    if (target === null || !timer.getSnapshot().loaded) {
+      return
+    }
+    if (timer.getSnapshot().state.notesUnread === true) {
+      const thisCharge = charge
+      const read = await readSavedNotes(target)
+      if (read === null || thisCharge !== charge || storage !== target || !timer.getSnapshot().loaded) {
+        return
+      }
+      takeNotesRead(read)
+    }
+    const { state } = timer.getSnapshot()
+    const earlier = earlierTasks()
+    if (state.waiting !== null && !nameUnfinished(state) && canLookUp(state, earlier.sessions)) {
+      timer.finishName(earlier)
+    }
+  }
+
+  /**
+   * A stored session took what was written in its break: the other tabs are
+   * told, and this one reads the sessions again too. Not at each letter, only
+   * once you left the note (D-178).
+   */
+  async function tellOfBreakWrites(): Promise<void> {
+    if (untold && !timer.getSnapshot().inNote) {
+      untold = false
+      tabCoordinator.sessionSaved()
+      await refreshSessions()
+    }
+  }
+
+  /** Queues a save of everything as it is by then. */
+  function saveSoon(): void {
+    steps += 1
+    enqueue(async () => {
+      await saveStep()
+    })
   }
 
   /**
@@ -1698,8 +2052,8 @@ export function createSessionLog({
         const inUse = tagsInUse(change.ok ? change.tags : checked.tags)
         const drop = saving ? droppingChosenTag(inUse) : null
         decided.value = { change, inUse, drop }
-        underWay = drop === null ? null : { state: drop.dropped, sessions: drop.step.sessions }
-        return { tag: saving ? change.tag : null, step: drop?.step ?? null }
+        underWay = drop?.prepared.save ?? null
+        return { tag: saving ? change.tag : null, step: drop?.prepared.step ?? null }
       })
     } catch {
       underWay = null
@@ -1755,8 +2109,7 @@ export function createSessionLog({
     if (dropped === state) {
       return null
     }
-    const presets = changedPresets(state, { savedPresets, madeUpPomodoro })
-    return { base: state, dropped, step: { timer: timerRecord(dropped), sessions: [...pending], presets } }
+    return { base: state, prepared: preparedStep(dropped) }
   }
 
   /**
@@ -1764,20 +2117,34 @@ export function createSessionLog({
    * dropped the tag too (setTagsInUse). If it dropped it from the very state the
    * step was made from, that is what was saved, so the step isn't saved
    * again; if the timer moved on meanwhile, the next save writes the latest
-   * state. Either way the sessions and presets saved with it are saved.
+   * state. Either way the sessions, presets and notes saved with it are saved.
    */
-  async function savedWithTag(drop: TagDrop, before: TimerState): Promise<void> {
-    const { sessions } = drop.step
-    recordSaved({ state: drop.dropped, sessions })
-    if (before === drop.base && timer.getSnapshot().kept !== before) {
+  async function savedWithTag({ base, prepared }: TagDrop, before: TimerState): Promise<void> {
+    recordSaved(prepared.save)
+    if (before === base && timer.getSnapshot().kept !== before) {
       savedSteps = steps
     }
+    await afterSaved(prepared)
+  }
+
+  /** What follows once a timer step is saved: the timer has the notes as they are stored, and the other tabs hear of a session. */
+  async function afterSaved({ save, decided }: PreparedStep): Promise<void> {
+    const notes = decided()
+    if (notes !== null) {
+      takeDecided(notes)
+    }
     update(savingNow())
-    if (sessions.length > 0) {
+    // Besides the ones saved now, only a session that took what was written in its break is among them.
+    untold ||= notes !== null && notes.sessions.length > save.sessions.length
+    if (save.sessions.length > 0) {
+      untold = false
       tabCoordinator.sessionSaved()
       await refreshSessions()
       await requestPersistence()
+      return
     }
+    await tellOfBreakWrites()
+    await lookUpWaiting()
   }
 
   /**
@@ -1819,19 +2186,23 @@ export function createSessionLog({
     return { type: 'applied', session: value.session }
   }
 
-  /** The living notes that pass their checks, or null if they can't be read. The console never says more than that, or a check's name. */
-  async function checkedNotes(): Promise<readonly LivingNote[] | null> {
-    const target = storage
-    if (target === null) {
-      return null
-    }
+  /**
+   * The living notes that pass their checks, or null if they can't be read.
+   * The console never says more than that, once until a read works, or a
+   * check's name.
+   */
+  async function readSavedNotes(target: LogbookStorage): Promise<readonly LivingNote[] | null> {
     let stored: unknown[]
     try {
       stored = await target.readNotes()
     } catch {
-      console.warn("Couldn't read the saved notes.")
+      if (!notesReadFailed) {
+        console.warn("Couldn't read the saved notes.")
+      }
+      notesReadFailed = true
       return null
     }
+    notesReadFailed = false
     const { notes, failedChecks } = checkStoredNotes(stored)
     for (const check of failedChecks) {
       console.warn(`A saved note was left out: it failed the "${check}" check.`)
@@ -1875,9 +2246,15 @@ export function createSessionLog({
    * fails, a first one or a later one, the list and every number are hidden
    * (D-171), until the next save, message, take-over or Try again reads them.
    * The console says so once, not at each try, and again only after a read
-   * that works (D-135, as for the tags).
+   * that works (D-135, as for the tags). A task name that waits is looked up
+   * in them (D-172).
    */
   async function refreshSessions(): Promise<void> {
+    await readSessionsAgain()
+    await lookUpWaiting()
+  }
+
+  async function readSessionsAgain(): Promise<void> {
     const target = storage
     if (target === null) {
       return
@@ -1899,6 +2276,7 @@ export function createSessionLog({
       return // This tab stopped saving meanwhile, so the sessions stay hidden.
     }
     sessionReadFailed = false
+    unlisted = []
     const { sessions, failedChecks } = usableSessions(records)
     warnLeftOut(leftOutWarning(failedChecks))
     // Today as of now: a date change while the read ran is already in the view.
@@ -1920,8 +2298,8 @@ export function createSessionLog({
 
   /**
    * Saves the latest timer state, every session not saved yet and every
-   * preset changed since the last save, in one transaction (D-86, D-93), if
-   * there is a step not saved yet. On failure nothing is saved, and the next
+   * preset and note changed since the last save, in one transaction (D-86,
+   * D-93, D-178), if there is a step not saved yet. On failure nothing is saved, and the next
    * step or Try again tries again with whatever there is by then; the page
    * says so until a save has worked (D-176). Settles with false if there was
    * a step to save and it couldn't be saved.
@@ -1942,46 +2320,60 @@ export function createSessionLog({
     // Taken now, just before the save, with whatever was done to the card meanwhile.
     const state = toSave
     const upTo = steps
-    const held = savedTimerUnread && firstStart === null
-    const sessions = pending
-    if (held && sessions.length === 0) {
-      saveFailed = false // Nothing here may be saved yet.
-      update(savingNow())
+    if (savedTimerUnread && firstStart === null) {
+      await saveWaitingSessions(target)
       return false
     }
-    const save: SaveUnderWay = { state: held ? null : state, sessions }
-    const tag = tagToPutBack && !held ? snapshot.lastReadTags?.find(({ id }) => id === state.tagId) : undefined
-    underWay = save
+    const tag = tagToPutBack ? snapshot.lastReadTags?.find(({ id }) => id === state.tagId) : undefined
+    const prepared = preparedStep(state, tag)
+    underWay = prepared.save
     try {
-      if (held) {
-        await target.saveSessions(sessions)
-      } else {
-        const presets = changedPresets(state, { savedPresets, madeUpPomodoro })
-        await target.saveStep({ timer: timerRecord(state), sessions, presets, ...(tag === undefined ? {} : { tag }) })
-      }
+      await target.saveStep(prepared.step)
     } catch {
-      underWay = null
-      saveFailed = true
-      sessionRefused = sessions.length > 0
-      update(savingNow())
+      saveHasFailed(prepared.save)
       return false
     }
     underWay = null
-    recordSaved(save)
-    if (!held) {
-      savedSteps = upTo
-      tagToPutBack = false
-    }
-    update(savingNow())
+    recordSaved(prepared.save)
+    savedSteps = upTo
+    tagToPutBack = false
     if (tag !== undefined) {
       tabCoordinator.tagsChanged()
     }
-    if (sessions.length > 0) {
-      tabCoordinator.sessionSaved()
-      await refreshSessions()
-      await requestPersistence()
+    await afterSaved(prepared)
+    return true
+  }
+
+  function saveHasFailed({ sessions }: SaveUnderWay): void {
+    underWay = null
+    saveFailed = true
+    sessionRefused = sessions.length > 0
+    update(savingNow())
+  }
+
+  /** While nothing on the card may be saved, because the saved timer couldn't be read (D-176): saves the sessions that wait, if there are any. */
+  async function saveWaitingSessions(target: LogbookStorage): Promise<void> {
+    const { sessions, others } = withBreakWrites(pending, writes)
+    if (sessions.length === 0) {
+      saveFailed = false // Nothing here may be saved yet.
+      update(savingNow())
+      return
     }
-    return !held
+    const left = new Set(others.map(({ sessionId }) => sessionId))
+    const save: SaveUnderWay = { state: null, sessions, notes: [], writes: writes.filter(({ sessionId }) => !left.has(sessionId)) }
+    underWay = save
+    try {
+      await target.saveSessions(sessions)
+    } catch {
+      saveHasFailed(save)
+      return
+    }
+    underWay = null
+    recordSaved(save)
+    update(savingNow())
+    tabCoordinator.sessionSaved()
+    await refreshSessions()
+    await requestPersistence()
   }
 
   /**
@@ -2001,8 +2393,13 @@ export function createSessionLog({
       return
     }
     const { saved } = checkedStored(stored)
-    const ended = saved === null ? null : endSavedTimer(saved, startedAt, newId)
-    pending = ended === null ? pending : [ended, ...pending]
+    if (saved !== null) {
+      // Its session gets the note as it is stored, without what was written on this card since.
+      const notesThen = toSave?.notesUnread === true ? null : [...storedNotes.values()]
+      const ended = endSavedTimer(saved, startedAt, newId, notesThen)
+      pending = ended === null ? pending : [ended, ...pending]
+      changeNotes((state) => ({ ...state, notes: notesOfEndedTimer(saved, ended, state, storedNotes, now()) }))
+    }
     savedTimerUnread = false
     firstStart = null
     savedState = null
@@ -2041,11 +2438,11 @@ export function createSessionLog({
 
   function onTimerChange(): void {
     // Only ever what is kept: a new preset nobody touched is in no write, and nothing here knows of it (D-177).
-    const { kept: state, view, records, loaded, endCount, lastEnd } = timer.getSnapshot()
+    const { kept: state, view, records, loaded, endCount, lastEnd, inNote } = timer.getSnapshot()
     const fresh = records.slice(taken)
     taken = records.length
-    // A step is a change of state while the timer runs here. Loading or unloading the timer is not one.
-    const stepped = loaded && lastLoaded && !replacing && state !== lastState
+    // A step is a change of state while the timer runs here. Loading or unloading the timer is not one, nor is getting the notes as they are stored.
+    const stepped = loaded && lastLoaded && !replacing && !absorbing && state !== lastState
     if (stepped && state.presetId !== lastState.presetId && lastState.presetId !== unknownPresetId) {
       unknownPresetId = null // Another preset was chosen here.
     }
@@ -2057,6 +2454,8 @@ export function createSessionLog({
     }
     const newDay = view.today !== lastToday
     lastToday = view.today
+    const leftNote = lastInNote && !inNote
+    lastInNote = inNote
 
     const { mode, countdown } = state.timer
     if (loaded && savedTimerUnread && firstStart === null && mode === 'focus' && countdown.status !== 'idle') {
@@ -2067,6 +2466,9 @@ export function createSessionLog({
     }
     if (fresh.length > 0) {
       pending = [...pending, ...fresh]
+    }
+    if (loaded) {
+      noteBreakWrite(state)
     }
     if (endCount !== lastEndCount) {
       lastEndCount = endCount
@@ -2091,6 +2493,31 @@ export function createSessionLog({
       enqueue(async () => {
         await saveStep()
       })
+    }
+    if (leftNote) {
+      enqueue(tellOfBreakWrites)
+    }
+  }
+
+  /**
+   * What is written in a break goes to the session that just ended too
+   * (D-178): kept here until a save, with that session if it still waits, or
+   * else into the stored one, if that one takes it.
+   */
+  function noteBreakWrite(state: TimerState): void {
+    const { follows, taskName } = state
+    const note = follows === null ? null : noteOfCard(state)
+    if (follows === null || note === null || note.copiedTo !== follows) {
+      return
+    }
+    const waits = pending.find(({ id }) => id === follows)
+    if (waits !== undefined && !sameName(waits.taskName, taskName)) {
+      return // Another task's note by now. For a stored session the save finds that out (noteSaving.ts).
+    }
+    const last = writes.find(({ sessionId }) => sessionId === follows)?.text ?? waits?.note ?? sessionNotes.get(follows)
+    if (note.text !== (last ?? '')) {
+      const write: BreakWrite = { sessionId: follows, name: taskName, text: note.text, was: sessionNotes.get(follows) ?? '' }
+      writes = [...writes.filter(({ sessionId }) => sessionId !== follows), write]
     }
   }
 
@@ -2128,8 +2555,9 @@ export function createSessionLog({
     renameTag: (tagId, name) => changeTag((tags, at) => renameTagRule(tags, tagId, name, at)),
     deleteTag: (tagId) => changeTag((tags, at) => deleteTagRule(tags, tagId, at)),
     changeSession: (sessionId, change) => queued(() => runSessionChange(sessionId, change)),
-    readNotes: () => queued(checkedNotes),
+    readNotes: () => queued(async () => (storage === null ? null : readSavedNotes(storage))),
     saveNote: (name, text) => queued(() => saveCheckedNote(name, text)),
+    earlierTasks,
     readSessionTag,
     changeSetting,
     markNotificationsAsked: () => {

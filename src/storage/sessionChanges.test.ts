@@ -119,7 +119,7 @@ describe('changeSession (S6)', () => {
     ['an unknown ID', ID(9), { note: 'x' }, 'unknown'],
     ['a stored record that fails its checks', ID(2), { note: 'x' }, 'stretch_sum'],
     ['a name over 120 characters', ID(1), { taskName: 'a'.repeat(121) }, 'task_name'],
-    ['a note over 5,000 characters', ID(1), { note: 'a'.repeat(5001) }, 'note'],
+    ['a note over 100,000 characters', ID(1), { note: 'a'.repeat(100_001) }, 'note'],
     ['a tag that is not an ID', ID(1), { tagId: 'Writing' }, 'tag_id'],
   ])('%s: nothing is written, no tab is told, and the caller hears why', async (_what, id, change, reason) => {
     const records = [sessionOn(ID(1), TODAY), { ...sessionOn(ID(2), TODAY), focusedSeconds: 1200 }]

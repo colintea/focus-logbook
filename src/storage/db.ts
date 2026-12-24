@@ -5,8 +5,9 @@
  * LogbookStorage interface it returns, and the timer logic never imports it.
  */
 
-import { type DBSchema, type IDBPDatabase, type IDBPTransaction, openDB, type StoreNames } from 'idb'
+import { type DBSchema, type IDBPDatabase, type IDBPTransaction, openDB, type StoreNames, unwrap } from 'idb'
 import type { LivingNote } from '../timer/notes.ts'
+import type { StoredNow } from '../timer/noteSaving.ts'
 import { orderFromTime, type Preset, pomodoroPreset } from '../timer/presets.ts'
 import type { SavedTimer } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
@@ -118,7 +119,7 @@ function withOrder(record: unknown): unknown {
  * older version runs only the steps it is missing, so existing records stay.
  * Steps are never changed once released: a change is a new step. Each slice
  * adds the store it first needs (D-85): `timer` (7b), `presets` (8), `tags`
- * (9), `settings` (10a), `notes` (R1).
+ * (9), `settings` (10a), `notes` (R1). Version 7 (R6a) adds none.
  */
 export const UPGRADES: readonly UpgradeStep[] = [
   // Version 1 (slice 7a): saved sessions, and the meta store.
@@ -165,14 +166,41 @@ export const UPGRADES: readonly UpgradeStep[] = [
       )
     })
   },
+  // Version 7 (slice R6a): nothing to change. It ships saved timer format version 5 (D-95, D-178); older timers and
+  // living notes are read as they are.
+  () => undefined,
 ]
 
 /** The version this code expects: one per upgrade step. */
 export const DB_VERSION = UPGRADES.length
 
 /**
+ * The notes in one timer step, decided inside its transaction from what is
+ * stored then (D-178): what to read, and what to write once it is read. The
+ * rules are in timer/noteSaving.ts.
+ */
+export interface NotesInStep {
+  /** The living notes and the sessions to read again, by key and by ID. */
+  readonly noteKeys: readonly string[]
+  readonly sessionIds: readonly string[]
+  /**
+   * For a step that replaces a saved timer that was never read (D-176): that
+   * record is read here after all, for what was written while a name waited.
+   * Returns the keys of the living notes that is decided from.
+   */
+  readonly noteKeysForTimer?: (record: unknown) => readonly string[]
+  /**
+   * What to write: the living notes, and the sessions, the step's own ones
+   * included. Must not wait for anything, or the transaction would close
+   * under it.
+   */
+  readonly decide: (stored: StoredNow) => { readonly notes: readonly LivingNote[]; readonly sessions: readonly SessionRecord[] }
+}
+
+/**
  * What one timer step saves: the timer record, any counted sessions not saved
- * yet (oldest first), and the presets changed since the last save (D-93).
+ * yet (oldest first), the presets changed since the last save (D-93), and the
+ * notes (D-178).
  */
 export interface StepToSave {
   readonly timer: SavedTimer
@@ -183,6 +211,8 @@ export interface StepToSave {
    * back if no tag is stored under its ID, a deleted one included.
    */
   readonly tag?: Tag
+  /** Left out when there is nothing to write about the notes. */
+  readonly notes?: NotesInStep
 }
 
 /**
@@ -207,10 +237,11 @@ export type SessionWrite = SessionRecord | null
 /** What the app can do with the database. */
 export interface LogbookStorage {
   /**
-   * Saves a timer step in one transaction over the sessions, presets and
-   * timer stores (D-86, D-93): all of it is saved together or not at all, so
-   * a crash can't leave a session saved with the timer still running, or a
-   * preset changed with the timer record still naming the one before.
+   * Saves a timer step in one transaction over the sessions, presets, notes
+   * and timer stores (D-86, D-93, D-178): all of it is saved together or not
+   * at all, so a crash can't leave a session saved with the timer still
+   * running, a preset changed with the timer record still naming the one
+   * before, or a session saved without its note.
    * Sessions and presets are keyed by their UUID with `put`, so saving one
    * again leaves one record (D-16, D-85).
    */
@@ -342,8 +373,42 @@ export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked, n
 
   type WriteTransaction = IDBPTransaction<LogbookSchema, StoreNames<LogbookSchema>[], 'readwrite'>
 
-  /** Queues a timer step's writes in `transaction`. */
-  function writeStep(transaction: WriteTransaction, { timer, sessions, presets }: StepToSave, writes: Promise<unknown>[]): void {
+  /** What the notes in a step are decided from, read in its own transaction. */
+  async function readForNotes(transaction: WriteTransaction, { noteKeys, sessionIds, noteKeysForTimer }: NotesInStep): Promise<StoredNow> {
+    const timer = noteKeysForTimer === undefined ? undefined : await readReplaced(transaction)
+    const keys = new Set([...noteKeys, ...(noteKeysForTimer?.(timer) ?? [])])
+    const [notes, sessions] = await Promise.all([
+      Promise.all([...keys].map((key) => transaction.objectStore('notes').get(key))),
+      Promise.all(sessionIds.map((id) => transaction.objectStore('sessions').get(id))),
+    ])
+    return { notes: notes.filter((note) => note !== undefined), sessions: sessions.filter((session) => session !== undefined), timer }
+  }
+
+  /**
+   * The saved timer that this transaction writes over, or undefined if it
+   * can't be read here either: it is replaced all the same (D-176), so that
+   * failure doesn't undo the transaction.
+   */
+  function readReplaced(transaction: WriteTransaction): Promise<unknown> {
+    return new Promise((resolve) => {
+      const request = unwrap(transaction.objectStore('timer')).get(TIMER_KEY)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = (event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        resolve(undefined)
+      }
+    })
+  }
+
+  /** Queues a timer step's writes in `transaction`. The only waits are its own reads, so the transaction stays open. */
+  async function writeStep(transaction: WriteTransaction, step: StepToSave, writes: Promise<unknown>[]): Promise<void> {
+    const { timer, presets } = step
+    const decided = step.notes === undefined ? null : step.notes.decide(await readForNotes(transaction, step.notes))
+    const sessions = decided?.sessions ?? step.sessions
+    for (const note of decided?.notes ?? []) {
+      writes.push(transaction.objectStore('notes').put(note))
+    }
     for (const session of sessions) {
       writes.push(transaction.objectStore('sessions').put(session))
     }
@@ -394,17 +459,16 @@ export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked, n
   return {
     saveStep: (step) => {
       const { tag } = step
+      const stores: StoreNames<LogbookSchema>[] = ['sessions', 'presets', 'timer', ...(step.notes === undefined ? [] : ['notes' as const])]
       return tag === undefined
-        ? inOneTransaction(['sessions', 'presets', 'timer'], (transaction, writes) => {
-            writeStep(transaction, step, writes)
-          })
-        : inOneTransaction(['tags', 'sessions', 'presets', 'timer'], async (transaction, writes) => {
+        ? inOneTransaction(stores, (transaction, writes) => writeStep(transaction, step, writes))
+        : inOneTransaction(['tags', ...stores], async (transaction, writes) => {
             const tags = transaction.objectStore('tags')
-            // No other wait between the read and the writes, so the transaction stays open.
+            // No wait but for reads in this transaction, so it stays open.
             if ((await tags.getKey(tag.id)) === undefined) {
               writes.push(tags.put(tag))
             }
-            writeStep(transaction, step, writes)
+            await writeStep(transaction, step, writes)
           })
     },
     saveSessions: (sessions) =>
@@ -414,15 +478,15 @@ export async function openLogbook({ version = DB_VERSION, onClosed, onBlocked, n
         }
       }),
     changeTags: (decide) =>
-      inOneTransaction(['tags', 'sessions', 'presets', 'timer'], async (transaction, writes) => {
+      inOneTransaction(['tags', 'sessions', 'presets', 'notes', 'timer'], async (transaction, writes) => {
         const stored = await transaction.objectStore('tags').getAll()
-        // No other wait between the read and the writes, so the transaction stays open.
+        // No wait but for reads in this transaction, so it stays open.
         const { tag, step } = decide(stored)
         if (tag !== null) {
           writes.push(transaction.objectStore('tags').put(tag))
         }
         if (step !== null) {
-          writeStep(transaction, step, writes)
+          await writeStep(transaction, step, writes)
         }
       }),
     readTimer: () => db.get('timer', TIMER_KEY),

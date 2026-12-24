@@ -42,7 +42,7 @@ export const SETTING_ROWS: { readonly [Name in SettingName]: { readonly label: s
   keyboardShortcuts: {
     label: 'Keyboard shortcuts',
     description:
-      'Space starts or pauses, E opens presets, S stops or skips the break, T picks a tag. Turn them off if you use speech control, which can press them by accident.',
+      'Space starts or pauses, E opens presets, N opens notes, S stops or skips the break, T picks a tag. Turn them off if you use speech control, which can press them by accident.',
   },
 }
 

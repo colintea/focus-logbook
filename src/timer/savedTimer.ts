@@ -13,20 +13,24 @@
  * - restoreTimer: a checked record, replayed through the timer logic at the
  *   current time, so a run that ended while the app was closed ends at the
  *   moment it really ended (D-64), and what comes next follows D-61, D-62 and
- *   D-65. The presets and the tags come from their own stores (D-93, D-104).
+ *   D-65. The presets, the tags and the living notes come from their own
+ *   stores (D-93, D-104, D-178).
  * - endSavedTimer: a checked record ended at an earlier moment, for a tab that
  *   couldn't read it and started a session of its own (D-172).
  * - sameOnReload: whether two states restore the same timer, which is what
  *   counts as saved at Use here (D-172).
  */
 
+import { copyForSession, withHandedOnCard, withNotesAround } from './cardNote.ts'
 import { type Instant, type OpenCountdown, settle, stopCountdown, type Stretch } from './countdown.ts'
 import type { Cycle } from './cycle.ts'
 import { POMODORO_ID } from './defaults.ts'
 import { isTimeZone, localDateIn } from './localTime.ts'
+import type { LivingNote } from './notes.ts'
 import type { Preset } from './presets.ts'
 import { endFocusSession, type SessionRecord } from './session.ts'
 import type { Tag } from './tags.ts'
+import { type EarlierTasks, finishedTask } from './taskName.ts'
 import {
   advanceTimer,
   dropMissingTag,
@@ -41,6 +45,7 @@ import {
 import {
   type BreakMode,
   isLocalDate,
+  isNote,
   isTaskName,
   isUuid,
   LIMITS,
@@ -57,20 +62,29 @@ import {
  * Version 2 (slice 8a) names the selected preset (D-93). Version 3 (slice 9a,
  * database version 4) keeps the chosen tag with the timer as a whole, not
  * with the focus run, so it survives breaks (D-104). Version 4 (slice R1,
- * database version 6) adds the task name (D-147).
+ * database version 6) adds the task name (D-147). Version 5 (slice R6a,
+ * database version 7) adds whose note is on the card, a name that waits to be
+ * looked up, and the session a break follows (D-178).
  */
-export const SAVED_TIMER_VERSION = 4
+export const SAVED_TIMER_VERSION = 5
 
 /**
- * Version 3 (slice 9a): a timer with no task name. Still read, whether stored
- * or handed over by an older tab (D-89), and saved as version 4 at the next
- * step (D-147).
+ * Version 4 (slice R1): a timer with a task name, from before there was a note
+ * on the card. Still read, whether stored or handed over by an older tab
+ * (D-89): the note is that name's, no name waits, and it isn't known which
+ * session a break follows (D-178). Saved as version 5 at the next step.
+ */
+const NOTELESS_VERSION = 4
+
+/**
+ * Version 3 (slice 9a): a timer with no task name. Still read, as version 4
+ * is, and saved as version 5 at the next step (D-147).
  */
 const NAMELESS_VERSION = 3
 
 /**
  * Version 2 (slice 8a): the tag, if any, is the focus run's; a break has
- * none. Still read, as version 3 is, and saved as version 4 at the next step
+ * none. Still read, as version 3 is, and saved as version 5 at the next step
  * (D-104).
  */
 const RUN_TAG_VERSION = 2
@@ -78,11 +92,14 @@ const RUN_TAG_VERSION = 2
 /**
  * Version 1 (slice 7b), from when Pomodoro was the only preset: still read,
  * as Pomodoro, whether stored or handed over by a 7b tab (D-89), with its tag
- * as in version 2, and saved as version 4 at the next step (D-93, D-104).
+ * as in version 2, and saved as version 5 at the next step (D-93, D-104).
  */
 const PRESETLESS_VERSION = 1
 
-const KNOWN_VERSIONS: readonly unknown[] = [SAVED_TIMER_VERSION, NAMELESS_VERSION, RUN_TAG_VERSION, PRESETLESS_VERSION]
+const KNOWN_VERSIONS: readonly unknown[] = [SAVED_TIMER_VERSION, NOTELESS_VERSION, NAMELESS_VERSION, RUN_TAG_VERSION, PRESETLESS_VERSION]
+
+/** The versions with a task name. */
+const NAMED_VERSIONS: readonly unknown[] = [SAVED_TIMER_VERSION, NOTELESS_VERSION]
 
 /** The versions that keep the chosen tag on the focus run. */
 const RUN_TAG_VERSIONS: readonly unknown[] = [RUN_TAG_VERSION, PRESETLESS_VERSION]
@@ -124,13 +141,30 @@ export type SavedRun =
       readonly countdown: SavedCountdown
       readonly timeZone: string | null
     }
-  | { readonly mode: BreakMode; readonly countdown: SavedCountdown }
+  | {
+      readonly mode: BreakMode
+      readonly countdown: SavedCountdown
+      /** The session it follows, so what is written in the break goes to it, or null if that isn't known (D-178). */
+      readonly follows: string | null
+    }
+
+/** A name that waits to be looked up, as saved: the one on the card (D-178). */
+export interface SavedWaiting {
+  /** What is in the note on the card. */
+  readonly text: string
+  /** The stored notes couldn't be read when it came onto the card. */
+  readonly notesUnread: boolean
+  /** A tag was picked since the name was entered. */
+  readonly tagPicked: boolean
+}
 
 /**
  * The record as stored: a format version, the timer logic's state and when it
  * was saved (spec 10.1, D-87). The presets and the tags themselves have their
  * own stores; the record names the selected preset (D-93), the chosen tag
- * (D-104) and the task on the card (D-147).
+ * (D-104), the task on the card (D-147) and the task whose note is on it
+ * (D-178). The text of a note is only in its own record, except while a name
+ * waits.
  */
 export interface SavedTimer {
   readonly version: typeof SAVED_TIMER_VERSION
@@ -145,6 +179,10 @@ export interface SavedTimer {
     readonly tagId: string | null
     /** The task name on the card, or '' for none (D-147). */
     readonly taskName: string
+    /** The task whose note is on the card, or '' for none. Another name than taskName, with none waiting, was never finished (D-178). */
+    readonly noteName: string
+    /** The name on the card waits to be looked up, or null (D-178). */
+    readonly waiting: SavedWaiting | null
     readonly timer: SavedRun
     readonly cycle: Cycle
   }
@@ -152,10 +190,10 @@ export interface SavedTimer {
 
 /**
  * What a record holds of the timer state: all of it but the presets, which are
- * read from their own store, and what is only ever in memory (D-177). The tags
- * aren't part of the state.
+ * read from their own store, as the living notes are (D-178), and what is only
+ * ever in memory (D-177). The tags aren't part of the state.
  */
-export type SavedState = Omit<TimerState, 'presets' | 'justOnce' | 'untouched'>
+export type SavedState = Omit<TimerState, 'presets' | 'justOnce' | 'untouched' | 'notes' | 'notesUnread' | 'followsName'>
 
 /** A record that passed every check, with its times as instants again. */
 export interface CheckedSavedTimer {
@@ -182,8 +220,12 @@ export type SavedTimerCheck =
   | 'preset_id'
   /** The chosen tag isn't a UUID or null (any version, D-104). */
   | 'tag_id'
-  /** The task name is over 120 characters, or has spaces at its ends (version 4, D-147). */
+  /** The task name, or the name whose note is on the card, is over 120 characters or has spaces at its ends (version 4 and later, D-147, D-178). */
   | 'task_name'
+  /** What is in the note while a name waits is over 100,000 characters (version 5, D-178). */
+  | 'note'
+  /** The session a break follows isn't a UUID or null (version 5, D-178). */
+  | 'session_id'
   /** A time is later than now, beyond the clock allowance. */
   | 'future'
   /** Running stretches overlap each other, or one ends before it starts. */
@@ -233,9 +275,9 @@ function saveCountdown(countdown: OpenCountdown): SavedCountdown {
  * so IndexedDB stores it as it is.
  */
 export function toSavedTimer(state: SavedState, savedAt: Instant): SavedTimer {
-  const { presetId, preset, tagId, taskName, timer, cycle } = state
+  const { presetId, preset, tagId, taskName, noteName, waiting, follows, timer, cycle } = state
   const countdown = saveCountdown(timer.countdown)
-  const run: SavedRun = timer.mode === 'focus' ? { mode: 'focus', countdown, timeZone: timer.timeZone } : { mode: timer.mode, countdown }
+  const run: SavedRun = timer.mode === 'focus' ? { mode: 'focus', countdown, timeZone: timer.timeZone } : { mode: timer.mode, countdown, follows }
   return {
     version: SAVED_TIMER_VERSION,
     savedAt: iso(Math.floor(savedAt / 1000) * 1000),
@@ -249,6 +291,8 @@ export function toSavedTimer(state: SavedState, savedAt: Instant): SavedTimer {
       },
       tagId,
       taskName,
+      noteName,
+      waiting: waiting === null ? null : { text: waiting.text, notesUnread: waiting.notesUnread, tagPicked: waiting.tagPicked },
       timer: run,
       cycle: { localDate: cycle.localDate, count: cycle.count },
     },
@@ -296,6 +340,13 @@ function number(value: unknown): number {
 
 function text(value: unknown): string {
   if (typeof value !== 'string') {
+    fail('fields')
+  }
+  return value
+}
+
+function trueOrFalse(value: unknown): boolean {
+  if (typeof value !== 'boolean') {
     fail('fields')
   }
   return value
@@ -390,18 +441,32 @@ function readCountdown(value: unknown, mode: TimerMode): OpenCountdown {
   return { status, plannedMinutes, startedAt, stretches, pausedAt: instant(field(fields, 'pausedAt')) }
 }
 
+/** A name that waits, as saved. */
+function readWaiting(value: unknown): SavedWaiting | null {
+  if (value === null) {
+    return null
+  }
+  const fields = object(value)
+  return { text: text(field(fields, 'text')), notesUnread: trueOrFalse(field(fields, 'notesUnread')), tagPicked: trueOrFalse(field(fields, 'tagPicked')) }
+}
+
 /**
- * The current run, and the tag a version 1 or 2 record kept on it: the focus
+ * The current run, with the session it follows if it is a break (from version
+ * 5 on, D-178), and the tag a version 1 or 2 record kept on it: the focus
  * run's, or null for a break (D-104). From version 3 on, a run has no tag of
  * its own; a tag field in one is ignored, like any field the format doesn't
  * have.
  */
-function readTimer(value: unknown, runHasTag: boolean): { readonly timer: Timer; readonly runTagId: string | null } {
+function readTimer(
+  value: unknown,
+  runHasTag: boolean,
+  breakFollows: boolean,
+): { readonly timer: Timer; readonly follows: string | null; readonly runTagId: string | null } {
   const fields = object(value)
   const mode = oneOf(field(fields, 'mode'), ['focus', 'short_break', 'long_break'])
   const countdown = readCountdown(field(fields, 'countdown'), mode)
   if (mode !== 'focus') {
-    return { timer: { mode, countdown }, runTagId: null }
+    return { timer: { mode, countdown }, follows: breakFollows ? stringOrNull(field(fields, 'follows')) : null, runTagId: null }
   }
   const runTagId = runHasTag ? stringOrNull(field(fields, 'tagId')) : null
   const timeZone = stringOrNull(field(fields, 'timeZone'))
@@ -409,7 +474,7 @@ function readTimer(value: unknown, runHasTag: boolean): { readonly timer: Timer;
   if (countdown.status !== 'idle' && (timeZone === null || !isTimeZone(timeZone))) {
     fail('time_zone')
   }
-  return { timer: { mode, countdown, timeZone }, runTagId }
+  return { timer: { mode, countdown, timeZone }, follows: null, runTagId }
 }
 
 /** The times a started countdown holds, in the order they happened: start, the stretches, and its latest pause or resume. */
@@ -450,14 +515,16 @@ function checkTimes(countdown: OpenCountdown, savedAt: Instant, now: Instant): v
  * anything uses it (D-87, D-89): a known version, every field present with
  * the right type, times that parse, lengths within spec 3.3, a known time
  * zone for a session that has started, a selected preset ID in UUID format,
- * a chosen tag that is a UUID or null, a task name of at most 120 characters
- * with no spaces at its ends, nothing later than now beyond the clock
+ * a chosen tag that is a UUID or null, task names of at most 120 characters
+ * with no spaces at their ends, a waiting note that can be stored, a break that
+ * follows a UUID or null, nothing later than now beyond the clock
  * allowance, stretches in order, inside the session and not overlapping, and
  * focused time no more than the planned length. A version 1 record names no
  * preset, so it is read as Pomodoro (D-93); a version 1 or 2 record's tag is
  * its focus run's, or none during a break (D-104); a version 1 to 3 record is
- * a timer with no task name (D-147). Returns the state it holds, built from
- * the checked fields only, or the first check that failed.
+ * a timer with no task name (D-147); in one before version 5, the note is the
+ * name's on the card, and none waits (D-178). Returns the state it holds,
+ * built from the checked fields only, or the first check that failed.
  */
 export function checkSavedTimer(input: unknown, now: Instant): SavedTimerCheckResult {
   try {
@@ -471,21 +538,32 @@ export function checkSavedTimer(input: unknown, now: Instant): SavedTimerCheckRe
     const presetId = version === PRESETLESS_VERSION ? POMODORO_ID : text(field(state, 'presetId'))
     const preset = readPreset(field(state, 'preset'))
     const runHasTag = RUN_TAG_VERSIONS.includes(version)
-    const { timer, runTagId } = readTimer(field(state, 'timer'), runHasTag)
+    const current = version === SAVED_TIMER_VERSION
+    const { timer, follows, runTagId } = readTimer(field(state, 'timer'), runHasTag, current)
     const cycle = readCycle(field(state, 'cycle'))
     const tagId = runHasTag ? runTagId : stringOrNull(field(state, 'tagId'))
-    const taskName = version === SAVED_TIMER_VERSION ? text(field(state, 'taskName')) : ''
+    const taskName = NAMED_VERSIONS.includes(version) ? text(field(state, 'taskName')) : ''
+    const noteName = current ? text(field(state, 'noteName')) : taskName
+    const waits = current ? readWaiting(field(state, 'waiting')) : null
     if (!isUuid(presetId)) {
       fail('preset_id')
     }
     if (tagId !== null && !isUuid(tagId)) {
       fail('tag_id')
     }
-    if (!isTaskName(taskName)) {
+    if (!isTaskName(taskName) || !isTaskName(noteName)) {
       fail('task_name')
     }
+    if (waits !== null && !isNote(waits.text)) {
+      fail('note')
+    }
+    if (follows !== null && !isUuid(follows)) {
+      fail('session_id')
+    }
     checkTimes(timer.countdown, savedAt, now)
-    return { ok: true, value: { savedAt, state: { presetId, preset, tagId, taskName, timer, cycle } } }
+    // What the note said when the name began to wait, and whether a session has what was written since, is worked out once the notes are here.
+    const waiting = waits === null ? null : { ...waits, name: taskName, from: null, copiedTo: null }
+    return { ok: true, value: { savedAt, state: { presetId, preset, tagId, taskName, noteName, waiting, follows, timer, cycle } } }
   } catch (error) {
     if (error instanceof CheckFailed) {
       return { ok: false, check: error.check }
@@ -541,7 +619,24 @@ export interface RestoredTimer {
   readonly ended: TimerEnd | null
   /** The state differs from the saved one (a run ended, or an offered break was dropped), so it is saved again. */
   readonly changed: boolean
+  /** The tag that came back with a name that was looked up now, if one did (D-178). */
+  readonly tag?: Tag
 }
+
+/** What a restored timer needs of the stored notes and sessions (D-178). */
+export interface StoredForNotes {
+  /** Every living note as stored, with what was done to it here or in the tab before. */
+  readonly notes: readonly LivingNote[]
+  /** They couldn't be read. */
+  readonly notesUnread: boolean
+  /** The same notes as the saved timer last had them, if more was added to them since: what a name that waits goes by (withNotesAround). */
+  readonly known?: readonly LivingNote[]
+  /** What a name is looked up in. */
+  readonly earlier: EarlierTasks
+}
+
+/** No living notes and no earlier tasks: a device with nothing stored. */
+export const NOTHING_STORED: StoredForNotes = { notes: [], notesUnread: false, earlier: { sessions: [], tags: [] } }
 
 /** A break on offer that hasn't started. */
 function isOfferedBreak(timer: Timer): boolean {
@@ -567,7 +662,7 @@ function withoutOneOffLength(timer: Timer, preset: PresetLengths): Timer {
  */
 function freshFocus(state: TimerState): TimerState {
   const countdown: OpenCountdown = { status: 'idle', plannedMinutes: state.preset.focusMinutes }
-  return { ...state, timer: { mode: 'focus', countdown, timeZone: null } }
+  return { ...state, follows: null, followsName: undefined, timer: { mode: 'focus', countdown, timeZone: null } }
 }
 
 /**
@@ -592,39 +687,64 @@ function freshFocus(state: TimerState): TimerState {
  *   since): then it is dropped (dropMissingTag), even from a run in progress.
  *   `tags` null means they couldn't be read, and the tag is kept. A session
  *   that ended while the app was closed keeps the tag it had.
+ * - A name that was being typed when the page went is finished by that, and
+ *   one that waited is looked up now if it can be: its task's tag and note come
+ *   onto the card (D-178). That comes before the replay, so a session that
+ *   ended while the app was closed has them too.
  */
 export function restoreTimer(
   saved: CheckedSavedTimer,
   presets: readonly Preset[],
   tags: readonly Tag[] | null,
   context: TimerContext,
+  stored: StoredForNotes = NOTHING_STORED,
 ): RestoredTimer {
-  const replayed = replay(saved, presets, context)
+  const replayed = replay(saved, presets, context, stored)
   const state = dropMissingTag(settleSelection(replayed.state), tags)
   return { ...replayed, state, changed: replayed.changed || state !== replayed.state }
 }
 
-function replay(saved: CheckedSavedTimer, presets: readonly Preset[], context: TimerContext): RestoredTimer {
-  const { presetId, preset, tagId, taskName, cycle } = saved.state
+function replay(saved: CheckedSavedTimer, presets: readonly Preset[], context: TimerContext, stored: StoredForNotes): RestoredTimer {
+  const { presetId, preset, tagId, taskName, noteName, waiting, follows, cycle } = saved.state
   const today = localDateIn(context.now, context.timeZone)
   const timer = withoutOneOffLength(saved.state.timer, preset)
   // The record doesn't say so of a session's length, but no preset can change while one is under way, so there the two can be compared (D-177).
   const justOnce = timer.countdown.status !== 'idle' && timer.countdown.plannedMinutes !== usualMinutes(preset, timer.mode) ? true : undefined
-  const state: TimerState = { presets, presetId, preset, tagId, taskName, timer, cycle, justOnce }
+  const notesUnread = stored.notesUnread ? true : undefined
+  const asSaved: TimerState = {
+    presets,
+    presetId,
+    preset,
+    tagId,
+    taskName,
+    noteName,
+    waiting,
+    follows,
+    followsName: follows === null ? undefined : stored.earlier.sessions?.find(({ id }) => id === follows)?.taskName,
+    notes: stored.notes,
+    notesUnread,
+    timer,
+    cycle,
+    justOnce,
+  }
+  const known = stored.known ?? stored.notes
+  const held = withNotesAround(withHandedOnCard(asSaved, known), known, stored.notes)
+  const { state, tag } = finishedTask(held, stored.earlier, context.now)
+  const cameBack = tag === null ? {} : { tag }
   if (isOfferedBreak(timer) && localDateIn(saved.savedAt, context.timeZone) !== today) {
-    return { state: freshFocus(state), ended: null, changed: true }
+    return { state: freshFocus(state), ended: null, changed: true, ...cameBack }
   }
   const step = advanceTimer(state, context)
   const { ended } = step
   if (ended === null) {
-    return { state: step.state, ended: null, changed: false }
+    return { state: step.state, ended: null, changed: state !== held, ...cameBack }
   }
   // Only a completed focus session that counted is followed by an offered break (D-61, D-65).
   const offeredOn = ended.type === 'focus_saved' ? localDateIn(Date.parse(ended.record.endedAt), context.timeZone) : today
   if (isOfferedBreak(step.state.timer) && offeredOn !== today) {
-    return { state: freshFocus(step.state), ended, changed: true }
+    return { state: freshFocus(step.state), ended, changed: true, ...cameBack }
   }
-  return { state: step.state, ended, changed: true }
+  return { state: step.state, ended, changed: true, ...cameBack }
 }
 
 /**
@@ -653,9 +773,15 @@ export function sameOnReload(a: SavedState, b: SavedState): boolean {
  * - A break, and a timer that hasn't started, just end.
  *
  * The session keeps the task name, the tag and the time zone it was saved
- * with. Nothing here alerts: the caller saves the session and no more.
+ * with, and gets its copy of the note as stored in `notes` (D-178), if they
+ * can be read. Nothing here alerts: the caller saves the session and no more.
  */
-export function endSavedTimer(saved: CheckedSavedTimer, at: Instant, newSessionId: () => string): SessionRecord | null {
+export function endSavedTimer(
+  saved: CheckedSavedTimer,
+  at: Instant,
+  newSessionId: () => string,
+  notes: readonly LivingNote[] | null = null,
+): SessionRecord | null {
   const { timer, taskName, tagId } = saved.state
   if (timer.mode !== 'focus' || timer.timeZone === null) {
     return null
@@ -665,6 +791,7 @@ export function endSavedTimer(saved: CheckedSavedTimer, at: Instant, newSessionI
     return null
   }
   const countdown = settled.status === 'ended' ? settled : stopCountdown(settled, at)
-  const ended = endFocusSession(countdown, { taskName, tagId, timeZone: timer.timeZone, newSessionId })
+  const note = notes === null ? null : copyForSession(withNotesAround({ ...saved.state, notes }, notes, notes))
+  const ended = endFocusSession(countdown, { taskName, tagId, note: note ?? '', timeZone: timer.timeZone, newSessionId })
   return ended.type === 'focus_saved' ? ended.record : null
 }

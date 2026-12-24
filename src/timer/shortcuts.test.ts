@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isUndoKey, type KeyPress, type KeyTarget, keyTargetOf, type ShortcutEvent, shortcutFor, type UndoKeyPress } from './shortcuts.ts'
+import { isUndoElsewhere, isUndoKey, type KeyPress, type KeyTarget, keyTargetOf, type ShortcutEvent, shortcutFor, type UndoKeyPress } from './shortcuts.ts'
 import type { ScreenEvent } from './timerScreen.ts'
 import type { TimerView } from './timer.ts'
 
@@ -407,6 +407,30 @@ describe('isUndoKey: Ctrl+Z and Cmd+Z', () => {
   it('are no shortcut of the Today page, in any state', () => {
     for (const state of STATE_NAMES) {
       expect(shortcut(state, press('z', { ctrlKey: true }))).toEqual({ event: null, preventDefault: false })
+    }
+  })
+})
+
+// Spec 3.8 and 14 (D-178), slice R6a's checks U1 to U3: Chrome keeps one undo history for the whole page. The shell
+// asks this for every beforeinput; that it does is checked in the browser.
+describe('isUndoElsewhere: the browser’s own undo stays in its field', () => {
+  const name = { tagName: 'INPUT' }
+  const note = { tagName: 'TEXTAREA' }
+
+  it.each(['historyUndo', 'historyRedo'])('%s is stopped when it would change another field, or one while you are in none', (inputType) => {
+    expect(isUndoElsewhere({ inputType, target: name }, note)).toBe(true)
+    expect(isUndoElsewhere({ inputType, target: note }, name)).toBe(true)
+    expect(isUndoElsewhere({ inputType, target: name }, { tagName: 'BUTTON' })).toBe(true)
+    expect(isUndoElsewhere({ inputType, target: name }, null)).toBe(true)
+  })
+
+  it.each(['historyUndo', 'historyRedo'])('%s runs in the field you are in', (inputType) => {
+    expect(isUndoElsewhere({ inputType, target: note }, note)).toBe(false)
+  })
+
+  it('nothing else is stopped', () => {
+    for (const inputType of ['insertText', 'insertFromPaste', 'insertLineBreak', 'deleteContentBackward', '']) {
+      expect(isUndoElsewhere({ inputType, target: name }, note)).toBe(false)
     }
   })
 })
