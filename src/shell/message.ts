@@ -102,6 +102,11 @@ export function messageText({ kind, name, shown }: Pick<Message, 'kind' | 'name'
   return shown && kind !== null ? MESSAGE_TEXTS[kind](name) : ''
 }
 
+/** It names a task, which can have 120 letters, so it stops after two lines (D-179). Every other message shows whole. */
+export function namesTask({ kind }: Pick<Message, 'kind'>): boolean {
+  return kind === 'session_deleted'
+}
+
 /** There is something for its Undo and Ctrl+Z to bring back, whether it still shows or not. */
 export function offersUndo({ kind }: Pick<Message, 'kind'>): boolean {
   return kind !== null && !WITHOUT_UNDO.has(kind)

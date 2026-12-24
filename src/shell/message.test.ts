@@ -6,7 +6,7 @@ import { POMODORO_AND_DEEP_WORK } from '../testing/presets.ts'
 import { heard } from '../testing/statusRegion.ts'
 import { AZ_104, WRITING } from '../testing/tags.ts'
 import { createTimerStore } from '../timer/timerStore.ts'
-import { type Holder, type Message, MESSAGE_MS, type MessageEvent, messageFromRows, messageFromTags, messageFromTimer, messageStep, messageText, NO_MESSAGE, offersUndo, timeLeft, undoesDelete, undoMessage, UNDO_WORD } from './message.ts'
+import { type Holder, type Message, MESSAGE_MS, type MessageEvent, type MessageKind, messageFromRows, messageFromTags, messageFromTimer, messageStep, messageText, namesTask, NO_MESSAGE, offersUndo, timeLeft, undoesDelete, undoMessage, UNDO_WORD } from './message.ts'
 import { MessageBar } from './MessageBar.tsx'
 
 // The message at the bottom and its Undo (spec 3.8, handoff 4.11; D-149,
@@ -405,6 +405,26 @@ describe('where it sits', () => {
     const css = readFileSync(new URL('MessageBar.css', import.meta.url), 'utf8')
     expect(css).toMatch(/@media \(width >= 796px\) \{\s*\.message \{\s*left: calc\(50% \+ 118px\);/)
     expect(css).toMatch(/bottom: 24px;/)
+  })
+
+  it('is as wide as its words only in a narrow window, and never less than 16 px from an edge (D-179)', () => {
+    const css = readFileSync(new URL('MessageBar.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/max-width: calc\(100% - 32px\);/)
+    expect(css.split('max-content')).toHaveLength(2)
+    expect(css).toMatch(/@media \(width < 796px\) \{\s*\.message \{\s*width: max-content;\s*\}\s*\}/)
+  })
+
+  it('stops after two lines only with a task’s name in it; every other message shows whole (D-179)', () => {
+    const css = readFileSync(new URL('MessageBar.css', import.meta.url), 'utf8')
+    expect(css.split('-webkit-line-clamp')).toHaveLength(2)
+    expect(css).toMatch(/\.message-text-task \{[^}]*-webkit-line-clamp: 2;[^}]*overflow: hidden;/)
+    expect(css.match(/\.message-text \{[^}]*\}/)?.[0]).not.toContain('overflow: hidden')
+    const kinds: Readonly<Record<MessageKind, boolean>> = { session_deleted: true, stopped_early: false, preset_deleted: false, name_taken: false, undo_failed: false, save_failed: false }
+    for (const [kind, isCut] of Object.entries(kinds) as [MessageKind, boolean][]) {
+      const message = after({ type: 'say', kind, name: 'W'.repeat(24), at: 0 })
+      expect(namesTask(message), kind).toBe(isCut)
+      expect(renderToStaticMarkup(createElement(MessageBar, { message, onEvent: () => undefined, onUndo: () => undefined })).includes('message-text-task'), kind).toBe(isCut)
+    }
   })
 
   it('its status line is always in the page, just before the message and its Undo, and fixed, so it makes no page taller', () => {

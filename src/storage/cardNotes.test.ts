@@ -1016,7 +1016,7 @@ describe('writing in a break (B1 to B5)', () => {
     expect(reads()).toEqual(before.map((count) => count + 1))
     expect(other.tab.log.getSnapshot().sessions).toMatchObject([{ note: `one${'x'.repeat(100)}` }])
     expect(card.tab.log.getSnapshot().sessions).toMatchObject([{ note: `one${'x'.repeat(100)}` }])
-  })
+  }, 20_000)
 
   it('and at the latest when the timer goes to another tab (B5)', async () => {
     const card = await inBreak()

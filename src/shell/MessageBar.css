@@ -29,19 +29,19 @@
   }
 }
 
-/*
- * A preset's or a tag's name can be 24 wide letters without a space: it wraps
- * inside the message (D-109). A task's can be 120: it stops after two lines,
- * and Undo stays beside it (D-179). Screen readers hear all of it.
- */
+/* A preset's or a tag's name can be 24 wide letters without a space: it wraps inside the message, which shows whole (D-109). */
 .message-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A task's name can be 120 letters: it stops after two lines, and Undo stays beside it (D-179). Screen readers hear all of it. */
+.message-text-task {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
-  min-width: 0;
   overflow: hidden;
-  overflow-wrap: anywhere;
 }
 
 .message-undo {
@@ -82,5 +82,16 @@
 @media (width >= 796px) {
   .message {
     left: calc(50% + 118px);
+  }
+}
+
+/*
+ * In a narrow window: as wide as its words, up to 16 px from both edges
+ * (D-179). Otherwise "left" would keep it to half the window. Not beside the
+ * sidebar, where a long name would push it out of the window.
+ */
+@media (width < 796px) {
+  .message {
+    width: max-content;
   }
 }

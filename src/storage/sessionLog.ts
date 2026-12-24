@@ -690,7 +690,6 @@ function todayFrom(sessions: readonly SessionRecord[], today: string): TimerNumb
   return { ...timerNumbers(sessions, today), tagSecondsToday: tagSecondsOn(sessions, today) }
 }
 
-/** No other tabs: no locks, so this tab runs the timer uncoordinated and never sends its database version. */
 /** Two versions of a session that differ in nothing a change can touch (D-148). */
 function sameSession(a: SessionRecord, b: SessionRecord): boolean {
   return a.id === b.id && a.taskName === b.taskName && a.tagId === b.tagId && a.note === b.note && a.deleted === b.deleted && a.changedAt === b.changedAt
@@ -716,6 +715,7 @@ function neededAround(before: SessionRecord, after: SessionRecord, emptied: Livi
   return { noteKeys: [...new Set(names.map(nameKey))], sessions, timer }
 }
 
+/** No other tabs: no locks, so this tab runs the timer uncoordinated and never sends its database version. */
 const NO_TABS: TabDevice = { locks: undefined, openChannel: () => undefined, databaseVersion: 0 }
 
 /** The open failed because the stored database is newer than this code can open: a newer version runs elsewhere (D-95). */

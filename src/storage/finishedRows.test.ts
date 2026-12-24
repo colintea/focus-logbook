@@ -375,6 +375,23 @@ describe('a delete, and Undo (L5, L6, L7, M2, C7)', () => {
     expect(await noteWhenEntered(pair, 'Write')).toBe('Slides')
   })
 
+  it.each(WHERE)('%s: right after typing in its note, Undo brings back the last letters too', async (_where, open) => {
+    const { newest, sessions, notes } = tasks('one')
+    await seed({ sessions, notes })
+    const pair = await open()
+    pair.rows.writeInRow(newest.id, ' and more')
+    // At once: only the first letter is on its way.
+    await pair.rows.rows.remove(newest.id)
+    await tabs.settle()
+    expect(await storedSession(newest.id)).toMatchObject({ deleted: true, note: 'Slides and more' })
+    expect(await storedNotes()).toEqual({ read: 'Pages' })
+    await pair.rows.rows.undoDelete()
+    await tabs.settle()
+    expect(await storedSession(newest.id)).toMatchObject({ deleted: false, note: 'Slides and more' })
+    expect(await storedNotes()).toEqual({ write: 'Slides and more', read: 'Pages' })
+    expect(pair.rows.rows.noteOf(newest.id)).toBe('Slides and more')
+  })
+
   it.each(WHERE)('%s: a note written for that task since stays when the session comes back (L6)', async (_where, open) => {
     const { newest, sessions, notes } = tasks('one')
     await seed({ sessions, notes })
