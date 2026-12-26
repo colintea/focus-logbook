@@ -1,8 +1,9 @@
 /**
  * The Finished list on the Today page (spec 6.2; handoff 4.5; D-175): today's
- * sessions as rows of words, and which of them have just joined. Pure
- * functions: the sessions, today's date, the tags and the locale are passed
- * in, so every rule is tested here and the page only renders the rows (D-69).
+ * sessions as rows of words, and which of them have just joined. History's
+ * list by day (sessionDays.ts) has the same rows. Pure functions: the
+ * sessions, today's date, the tags and the locale are passed in, so every rule
+ * is tested here and the page only renders the rows (D-69).
  *
  * The sessions are the ones Today's total is worked out from, by the same
  * stored local date (D-135), so the list and the total always tell the same
@@ -88,16 +89,23 @@ export interface FinishedList {
 const NONE: ReadonlySet<string> = new Set()
 const AN_HOUR = 60 * 60
 
+/** A session of an hour or more: its length needs a wider column (D-175). */
+export const isLong = (session: SessionRecord): boolean => session.focusedSeconds >= AN_HOUR
+
+/** The order of the rows: by the real moment a session started, whatever its time zone. */
+export const newestFirst = (a: SessionRecord, b: SessionRecord): number => Date.parse(b.startedAt) - Date.parse(a.startedAt)
+
 /**
  * A finished session's tag as its row says it, or null for none: its name now,
  * and nothing once it is deleted. While the tags can't be read, the name last
  * read, or "Tag" if it never was (D-106), as on the card.
  */
-function rowTag(tagId: string | null, { tags, lastReadTags }: Pick<FinishedFrom, 'tags' | 'lastReadTags'>): string | null {
+export function rowTag(tagId: string | null, { tags, lastReadTags }: Pick<FinishedFrom, 'tags' | 'lastReadTags'>): string | null {
   return tags === null ? chosenTagName(tagId, tags, lastReadTags) : (tagInUse(tags, tagId)?.name ?? null)
 }
 
-function finishedRow(session: SessionRecord, from: FinishedFrom): FinishedRow {
+/** What a session's row says, on Today and in History. */
+export function finishedRow(session: SessionRecord, from: Pick<FinishedFrom, 'tags' | 'lastReadTags' | 'locale'>): FinishedRow {
   const { id, note } = session
   const name = shownName(session.taskName)
   const tag = rowTag(session.tagId, from)
@@ -146,12 +154,12 @@ export function finishedList(last: FinishedList | null, from: FinishedFrom | nul
   if (held !== null && !all.some(({ id }) => id === held.id)) {
     all.push(held)
   }
-  const todays = all.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
+  const todays = all.sort(newestFirst)
   const rows = todays.map((session) => finishedRow(session, from))
   return {
     from,
     rows,
-    hasHours: todays.some((session) => session.focusedSeconds >= AN_HOUR),
+    hasHours: todays.some(isLong),
     joined: justJoined(last, from.today, todays),
   }
 }

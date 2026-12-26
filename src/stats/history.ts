@@ -9,7 +9,8 @@
  *
  * The numbers come in two steps: historyNumbers changes only with the
  * sessions and the date, historyHalf also with the half year shown, so a
- * press on an arrow adds nothing up again.
+ * press on an arrow adds nothing up again. The list of sessions under them is
+ * in sessionDays.ts; where it starts comes from here.
  */
 
 import type { SessionRecord } from '../timer/session.ts'
@@ -233,8 +234,27 @@ export interface HistoryStep {
   readonly spoken: string
 }
 
-/** What the arrows move: the grid and the year's line. */
+/** Where the page is: which half year, and in which list of sessions under it. */
+export interface HistoryPlace {
+  /** The visit it belongs to: the key of the page's address, which a press on History in the sidebar changes too. */
+  readonly visit: string
+  /** The steps back from the latest half year. */
+  readonly back: number
+  /** The presses on an arrow in this visit. With each the list starts over, and fades in (D-183). */
+  readonly presses: number
+}
+
+/** Each visit starts at the latest half year, a press on History while it shows too (D-182, D-183). */
+export function historyPlace(last: HistoryPlace | null, visit: string): HistoryPlace {
+  return last?.visit === visit ? last : { visit, back: 0, presses: 0 }
+}
+
+/** What the arrows move: the grid, the year's line and where the list of sessions starts. */
 export interface HistoryHalf extends HeatDays {
+  /** The half year shown, in steps back from the latest: fewer than asked for when no session is that old any more. */
+  readonly back: number
+  /** The last date the list of sessions can start with, or null for the newest day there is, one dated after today included (D-181, D-183). */
+  readonly newest: string | null
   /** "July to December 2026", which names the grid too. */
   readonly heading: string
   /** "Jul" over the week with July 1, also while that day is still ahead; no entry for the other weeks. */
@@ -265,6 +285,8 @@ export function historyHalf(numbers: HistoryNumbers, today: string, back: number
     return { name, tooltip: isEnd ? reason : heading, goesTo: isEnd ? null : { back: to, spoken: heading } }
   }
   return {
+    back: shown,
+    newest: shown === 0 ? null : lastDayOf(today, shown),
     heading: headingOf(today, shown),
     months: months.filter((month) => month !== null),
     rows,
