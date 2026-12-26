@@ -950,6 +950,7 @@ The first part of the [decisions log](decisions-log.md), from 2026-12-07 to 2026
 - **Extended by D-135 (slice 14a):** the warning for records that fail their checks is one per page load, with how many and which checks, and a new one only when that changes.
 - **Refined in the PR #20 review (2026-12-19):** a future-dated day counts as today for the current streak only up to 2 days ahead. As first built, any future date did, so one session saved with a clock set weeks ahead filled "today" every day until its date and the streak couldn't break. The longest streak is never shorter than the current one (Claude Code's call, accepted: otherwise "Current 3, Longest 2" could show). Alternatives for future dates: any future date (as first built); never (flying west after a late session shows the streak at risk for a day).
 - **Changed by D-153 (redesign):** same math. This month, All time and the completion rate are no longer shown.
+- **Extended by D-181 (redesign):** how a session dated after today shows in History, and what it counts in.
 
 ### D-128 The Stats page stays current, hides what it can't read, and never scrolls sideways
 - **What:**

@@ -106,6 +106,7 @@ The reasons, the alternatives and what each one replaces are in `decisions-log-a
 | D-168 | Export waits for phase 3, and there's no Import | Settled |
 | D-169 | Small rules: focus after a delete, tucked tags, short sessions without a name, plain text | Settled |
 | D-170 | What the tab with the timer shows when it goes out of date, and what the tag list shows while tags can't be read | Settled |
+| D-181 | How a session dated after today shows in History | Settled |
 | D-171 | Two small rules: a read that fails later, and when a tag tucks away | Settled |
 | D-172 | What a tab hands over, two buttons that hide, and two notes for one task | Settled |
 
@@ -217,6 +218,7 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 | `bare`, `bare-notes` | Distraction-free, and with notes open |
 | `history`, `history-note` | History, and with one note open |
 | `history-earlier` | History, half a year back |
+| `history-ahead` | A session dated after today, on top of the list |
 | `session-edit` | A finished session open, with its tag list open |
 | `first-visit`, `history-first` | Before the first session ever: Today and History |
 | `new-morning` | Nothing finished yet today |
@@ -317,6 +319,17 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 - With less than half a year of sessions there are no arrows. Opening History always starts at the latest.
 - **Under the grid:** "90h 50m in 226 sessions this year. 9 days is your longest streak." It counts the year the grid ends in, so further back it says "in 2025". The longest streak is always the longest ever.
 - Then every session, grouped as Today, Yesterday, then "Saturday, December 19", each with its total. Load about a month at a time as you scroll.
+
+**A session dated after today** happens for a few hours after you fly west, or when the device's clock was wrong. It goes by its own date everywhere, like any other session (D-10, D-127), and nothing is added to explain it.
+
+- **The list:** its day sits above Today, with its date as the heading, like "Tuesday, December 22", and its own total. It never says "Tomorrow", which would read like a plan. A tag's page does the same.
+- **A day in another year** has the year in its heading, like "Friday, January 1, 2027". This goes for past years too.
+- **A row** works as usual. Deleting it is how you get rid of one saved with a wrong clock.
+- **The grid:** a day after today is blank unless it has a session. Then it gets a normal square, tooltip and keyboard stop. The grid still ends with this week, so a session dated next week gets its square when that week starts. Until then it's only in the list.
+- **The bars** still end today, so they leave it out. The sentence counts it if its date is in this week, and the year's line if its date is in that year.
+- **The streak:** one dated 1 or 2 days ahead counts as today, so there's no reminder (D-127).
+- **Today** leaves it out: the Finished list, the total and the tags' times are only for today's date. When its date comes, it's under Today like the rest, and doesn't drop in.
+- When you look at an earlier half year, it isn't in the list.
 
 ### 4.7 Tags
 
@@ -557,7 +570,6 @@ The spec has these and the design doesn't. Don't make them up: each gets designe
 
 | What | Before |
 |---|---|
-| A session dated after today (you flew west) | R7 |
 | A tag's own streak when today doesn't count yet | R8 |
 | Settings while settings can't be read | R9 |
 | Change email: entering and confirming the new address | Phase 3 |
@@ -576,7 +588,7 @@ Each slice is one pull request into `main`, like the ones before it (D-45), and 
 | **R4 Tabs and trouble** | The card without a timer, the tab with the timer going out of date, tags that can't be read, and every line in 4.13 | 4.7, 4.13, 4.15 | `other-tab`, `other-tab-stuck`, `old-tab`, `updating`, `timer-tab-old`, `timer-tab-old-done`, `tags-fixed`, `tags-not-loading`, `not-loading`, `not-saving`, `not-saved-yet`, `not-restored`, `ended-by-itself` | The old tests for tabs, saving and restoring pass with the new words |
 | **R5 Presets** | The panel, renaming, limits, reordering, Undo, "Just this once" | 4.2, 4.3, 4.11 | `presets`, `presets-many`, `length-once`, `break-once` | The old buttons, dialog and time popover are gone |
 | **R6 Notes** | Notes under the card and under finished rows. Renaming and deleting a finished session | 4.4, 4.5 | `notes`, `notes-tucked`, `session-edit` | Every rule in 4.4 and 4.5 has a test |
-| **R7 History** | Replaces Stats: the sentence, bars, grid with arrows, the year's total and the list | 4.5, 4.6, 4.13 | `history`, `history-note`, `history-earlier`, `history-first` | The numbers match the old Stats page for the same sessions |
+| **R7 History** | Replaces Stats: the sentence, bars, grid with arrows, the year's total and the list | 4.5, 4.6, 4.13 | `history`, `history-note`, `history-earlier`, `history-ahead`, `history-first` | The numbers match the old Stats page for the same sessions |
 | **R8 Tags** | Tag pages, the picker on the card and in open rows, tucked tags. The Tags page goes | 4.5, 4.7, 4.11 | `tag`, `tag-new`, `tag-pick`, `tags-many`, `session-edit` | Add, rename, delete and undo all work without a Tags page |
 | **R9 Settings** | The new page and the Auto theme. No Import or Export (D-168) | 4.8 | `settings`, `settings-blocked`, `settings-no-notifications` | The theme button and Settings menu item are gone |
 | **R10 Distraction-free** | The bare timer and the way in and out | 4.9, 3.4 | `bare`, `bare-notes` | Works from every page, and with reduced motion |
