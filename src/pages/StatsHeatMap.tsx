@@ -3,23 +3,25 @@ import { canHover } from '../components/canHover.ts'
 import { ChevronIcon } from '../components/icons.tsx'
 import {
   HEAT_TOOLTIP_START,
-  type HeatArrow,
-  type HeatArrowView,
-  type HeatGridDay,
-  type HeatMapView,
   type HeatTooltipEvent,
-  type HeatYearPick,
   HOVER_SETTLE_MS,
-  heatMapArrow,
   heatMapCell,
-  heatMapFocusedDay,
-  heatMapGridDay,
   heatMapKey,
   heatTooltipDay,
   heatTooltipPlace,
   heatTooltipStep,
   heatTooltipWaiting,
   isHeatMapKey,
+} from '../stats/heatGrid.ts'
+import {
+  type HeatArrow,
+  type HeatArrowView,
+  type HeatGridDay,
+  type HeatMapView,
+  type HeatYearPick,
+  heatMapArrow,
+  heatMapFocusedDay,
+  heatMapGridDay,
 } from '../stats/heatMapView.ts'
 import { STATS_WORDS } from '../stats/statsPage.ts'
 import './StatsHeatMap.css'

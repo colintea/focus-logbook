@@ -19,6 +19,9 @@ export interface Streaks {
   readonly longest: number
 }
 
+/** A streak is mentioned at all, and worth a reminder, from this many days (D-159). */
+export const STREAK_SHOWN_FROM = 2
+
 /** Length of the run of consecutive day numbers in `days` that ends at `last`. */
 function runEndingAt(days: ReadonlySet<number>, last: number): number {
   let length = 0

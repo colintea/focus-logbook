@@ -7,6 +7,7 @@
  */
 
 import { daysText, STATS_WORDS } from '../stats/statsPage.ts'
+import { STREAK_SHOWN_FROM } from '../stats/streaks.ts'
 import { isOutOfDate, type SessionLogSnapshot, type TimerPagePhase } from '../storage/sessionLog.ts'
 import type { TimerView } from '../timer/timer.ts'
 import type { ShownPage } from './pages.ts'
@@ -24,9 +25,6 @@ export type CardLine =
   | { readonly kind: 'first_visit' }
   /** `days` is "3 days", which is semibold. */
   | { readonly kind: 'streak'; readonly days: string }
-
-/** The streak is worth a reminder, and a mention at all, from this many days (D-159). */
-const STREAK_FROM = 2
 
 export interface AroundCard {
   /** What is wrong, under the card (troubleLine.ts), or null. It wins over `line`: only one shows at a time. */
@@ -62,7 +60,7 @@ function cardLine({ sessions, streak }: Pick<AroundCardLog, 'sessions' | 'streak
     return { kind: 'first_visit' }
   }
   // At risk only while no session dated today is saved, or dated a day or two ahead (D-127): it changes when one is saved, not when one starts.
-  return streak?.state === 'at_risk' && streak.days >= STREAK_FROM ? { kind: 'streak', days: daysText(streak.days) } : null
+  return streak?.state === 'at_risk' && streak.days >= STREAK_SHOWN_FROM ? { kind: 'streak', days: daysText(streak.days) } : null
 }
 
 /**
