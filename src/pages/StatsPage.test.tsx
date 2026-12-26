@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ALL_TAGS, type TagFilter } from '../stats/filter.ts'
-import { filterPickerStep, filterPickerView } from '../stats/filterPicker.ts'
 import { STATS_WORDS, type StatsPageView, statsPageView } from '../stats/statsPage.ts'
 import { minutes, sessionOn } from '../testing/sessions.ts'
 import { AZ_104, WRITING } from '../testing/tags.ts'
@@ -10,9 +9,9 @@ import type { SessionRecord } from '../timer/session.ts'
 import type { Tag } from '../timer/tags.ts'
 import { heatMapView } from '../stats/heatMapView.ts'
 import { StatsHeatMap } from './StatsHeatMap.tsx'
-import { CHART_BAR_MAX_PX, FilterControl, StatsChart, StatsPageContent, StatsStreaks, StatsTotals } from './StatsPage.tsx'
+import { CHART_BAR_MAX_PX, StatsChart, StatsPageContent, StatsStreaks, StatsTotals } from './StatsPage.tsx'
 
-// The Stats page's parts as they render (D-128, D-130, D-131, D-134). These
+// The old Stats page's parts as they render (D-128, D-131, D-134). These
 // tests run in Node without a DOM (D-69): what the page shows and what a
 // screen reader gets from the markup. The page as a whole, its focus moves,
 // the chart's box as a Tab stop and the accessibility tree are checked in a
@@ -204,75 +203,18 @@ describe('the streak list (D-131, D-134 note)', () => {
   })
 })
 
-describe('the tag filter’s pill (D-108, D-130)', () => {
-  const pillOf = (html: string): string => /<button[^>]*class="tag-pill stats-filter-pill"[^>]*>.*?<\/button>/.exec(html)?.[0] ?? ''
-  function render(filter: TagFilter, open = false): string {
-    const view = shownView(WEEK, filter)
-    const picker = open ? filterPickerStep(null, { type: 'open' }, view.filter).picker : null
-    return renderToString(
-      <FilterControl
-        filter={view.filter}
-        picker={picker === null ? null : filterPickerView(picker, view.filter)}
-        pill={null}
-        panel={{ current: null }}
-        field={null}
-        onOpen={() => undefined}
-        onEvent={() => undefined}
-      />,
-    )
-  }
-
-  it('has an accessible name that contains its visible words, and says it opens a dialog', () => {
-    for (const [filter, words] of [
-      [ALL_TAGS, 'All tags'],
-      [{ kind: 'tag', tagId: AZ_104.id }, 'AZ-104 study'],
-      [{ kind: 'none' }, 'No tag'],
-    ] as const) {
-      const pill = pillOf(render(filter))
-      const name = /aria-label="([^"]*)"/.exec(pill)?.[1] ?? ''
-      expect(name).toBe(`Filter by tag: ${words}`)
-      expect(visible(pill)).toEqual([words])
-      expect(name).toContain(visible(pill)[0])
-      expect(pill).toContain('aria-haspopup="dialog"')
-      expect(pill).toContain('aria-expanded="false"')
-    }
-  })
-
-  it('is quiet for All tags and filled for a choice, with a chevron, and is no timer control', () => {
-    expect(pillOf(render(ALL_TAGS))).toContain('data-chosen="false"')
-    expect(pillOf(render({ kind: 'none' }))).toContain('data-chosen="true"')
-    expect(pillOf(render(ALL_TAGS))).toContain('class="tag-pill-chevron"')
-    expect(render(ALL_TAGS, true)).not.toContain('data-timer-control')
-  })
-
-  it('opens its own picker, named "Filter by tag", with its own ids and no Create row', () => {
-    const html = render({ kind: 'tag', tagId: AZ_104.id }, true)
-    expect(pillOf(html)).toContain('aria-expanded="true"')
-    expect(pillOf(html)).toContain('aria-controls="stats-filter-picker"')
-    expect(html).toContain('<div id="stats-filter-picker" class="tag-picker stats-filter-picker" popover="manual" role="dialog" aria-modal="true" aria-label="Filter by tag" tabindex="-1">')
-    expect(html).toContain('aria-label="Find a tag"')
-    expect(html).toContain('aria-controls="stats-filter-list"')
-    expect(html).toContain(`id="stats-filter-option-${AZ_104.id}"`)
-    expect(html).toContain('aria-label="AZ-104 study, current"')
-    expect(html).not.toContain('data-kind="create"')
-    expect(html).not.toContain('tag-picker-option-')
-  })
-})
-
 describe('the page in each state (D-128, D-134)', () => {
-  const FILTER = <span className="the-filter">filter</span>
   const HEAT_MAP = <span className="the-heat-map">heat map</span>
   function render(loading: boolean, view: StatsPageView, spoken = '', trouble: ReactNode = null): string {
     return renderToString(
-      <StatsPageContent loading={loading} view={view} trouble={trouble} hasTrouble={trouble !== null} filter={FILTER} heatMap={HEAT_MAP} spoken={spoken} />,
+      <StatsPageContent tagName="Writing" loading={loading} view={view} trouble={trouble} hasTrouble={trouble !== null} heatMap={HEAT_MAP} spoken={spoken} />,
     )
   }
   const unreadable = statsPageView({ sessions: null, today: TODAY, filter: ALL_TAGS, tags: TAGS, lastReadTags: TAGS })
 
   it('loading: only the title; the status region is there, empty', () => {
     const html = render(true, unreadable)
-    expect(visible(html)).toEqual(['History'])
-    expect(html).not.toContain('the-filter')
+    expect(visible(html)).toEqual(['Writing'])
     expect(html).not.toContain('the-heat-map')
     expect(html).not.toContain('page-notice')
     // The line about trouble is read out by the shell (R4: S3), so the page has only its own.
@@ -283,21 +225,19 @@ describe('the page in each state (D-128, D-134)', () => {
     expect(render(true, unreadable)).toBe(render(true, shownView()))
   })
 
-  it("can't read: only the title and the line, right under it; no filter, no numbers, no box (R4: H1)", () => {
+  it("can't read: only the title and the line, right under it; no numbers, no box (R4: H1)", () => {
     const html = render(false, unreadable, '', <p>the line</p>)
     expect(html).toContain('</header><p>the line</p></div>')
-    expect(visible(html)).toEqual(['History', 'the line'])
-    expect(readable(html)).toEqual(['History', 'the line'])
+    expect(visible(html)).toEqual(['Writing', 'the line'])
+    expect(readable(html)).toEqual(['Writing', 'the line'])
     expect(html).not.toContain('page-notice')
-    expect(html).not.toContain('the-filter')
     expect(html).not.toContain('stats-totals')
     expect(html).not.toContain('the-heat-map')
   })
 
-  it('empty: the line under the title, the filter, zeros and "—"', () => {
+  it('empty: the line under the title, zeros and "—"', () => {
     const html = render(false, shownView([]))
     expect(html).toContain('<p class="stats-empty">Your stats fill in as you finish focus sessions of 15 minutes or more.</p>')
-    expect(html).toContain('the-filter')
     expect(html).toContain('the-heat-map')
     expect(visible(html)).toEqual(expect.arrayContaining(['0m', '0 days', '—', '0']))
   })
@@ -310,15 +250,14 @@ describe('the page in each state (D-128, D-134)', () => {
     expect(render(false, shownView(), '', line)).toContain('</header><p>the line</p></div><section class="stats-totals"')
   })
 
-  it('ready: the filter, the totals, the chart and the streak list, and no empty line', () => {
-    const html = render(false, shownView(), 'Showing all tags')
-    expect(html).toContain('the-filter')
+  it('ready: the totals, the chart and the streak list, and no empty line', () => {
+    const html = render(false, shownView(), 'Showing 2025')
     expect(html).toContain('stats-totals')
     expect(html).toContain('stats-chart')
     expect(html).toContain('stats-streaks')
     expect(html.indexOf('stats-streaks')).toBeLessThan(html.indexOf('the-heat-map'))
     expect(html).not.toContain('stats-empty')
-    expect(html).toContain('<p class="visually-hidden" role="status">Showing all tags</p>')
+    expect(html).toContain('<p class="visually-hidden" role="status">Showing 2025</p>')
   })
 })
 

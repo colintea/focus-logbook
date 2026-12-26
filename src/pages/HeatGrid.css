@@ -1,0 +1,67 @@
+/*
+ * What History's grid and the old one on a tag's page share (HeatGrid.tsx):
+ * the days' shades, the focus ring and the tooltip. The size of the squares
+ * and the space between them are each grid's own (HistoryPage.css,
+ * StatsHeatMap.css). Colors come from tokens only.
+ */
+
+/* The five shades (D-124). A blank day takes its place and draws nothing. */
+.heat-day[data-level='0'] {
+  background-color: var(--color-heat-0);
+}
+
+.heat-day[data-level='1'] {
+  background-color: var(--color-heat-1);
+}
+
+.heat-day[data-level='2'] {
+  background-color: var(--color-heat-2);
+}
+
+.heat-day[data-level='3'] {
+  background-color: var(--color-heat-3);
+}
+
+.heat-day[data-level='4'] {
+  background-color: var(--color-heat-4);
+}
+
+/*
+ * The grid's day while the grid has keyboard focus: 1.5 px of the background,
+ * then 3 px of the accent. The ring reaches 4.5 px, over the days next to it,
+ * so it is drawn above the days after it (z-index works on a flex or grid
+ * item without position), which would otherwise cover its outer part (PR #23
+ * review).
+ */
+.heat-day:focus-visible {
+  z-index: 1;
+  outline: none;
+  box-shadow:
+    0 0 0 1.5px var(--color-bg),
+    0 0 0 4.5px var(--color-accent);
+}
+
+/* --- The tooltip (D-126, D-134 notes) ---------------------------------------- */
+
+/*
+ * The look of the app's .tooltip (global.css), in the top layer, placed by
+ * HeatGrid.tsx from the day's rectangle. Its own margin replaces the
+ * popover's 16 px rule (global.css): the placement keeps the 16 px itself.
+ * The pointer can rest on it (WCAG 1.4.13), so it takes pointer events.
+ */
+.heat-tooltip[popover] {
+  position: fixed;
+  inset: auto;
+  max-width: 15rem;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  overflow: visible;
+  border: none;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-text);
+  color: var(--color-bg);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-normal);
+  white-space: nowrap;
+}

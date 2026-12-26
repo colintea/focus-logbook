@@ -2,8 +2,8 @@
 
 /*
  * The start of a page: its 26 px icon and its title, always in the same place
- * (handoff 3.2). What sits at the right of the title, the History page's tag
- * filter, moves below it where there isn't room for both.
+ * (handoff 3.2). What sits at the right of the title goes below it where there
+ * isn't room for both; Today's total stays beside it (TimerPage.css).
  */
 .page-header {
   display: flex;
@@ -14,7 +14,7 @@
   margin-top: 17px;
 }
 
-/* One line of title makes 44 px. The space is the heading's own, so the title starts at the same height when the filter moves below it, or a long name takes two lines. */
+/* One line of title makes 44 px. The space is the heading's own, so the title starts at the same height when a long name takes two lines. */
 .page-heading {
   display: flex;
   align-items: center;

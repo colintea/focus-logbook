@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useReducer,
 import { Navigate, useLocation, useNavigate } from 'react-router'
 import { focusIsLost } from '../components/focus.ts'
 import { useShownAfter } from '../components/useShownAfter.ts'
+import { HistoryPage } from '../pages/HistoryPage.tsx'
 import { NothingHerePage } from '../pages/NothingHerePage.tsx'
 import { SettingsPage } from '../pages/SettingsPage.tsx'
 import { StatsPage } from '../pages/StatsPage.tsx'
@@ -44,7 +45,7 @@ function PageContent({ page, slow, trouble, notes }: PageContentProps): ReactNod
     case 'today':
       return <TimerPage slow={slow} notes={notes} />
     case 'history':
-      return <StatsPage trouble={trouble} />
+      return <HistoryPage trouble={trouble} />
     case 'tag':
       return <StatsPage tag={page} trouble={trouble} />
     case 'settings':

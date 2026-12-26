@@ -129,6 +129,15 @@ export function StepIcon({ sign }: { sign: 'minus' | 'plus' }) {
   )
 }
 
+/** History's two arrows, to an earlier and a later half year (handoff 4.6). */
+export function HalfYearIcon({ direction }: { direction: 'earlier' | 'later' }) {
+  return (
+    <PageIcon strokeWidth={1.7}>
+      <path d={direction === 'earlier' ? 'M11 4.5L6.5 9l4.5 4.5' : 'M7 4.5l4.5 4.5L7 13.5'} />
+    </PageIcon>
+  )
+}
+
 /** The Notes button: a sheet with three lines (handoff 4.4). 15 px in a finished row that has a note (4.5). */
 export function NotesIcon({ className, size }: IconProps & PageIconProps) {
   return (
@@ -192,7 +201,7 @@ const CHEVRON_PATHS = { down: 'M6 9l6 6 6-6', up: 'M6 15l6-6 6 6', left: 'M15 6l
 /**
  * The pop-out's Show more and Show less (D-118): a chevron pointing down
  * while the section is closed, up while it is open. 16 px, as in the mockup.
- * Left and right: the heat map's year arrows (D-132).
+ * Left and right: the old heat map's year arrows (D-132).
  */
 export function ChevronIcon({ className, direction }: IconProps & { direction: keyof typeof CHEVRON_PATHS }) {
   return (
@@ -394,7 +403,7 @@ export function CheckIcon({ className }: IconProps) {
   )
 }
 
-/** 12 px, pointing down after the name on the Stats tag filter's pill (D-130), with the tag icon's line weight. */
+/** 12 px, pointing down after a name on a pill (TagPicker.tsx), with the tag icon's line weight. */
 export function SmallChevronIcon({ className }: IconProps) {
   return (
     <SmallIcon className={className} size={12} strokeWidth={2.2}>

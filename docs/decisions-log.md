@@ -73,6 +73,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** You look back to see what you did, not only how much. Bigger squares are easier to read and fit the 640 px column.
 - **Alternatives:** Keep the row of totals and the full-year heat map on an 826 px column.
 - **Extended by D-181:** a session dated after today, and the year in a day's heading.
+- **Extended by D-182:** the grid's heading, a year with nothing in it, and the times above the bars in a narrow window.
 
 ### D-154 Tags live in the sidebar, and each has its own page
 - **What:** The sidebar lists your tags with their time today, and New tag is at the bottom. Clicking one opens its page: this week, its streak, its total, the last 7 days and its sessions. You rename it in its title. Tags unused for a month tuck under "Show more". Tags stay in A to Z order (D-102): the pictures show them in the order they were added, but tags store nothing to sort that by. [4.7]
@@ -391,3 +392,18 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Checked against D-10, D-127, D-153 and the code (2026-12-24):** all of it can work. The rules for Today, and no reminder, already hold since R3b.
 - **Designed** as `history-ahead`, one of the four screens the redesign still needed.
 - **Built in:** R7 (the list and the grid in History) and R8 (the list on a tag's page).
+
+### D-182 History in a narrow window, in an empty year and at midnight
+- **What:** The rules slice R7 needed that the design and the spec didn't have.
+  - **The times above the bars:** in a window up to 560 px wide, a time with hours and minutes takes two lines, "1h" over "40m". This changes the handoff (4.6).
+  - **A year with nothing in it:** the year's line says "Nothing yet this year. 9 days is your longest streak." An empty past year says "Nothing in 2025." "Nothing yet" and "Nothing" are semibold, like "Nothing yet" in "Nothing yet this week".
+- **Stated defaults in the R7 plan:**
+  - **The grid's heading,** from the prototype's code: the month of the first week's Saturday to today's month. For an earlier half year, the last one is the month of its last Saturday.
+  - **An earlier half year** counts back from the current week, so it moves on at the start of a Sunday too. A month's name stands over the week with its 1st, also while that day is still ahead.
+  - **Keyboard focus:** when the day that has it leaves the grid or goes blank, it goes to the day the grid starts on. When the arrows or the whole grid go, it goes to the page's title.
+  - **The reminder** comes after History's sentence. When a line about trouble shows, the reminder goes and the sentence stays, by the handoff's rule that trouble wins (4.13).
+  - **The list** goes on past the half year shown, to the first session ever. In the prototype it stops at that half year's start. An arrow closes an open row. A session that finishes while History is open just appears.
+- **Why:** "1h 40m" is 48 px wide, and a day has 46 px at 390 px and 36 px at 320 px, so two ordinary days wrote over each other. The prototype's own days hide it. "0m in 0 sessions this year" would greet everyone on New Year's morning. For focus: every Sunday at midnight the oldest week leaves the grid, and in the trial focus went with it.
+- **Alternatives:** For the times: smaller text (still runs together at 320 px), or only the hours (loses the minutes). For the empty year: keep the zeros, as the prototype would; or show only the longest streak.
+- **Found by:** slice R7 planning, with a rough build in Chrome.
+- **Built in:** R7a, and the list's rules in R7b. Reaches the repo with R7a's docs commit.
