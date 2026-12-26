@@ -123,23 +123,30 @@ function compare({ today, sessions }: RandomSet): { readonly days: number; reado
     oldYears.set(year, known)
     return known
   }
+  const sessionYears = new Set(sessions.map((session) => yearOf(session.localDate)))
   let days = 0
   let back = 0
   for (;;) {
     const half = historyHalf(numbers, today, back)
+    // One check for all of its days: one for each is 300,000 of them, which takes seconds.
+    const different: string[] = []
     for (const cell of half.rows.flat()) {
       const year = yearOf(cell.date)
       const map = oldYear(year)
+      const now = `${cell.date}, shade ${cell.level}, ${cell.focusable ? cell.name : 'blank'}`
       if (map.year === year) {
-        const before = heatMapCell(map, cell.date)
-        expect([cell.date, cell.level, cell.focusable && cell.name]).toEqual([before?.date, before?.level, before?.focusable === true && before.name])
-      } else {
+        const old = heatMapCell(map, cell.date)
+        const before = `${old?.date}, shade ${old?.level}, ${old?.focusable === true ? old.name : 'blank'}`
+        if (now !== before) {
+          different.push(`${now}; the old page: ${before}`)
+        }
+      } else if (sessionYears.has(year) || cell.level !== (cell.date > today ? null : 0)) {
         // A year the old arrows didn't reach, because no session is dated in it: blank after today, and no focus before.
-        expect(sessions.some((session) => yearOf(session.localDate) === year)).toBe(false)
-        expect(cell.level).toBe(cell.date > today ? null : 0)
+        different.push(`${now}; the old page has no such year`)
       }
       days += 1
     }
+    expect(different).toEqual([])
     const year = yearOf(half.startDay)
     const count = sessions.filter((session) => yearOf(session.localDate) === year).length
     // The old page counted only today's year. Another one's time is what it gave on that year's last day.
@@ -174,7 +181,7 @@ describe('the new History against the old Stats page, on all tags', () => {
     }
     expect(days).toBe(halves * 182)
     expect(halves).toBeGreaterThan(SETS)
-  })
+  }, 60_000)
 
   it('the sets have what they are for: overlaps, days ahead, leap days, streaks at risk and years without sessions', () => {
     const seen = { overlap: 0, ahead: 0, leapDay: 0, atRisk: 0, streak: 0, emptyYear: 0, sunday: 0, nothingThisWeek: 0, several: 0 }

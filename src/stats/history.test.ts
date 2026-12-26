@@ -598,10 +598,15 @@ describe("each square's own key (V7)", () => {
 })
 
 describe('every day of 2026 to 2029 as today', () => {
-  it('G1, G2, G3: 26 columns, 182 days in a row, today in the last column, and the months of the heading', () => {
+  it.each([
+    [2026, 365],
+    [2027, 365],
+    [2028, 366],
+    [2029, 365],
+  ])('G1, G2, G3: in %i 26 columns, 182 days in a row, today in the last column, and the months of the heading', (year, daysInYear) => {
     const sessions = [session('2020-02-29')]
     let days = 0
-    for (let today = '2026-01-01'; today <= '2029-12-31'; today = addDays(today, 1)) {
+    for (let today = `${year}-01-01`; today <= `${year}-12-31`; today = addDays(today, 1)) {
       const half = halfOf(sessions, today)
       expect(half.rows.map((row) => row.length)).toEqual([26, 26, 26, 26, 26, 26, 26])
       const shown = daysOf(half)
@@ -627,6 +632,6 @@ describe('every day of 2026 to 2029 as today', () => {
       expect(half.months.map((entry) => entry.text)).toEqual(shown.filter((date) => dayOfMonth(date) === 1).map((date) => STATS_WORDS.shortMonths[monthOf(date) - 1]))
       days += 1
     }
-    expect(days).toBe(1461)
+    expect(days).toBe(daysInYear)
   })
 })
