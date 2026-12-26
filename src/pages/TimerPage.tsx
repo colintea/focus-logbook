@@ -1,4 +1,4 @@
-import { type ChangeEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, type RefObject, useCallback, useEffect, useEffectEvent, useImperativeHandle, useReducer, useRef, useState } from 'react'
+import { type ChangeEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, type RefObject, useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { focusIsLost, pageTitleElement } from '../components/focus.ts'
 import { TodayIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
@@ -27,7 +27,7 @@ import {
   runPanelCommands,
 } from '../timer/presetPanel.ts'
 import { settingsInEffect } from '../timer/settings.ts'
-import { closesRow, keyTargetOf, shortcutFor } from '../timer/shortcuts.ts'
+import { keyTargetOf, shortcutFor } from '../timer/shortcuts.ts'
 import {
   chosenTagName,
   currentTagPicker,
@@ -56,13 +56,15 @@ import {
 import { takeTaskName } from '../timer/typedText.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { keepToLimit } from './fieldTyping.ts'
-import { type FinishedHandle, FinishedList } from './FinishedList.tsx'
+import { FinishedList } from './FinishedList.tsx'
 import { JUST_ONCE_ID, JustOnce } from './JustOnce.tsx'
 import { MessageCard } from './MessageCard.tsx'
 import { NotesButton, NotesPaper } from './NotesPaper.tsx'
 import { PresetButton, PresetPanel } from './PresetPanel.tsx'
 import { reducedMotion } from './scrolling.ts'
 import { TagPicker, type TagPickerHandle } from './TagPicker.tsx'
+import { useCardForRows } from './useCardForRows.ts'
+import { type FinishedHandle, useEscClosesRow } from './useOpenRow.ts'
 import './TimerPage.css'
 
 /**
@@ -103,6 +105,7 @@ interface TimerScreenProps {
   readonly handle: Ref<CardHandle>
   /** The finished sessions under it, whose open row Esc closes first. */
   readonly finished: RefObject<FinishedHandle | null>
+  readonly taskTaken: RefObject<boolean>
 }
 
 /**
@@ -132,7 +135,7 @@ interface TimerScreenProps {
  * while another page is open. What a start or a pick in it closes here follows
  * from the timer (currentPanel).
  */
-function TimerScreen({ focusOnShowRef, notes, handle, finished }: TimerScreenProps) {
+function TimerScreen({ focusOnShowRef, notes, handle, finished, taskTaken }: TimerScreenProps) {
   const { snapshot, store } = useTimer()
   const { state, view } = snapshot
 
@@ -270,20 +273,35 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished }: TimerScreenPro
    * main button and the page to its top, what is open under the card closes,
    * and the task's note slides out once it can be seen, if it has one.
    */
-  useImperativeHandle(handle, () => ({
-    showTask: () => {
-      dispatchPanel({ type: 'notes_opened' })
-      dispatchNotes({ type: 'task_taken' })
-      primaryButton.current?.focus({ preventScroll: true })
-      window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' })
-      noteTimeout.current = window.setTimeout(() => {
-        if (hasNote(store.getSnapshot().state)) {
-          dispatchNotes({ type: 'task_has_note' })
-        }
-      }, NOTE_AFTER_MS)
-    },
-  }))
-  useEffect(() => () => window.clearTimeout(noteTimeout.current), [])
+  function showTask(): void {
+    dispatchPanel({ type: 'notes_opened' })
+    dispatchNotes({ type: 'task_taken' })
+    primaryButton.current?.focus({ preventScroll: true })
+    window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' })
+    noteTimeout.current = window.setTimeout(() => {
+      if (isHere.current && hasNote(store.getSnapshot().state)) {
+        dispatchNotes({ type: 'task_has_note' })
+      }
+    }, NOTE_AFTER_MS)
+  }
+  useImperativeHandle(handle, () => ({ showTask }))
+  // The same when it comes from History: this page has just opened, and its button is there. Before the shell looks
+  // where focus went with the old page.
+  const onArriving = useEffectEvent(() => {
+    if (taskTaken.current) {
+      taskTaken.current = false
+      showTask()
+    }
+  })
+  useLayoutEffect(() => onArriving(), [])
+  // Not cleared as the page goes, but asked for then: in development React runs each effect twice, and would clear it.
+  const isHere = useRef(true)
+  useEffect(() => {
+    isHere.current = true
+    return () => {
+      isHere.current = false
+    }
+  }, [])
 
   /** The timer and the presets as the panel sees them right now. */
   function panelContextNow(): PanelContext {
@@ -778,9 +796,12 @@ export interface TimerPageProps {
   readonly slow?: SlowLoading
   /** Whether the notes are open, and what changes it (Shell.tsx). */
   readonly notes?: NotesOpen
+  /** Work on this again in History put a task on the card and opened this page (Shell.tsx). The card shows it, once. */
+  readonly taskTaken?: RefObject<boolean>
 }
 
 const NOTES_CLOSED: NotesOpen = { open: false, set: () => undefined }
+const NO_TASK_TAKEN: RefObject<boolean> = { current: false }
 
 /**
  * The Today page (spec 3.2, 6.2; handoff 4.2, 4.5, 4.13, 4.15): the day's
@@ -793,9 +814,9 @@ const NOTES_CLOSED: NotesOpen = { open: false, set: () => undefined }
  * and what waits for the card from aroundCard.ts, and the list from
  * finished.ts. The shell reads the message and the line out.
  */
-export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED }: TimerPageProps) {
+export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED, taskTaken = NO_TASK_TAKEN }: TimerPageProps) {
   const { snapshot } = useTimer()
-  const { state, view, announcement, announcementCount, loaded } = snapshot
+  const { view, announcement, announcementCount, loaded } = snapshot
   const storage = useSessionLog()
   const { tags, lastReadTags } = storage
   const { askForTimer } = useSessionLogActions()
@@ -809,6 +830,7 @@ export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED }: TimerPa
   const { trouble, line, sessions, totalShown, cardShown } = aroundCard(storage, phase, slow)
   const card = useRef<CardHandle>(null)
   const finished = useRef<FinishedHandle>(null)
+  const rowCard = useCardForRows()
   const message = cardMessage(phase, storage.tab)
   const total = totalShown ? headerTotal(storage.todaySeconds) : null
 
@@ -817,22 +839,7 @@ export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED }: TimerPa
     askForTimer()
   }
 
-  // Esc closes the open row in a tab without the timer too, where nothing else on the page listens for keys (D-179).
-  // With the timer the card does it, among its own keys.
-  useEffect(() => {
-    if (ready) {
-      return undefined
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      const target = keyTargetOf(event.target instanceof HTMLElement ? event.target : null)
-      if (closesRow(event, { target, rowOpen: finished.current?.isOpen() })) {
-        event.preventDefault()
-        finished.current?.close()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [ready])
+  useEscClosesRow(finished, !ready)
 
   return (
     <section className="timer" data-mode={ready ? view.mode : 'focus'} aria-labelledby="timer-heading">
@@ -846,7 +853,7 @@ export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED }: TimerPa
         )}
       </PageHeader>
 
-      {ready && <TimerScreen focusOnShowRef={focusOnShowRef} notes={notes} handle={card} finished={finished} />}
+      {ready && <TimerScreen focusOnShowRef={focusOnShowRef} notes={notes} handle={card} finished={finished} taskTaken={taskTaken} />}
       {message !== null && <MessageCard message={message} onUseHere={onUseHere} focusOnShowRef={focusOnShowRef} />}
 
       <TroubleRow line={trouble} />
@@ -856,7 +863,7 @@ export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED }: TimerPa
         ref={finished}
         from={{ sessions, today: view.today, tags, lastReadTags, locale: undefined }}
         shown={cardShown}
-        card={{ hasTimer: ready, taskName: state.taskName, view }}
+        card={rowCard}
         onAgain={() => card.current?.showTask()}
       />
 

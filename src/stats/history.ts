@@ -142,6 +142,28 @@ export function historyNumbers(sessions: readonly SessionRecord[], today: string
   }
 }
 
+/** The session has the same date and the same times. */
+function hasSameTimes(a: SessionRecord, b: SessionRecord): boolean {
+  return (
+    a === b ||
+    (a.id === b.id &&
+      a.localDate === b.localDate &&
+      a.focusedSeconds === b.focusedSeconds &&
+      a.stretches.length === b.stretches.length &&
+      a.stretches.every(({ start, end }, index) => start === b.stretches[index].start && end === b.stretches[index].end))
+  )
+}
+
+/**
+ * The sessions to work the numbers out from: `last` as long as none was added,
+ * deleted or brought back. A note is saved letter by letter, and with it comes
+ * a new list of all sessions, but no number depends on it (P1).
+ */
+export function sessionsToCount(last: readonly SessionRecord[] | null, sessions: readonly SessionRecord[] | null): readonly SessionRecord[] | null {
+  const isSame = last !== null && sessions !== null && last.length === sessions.length && sessions.every((session, index) => hasSameTimes(session, last[index]))
+  return isSame ? last : sessions
+}
+
 /**
  * "3h 10m this week, and 4 days in a row." The streak shows from 2 days, and
  * while it is at risk the sentence ends with the reminder (D-159). A line

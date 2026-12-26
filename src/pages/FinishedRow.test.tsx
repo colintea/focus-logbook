@@ -83,7 +83,11 @@ describe('a closed row', () => {
   })
 
   it('has nothing under it to focus or to hear (O4)', () => {
-    expect(parts(render({ open: false })).paper).toMatch(/^<div id="[^"]+" class="finished-paper" inert="">/)
+    const html = render({ open: false })
+    expect(controls(html)).toEqual([ROW.spoken])
+    // Its paper comes into the page when it opens (R7b), so there is nothing the button could point at yet.
+    expect(html).not.toMatch(/finished-paper|Ask Dana|aria-controls/)
+    expect(render()).toMatch(/aria-controls="([^"]+)".*<div id="\1" class="finished-paper"/)
   })
 
   it('has no icon without a note, or with one of only spaces, and shows no tag it doesn’t have', () => {
@@ -127,11 +131,13 @@ describe('an open row', () => {
   })
 
   it('shows what is typed and couldn’t be saved, also after it was closed (T2)', () => {
+    const typed = { name: 'Answer emails', note: 'Ask Dana first' }
     for (const open of [true, false]) {
-      const html = render({ open, typed: { name: 'Answer emails', note: 'Ask Dana first' } })
-      expect(html).toContain('aria-label="Answer emails, Admin, 1:40 PM, 25 minutes, has a note"')
-      expect(html).toMatch(/<textarea[^>]*aria-label="Note for Answer emails"[^>]*>Ask Dana first<\/textarea>/)
+      expect(render({ open, typed })).toContain('aria-label="Answer emails, Admin, 1:40 PM, 25 minutes, has a note"')
     }
+    // Closed, the name shows it, and the icon for a note that was empty. Its field comes back with it when the row opens (R7b).
+    expect(render({ open: false, typed, row: { note: '' } })).toMatch(/<span class="finished-name">Answer emails<\/span>.*finished-note-icon/)
+    expect(render({ typed })).toMatch(/<textarea[^>]*aria-label="Note for Answer emails"[^>]*>Ask Dana first<\/textarea>/)
   })
 
   it('has no tooltips (D-180)', () => {

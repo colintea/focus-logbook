@@ -1,4 +1,4 @@
-import { type ChangeEvent, type FocusEvent, type KeyboardEvent, useCallback, useEffect, useId, useMemo } from 'react'
+import { type ChangeEvent, type FocusEvent, type KeyboardEvent, memo, useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { NotesIcon } from '../components/icons.tsx'
 import type { FinishedRow as FinishedRowView } from '../stats/finished.ts'
 import type { TypedInRow } from '../storage/rowEdits.ts'
@@ -9,6 +9,7 @@ import { takeTaskName } from '../timer/typedText.ts'
 import { keepToLimit } from './fieldTyping.ts'
 import { type FieldNote, NoteField } from './NoteField.tsx'
 import { canWorkOnAgain, type CardForRows, ROW_WORDS, rowShown } from './openRow.ts'
+import type { RowActions } from './useOpenRow.ts'
 
 /** The check before a finished session: filled, with the card's color for the tick (handoff 3.5). */
 function DoneIcon() {
@@ -20,7 +21,7 @@ function DoneIcon() {
   )
 }
 
-export interface FinishedRowProps {
+export interface FinishedRowProps extends RowActions {
   readonly row: FinishedRowView
   /** What is typed in it and not saved yet. */
   readonly typed: TypedInRow | undefined
@@ -28,13 +29,31 @@ export interface FinishedRowProps {
   /** It has just joined the list, and drops in. */
   readonly joined: boolean
   readonly card: CardForRows
-  /** A press on the row: opens it, or closes it. */
-  readonly onToggle: (id: string) => void
-  /** Esc in a field, or Enter in the name: focus goes back to the row. */
-  readonly onBackToRow: (id: string) => void
-  readonly onDelete: (id: string) => void
-  readonly onAgain: (id: string) => void
   readonly onDropped: (id: string) => void
+}
+
+/** The paper leaves the page once it has slid back in: a moment after the 400 ms that takes (FinishedList.css). */
+const PAPER_GONE_MS = 500
+
+/** The paper under a row is in the page while the row is open, and until it has slid back in. */
+function usePaper(open: boolean): boolean {
+  const [isThere, setIsThere] = useState(open)
+  if (open && !isThere) {
+    setIsThere(true)
+  }
+  useEffect(() => {
+    if (open || !isThere) {
+      return undefined
+    }
+    const timeout = window.setTimeout(() => setIsThere(false), PAPER_GONE_MS)
+    return () => window.clearTimeout(timeout)
+  }, [open, isThere])
+  return open || isThere
+}
+
+/** The row would say the same: a closed one says nothing about the card (P1). */
+function isSameRow(before: FinishedRowProps, now: FinishedRowProps): boolean {
+  return (Object.keys(now) as (keyof FinishedRowProps)[]).every((key) => before[key] === now[key] || (key === 'card' && !before.open && !now.open))
 }
 
 /**
@@ -45,19 +64,24 @@ export interface FinishedRowProps {
  *
  * The button lies under the whole row, so a press anywhere but on the name
  * opens or closes it, and it says all of the row at once: what you see is
- * hidden from screen readers. The paper is in the page while the row is
- * closed too, so it can slide out; closed, nothing in it can be focused or
- * read out (inert).
+ * hidden from screen readers. A closed row has nothing under it. The paper
+ * comes into the page when the row opens, and slides out from the start
+ * (@starting-style, FinishedList.css); while it slides back in, nothing in it
+ * can be focused or read out (inert).
+ *
+ * A list can have thousands of rows, so one draws again only when it says
+ * something else, and only an open one listens to its note.
  *
  * While the cursor is in one of its fields the row is held (RowEdits.hold), so
  * it stays in the list, also when its session has to go (F4). Its own Delete
  * and Work on this again don't end that: a press on them still does something.
  */
-export function FinishedRow({ row, typed, open, joined, card, onToggle, onBackToRow, onDelete, onAgain, onDropped }: FinishedRowProps) {
+export const FinishedRow = memo(function FinishedRow({ row, typed, open, joined, card, onToggle, onBackToRow, onDelete, onAgain, onDropped }: FinishedRowProps) {
   const { id } = row
   const rows = useRowEditsSource()
   const { subscribe } = useSessionLogSource()
   const paperId = useId()
+  const hasPaper = usePaper(open)
   const shown = rowShown(row, typed)
 
   const note = useMemo<FieldNote>(
@@ -144,7 +168,7 @@ export function FinishedRow({ row, typed, open, joined, card, onToggle, onBackTo
     <li className="finished-row" data-joined={joined} data-open={open} onAnimationEnd={() => onDropped(id)} onFocus={onFocus} onBlur={onBlur} onKeyDown={onKeyDown}>
       <div className="finished-top">
         {/* data-session: focus finds the row by it, here and after Undo (Shell.tsx). */}
-        <button type="button" className="finished-hit" data-session={id} aria-expanded={open} aria-controls={paperId} aria-label={shown.spoken} onClick={() => onToggle(id)} />
+        <button type="button" className="finished-hit" data-session={id} aria-expanded={open} aria-controls={hasPaper ? paperId : undefined} aria-label={shown.spoken} onClick={() => onToggle(id)} />
         <DoneIcon />
         <span className="finished-words" aria-hidden={open ? undefined : true} data-wraps={open || row.tag !== null}>
           {open ? (
@@ -178,32 +202,34 @@ export function FinishedRow({ row, typed, open, joined, card, onToggle, onBackTo
           {row.length}
         </span>
       </div>
-      <div id={paperId} className="finished-paper" inert={!open}>
-        <div className="finished-roll">
-          <div className="finished-content">
-            <NoteField
-              note={note}
-              text={shown.note}
-              label={ROW_WORDS.noteOf(shown.name)}
-              hint={ROW_WORDS.noteHint}
-              rows={1}
-              onEnter={() => undefined}
-              onLeave={(event) => (event === undefined ? leaveWithPage() : rows.leaveNote(id))}
-              onEscape={() => onBackToRow(id)}
-            />
-            <div className="finished-buttons">
-              <button type="button" className="finished-button finished-delete" onClick={() => onDelete(id)}>
-                {ROW_WORDS.delete}
-              </button>
-              {canWorkOnAgain(shown, card) && (
-                <button type="button" className="finished-button" onClick={() => onAgain(id)}>
-                  {ROW_WORDS.again}
+      {hasPaper && (
+        <div id={paperId} className="finished-paper" inert={!open}>
+          <div className="finished-roll">
+            <div className="finished-content">
+              <NoteField
+                note={note}
+                text={shown.note}
+                label={ROW_WORDS.noteOf(shown.name)}
+                hint={ROW_WORDS.noteHint}
+                rows={1}
+                onEnter={() => undefined}
+                onLeave={(event) => (event === undefined ? leaveWithPage() : rows.leaveNote(id))}
+                onEscape={() => onBackToRow(id)}
+              />
+              <div className="finished-buttons">
+                <button type="button" className="finished-button finished-delete" onClick={() => onDelete(id)}>
+                  {ROW_WORDS.delete}
                 </button>
-              )}
+                {canWorkOnAgain(shown, card) && (
+                  <button type="button" className="finished-button" onClick={() => onAgain(id)}>
+                    {ROW_WORDS.again}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
     </li>
   )
-}
+}, isSameRow)

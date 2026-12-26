@@ -3,7 +3,7 @@ import type { SessionRecord } from '../timer/session.ts'
 import { minutes, sessionOn } from '../testing/sessions.ts'
 import { addDays, dayOfMonth, monthOf, weekdayOf, weekEnd, weekStart, yearOf } from './dates.ts'
 import { heatMapCell, heatMapKey } from './heatGrid.ts'
-import { HALF_YEAR_DAYS, HISTORY_WORDS, type HistoryArrow, historyDay, type HistoryHalf, historyHalf, historyNumbers, type HistoryNumbers, historyPlace, historySentence, historySquare, type LinePart } from './history.ts'
+import { HALF_YEAR_DAYS, HISTORY_WORDS, type HistoryArrow, historyDay, type HistoryHalf, historyHalf, historyNumbers, type HistoryNumbers, historyPlace, historySentence, historySquare, type LinePart, sessionsToCount } from './history.ts'
 import { STATS_WORDS } from './statsPage.ts'
 
 // The top of History (slice R7a). Each rule is named with its number in the
@@ -429,6 +429,29 @@ describe('the arrows (D-153, D-182)', () => {
     expect(halfOf(after, today, 2)).toEqual(halfOf(after, today, 1))
     expect(arrowsOf(halfOf(after, today, 2)).earlier.goesTo).toBeNull()
     expect(halfOf(before.slice(2), today, 2)).toEqual(halfOf(before.slice(2), today, 0))
+  })
+})
+
+describe('which sessions the numbers are worked out from (P1)', () => {
+  const sessions = [...on(25, '2026-12-22', '2026-12-23'), session('2026-12-01', 90)]
+
+  it('R7b P1: the ones from before while only names, notes and tags changed, also after all were read again', () => {
+    expect(sessionsToCount(null, sessions)).toBe(sessions)
+    expect(sessionsToCount(sessions, [sessions[0], { ...sessions[1], note: 'a letter' }, sessions[2]])).toBe(sessions)
+    expect(sessionsToCount(sessions, structuredClone(sessions).map((one) => ({ ...one, taskName: 'Renamed', tagId: null })))).toBe(sessions)
+  })
+
+  it('R7b P1: the new ones when one was added, deleted, brought back or replaced, or can’t be read', () => {
+    const fewer = sessions.slice(1)
+    expect(sessionsToCount(sessions, fewer)).toBe(fewer)
+    expect(sessionsToCount(fewer, sessions)).toBe(sessions)
+    const replaced = [session('2026-12-22'), ...sessions.slice(1)]
+    expect(sessionsToCount(sessions, replaced)).toBe(replaced)
+    const [one] = sessions
+    const paused = [{ ...one, stretches: [{ start: one.stretches[0].start, end: one.stretches[0].start }, ...one.stretches] }, ...sessions.slice(1)]
+    expect(sessionsToCount(sessions, paused)).toBe(paused)
+    expect(sessionsToCount(sessions, null)).toBeNull()
+    expect(sessionsToCount(null, null)).toBeNull()
   })
 })
 
