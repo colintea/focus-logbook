@@ -31,6 +31,7 @@ const SCREENS = {
   'bare-notes': { start: 'Focus', notesWritten: true, distractionFree: true, notesOpen: true },
   history: { ...LATER, view: 'History' },
   'history-note': { ...LATER, view: 'History', openSession: 'Today 1:40' },
+  'history-ahead': { ...LATER, view: 'History', day: 'Day ahead' },
   'history-earlier': { ...LATER, view: 'History', lookBack: true },
   'history-first': { day: 'First visit', view: 'History' },
   'session-edit': { ...LATER, openSession: 'Today 1:40', pickTag: true },
@@ -124,6 +125,7 @@ class Wellspent extends Screen {
       notes: {},
       log: bare ? {} : log,
       day,
+      ahead: p.day === 'Day ahead',
       trying: false,
       fix: {},
       gone: [],
@@ -456,9 +458,18 @@ class Wellspent extends Screen {
               ['9:20', 25, 'Compare timer apps', 'w'],
             ]),
           ],
+      // saved before flying west: dated after today, so it goes by its own date
+      s.ahead
+        ? [
+            day('Dec 22', 359, 'Tuesday, December 22', [
+              ['6:10', 25, 'Read chapter 5', 'r'],
+              ['5:40', 25, 'Plan the week', 'a'],
+            ]),
+          ]
+        : [],
     );
   }
-  // minutes and sessions for each of the 359 days
+  // minutes and sessions for each day
   record(s, days) {
     const none = s.day === 'first' || s.day === 'lost',
       mins =
@@ -472,13 +483,13 @@ class Wellspent extends Screen {
     });
     let run = 0,
       best = 0,
-      i = mins.length - 1,
-      now = 0;
+      i = 357,
+      now = mins[358] || mins[359] ? 1 : 0; // a day dated after today counts as today
     mins.forEach((m) => {
       run = m ? run + 1 : 0;
       best = Math.max(best, run);
     });
-    for (i = mins[i] ? i : i - 1; i >= 0 && mins[i]; i--) now++; // today only counts once you've finished something, and doesn't break the streak until it's over
+    for (; i >= 0 && mins[i]; i--) now++; // today only counts once you've finished something, and doesn't break the streak until it's over
     return { mins, count, best, now };
   }
   all(s) {
@@ -1202,7 +1213,10 @@ class Wellspent extends Screen {
       isTag = tagId !== '';
     const days = this.days(s),
       sum = days[0].sum,
+      later = days.find((d) => d.n > 358),
       days1 = days
+        .slice()
+        .sort((a, b) => b.n - a.n)
         .filter((d) => d.back === (isTag ? 0 : s.back))
         .map((d) => {
           const rows = isTag ? d.rows.filter((r) => r.tag === tagId) : d.rows;
@@ -1284,7 +1298,8 @@ class Wellspent extends Screen {
     const tot = (o) => Object.values(o).reduce((n, v) => n + v, 0),
       wk = past.map(([d, o]) => [d, isTag ? (o[tagId] ?? 0) : tot(o)]).concat([['Today', isTag ? by(tagId) : sum]]),
       top = Math.max(1, ...wk.map((d) => d[1]));
-    const week = (id) => (past[5][1][id] ?? 0) + by(id),
+    const next = later ? perTag(later) : {},
+      week = (id) => (past[5][1][id] ?? 0) + by(id) + (next[id] ?? 0),
       hist = this.old().find((x) => x[0] === tagId),
       ever = isTag ? (base[tagId] ?? (hist ? hist[2] : 0)) + days.reduce((n, d) => n + (perTag(d)[tagId] ?? 0), 0) : 0,
       lately = wk.some((d) => d[1] > 0);
@@ -1293,9 +1308,12 @@ class Wellspent extends Screen {
       loaded = s.day !== 'lost',
       first = mins.findIndex((m) => m > 0),
       oldest = first >= 0 && first < 182 ? 1 : 0,
-      thisWeek = tot(past[5][1]) + sum;
+      thisWeek = tot(past[5][1]) + sum + tot(next);
     let tagRun = 0;
-    if (isTag) for (let i = wk[6][1] ? 6 : 5; i >= 0 && wk[i][1]; i--) tagRun++;
+    if (isTag) {
+      tagRun = wk[6][1] || next[tagId] ? 1 : 0;
+      for (let i = 5; i >= 0 && wk[i][1]; i--) tagRun++;
+    }
     const plural = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
     const shade = (m) => (m === 0 ? 'var(--hov)' : m <= 30 ? 'var(--l1)' : m <= 60 ? 'var(--l2)' : m <= 120 ? 'var(--l3)' : 'var(--acc)');
     const day0 = Date.UTC(2025, 11, 28),
@@ -1304,7 +1322,7 @@ class Wellspent extends Screen {
       MON = MONTHS.map((m) => m.slice(0, 3));
     // the grid shows 26 weeks at a time, and the arrows move it by as much
     const from = s.back ? 0 : 182,
-      till = s.back ? 181 : 358,
+      till = s.back ? 181 : later && later.sum ? 359 : 358,
       half = (back) => {
         const a = dayAt(back ? 6 : 188),
           b = dayAt(back ? 181 : 358),

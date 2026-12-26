@@ -1,7 +1,7 @@
 # Wellspent — Specification
 
 **App name:** Wellspent ("Time well spent.") · **Repo:** `focus-logbook` (public, GitHub) [D-38, D-146]
-**Version:** 1.66
+**Version:** 1.67
 **Last updated:** 2026-12-24
 **Status:** Phases 0, 1 and 2 complete (2026-12-08, 2026-12-19 and 2026-12-20). The redesign (slices R1 to R12) comes before phase 3; phase status is tracked in section 13.
 **Design:** `design/` in the repo: `wellspent-design-handoff.md` (called "the handoff" here), a working prototype and pictures of every screen. The same screens to click through: https://claude.ai/artifact/9GcZgvhuqmdRLCGAvpJvSp#page-final. The old canvas (https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw) is kept as history.
@@ -186,12 +186,18 @@ What each page shows, in what order and in which words: handoff 4.5 to 4.7. This
 - **Last 7 days:** a rolling 7 days ending today, with each day's time above its bar. Screen readers hear it as seven days with their times. The bars shrink to fit a narrow window. [D-34, D-128, D-153]
 - **The grid:** 26 weeks, one column a week, Sunday at the top, ending with the current week. The arrows move it by 26 weeks, back to the half year that holds the earliest session, and the list below starts at the end of the half year shown. The sentence and the bars stay on this week. With less than half a year of sessions there are no arrows. Opening History always starts at the latest. [D-153]
   - **Shading** by the day's focused time in whole minutes, rounded down (the number its tooltip shows): none, up to 30, 31–60, 61–120, over 120 minutes, the same for every half year. The darkest is at least 3:1 on the page. [D-124]
-  - **Keyboard and screen readers:** one Tab stop; rows are weekdays and columns weeks. The arrow keys move a day (up, down: from a Sunday up to the Saturday before, from a Saturday down to the Sunday after) or a week (left, right), stop at the ends and do nothing onto a blank day; Home and End go to the first and last day shown. Focus starts on today, or on the last day of an earlier half year, and a date change at midnight leaves it on the day that has it. Each day is read as "Saturday, December 19, 2026, 1 hour 15 minutes" (or "no focus"). Its tooltip ("Dec 4, 50m", "Dec 5, no sessions") shows on hover and keyboard focus, one at a time, closes with Esc, stays while the pointer is on it, and keeps 16 px inside the window. The focus ring isn't covered by neighboring days. Clicking a day does nothing. [D-126]
+  - **Keyboard and screen readers:** one Tab stop; rows are weekdays and columns weeks. The arrow keys move a day (up, down: from a Sunday up to the Saturday before, from a Saturday down to the Sunday after) or a week (left, right), stop at the ends and do nothing onto a blank day; Home and End go to the first and last day that can be focused. Focus starts on today, or on the last day of an earlier half year, and a date change at midnight leaves it on the day that has it. Each day is read as "Saturday, December 19, 2026, 1 hour 15 minutes" (or "no focus"). Its tooltip ("Dec 4, 50m", "Dec 5, no sessions") shows on hover and keyboard focus, one at a time, closes with Esc, stays while the pointer is on it, and keeps 16 px inside the window. The focus ring isn't covered by neighboring days. Clicking a day does nothing. [D-126]
   - **The arrows** beside the heading are greyed but focusable at the ends, with their reason as a tooltip ("No earlier sessions", "This is the latest"). A press keeps focus on the arrow, and the new heading is read out. [D-153]
 - **The year's line** counts the calendar year the grid ends in: its focused time and its number of sessions. The longest streak on it is always the longest ever. [D-153]
-- **The list** has every session, newest first, grouped by day with each day's total, about a month at a time as you scroll. [D-153]
+- **The list** has every session, newest first, grouped by day with each day's total, about a month at a time as you scroll. [D-153] A day in another year than today's has the year in its heading, like "Friday, January 1, 2027". [D-181]
 - **Overlapping sessions** (two devices running at once): both are kept; totals, the bars and the grid count overlapping time only once, calculated from each session's running stretches, between sessions with the same local date (so time never moves to another day). Session counts ignore overlap. [D-15, D-63, D-127]
-- **Days:** every number goes by each session's stored local date, compared with the device's current local date, using calendar arithmetic (DST days and February 29 are one day each). A session dated after today counts on its own date; how it shows isn't designed yet (section 15). [D-10, D-127]
+- **Days:** every number goes by each session's stored local date, compared with the device's current local date, using calendar arithmetic (DST days and February 29 are one day each). [D-10, D-127]
+- **A session dated after today** (saved before flying west, or with a wrong clock) goes by its own date everywhere, and nothing explains it. [handoff 4.6; D-10, D-127, D-181]
+  - **The list,** in History and on a tag's page: its day comes above Today, with its date as the heading and its own total, never "Tomorrow". It isn't in the list while an earlier half year is shown.
+  - **The grid:** a day after today is blank and can't be focused, unless it has a session. Then its square works like any other. The grid still ends with the current week, so a session in a later week gets its square when that week starts. The grid's heading and the year on the year's line go by today, not by that square.
+  - **Counted** in this week and in the year's line, if its date is in them. Never in the last 7 days, which end today.
+  - **The streak:** 1 or 2 days ahead counts as today (section 4), so the reminder doesn't show.
+  - **On Today,** the finished list, the total and the tags' times leave it out. When its date comes, it's under Today, and doesn't drop in.
 - All numbers are **calculated from stored sessions**, never stored as running counters, so rule changes can be applied to existing history. Sessions read from storage are checked first (section 9); one that fails is left out of every number, and one marked deleted counts nowhere. [D-127, D-148]
 - **One source:** every tab reads the sessions once and works out every number from that checked list, so Today, the sidebar, History and tag pages can't disagree. A session saved, edited or deleted in any tab shows everywhere without a reload, and everything refreshes when the local date changes. [D-135]
 - **A read that fails,** the first or a later one, hides the list and every number until a read works, because an old list could now be wrong. Nothing saved is lost, and the timer isn't affected. [D-162, D-171]
@@ -462,7 +468,7 @@ GitHub: public repo, GitHub Actions on standard hosted runners, rulesets, secret
 | 0 | Interview, spec, design mockups | **Done** (2026-12-08) |
 | 1 | Core timer and settings, running locally (both themes) | **Done** (2026-12-19; slices 1–11b, 2026-12-08 to 2026-12-19: repo, CI, protected `main`, app shell, timer logic, timer screen, time edit popover and keyboard shortcuts, blue palette, saving sessions and Today's total, resume after reload and one tab in charge, presets, tags with the picker and the Tags page, settings, alerts and the pop-out mini timer). Includes the pop-out mini timer (D-71). The README rewrite and screenshots moved to phase 5 (D-129, D-138). |
 | 2 | Streaks and heat map (Stats page) | **Done** (2026-12-20; slices 13–16, planned 2026-12-19, D-123 to D-137: stats logic, the Stats page, the heat map, the streak in the footer and the pop-out's numbers). The wrap-up slice was dropped: the README rewrite and the manual test checklist moved to phase 5 (D-138). |
-| Redesign | The new design from `design/`: Today, History, tag pages, task names and notes, and the new name (D-145 to D-165, D-168 to D-180), in slices R1 to R12 | **Next** (planned 2026-12-22). Not live until phase 4, so the app can look half old and half new meanwhile |
+| Redesign | The new design from `design/`: Today, History, tag pages, task names and notes, and the new name (D-145 to D-165, D-168 to D-181), in slices R1 to R12 | **Next** (planned 2026-12-22). Not live until phase 4, so the app can look half old and half new meanwhile |
 | 3 | Accounts and database (sync), with the account screens from handoff 4.16 (D-166) | **Planned** (approved 2026-12-21), after the redesign. Runs locally against a SQL Server container (D-140); starts with the budget alert, then the external tenant and app registrations, set up by hand with a runbook (D-141) |
 | 4 | Azure deployment: Terraform, GitHub Actions, Key Vault, RBAC, monitoring | Starts by looking again at how task names and notes are protected (D-167). The budget alert is already there from phase 3 (D-141) |
 | 5 | Ops polish: README with architecture diagram and screenshots, `docs/manual-test-checklist.md`, security write-up, practice incident | Includes the README work moved from phases 1 and 2 (D-129, D-138) |
@@ -544,6 +550,15 @@ Platform notes:
 - Periods: a session at 23:55 on a Saturday counts in that week; one at 23:55 on December 31 counts in that year, not the next; February 29 (2028) and DST days are one day each. [D-127]
 - The grid: 26 columns ending with the current week, Sunday at the top; shading boundaries at 0, 30, 31, 60, 61, 120 and 121 minutes, from whole minutes rounded down (30 min 59 s is the first step); arrows move 26 weeks and move the list, not the sentence or the bars; no arrows under half a year of sessions; greyed but focusable at the ends, with their reason; the year's line counts the year the grid ends in, across a New Year too; the darkest shade passes 3:1 in both themes; History opens on the latest. [D-124, D-153]
 - The grid by keyboard: one Tab stop; arrows move a day or a week (Down from a Saturday reaches the Sunday after, Up from a Sunday the Saturday before), stop at the ends and do nothing onto a blank day; Home and End; focus starts on today or the last day of an earlier half year; each day's name gives the date and the time (or "no focus"); the tooltip shows on hover and keyboard focus, closes with Esc and stays while the pointer is on it; a date change at midnight leaves the Tab stop on the day that has focus; the focus ring isn't covered; a click changes nothing. [D-126]
+- A session dated after today [D-181]:
+  - Today is Monday, December 21, and it's dated Tuesday: its day is above Today, headed "Tuesday, December 22", with its total. It has a square, a tooltip and a spoken day, and End goes to it; the days after it stay blank. It counts in this week, in the year and as today for the streak. It has no bar, and isn't in today's list, today's total or the tags' times.
+  - With nothing finished today and the latest other session yesterday, no reminder shows, on Today or in History.
+  - Today is Saturday and it's dated Sunday, or today is Friday and it's dated Sunday: only in the list, and not in this week. At the start of Sunday the grid moves on, and it has its square.
+  - Dated three weeks ahead: only in the list, and in the year's line if its date is in that year. It isn't in the current streak, and it can be deleted there.
+  - Today is December 31 and it's dated January 1: its day is headed "Friday, January 1, 2027", it has a square and counts in this week, and the grid's heading and the year's line stay on 2026 without it. At midnight both move to 2027.
+  - An earlier half year's list leaves it out.
+  - Its date comes while the page is open: it's under Today, with nothing dropping in, and a row that is open there stays open with the cursor where it was.
+- Day headings: "Today", "Yesterday" (across New Year too), then the weekday and date, with the year only when it isn't this year: on January 2, 2027 "Thursday, December 31, 2026", and on December 31, 2026 "Wednesday, December 31, 2025". [D-181]
 - The new History gives the same totals as the old Stats page for the same sessions (slice R7).
 - Number format: 99h 59m, then 100h; spoken forms ("1 hour 15 minutes", "312 hours"). [D-127]
 - Stored sessions: one that fails the session checks is left out of every stat, stays stored and is never logged; a read that fails, the first or a later one, hides the list and every number, says "Your sessions can't be loaded right now." with Try again, and warns once in the console, "Couldn't read the saved sessions.", until a read works again, while the timer carries on; a tab reads them again when it takes the timer. [D-127, D-135, D-171]
@@ -603,7 +618,6 @@ Platform notes:
 ## 15. Open questions
 
 **To be designed**, before the slice that needs it [D-145]:
-1. A session dated after today (section 5). Needed by R7.
 2. A tag's own streak at risk (section 4). Needed by R8.
 3. Settings while settings can't be read (6.7). Needed by R9.
 4. Change email: where the new address is entered and confirmed (8.2). Needed in phase 3, with the choice about the extra Graph permission (section 9).
@@ -612,7 +626,7 @@ Platform notes:
 5. Should deleting a session also erase its task name and note from the database, once Undo is no longer possible? As written, the session is only hidden, so its name and note stay stored until the account is deleted. The same goes for the task name in an emptied living note [D-173]. Needed by the session sync slice in phase 3.
 6. How task names and notes are protected in the cloud, again at the start of phase 4 [D-167].
 
-Resolved: the API language is TypeScript on Node.js (D-139, 2026-12-20). The grid uses fixed shading steps (D-124, 2026-12-19). The name is Wellspent (D-146, 2026-12-22). The tab running the timer going out of date, and tags that can't be read, are drawn (D-170, 2026-12-22). Two notes kept for one task can be over 5,000 characters: both stay in full (D-178, 2026-12-23).
+Resolved: the API language is TypeScript on Node.js (D-139, 2026-12-20). The grid uses fixed shading steps (D-124, 2026-12-19). The name is Wellspent (D-146, 2026-12-22). The tab running the timer going out of date, and tags that can't be read, are drawn (D-170, 2026-12-22). So is a session dated after today (D-181, 2026-12-24). Two notes kept for one task can be over 5,000 characters: both stay in full (D-178, 2026-12-23).
 
 ---
 

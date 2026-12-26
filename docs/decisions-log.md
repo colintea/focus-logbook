@@ -72,6 +72,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **What:** A sentence (this week, the streak), the last 7 days, a grid of half a year with arrows that also move the list below, one line with this year's time, its sessions and the longest streak, then every session by day. Gone from the page on purpose: This month, All time, the completion rate, the full-year view, the legend and the weekday labels. How each session ended is still stored, so a completion rate can come back. [4.6]
 - **Why:** You look back to see what you did, not only how much. Bigger squares are easier to read and fit the 640 px column.
 - **Alternatives:** Keep the row of totals and the full-year heat map on an 826 px column.
+- **Extended by D-181:** a session dated after today, and the year in a day's heading.
 
 ### D-154 Tags live in the sidebar, and each has its own page
 - **What:** The sidebar lists your tags with their time today, and New tag is at the bottom. Clicking one opens its page: this week, its streak, its total, the last 7 days and its sessions. You rename it in its title. Tags unused for a month tuck under "Show more". Tags stay in A to Z order (D-102): the pictures show them in the order they were added, but tags store nothing to sort that by. [4.7]
@@ -376,3 +377,17 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Known limitation:** the keys are only in Settings now, and nothing on screen says that a preset can be renamed or dragged.
 - **Asked for by me** while trying slice R6a, 2026-12-23.
 - **Built in:** its own small PR, before R6b. Later slices build no tooltips but these four kinds, whatever the prototype shows. The old pop-out keeps its own until R11.
+
+### D-181 A session dated after today goes by its own date
+- **What:** It happens for a few hours after you fly west, or when the device's clock was wrong. Nothing on screen explains it. [4.6]
+  - **The list,** in History and on a tag's page: its day comes above Today, with its date as the heading ("Tuesday, December 22") and its own total. It never says "Tomorrow". The row works as usual, so one saved with a wrong clock can be deleted there. It isn't in the list while an earlier half year is shown.
+  - **A day in another year** has the year in its heading, like "Friday, January 1, 2027". Past years too.
+  - **The grid:** a day after today is blank unless it has a session. Then it gets a normal square, tooltip and keyboard stop. The grid still ends with the current week, so a session dated next week gets its square when that week starts. Until then it's only in the list.
+  - **What it counts in:** this week and the year's line, if its date is in them. The last 7 days end today, so they leave it out. For the streak, one dated 1 or 2 days ahead counts as today (D-127), so there's no reminder.
+  - **Today** leaves it out of the Finished list, the total and the tags' times. When its date comes, it's under Today like the rest, and doesn't drop in.
+- **From the prototype:** the grid's heading and the year on the year's line go by today's date, also when the grid has a square for a later day. So on December 31, a session dated January 1 has a square, but isn't in "this year" yet.
+- **Why:** A session's date never changes (D-10, D-148), and every number already goes by it. "Tomorrow" would read like a plan.
+- **Alternatives:** Call the day "Tomorrow"; add a line that explains it; let the grid run on to the week it's in.
+- **Checked against D-10, D-127, D-153 and the code (2026-12-24):** all of it can work. The rules for Today, and no reminder, already hold since R3b.
+- **Designed** as `history-ahead`, one of the four screens the redesign still needed.
+- **Built in:** R7 (the list and the grid in History) and R8 (the list on a tag's page).
