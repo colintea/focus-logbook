@@ -14,6 +14,7 @@ import { type ClosedReason, DB_VERSION, type LogbookStorage } from './storage/db
 import { createSessionLog, type SessionLog, STORAGE_WORDS } from './storage/sessionLog.ts'
 import { SessionLogContext } from './storage/useSessionLog.ts'
 import { ANSWER_TIMEOUT_MS, TAB_WORDS, type TabDevice, TIMER_LOCK } from './tabs/tabCoordinator.ts'
+import { HISTORY_WORDS } from './stats/history.ts'
 import type { CurrentStreak } from './stats/streaks.ts'
 import { headerTotal } from './stats/today.ts'
 import { FakeNotifier, FakePlayer } from './testing/alerts.ts'
@@ -1191,10 +1192,13 @@ describe('tabs and trouble on the page (slice R4)', () => {
   it('on History and a tag’s page the line is right under the title, above the numbers; Settings, the old Tags page and "Nothing here" have none (H1, H4)', async () => {
     const tab = await tabWith({ sessions: TODAYS, failSaves: true })
     await finish(tab)
-    for (const path of ['/history', `/tag/${AZ_104.id}`]) {
+    for (const [path, under] of [
+      ['/history', /<\/header><div class="trouble">(?:(?!<\/div>).)*<\/div><div><p class="page-say"><strong>/],
+      [`/tag/${AZ_104.id}`, /<\/header><div class="trouble">.*?<\/div><\/div><section class="stats-totals"/],
+    ] as const) {
       const html = renderShell(path, tab.store, tab.log)
       expect(shownLines(html)).toEqual([NOT_SAVED_YET])
-      expect(html).toMatch(/<\/header><div class="trouble">.*?<\/div><\/div><section class="stats-totals"/)
+      expect(html).toMatch(under)
     }
     for (const path of ['/settings', '/tags', '/no-such-page']) {
       expect(shownLines(renderShell(path, tab.store, tab.log))).toEqual([])
@@ -1203,12 +1207,39 @@ describe('tabs and trouble on the page (slice R4)', () => {
 
   it('History with no sessions: the line takes the place of the empty line (H1)', async () => {
     const tab = await tabWith({ failSaves: true })
-    expect(renderShell('/history', tab.store, tab.log)).toContain('stats-empty')
+    expect(renderShell('/history', tab.store, tab.log)).toContain(`<p class="page-say">${HISTORY_WORDS.empty}</p>`)
     tab.store.act('start')
     await tab.log.settled()
     const html = renderShell('/history', tab.store, tab.log)
     expect(shownLines(html)).toEqual([NOT_SAVING])
-    expect(html).not.toContain('stats-empty')
+    expect(html).not.toContain(HISTORY_WORDS.empty)
+  })
+
+  it('History shows its numbers only while the sessions are read: not while loading, not when they can’t be, and not out of date (slice R7a: P3)', async () => {
+    const NUMBERS = /page-say|history-bars|role="grid"|history-year/
+    const fine = await tabWith({ sessions: TODAYS })
+    expect(renderShell('/history', fine.store, fine.log)).toMatch(NUMBERS)
+    expect(renderShell('/history', fine.store)).not.toMatch(NUMBERS)
+    const unread = await tabWith({ failOpen: true, tabs: secondTab().tabs })
+    const old = await tabWith({ sessions: TODAYS, closeWith: 'newer_version' })
+    await finish(old)
+    for (const { store, log } of [unread, old]) {
+      const html = renderShell('/history', store, log)
+      expect(shownLines(html)).toHaveLength(1)
+      expect(html).not.toMatch(NUMBERS)
+    }
+  })
+
+  it('a session that joins shows in History at once (slice R7a: P5)', async () => {
+    // What the database holds: the session is read back once it is saved.
+    const stored: unknown[] = []
+    const tab = await tabWith({ sessions: stored })
+    expect(renderShell('/history', tab.store, tab.log)).toContain(HISTORY_WORDS.empty)
+    stored.push(sessionOn('2026-12-08', { start: '2026-12-08T14:00:00.000Z' }))
+    await finish(tab)
+    const html = renderShell('/history', tab.store, tab.log)
+    expect(html).not.toContain(HISTORY_WORDS.empty)
+    expect(html).toContain('<p class="page-say"><strong><span aria-hidden="true">25m</span><span class="visually-hidden">25 minutes</span></strong> this week.</p>')
   })
 
   it.each([
@@ -1502,13 +1533,15 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
     }
   })
 
-  it('a tag’s page has that tag’s numbers, as the filter gives them on History, and no filter', async () => {
+  it('a tag’s page has that tag’s numbers, and History those of every tag, with no filter on either', async () => {
     const { store, log } = await tabWithTags()
     const page = pageOf(renderShell(tagPath, store, log))
     expect(page).toContain('<p class="stats-total-value"><span aria-hidden="true">1h 15m</span>')
     expect(page).not.toContain('1h 55m')
-    expect(page).not.toContain('stats-filter')
-    expect(pageOf(renderShell('/history', store, log))).toContain('stats-filter')
+    const history = pageOf(renderShell('/history', store, log))
+    expect(history).toContain('<strong><span aria-hidden="true">1h 55m</span>')
+    expect(history).not.toContain('1h 15m')
+    expect(page + history).not.toMatch(/All tags|Filter by tag/)
   })
 
   it('a deleted tag’s page says "Nothing here", but only once the tags have been read; then no row is marked', async () => {

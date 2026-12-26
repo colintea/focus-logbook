@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { minutes, sessionOn } from '../testing/sessions.ts'
-import { AZ_104, tagId, WRITING } from '../testing/tags.ts'
+import { AZ_104, WRITING } from '../testing/tags.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import type { Tag } from '../timer/tags.ts'
 import { ALL_TAGS, type TagFilter } from './filter.ts'
 import {
   CHART_FLOOR_SECONDS,
   daysText,
-  filterView,
   STATS_WORDS,
   type StatsLog,
   type StatsPageInput,
@@ -52,12 +51,11 @@ describe('Stats page states (D-128, D-134)', () => {
     expect(result).toEqual({ state: 'unreadable' })
   })
 
-  it('a tag’s page keeps to its tag when no list of tags was ever read, where the filter would go back to All tags (R4: H2)', () => {
+  it('a tag’s page keeps to its tag when no list of tags was ever read (R4: H2)', () => {
     const sessions = [on(TODAY, minutes(25)), on(TODAY, minutes(40), { hour: 17, tagId: AZ_104.id })]
     const unread = { sessions, filter: azFilter, tags: null, lastReadTags: null }
-    expect(textsOf(shown({ ...unread, onTagPage: true })).today).toBe('40m')
-    expect(textsOf(shown(unread)).today).toBe('1h 5m')
-    expect(textsOf(shown({ ...unread, lastReadTags: [AZ_104], onTagPage: true })).today).toBe('40m')
+    expect(textsOf(shown(unread)).today).toBe('40m')
+    expect(textsOf(shown({ ...unread, lastReadTags: [AZ_104] })).today).toBe('40m')
   })
 
   it('empty: no sessions at all shows every number at zero, "—" for the rate, and the line under the title', () => {
@@ -88,72 +86,7 @@ describe('Stats page states (D-128, D-134)', () => {
   })
 })
 
-describe('the tag filter (D-125, D-130)', () => {
-  it('lists All tags, the tags A–Z and No tag, in that order, with the current choice marked', () => {
-    const filter = filterView(azFilter, TAGS, TAGS)
-
-    expect(filter.options.map((option) => [option.key, option.label, option.current])).toEqual([
-      ['all', 'All tags', false],
-      [AZ_104.id, 'AZ-104 study', true],
-      [WRITING.id, 'Writing', false],
-      ['none', 'No tag', false],
-    ])
-    expect(filter.options.map((option) => option.name)).toEqual(['All tags', 'AZ-104 study, current', 'Writing', 'No tag'])
-    expect(filter.options.map((option) => option.filter)).toEqual([ALL_TAGS, azFilter, { kind: 'tag', tagId: WRITING.id }, NO_TAG])
-    expect(filter.tagsReadable).toBe(true)
-  })
-
-  it.each([
-    ['All tags', ALL_TAGS, 'All tags', false, 'Filter by tag: All tags', 'Showing all tags'],
-    ['a tag', azFilter, 'AZ-104 study', true, 'Filter by tag: AZ-104 study', 'Showing AZ-104 study'],
-    ['No tag', NO_TAG, 'No tag', true, 'Filter by tag: No tag', 'Showing sessions with no tag'],
-  ] as const)('%s: the pill says %s, its name contains those words, and a pick is announced', (_name, filter, label, chosen, name, announcement) => {
-    const result = filterView(filter, TAGS, TAGS)
-
-    expect(result).toMatchObject({ filter, label, chosen, name, announcement })
-    expect(result.name).toContain(result.label)
-  })
-
-  it('a chosen tag that is no longer in use (deleted here or in another tab) puts the filter back to All tags', () => {
-    const result = shown({ sessions: [on(TODAY, minutes(25), { tagId: AZ_104.id })], filter: azFilter, tags: [WRITING], lastReadTags: [WRITING] })
-
-    expect(result.filter).toMatchObject({ filter: ALL_TAGS, label: 'All tags', chosen: false })
-    expect(result.filter.options.find((option) => option.current)?.key).toBe('all')
-    // Every number follows All tags again: the deleted tag's session counts.
-    expect(textsOf(result).today).toBe('25m')
-  })
-
-  it("while the tags can't be read, keeps the current choice and names it from the last list read (D-106)", () => {
-    const sessions = [on(TODAY, minutes(25), { tagId: AZ_104.id }), on(TODAY, minutes(20), { hour: 16, tagId: WRITING.id }), on(TODAY, minutes(15), { hour: 17 })]
-    // The last list read holds AZ-104 study alone; it names the pill, and the choice isn't checked against it.
-    const result = shown({ sessions, filter: azFilter, tags: null, lastReadTags: [AZ_104] })
-
-    expect(result.filter).toMatchObject({ filter: azFilter, label: 'AZ-104 study', chosen: true, tagsReadable: false })
-    expect(result.filter.options.map((option) => option.key)).toEqual(['all', AZ_104.id, 'none'])
-    expect(textsOf(result).today).toBe('25m')
-  })
-
-  it("while the tags can't be read, No tag is judged by the last list read: a tag not in it counts as no tag", () => {
-    const sessions = [on(TODAY, minutes(25), { tagId: AZ_104.id }), on(TODAY, minutes(20), { hour: 16, tagId: WRITING.id }), on(TODAY, minutes(15), { hour: 17 })]
-    const result = shown({ sessions, filter: NO_TAG, tags: null, lastReadTags: [AZ_104] })
-
-    expect(result.filter).toMatchObject({ filter: NO_TAG, label: 'No tag' })
-    // Writing isn't in the last list read, so its 20 minutes join the untagged 15.
-    expect(textsOf(result).today).toBe('35m')
-  })
-
-  it('a chosen tag that the last list read never named shows as "Tag", as the timer\'s pill does (D-106)', () => {
-    const unnamed: TagFilter = { kind: 'tag', tagId: tagId(9) }
-    expect(filterView(unnamed, null, TAGS)).toMatchObject({ filter: unnamed, label: 'Tag', name: 'Filter by tag: Tag' })
-  })
-
-  it("with no list of tags ever read, offers All tags alone, and the filter is All tags", () => {
-    const result = filterView(azFilter, null, null)
-
-    expect(result).toMatchObject({ filter: ALL_TAGS, label: 'All tags', chosen: false, tagsReadable: false })
-    expect(result.options.map((option) => [option.key, option.current])).toEqual([['all', true]])
-  })
-
+describe('the sessions of one tag (D-125)', () => {
   it('applies to every number on the page, the streak and the completion rate included (D-125)', () => {
     const sessions = [
       on('2026-12-17', minutes(30), { tagId: AZ_104.id }),
@@ -334,8 +267,6 @@ describe('the words (D-69)', () => {
     expect(STATS_WORDS).toMatchObject({
       title: 'History',
       empty: 'Your stats fill in as you finish focus sessions of 15 minutes or more.',
-      tagsUnreadable: "Tags can't be read in this tab right now.",
-      findTag: 'Find a tag',
       keepItGoing: 'Focus today to keep it going.',
       lastSevenDays: 'Last 7 days',
     })
@@ -352,11 +283,6 @@ describe('the words (D-69)', () => {
       STATS_WORDS.completionRate,
       STATS_WORDS.countedSessions,
     ])
-  })
-
-  it("names a tag from the list it is given, so a renamed tag's new name shows at once", () => {
-    const renamed = { ...AZ_104, name: 'AZ-104 exam' }
-    expect(filterView(azFilter, [renamed, WRITING], [renamed, WRITING]).label).toBe('AZ-104 exam')
   })
 })
 

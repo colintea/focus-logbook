@@ -6,7 +6,7 @@ export interface PageHeaderProps {
   readonly icon?: ReactNode
   /** An id for the title, where something is labelled by it. */
   readonly titleId?: string
-  /** What sits at the right of the title: the History page's tag filter. */
+  /** What sits at the right of the title: Today's total. */
   readonly children?: ReactNode
 }
 

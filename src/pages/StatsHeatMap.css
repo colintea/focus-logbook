@@ -1,12 +1,12 @@
 /*
- * The heat map (spec 5; D-37, D-124, D-126, D-132, D-134, D-136). Sizes
+ * The old heat map, which only a tag's page has now, until slice R8 deletes
+ * it (spec 5; D-37, D-124, D-126, D-132, D-134, D-136). Sizes
  * follow the approved mockup: 12 px squares 3 px apart, a 28 px weekday
  * column (13 px with one-letter labels in a 54-week year) and a 6 px gap, so
  * the heat map is 826 px in every year. Colors come from tokens only.
  *
  * The page's column is 600 px, so its box scrolls sideways, and only the box
- * (D-128), until slice R7 redraws it; the box adds no Tab stop, since the
- * grid is one.
+ * (D-128); the box adds no Tab stop, since the grid is one.
  */
 
 /* --- The head row: ‹ year ›, and the legend at the right (D-132) ------------ */
@@ -75,6 +75,26 @@
   border-radius: 3px;
 }
 
+.heat-legend-square[data-level='0'] {
+  background-color: var(--color-heat-0);
+}
+
+.heat-legend-square[data-level='1'] {
+  background-color: var(--color-heat-1);
+}
+
+.heat-legend-square[data-level='2'] {
+  background-color: var(--color-heat-2);
+}
+
+.heat-legend-square[data-level='3'] {
+  background-color: var(--color-heat-3);
+}
+
+.heat-legend-square[data-level='4'] {
+  background-color: var(--color-heat-4);
+}
+
 /* --- The box, the labels and the grid --------------------------------------- */
 
 /*
@@ -132,7 +152,7 @@
   height: 12px;
 }
 
-/* Seven rows of 12 px squares, 3 px apart, drawn as rows (D-126). */
+/* Seven rows of 12 px squares, 3 px apart, drawn as rows (D-126). Their shades, the focus ring and the tooltip are in HeatGrid.css. */
 .heat-grid {
   display: flex;
   grid-row: 2;
@@ -141,14 +161,13 @@
   gap: 3px;
 }
 
-.heat-row {
+.heat-grid .heat-row {
   display: flex;
   gap: 3px;
 }
 
-/* A blank day takes its place and draws nothing. */
-.heat-day,
-.heat-blank {
+.heat-grid .heat-day,
+.heat-grid .heat-blank {
   flex: none;
   width: 12px;
   height: 12px;
@@ -156,70 +175,6 @@
 }
 
 /* A day moved to scrolls into view with room for its ring. */
-.heat-day {
+.heat-grid .heat-day {
   scroll-margin: 5px;
-}
-
-.heat-day[data-level='0'],
-.heat-legend-square[data-level='0'] {
-  background-color: var(--color-heat-0);
-}
-
-.heat-day[data-level='1'],
-.heat-legend-square[data-level='1'] {
-  background-color: var(--color-heat-1);
-}
-
-.heat-day[data-level='2'],
-.heat-legend-square[data-level='2'] {
-  background-color: var(--color-heat-2);
-}
-
-.heat-day[data-level='3'],
-.heat-legend-square[data-level='3'] {
-  background-color: var(--color-heat-3);
-}
-
-.heat-day[data-level='4'],
-.heat-legend-square[data-level='4'] {
-  background-color: var(--color-heat-4);
-}
-
-/*
- * The grid's day while the grid has keyboard focus: 1.5 px of the background,
- * then 3 px of the accent. The ring reaches 4.5 px into the 3 px gaps, so it
- * is drawn above the days after it (z-index works on a flex item without
- * position), which would otherwise cover its outer 1.5 px (PR #23 review).
- */
-.heat-day:focus-visible {
-  z-index: 1;
-  outline: none;
-  box-shadow:
-    0 0 0 1.5px var(--color-bg),
-    0 0 0 4.5px var(--color-accent);
-}
-
-/* --- The tooltip (D-126, D-134 notes) ---------------------------------------- */
-
-/*
- * The look of the app's .tooltip (global.css), in the top layer, placed by
- * StatsHeatMap.tsx from the day's rectangle. Its own margin replaces the
- * popover's 16 px rule (global.css): the placement keeps the 16 px itself.
- * The pointer can rest on it (WCAG 1.4.13), so it takes pointer events.
- */
-.heat-tooltip[popover] {
-  position: fixed;
-  inset: auto;
-  max-width: 15rem;
-  margin: 0;
-  padding: var(--space-1) var(--space-2);
-  overflow: visible;
-  border: none;
-  border-radius: var(--radius-sm);
-  background-color: var(--color-text);
-  color: var(--color-bg);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-regular);
-  line-height: var(--line-height-normal);
-  white-space: nowrap;
 }

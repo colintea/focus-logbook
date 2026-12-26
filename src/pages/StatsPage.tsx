@@ -1,14 +1,11 @@
-import { type ReactNode, type Ref, type RefObject, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { HistoryIcon, TagPageIcon } from '../components/icons.tsx'
+import { type ReactNode, type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { TagPageIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { useStatusRegion } from '../components/useStatusRegion.ts'
-import { ALL_TAGS, type TagFilter } from '../stats/filter.ts'
+import type { TagFilter } from '../stats/filter.ts'
 import { type HeatYearPick, heatMapView } from '../stats/heatMapView.ts'
-import { currentFilterPicker, type FilterPicker, type FilterPickerEvent, type FilterPickerFocus, filterPickerStep, filterPickerView, type FilterPickerView } from '../stats/filterPicker.ts'
 import {
   type ChartView,
-  type FilterView,
-  filterView,
   STATS_WORDS,
   type StatsPageView,
   type StatText,
@@ -20,78 +17,10 @@ import {
 import { shownSessions } from '../shell/aroundCard.ts'
 import type { TroubleLine } from '../shell/troubleLine.ts'
 import { TroubleRow } from '../shell/TroubleRow.tsx'
-import { useSessionLog, useSessionLogSource } from '../storage/useSessionLog.ts'
-import type { PickerListEvent } from '../timer/pickerList.ts'
+import { useSessionLog } from '../storage/useSessionLog.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { StatsHeatMap } from './StatsHeatMap.tsx'
-import { type PickerIds, PickerPanel, PickerPill, type PickerWords } from './TagPicker.tsx'
 import './StatsPage.css'
-
-// --- The tag filter (D-130) -------------------------------------------------
-
-/** The Stats filter's own ids: the timer's picker keeps its own (D-130). */
-const FILTER_IDS: PickerIds = {
-  panel: 'stats-filter-picker',
-  list: 'stats-filter-list',
-  message: 'stats-filter-message',
-  option: (key) => `stats-filter-option-${key}`,
-}
-
-const FILTER_WORDS: PickerWords = {
-  dialog: STATS_WORDS.filterBy,
-  field: STATS_WORDS.findTag,
-  list: STATS_WORDS.list,
-  unreadable: STATS_WORDS.tagsUnreadable,
-  currentRowName: (label) => `${label}, ${STATS_WORDS.current}`,
-}
-
-export interface FilterControlProps {
-  readonly filter: FilterView
-  /** What the open picker shows, or null while it is closed. */
-  readonly picker: FilterPickerView | null
-  readonly pill: Ref<HTMLButtonElement>
-  readonly panel: RefObject<HTMLDivElement | null>
-  readonly field: Ref<HTMLInputElement>
-  readonly onOpen: () => void
-  readonly onEvent: (event: PickerListEvent) => void
-}
-
-/**
- * The tag filter at the right of the title (D-130): the timer's tag pill
- * with a chevron, "All tags" in quiet text or the chosen name in a filled
- * pill, and the timer's picker without Create, right-aligned under it.
- * Neither counts as a timer control (no data-timer-control).
- */
-export function FilterControl({ filter, picker, pill, panel, field, onOpen, onEvent }: FilterControlProps) {
-  return (
-    <div className="stats-filter">
-      <PickerPill
-        ref={pill}
-        className="stats-filter-pill"
-        chosen={filter.chosen}
-        text={filter.label}
-        name={filter.name}
-        open={picker !== null}
-        controls={FILTER_IDS.panel}
-        timerControl={false}
-        chevron
-        onOpen={onOpen}
-      />
-      {picker !== null && (
-        <PickerPanel
-          ids={FILTER_IDS}
-          words={FILTER_WORDS}
-          className="stats-filter-picker"
-          timerControl={false}
-          view={picker}
-          onEvent={onEvent}
-          root={panel}
-          field={field}
-        />
-      )}
-    </div>
-  )
-}
 
 // --- The numbers ----------------------------------------------------------------
 
@@ -243,8 +172,8 @@ export function StatsStreaks({ streak, longestStreak, completionRate, countedSes
 // --- The page -----------------------------------------------------------------
 
 export interface StatsPageContentProps {
-  /** On a tag's page, the tag's name, which is the title; otherwise the page is History. */
-  readonly tagName?: string
+  /** The tag's name, which is the title. */
+  readonly tagName: string
   /** Nothing to show yet but the title (statsPageLoading). */
   readonly loading: boolean
   readonly view: StatsPageView
@@ -252,29 +181,25 @@ export interface StatsPageContentProps {
   readonly trouble?: ReactNode
   /** `trouble` says something, so the empty page's own line doesn't show too: only one at a time (spec 6.10). */
   readonly hasTrouble?: boolean
-  /** The tag filter, shown with the numbers; none on a tag's page. */
-  readonly filter: ReactNode
   /** The heat map, under the chart and the streak list (slice 15). */
   readonly heatMap: ReactNode
-  /** What the page's status region reads out: each pick of the filter (D-130) and each year shown (D-123). */
+  /** What the page's status region reads out: each year shown (D-123). */
   readonly spoken: string
 }
 
 /**
  * What the page shows in each state (D-128, D-134, D-176): only the title
- * while loading, or while the sessions can't be read; otherwise the title
- * with the filter, the empty line when there are no sessions, the totals,
- * Last 7 days, the streak list and the heat map. The line about trouble is
- * right under the title in every state.
+ * while loading, or while the sessions can't be read; otherwise the title,
+ * the empty line when there are no sessions, the totals, Last 7 days, the
+ * streak list and the heat map. The line about trouble is right under the
+ * title in every state.
  */
-export function StatsPageContent({ tagName, loading, view, trouble, hasTrouble = false, filter, heatMap, spoken }: StatsPageContentProps) {
+export function StatsPageContent({ tagName, loading, view, trouble, hasTrouble = false, heatMap, spoken }: StatsPageContentProps) {
   const shown = loading || view.state === 'unreadable' ? null : view
   return (
     <div className="stats-page">
       <div>
-        <PageHeader title={tagName ?? STATS_WORDS.title} icon={tagName === undefined ? <HistoryIcon size={26} /> : <TagPageIcon size={26} />}>
-          {shown !== null && filter}
-        </PageHeader>
+        <PageHeader title={tagName} icon={<TagPageIcon size={26} />} />
         {trouble}
         {shown?.state === 'empty' && !hasTrouble && <p className="stats-empty">{shown.message}</p>}
       </div>
@@ -310,18 +235,16 @@ export interface StatsPageTag {
 }
 
 export interface StatsPageProps {
-  readonly tag?: StatsPageTag
+  readonly tag: StatsPageTag
   /** What is wrong, in one line under the title (troubleLine.ts), or null. The shell reads it out. */
   readonly trouble: TroubleLine | null
 }
 
 /**
- * The old Stats page (spec 5; D-125, D-127, D-128, D-130, D-131, D-134), which
- * is History, and with `tag` that tag's page until slice R7: the same numbers
- * the filter gives for it, with no filter to change them, whether or not the
- * tags can be read (D-176). Display only (D-69): every number and word comes from statsPage.ts, the filter's
- * picker from filterPicker.ts; this component renders them, holds the chosen
- * filter (each visit starts at All tags, D-125) and moves keyboard focus.
+ * The old Stats page (spec 5; D-125, D-127, D-128, D-131, D-134), which only a
+ * tag's page has now, until slice R8: the numbers of that tag's sessions,
+ * whether or not the tags can be read (D-176). Display only (D-69): every
+ * number and word comes from statsPage.ts; this component renders them.
  *
  * It stays current without a reload: the session log reads the sessions
  * again when any tab saves one, and the timer's view gives today's date, so
@@ -329,23 +252,15 @@ export interface StatsPageProps {
  * worked out only when one of them changes, not at each second of a running
  * timer.
  */
-export function StatsPage({ tag, trouble }: StatsPageProps) {
+export function StatsPage({ tag: { tagId, name }, trouble }: StatsPageProps) {
   const log = useSessionLog()
-  const { getSnapshot: logSnapshot, subscribe: subscribeLog } = useSessionLogSource()
   const today = useTimer().snapshot.view.today
-  const [picked, setFilter] = useState<TagFilter>(ALL_TAGS)
-  const tagId = tag?.tagId
-  const filter = useMemo<TagFilter>(() => (tagId === undefined ? picked : { kind: 'tag', tagId }), [tagId, picked])
+  const filter = useMemo<TagFilter>(() => ({ kind: 'tag', tagId }), [tagId])
   const { tags, lastReadTags } = log
   const sessions = shownSessions(log)
-  const onTagPage = tagId !== undefined
-  const view = useMemo(
-    () => statsPageView({ sessions, today, filter, onTagPage, tags, lastReadTags }),
-    [sessions, today, filter, onTagPage, tags, lastReadTags],
-  )
-  const loading = statsPageLoading(log)
+  const view = useMemo(() => statsPageView({ sessions, today, filter, tags, lastReadTags }), [sessions, today, filter, tags, lastReadTags])
 
-  // Each pick and each year shown, read out even when it repeats the last (D-109, D-123, D-130).
+  // Each year shown, read out even when it repeats the last (D-109, D-123).
   const [announced, setAnnounced] = useState({ text: '', count: 0 })
   const spoken = useStatusRegion(announced.text, announced.count)
 
@@ -361,93 +276,15 @@ export function StatsPage({ tag, trouble }: StatsPageProps) {
     setAnnounced((last) => ({ text: pick.announcement, count: last.count + 1 }))
   }, [])
 
-  const [storedPicker, setStoredPicker] = useState<FilterPicker | null>(null)
-  // The latest picker and filter, for an event or a change that comes before React re-renders.
-  const latestPicker = useRef<FilterPicker | null>(null)
-  const latestFilter = useRef<TagFilter>(ALL_TAGS)
-  const pill = useRef<HTMLButtonElement>(null)
-  const panel = useRef<HTMLDivElement>(null)
-  const field = useRef<HTMLInputElement>(null)
-  const pendingFocus = useRef<FilterPickerFocus | null>(null)
-
-  /** The filter's view as it is right now: the filter as last picked, the tags as last heard from the session log. */
-  function filterNow(): FilterView {
-    const snapshot = logSnapshot()
-    return filterView(latestFilter.current, snapshot.tags, snapshot.lastReadTags)
-  }
-
-  function setPicker(next: FilterPicker | null): void {
-    if (next !== latestPicker.current) {
-      latestPicker.current = next
-      setStoredPicker(next)
-    }
-  }
-
-  /** Runs a press on the pill, a key or a press in the picker: its next state, the filter to show, and where focus goes. */
-  function dispatch(event: FilterPickerEvent): void {
-    const result = filterPickerStep(latestPicker.current, event, filterNow())
-    setPicker(result.picker)
-    if (result.focus !== null) {
-      pendingFocus.current = result.focus
-    }
-    const { command } = result
-    if (command !== null) {
-      latestFilter.current = command.filter
-      setFilter(command.filter)
-      setAnnounced((last) => ({ text: command.announcement, count: last.count + 1 }))
-    }
-  }
-
-  // Whenever the session log changes: a change to the tags in another tab
-  // refreshes the open list, and if the tags stop being readable a picker
-  // with a list closes with no change, focus going to the pill if it was
-  // inside (D-130, as the timer's, D-107); so does one whose page can no
-  // longer show its numbers. Decided now, while the picker is still in the page.
-  const onLogChange = useEffectEvent(() => {
-    const before = latestPicker.current
-    const now = shownSessions(logSnapshot()) === null ? null : currentFilterPicker(before, filterNow())
-    if (before !== null && now === null && (panel.current?.contains(document.activeElement) ?? false)) {
-      pendingFocus.current = 'pill'
-    }
-    setPicker(now)
-  })
-  useEffect(() => subscribeLog(() => onLogChange()), [subscribeLog])
-
-  useEffect(() => {
-    const target = pendingFocus.current
-    pendingFocus.current = null
-    if (target === 'pill') {
-      pill.current?.focus()
-    } else if (target === 'field') {
-      field.current?.focus()
-    } else if (target === 'picker') {
-      panel.current?.focus()
-    }
-  })
-
-  const picker = view.state === 'unreadable' ? null : currentFilterPicker(storedPicker, view.filter)
   return (
     <StatsPageContent
-      tagName={tag?.name}
-      loading={loading}
+      tagName={name}
+      loading={statsPageLoading(log)}
       view={view}
       trouble={<TroubleRow line={trouble} />}
       hasTrouble={trouble !== null}
       spoken={spoken}
       heatMap={heatMap === null ? null : <StatsHeatMap view={heatMap} onYear={onHeatYear} />}
-      filter={
-        view.state === 'unreadable' || tag !== undefined ? null : (
-          <FilterControl
-            filter={view.filter}
-            picker={picker === null ? null : filterPickerView(picker, view.filter)}
-            pill={pill}
-            panel={panel}
-            field={field}
-            onOpen={() => dispatch({ type: 'open' })}
-            onEvent={dispatch}
-          />
-        )
-      }
     />
   )
 }

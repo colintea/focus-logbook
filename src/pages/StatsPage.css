@@ -1,6 +1,6 @@
 /*
- * The old Stats page, which is History and a tag's page now (spec 5; D-37,
- * D-128, D-130, D-131, D-134), until slice R7 redraws it. Sizes follow the
+ * The old Stats page, which only a tag's page has now (spec 5; D-37, D-128,
+ * D-131, D-134), until slice R8 redraws it. Sizes follow the
  * approved mockup C on the design canvas (row "Stats page options (phase 2)"),
  * in the 600 px column every page has: the totals take two rows, and the
  * streak list sits under the chart. Colors come from tokens only.
@@ -16,48 +16,13 @@
   gap: var(--space-7); /* 32 px between sections */
 }
 
-/* --- The title and the tag filter ----------------------------------------- */
+/* --- The title ------------------------------------------------------------- */
 
 /* With no sessions yet: one line under the title (D-134). */
 .stats-empty {
   margin-top: var(--space-2);
   color: var(--color-text-secondary);
   font-size: 0.875rem; /* 14 px */
-}
-
-/* At the right of the title, or below it in a narrow window. A long name wraps inside the pill (D-109) rather than push the page sideways. */
-.stats-filter {
-  display: flex;
-  min-width: 0;
-  max-width: 100%;
-  margin-left: auto;
-}
-
-/* The timer's tag pill (TagPicker.css) under its own anchor name, so its picker opens under it. */
-.tag-pill.stats-filter-pill {
-  anchor-name: --stats-filter-pill;
-}
-
-.tag-pill-chevron {
-  margin-left: -2px;
-}
-
-/*
- * The timer's 248 px picker, right-aligned under the pill (D-130). Its left
- * margin keeps the window-edge rule (global.css, D-109); the pill always
- * sits at least 20 px inside the window's right edge (the main area's
- * padding), so the right margin goes, and the picker's right edge meets the
- * pill's.
- */
-.tag-picker.stats-filter-picker {
-  position-anchor: --stats-filter-pill;
-}
-
-@supports (position-area: bottom) {
-  .tag-picker.stats-filter-picker {
-    margin-inline-end: 0;
-    position-area: bottom span-left;
-  }
 }
 
 /* --- The totals row ---------------------------------------------------------- */

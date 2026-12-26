@@ -1,0 +1,175 @@
+/*
+ * History (handoff 4.6; D-153, D-182). Sizes follow the prototype; colors come
+ * from tokens only. The sentence is a page's line under its title (.page-say,
+ * App.css), and the days' shades, the focus ring and the grid's tooltip are in
+ * HeatGrid.css.
+ *
+ * Everything shrinks with the window, and nothing scrolls sideways.
+ */
+
+.history :is(.page-say, .history-year) {
+  text-wrap: pretty;
+}
+
+.history strong {
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* --- The last 7 days ---------------------------------------------------------- */
+
+.history-bars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Positioned, so the words for screen readers stay with their day. */
+.history-bar-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm); /* 13 px */
+}
+
+.history-bar-day[data-today='true'] {
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.history-bar-time {
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Its height comes from history.ts. */
+.history-bar {
+  width: 100%;
+  max-width: 52px;
+  border-radius: 5px;
+  background-color: var(--color-chart-bar);
+}
+
+.history-bar-day[data-today='true'] .history-bar {
+  background-color: var(--color-accent);
+}
+
+/* A day with nothing, today too: a thin line. */
+.history-bar-day .history-bar[data-empty='true'] {
+  background-color: var(--color-line);
+}
+
+/* "1h" over "40m": on one line, two days next to each other would run into one another (D-182). */
+@media (width <= 560px) {
+  .history-bar-time[data-parts='2'] {
+    line-height: 1.25;
+  }
+
+  .history-bar-time[data-parts='2'] > span {
+    display: block;
+  }
+}
+
+/* --- The heading and the arrows ------------------------------------------------- */
+
+/* The arrows' chevrons end near the column's right edge, so the arrows reach 12 px past it. */
+.history-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+  margin: 30px -12px var(--space-1) 0;
+}
+
+.history-heading {
+  flex: 1;
+  font-size: var(--font-size-md); /* 15 px */
+  font-weight: var(--font-weight-semibold);
+}
+
+.history-arrows {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+/* Positioned for its tooltip (global.css). */
+.history-arrow {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+/* At the end: greyed, still focusable, with its reason as the tooltip. */
+.history-arrow[aria-disabled='true'] {
+  color: var(--color-text-inactive);
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .history-arrow:not([aria-disabled='true']):hover {
+    background-color: var(--color-hover);
+  }
+}
+
+@media (pointer: coarse) {
+  .history-arrow {
+    width: var(--size-hit);
+    height: var(--size-hit);
+  }
+}
+
+/* --- The grid ---------------------------------------------------------------------- */
+
+/* 26 weeks fit any width: 18 px squares in the full column, smaller ones in a narrow window. */
+.history-weeks {
+  container-type: inline-size;
+}
+
+.history-months,
+.history-grid .heat-row {
+  display: grid;
+  grid-template-columns: repeat(26, 3%);
+  justify-content: space-between;
+}
+
+.history-months {
+  height: 18px;
+  margin-bottom: 6px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm); /* 13 px */
+  white-space: nowrap;
+}
+
+.history-grid {
+  display: grid;
+  row-gap: max(2px, 0.834cqw);
+}
+
+/* After a press on an arrow the squares change color slowly; with reduced motion at once (global.css). */
+.history-grid :is(.heat-day, .heat-blank) {
+  aspect-ratio: 1;
+  border-radius: 22%;
+  transition: background-color 0.3s;
+}
+
+.history-year {
+  margin-top: 14px;
+  color: var(--color-text-secondary);
+}
