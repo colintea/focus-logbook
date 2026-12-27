@@ -1,9 +1,8 @@
 /**
  * What a grid of days is, whichever days it shows (spec 5; D-124, D-126): a
  * day's square and its spoken name, the keys that move through the days, and
- * the rules of the tooltip. History's half year (history.ts) and the old
- * year on a tag's page (heatMapView.ts, until slice R8) both use it, and
- * HeatGrid.tsx draws both. Pure functions (D-69): no clock, no storage, no
+ * the rules of the tooltip. History's half year (history.ts) uses it, and
+ * HeatGrid.tsx draws it. Pure functions (D-69): no clock, no storage, no
  * machine time zone. Weekdays come from dates.ts, never from a Date object.
  */
 
@@ -12,7 +11,7 @@ import type { HeatLevel } from './heatMap.ts'
 import { STATS_WORDS } from './statsPage.ts'
 import { spokenTotal } from './today.ts'
 
-/** A square of the grid. Blank days (days after today with nothing dated, and in the old year the neighboring years) draw nothing and can't be focused. */
+/** A square of the grid. Blank days (days after today with nothing dated) draw nothing and can't be focused. */
 export type HeatCellView =
   | { readonly focusable: false; readonly date: string; readonly level: null }
   | {
@@ -21,7 +20,7 @@ export type HeatCellView =
       readonly level: HeatLevel
       /** Its accessible name: "Saturday, December 19, 2026, 1 hour 15 minutes", or "…, no focus" (D-126). */
       readonly name: string
-      /** "Dec 4, 50m" in History (D-153); "Sat, Dec 19 · 1h 15m" in the old year (D-126). */
+      /** "Dec 4, 50m" (D-153). */
       readonly tooltip: string
     }
 

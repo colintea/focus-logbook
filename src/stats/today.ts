@@ -5,7 +5,7 @@
  *
  * Stats are calculated from stored sessions, never kept as running counters
  * (spec 5), so this is worked out from the saved records each time: the
- * checked sessions the Stats page uses too (D-135).
+ * checked sessions History uses too (D-135).
  */
 
 import type { SessionRecord } from '../timer/session.ts'
@@ -14,8 +14,8 @@ import { dayTotals, secondsOn } from './dayTotals.ts'
 /**
  * Today's focused seconds (D-82, D-135): the day total for `today`, the
  * device's current local date (D-10, D-11), from the shared day totals
- * (dayTotals), so time from sessions that overlap counts once, as on the
- * Stats page (D-127). A session belongs to the day it started, so one that
+ * (dayTotals), so time from sessions that overlap counts once, as in
+ * History (D-127). A session belongs to the day it started, so one that
  * crossed midnight isn't in the new day's total. Seconds are summed first;
  * rounding happens only when the total is shown, so no session loses part of
  * a minute (two 15:30 sessions make 31:00).

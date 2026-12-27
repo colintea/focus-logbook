@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { minutes, sessionOn } from '../testing/sessions.ts'
 import { AZ_104, READING_DELETED, WRITING } from '../testing/tags.ts'
 import { usableSessions } from './sessions.ts'
-import { statsPageView } from './statsPage.ts'
+import { sessionsWithTag, tagNumbers } from './tagPage.ts'
 import { formatTotal, headerTotal, spokenTotal, tagSecondsOn, todaySessionCount, todayTotalSeconds } from './today.ts'
 
 /** A valid session on `localDate`, focused for `focusedSeconds` in one stretch from `start` (UTC). */
@@ -39,7 +39,7 @@ describe("today's total (spec 6.2, D-82, D-135)", () => {
     expect(todayTotalSeconds([lateNight], '2026-12-09')).toBe(minutes(25))
   })
 
-  it('counts overlapping time once, as the Stats page does (D-15, D-127, D-135)', () => {
+  it('counts overlapping time once, as History does (D-15, D-127, D-135)', () => {
     // Two devices at once: 14:00–14:25 and 14:10–14:40 cover 40 minutes, not 55.
     const sessions = [session('2026-12-10', minutes(25), '2026-12-10T14:00:00.000Z'), session('2026-12-10', minutes(30), '2026-12-10T14:10:00.000Z')]
 
@@ -58,19 +58,13 @@ describe("today's total (spec 6.2, D-82, D-135)", () => {
 
 describe("each tag's time today, beside it in the sidebar (handoff 4.1)", () => {
   const TODAY = '2026-12-10'
-  const TAGS = [AZ_104, WRITING]
   /** One stretch of `focused` minutes from a UTC time on the 10th or later, with a tag. */
   const tagged = (tagId: string | null, focused: number, start: string, options: { localDate?: string; deleted?: boolean } = {}) =>
     sessionOn(options.localDate ?? TODAY, { focusedSeconds: minutes(focused), start, tagId, deleted: options.deleted })
 
-  /** What Today says on the old Stats page with this tag chosen in the filter. */
-  function todayOnStatsPage(sessions: Parameters<typeof tagSecondsOn>[0], tagId: string): string {
-    const view = statsPageView({ sessions: sessions as never, today: TODAY, filter: { kind: 'tag', tagId }, tags: TAGS, lastReadTags: TAGS })
-    if (view.state === 'unreadable') {
-      throw new Error('Expected readable sessions.')
-    }
-    expect(view.filter.filter).toEqual({ kind: 'tag', tagId })
-    return view.totals.find((total) => total.key === 'today')?.text ?? ''
+  /** The time over today's bar on the tag's own page. */
+  function todayOnTagPage(sessions: ReturnType<typeof usableSessions>['sessions'], tagId: string): string {
+    return tagNumbers(sessionsWithTag(sessions, tagId), TODAY)?.bars.at(-1)?.time.join(' ') ?? '0m'
   }
 
   it.each([
@@ -117,13 +111,13 @@ describe("each tag's time today, beside it in the sidebar (handoff 4.1)", () => 
       '0m',
       '20m',
     ],
-  ] as const)('is the old Stats page’s Today for that tag: %s', (_name, saved, az, writing) => {
+  ] as const)('is today’s bar on that tag’s page: %s', (_name, saved, az, writing) => {
     // Checked first, as the session log keeps them: deleted ones are out.
     const sessions = usableSessions(saved).sessions
     const seconds = tagSecondsOn(sessions, TODAY)
     for (const [tag, text] of [[AZ_104, az], [WRITING, writing]] as const) {
       expect(formatTotal(seconds.get(tag.id) ?? 0)).toBe(text)
-      expect(todayOnStatsPage(sessions, tag.id)).toBe(text)
+      expect(todayOnTagPage(sessions, tag.id)).toBe(text)
     }
   })
 

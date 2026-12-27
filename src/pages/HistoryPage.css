@@ -1,17 +1,18 @@
 /*
- * History (handoff 4.6; D-153, D-182). Sizes follow the prototype; colors come
- * from tokens only. The sentence is a page's line under its title (.page-say,
+ * History (handoff 4.6; D-153, D-182), and its sentence and bars on a tag's
+ * page too (HistoryParts.tsx). Sizes follow the prototype; colors come from
+ * tokens only. The sentence is a page's line under its title (.page-say,
  * App.css), and the days' shades, the focus ring and the grid's tooltip are in
  * HeatGrid.css.
  *
  * Everything shrinks with the window, and nothing scrolls sideways.
  */
 
-.history :is(.page-say, .history-year) {
+:is(.history, .tag-page) :is(.page-say, .history-year) {
   text-wrap: pretty;
 }
 
-.history strong {
+:is(.history, .tag-page) strong {
   color: var(--color-text);
   font-weight: var(--font-weight-semibold);
 }

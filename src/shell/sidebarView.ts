@@ -12,8 +12,10 @@
 import { formatTotal, spokenTotal } from '../stats/today.ts'
 import { isOutOfDate, type SessionLogSnapshot, type TimerPagePhase } from '../storage/sessionLog.ts'
 import { formatClock, tabTitle } from '../timer/display.ts'
+import { MAX_TAGS, type Tag } from '../timer/tags.ts'
 import type { TimerView } from '../timer/timer.ts'
 import type { ShownPage } from './pages.ts'
+import { NONE_TUCKED } from './tuckedTags.ts'
 
 /** The words of the sidebar and the buttons at the top of every page. */
 export const SHELL_WORDS = {
@@ -21,7 +23,11 @@ export const SHELL_WORDS = {
   navigation: 'Main',
   /** The list of tags. */
   tags: 'Tags',
+  /** The button, and the name and the hint of the field it opens. */
   newTag: 'New tag',
+  /** The tags tucked away under it: "Show 8 more", and once they show "Show fewer". */
+  showMore: (count: number): string => `Show ${count} more`,
+  showFewer: 'Show fewer',
   /** The button at the top left of a narrow window: its name and its tooltip. */
   openSidebar: 'Open the sidebar',
   sidebar: 'Sidebar',
@@ -69,10 +75,27 @@ export interface SidebarView {
   /** `time` is today's total, or the clock while it runs and you're on another page; null for a blank. */
   readonly today: { readonly current: boolean; readonly time: RowTime | null }
   readonly history: { readonly current: boolean }
-  /** A to Z (D-102). */
+  /** Those in view, A to Z (D-102). */
   readonly tags: readonly SidebarTag[]
+  /** Those tucked away under "Show 8 more", A to Z too. */
+  readonly tucked: readonly SidebarTag[]
   readonly newTag: boolean
   readonly settings: { readonly current: boolean }
+}
+
+/** Which tags aren't in view. */
+export interface TuckedAway {
+  /** By the last read of the sessions and the tags (tuckedTags.ts). */
+  readonly tucked: ReadonlySet<string>
+  /** The tag on the card in this tab, which never is, or null: none, or this tab doesn't have the timer (D-186). */
+  readonly onCard: string | null
+}
+
+const ALL_IN_VIEW: TuckedAway = { tucked: NONE_TUCKED, onCard: null }
+
+/** Whether the tag is tucked away under "Show 8 more". */
+export function isTucked(tagId: string, { tucked, onCard }: TuckedAway): boolean {
+  return tucked.has(tagId) && tagId !== onCard
 }
 
 /** What the sidebar reads from the session log. */
@@ -87,26 +110,28 @@ function totalTime(seconds: number | null | undefined): RowTime | null {
  * - Today: the clock while a session or break is under way in this tab and
  *   you're on another page, otherwise today's total.
  * - The tags and New tag are left out while the sessions or the tags can't be
- *   read. An out-of-date tab keeps the tags it last read, without their times
- *   and without New tag, since it can't change them (handoff 4.13).
- * - New tag stays at 30 tags for now: it opens the old Tags page, the only
- *   place to rename and delete tags until slice R8.
+ *   read. An out-of-date tab keeps the tags it last read, each where it was,
+ *   without their times and without New tag, since it can't change them
+ *   (handoff 4.13, D-186).
+ * - New tag goes at 30 tags (D-154).
  */
-export function sidebarView(page: ShownPage, clock: RunningClock | null, log: SidebarLog): SidebarView {
+export function sidebarView(page: ShownPage, clock: RunningClock | null, log: SidebarLog, away: TuckedAway = ALL_IN_VIEW): SidebarView {
   const onToday = page.kind === 'today'
   const outOfDate = isOutOfDate(log)
   const readable = !outOfDate && log.sessions !== null && log.tags !== null
-  const listed = outOfDate ? (log.tags ?? log.lastReadTags) : readable ? log.tags : null
+  const listed = (outOfDate ? (log.tags ?? log.lastReadTags) : readable ? log.tags : null) ?? []
+  const rowOf = ({ id, name }: Tag): SidebarTag => ({
+    tagId: id,
+    name,
+    current: page.kind === 'tag' && page.tagId === id,
+    time: readable ? totalTime(log.tagSecondsToday?.get(id)) : null,
+  })
   return {
     today: { current: onToday, time: clock !== null && !onToday ? { text: clock.time, spoken: clock.time } : totalTime(log.todaySeconds) },
     history: { current: page.kind === 'history' },
-    tags: (listed ?? []).map((tag) => ({
-      tagId: tag.id,
-      name: tag.name,
-      current: page.kind === 'tag' && page.tagId === tag.id,
-      time: readable ? totalTime(log.tagSecondsToday?.get(tag.id)) : null,
-    })),
-    newTag: readable,
+    tags: listed.filter(({ id }) => !isTucked(id, away)).map(rowOf),
+    tucked: listed.filter(({ id }) => isTucked(id, away)).map(rowOf),
+    newTag: readable && listed.length < MAX_TAGS,
     settings: { current: page.kind === 'settings' },
   }
 }

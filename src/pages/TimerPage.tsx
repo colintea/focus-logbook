@@ -91,6 +91,13 @@ interface NotesOpen {
   readonly set: (open: boolean) => void
 }
 
+/**
+ * What was put on the card on another page, which this one shows as it opens:
+ * a finished session's task, by Work on this again (D-179), or only a tag, by
+ * Start a session on its page, so the task's name is next (D-186).
+ */
+export type Arriving = 'task' | 'name'
+
 /** Work on this again put a finished session's task on the card (D-179). */
 interface CardHandle {
   readonly showTask: () => void
@@ -105,7 +112,7 @@ interface TimerScreenProps {
   readonly handle: Ref<CardHandle>
   /** The finished sessions under it, whose open row Esc closes first. */
   readonly finished: RefObject<FinishedHandle | null>
-  readonly taskTaken: RefObject<boolean>
+  readonly arriving: RefObject<Arriving | null>
 }
 
 /**
@@ -135,7 +142,7 @@ interface TimerScreenProps {
  * while another page is open. What a start or a pick in it closes here follows
  * from the timer (currentPanel).
  */
-function TimerScreen({ focusOnShowRef, notes, handle, finished, taskTaken }: TimerScreenProps) {
+function TimerScreen({ focusOnShowRef, notes, handle, finished, arriving }: TimerScreenProps) {
   const { snapshot, store } = useTimer()
   const { state, view } = snapshot
 
@@ -285,12 +292,26 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, taskTaken }: Tim
     }, NOTE_AFTER_MS)
   }
   useImperativeHandle(handle, () => ({ showTask }))
-  // The same when it comes from History: this page has just opened, and its button is there. Before the shell looks
-  // where focus went with the old page.
+  /**
+   * A tag's page started a session (D-186): the cursor goes in the task's name,
+   * and notes that were open close, as in the prototype. The tag is said again
+   * here: the region that reads it out has only just come with the page, and
+   * what it holds from the start isn't read.
+   */
+  function askForName(): void {
+    dispatchNotes({ type: 'task_taken' })
+    nameField.current?.focus({ preventScroll: true })
+    runCommand(() => store.announce(store.getSnapshot().announcement))
+  }
+  // Both when it comes from another page: this one has just opened, and what takes focus is there. Before the shell
+  // looks where focus went with the old page.
   const onArriving = useEffectEvent(() => {
-    if (taskTaken.current) {
-      taskTaken.current = false
+    const what = arriving.current
+    arriving.current = null
+    if (what === 'task') {
       showTask()
+    } else if (what === 'name') {
+      askForName()
     }
   })
   useLayoutEffect(() => onArriving(), [])
@@ -796,12 +817,12 @@ export interface TimerPageProps {
   readonly slow?: SlowLoading
   /** Whether the notes are open, and what changes it (Shell.tsx). */
   readonly notes?: NotesOpen
-  /** Work on this again in History put a task on the card and opened this page (Shell.tsx). The card shows it, once. */
-  readonly taskTaken?: RefObject<boolean>
+  /** What was put on the card before this page opened (Shell.tsx). The card shows it, once. */
+  readonly arriving?: RefObject<Arriving | null>
 }
 
 const NOTES_CLOSED: NotesOpen = { open: false, set: () => undefined }
-const NO_TASK_TAKEN: RefObject<boolean> = { current: false }
+const NOTHING_ARRIVING: RefObject<Arriving | null> = { current: null }
 
 /**
  * The Today page (spec 3.2, 6.2; handoff 4.2, 4.5, 4.13, 4.15): the day's
@@ -814,7 +835,7 @@ const NO_TASK_TAKEN: RefObject<boolean> = { current: false }
  * and what waits for the card from aroundCard.ts, and the list from
  * finished.ts. The shell reads the message and the line out.
  */
-export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED, taskTaken = NO_TASK_TAKEN }: TimerPageProps) {
+export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED, arriving = NOTHING_ARRIVING }: TimerPageProps) {
   const { snapshot } = useTimer()
   const { view, announcement, announcementCount, loaded } = snapshot
   const storage = useSessionLog()
@@ -853,7 +874,7 @@ export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED, taskTaken
         )}
       </PageHeader>
 
-      {ready && <TimerScreen focusOnShowRef={focusOnShowRef} notes={notes} handle={card} finished={finished} taskTaken={taskTaken} />}
+      {ready && <TimerScreen focusOnShowRef={focusOnShowRef} notes={notes} handle={card} finished={finished} arriving={arriving} />}
       {message !== null && <MessageCard message={message} onUseHere={onUseHere} focusOnShowRef={focusOnShowRef} />}
 
       <TroubleRow line={trouble} />

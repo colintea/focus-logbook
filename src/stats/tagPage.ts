@@ -8,6 +8,7 @@
  */
 
 import type { SessionRecord } from '../timer/session.ts'
+import type { TimerView } from '../timer/timer.ts'
 import { addDays, dayOfMonth, monthOf, yearOf } from './dates.ts'
 import { HISTORY_WORDS, type HistoryNumbers, historyNumbers, type LinePart, strong, time, words } from './history.ts'
 import { daysText, STATS_WORDS } from './statsPage.ts'
@@ -27,6 +28,15 @@ export const TAG_PAGE_WORDS = {
   rename: 'Rename',
   delete: 'Delete tag',
 } as const
+
+/**
+ * Start a session shows (D-172, D-186): only while the tags can be read, in the
+ * tab with the timer, and not while a session runs or is paused. On a break it
+ * does: it skips it.
+ */
+export function startShown(readable: boolean, { hasTimer, view }: { readonly hasTimer: boolean; readonly view: Pick<TimerView, 'mode' | 'status'> }): boolean {
+  return readable && hasTimer && !(view.mode === 'focus' && view.status !== 'idle')
+}
 
 /** The sessions with exactly this tag. */
 export function sessionsWithTag(sessions: readonly SessionRecord[], tagId: string): readonly SessionRecord[] {

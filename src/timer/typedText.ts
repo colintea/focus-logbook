@@ -8,7 +8,7 @@
  * keeps working; where the browser doesn't let it, it asks afterwards.
  */
 
-import { nameLength, oneLine } from './names.ts'
+import { NAME_MAX_CHARACTERS, nameLength, oneLine } from './names.ts'
 import { NOTE_MAX_CHARACTERS, TASK_NAME_MAX_CHARACTERS } from './validation.ts'
 
 /** The text to keep, and where the cursor is in it. */
@@ -90,14 +90,24 @@ export function takeNote(before: string, typed: string, caret?: number): Taken {
   return takeTyped(before, typed, NOTE_MAX_CHARACTERS, caret)
 }
 
-/** What the task name's field takes: one line of 120 characters, not counting the spaces before the name (D-174). */
-export function takeTaskName(before: string, typed: string, caret?: number): Taken {
+/** What a name's field takes: one line of `max` characters, not counting the spaces before the name. */
+function takeLine(before: string, typed: string, max: number, caret?: number): Taken {
   const line = oneLine(typed)
   const at = caret === undefined ? undefined : oneLine(typed.slice(0, caret)).length
-  return takeTyped(before, line, TASK_NAME_MAX_CHARACTERS, at, (text) => nameLength(text.trimStart()))
+  return takeTyped(before, line, max, at, (text) => nameLength(text.trimStart()))
 }
 
-/** How a field takes text: takeNote or takeTaskName. */
+/** What the task name's field takes: 120 characters (D-174). */
+export function takeTaskName(before: string, typed: string, caret?: number): Taken {
+  return takeLine(before, typed, TASK_NAME_MAX_CHARACTERS, caret)
+}
+
+/** What a tag name's field takes, in the sidebar and in the title of its page: 24 characters (D-102). */
+export function takeTagName(before: string, typed: string, caret?: number): Taken {
+  return takeLine(before, typed, NAME_MAX_CHARACTERS, caret)
+}
+
+/** How a field takes text: takeNote, takeTaskName or takeTagName. */
 export type Take = (before: string, typed: string, caret?: number) => Taken
 
 /**

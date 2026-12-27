@@ -3,11 +3,11 @@ import { minutes, sessionOn } from '../testing/sessions.ts'
 import { AZ_104, READING_DELETED, tagId, WRITING } from '../testing/tags.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import { periodTotals } from './dayTotals.ts'
-import { ALL_TAGS } from './filter.ts'
-import { statsPageView } from './statsPage.ts'
+import { historyNumbers } from './history.ts'
+import { daysText } from './statsPage.ts'
 import type { CurrentStreak } from './streaks.ts'
 import { TIMER_STREAK_WORDS, timerNumbers, timerStreakView } from './timerNumbers.ts'
-import { formatTotal, spokenTotal, todaySessionCount, todayTotalSeconds } from './today.ts'
+import { todaySessionCount, todayTotalSeconds } from './today.ts'
 
 // Slice 16 (D-137). The numbers must never read the machine's time zone
 // (D-127), so this file runs under America/Toronto, where new Date(date) is
@@ -37,13 +37,13 @@ describe('the machine time zone for this file', () => {
 /** Wednesday, December 16, 2026: its week runs from Sunday the 13th to Saturday the 19th. */
 const WEDNESDAY = '2026-12-16'
 
-/** The Stats page's view of the same sessions on All tags. */
-function statsOn(sessions: readonly SessionRecord[], today: string) {
-  const view = statsPageView({ sessions, today, filter: ALL_TAGS, tags: [AZ_104, WRITING], lastReadTags: [AZ_104, WRITING] })
-  if (view.state === 'unreadable') {
-    throw new Error('Expected the sessions to be readable.')
+/** History's numbers of the same sessions. */
+function historyOn(sessions: readonly SessionRecord[], today: string) {
+  const numbers = historyNumbers(sessions, today)
+  if (numbers === null) {
+    throw new Error('Expected a session.')
   }
-  return view
+  return numbers
 }
 
 describe('the streak (spec 4; D-12, D-127, D-137)', () => {
@@ -131,7 +131,7 @@ describe('This week, Sunday to Saturday (D-31, D-133)', () => {
   })
 })
 
-describe('agreement with the Stats page on All tags (D-135, D-137)', () => {
+describe('agreement with History (D-135, D-137)', () => {
   const weeks: readonly SessionRecord[] = [
     sessionOn('2026-11-24', { focusedSeconds: minutes(50) }),
     sessionOn('2026-12-01', { focusedSeconds: minutes(25), tagId: AZ_104.id }),
@@ -152,17 +152,16 @@ describe('agreement with the Stats page on All tags (D-135, D-137)', () => {
     // The 13th and 14th are 1 and 2 days ahead, so they count as today; the 11th is missing.
     ['on the Saturday before', weeks, '2026-12-12', { days: 1, state: 'going' }, minutes(75)],
     ['long after', weeks, '2027-02-01', { days: 0, state: 'none' }, 0],
-  ] as const)('This week and the streak equal its This week and current streak: %s', (_, sessions, today, streak, weekSeconds) => {
+  ] as const)('This week and the streak equal its week and streak: %s', (_, sessions, today, streak, weekSeconds) => {
     const numbers = timerNumbers(sessions, today)
-    const stats = statsOn(sessions, today)
+    const history = historyOn(sessions, today)
 
-    // To the second, then in the words shown and spoken.
+    // To the second. The words come from the same functions, and are checked in this file and in history.test.ts.
     expect(numbers).toMatchObject({ streak, weekSeconds })
-    expect(periodTotals(stats.dayTotals, today).week).toBe(numbers.weekSeconds)
-    expect(stats.totals.find((total) => total.key === 'week')).toMatchObject({ text: formatTotal(numbers.weekSeconds), spoken: spokenTotal(numbers.weekSeconds) })
-    expect({ days: stats.streak.days, state: stats.streak.state }).toEqual(numbers.streak)
-    expect(timerStreakView(numbers.streak).value).toBe(stats.streak.text)
-    expect(`Current ${timerStreakView(numbers.streak).spoken.replace('Streak', 'streak')}`).toBe(stats.streak.spoken)
+    expect(periodTotals(history.totals, today).week).toBe(numbers.weekSeconds)
+    expect(history.weekSeconds).toBe(numbers.weekSeconds)
+    expect(history.streak).toEqual(numbers.streak)
+    expect(timerStreakView(numbers.streak).value).toBe(daysText(history.streak.days))
   })
 
   it('Today and Sessions today keep their own rules (D-82, D-121): overlap counted once in the time, both sessions counted', () => {
@@ -184,7 +183,7 @@ describe('the streak’s words beside the timer (D-131, D-137)', () => {
     expect(view(1, 'at_risk')).toMatchObject({ value: '1 day', spoken: 'Streak, 1 day, at risk. Focus today to keep it going.' })
   })
 
-  it('at risk: still the accent, "· focus today", and the Stats page’s sentence with the label "Streak"', () => {
+  it('at risk: still the accent, "· focus today", and the sentence for screen readers with the label "Streak"', () => {
     expect(view(11, 'at_risk')).toEqual({
       label: 'Streak',
       value: '11 days',

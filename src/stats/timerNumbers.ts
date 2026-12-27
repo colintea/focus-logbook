@@ -2,11 +2,10 @@
  * The numbers beside the timer: the total at the top of the Today page, and
  * the pop-out's Today, This week, Streak and Sessions today (spec 6.2, 6.5; D-82,
  * D-121, D-131, D-133, D-137). One pure function works them out from the
- * checked sessions the Stats page uses too (D-135), with the same code as
- * that page on All tags, so the two always match; the session log calls it
- * after each read of the sessions and when the local date changes, never at a
- * tick. There is no tag filter here: they always count all tags, a deleted or
- * unknown one like any other (D-125).
+ * checked sessions History uses too (D-135), with the same code as that page,
+ * so the two always match; the session log calls it after each read of the
+ * sessions and when the local date changes, never at a tick. They always count
+ * all tags, a deleted or unknown one like any other (D-125).
  */
 
 import type { SessionRecord } from '../timer/session.ts'
@@ -20,9 +19,9 @@ export interface TimerNumbers {
   readonly todaySeconds: number
   /** How many sessions have today's local date (D-121). */
   readonly todaySessions: number
-  /** This week's seconds, Sunday to Saturday, as the Stats page's This week on All tags. */
+  /** This week's seconds, Sunday to Saturday, as in History. */
   readonly weekSeconds: number
-  /** The current streak, as the Stats page's on All tags. */
+  /** The current streak, as in History. */
   readonly streak: CurrentStreak
 }
 

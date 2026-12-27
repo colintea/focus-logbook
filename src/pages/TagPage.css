@@ -1,0 +1,140 @@
+/*
+ * A tag's page (handoff 4.7; D-154, D-186). Sizes follow the prototype; colors
+ * come from tokens only. The sentence and the bars are in HistoryPage.css, the
+ * list in HistoryList.css and FinishedList.css.
+ */
+
+/* The icon, the name, Start a session and the options, on one line of 44 px. Positioned, so the name's tooltip stays inside it (global.css). Two classes, because App.css sets the same gap. */
+.page-header.tag-header {
+  position: relative;
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: var(--size-hit);
+}
+
+.tag-header > svg {
+  flex: none;
+}
+
+/* What the other two leave. */
+.tag-title {
+  flex: 1 1 120px;
+}
+
+/* On one line: a name that doesn't fit ends in "…", in the field too while the cursor isn't in it. */
+.tag-title-name {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The cursor shows where you are, as in the task's name (handoff 4.2). */
+.tag-title-name:focus-visible {
+  outline: none;
+}
+
+/* --- Start a session ------------------------------------------------------------ */
+
+.tag-start {
+  flex: none;
+}
+
+.tag-start-button {
+  min-height: var(--size-hit);
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--color-accent);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+/* A row of its own under the name, its words in line with it (D-186): beside a name it would cut it short. */
+@media (width <= 560px) {
+  .tag-start {
+    flex: 0 0 100%;
+    order: 1;
+    margin-top: -6px;
+    padding-left: 26px;
+  }
+}
+
+/* --- The options ---------------------------------------------------------------- */
+
+/* The three dots end near the column's right edge, so the button reaches 10 px past it. */
+.tag-options {
+  position: relative;
+  flex: none;
+  margin-right: -10px;
+}
+
+/* Positioned for its tooltip (global.css). */
+.tag-options-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--size-hit);
+  height: var(--size-hit);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+/* Over the page: the bars, and the rows with their shadows. */
+.tag-menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 176px;
+  padding: 6px;
+  border-radius: 12px;
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-menu);
+}
+
+.tag-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Inside the item, where the next one can't cover it. */
+.tag-menu-item:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  :is(.tag-start-button, .tag-options-button, .tag-menu-item):hover {
+    background-color: var(--color-hover);
+  }
+}
+
+/* A finger gets 44 px (D-161). The header is that high already. */
+@media (pointer: coarse) {
+  input.tag-title-name,
+  .tag-menu-item {
+    min-height: var(--size-hit);
+  }
+}

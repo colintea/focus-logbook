@@ -2,8 +2,7 @@ import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { type IDBPDatabase, openDB } from 'idb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ALL_TAGS } from '../stats/filter.ts'
-import { statsPageLoading, statsPageView } from '../stats/statsPage.ts'
+import { statsPageLoading } from '../stats/statsPage.ts'
 import { formatTotal } from '../stats/today.ts'
 import { FakeChannels, FakeLocks, FakeTimeouts } from '../testing/fakeTabs.ts'
 import { type Clock, completeFocus, iso, openTab, SECOND, type Tab, type TabOptions, TORONTO, toronto } from '../testing/logHarness.ts'
@@ -627,7 +626,7 @@ describe('a read of the sessions that fails (D-135, refined in the PR #21 review
   })
 })
 
-describe('sessionsPending: the Stats page waits for the first read of the sessions (D-134, slice 14b)', () => {
+describe('sessionsPending: History and the tag pages wait for the first read of the sessions (D-134, slice 14b)', () => {
   /**
    * Every value sessionsPending takes in the tab, in order, from its first
    * snapshot on: a run of the same value counts once.
@@ -715,7 +714,6 @@ describe('sessionsPending: the Stats page waits for the first read of the sessio
     await settle(tab)
     expect(tab.log.getSnapshot()).toMatchObject({ status: 'ready', sessions: null, sessionsPending: false })
     expect(statsPageLoading(tab.log.getSnapshot())).toBe(false)
-    expect(statsPageView({ sessions: tab.log.getSnapshot().sessions, today: '2026-12-10', filter: ALL_TAGS, tags: [], lastReadTags: [] }).state).toBe('unreadable')
 
     storage.failing = null
     await readAgain(tab)

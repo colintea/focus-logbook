@@ -5,7 +5,7 @@ import type { SessionRecord } from '../timer/session.ts'
 import { addDays } from './dates.ts'
 import type { LinePart } from './history.ts'
 import { STATS_WORDS } from './statsPage.ts'
-import { sessionsWithTag, tagNumbers, tagSentence } from './tagPage.ts'
+import { sessionsWithTag, startShown, tagNumbers, tagSentence } from './tagPage.ts'
 
 // The top of a tag's page (N1 to N5; handoff 4.7, spec 14, D-154, D-184), in
 // December 2026: the 21st is a Monday, so the week began on Sunday the 20th.
@@ -27,6 +27,23 @@ const bars = (today: string, ...sessions: readonly SessionRecord[]): readonly st
   return numbers?.isRecent === true ? numbers.bars.map(({ time }) => time.join(' ')) : null
 }
 const EMPTY_BARS = Array.from({ length: 7 }, () => '0m')
+
+describe('when Start a session shows (P9, spec 6.6)', () => {
+  const here = (mode: 'focus' | 'short_break' | 'long_break', status: 'idle' | 'running' | 'paused') => ({ hasTimer: true, view: { mode, status } })
+
+  it('before a session, and on a break in any state, but not while a session runs or is paused', () => {
+    for (const card of [here('focus', 'idle'), here('short_break', 'idle'), here('short_break', 'running'), here('long_break', 'paused')]) {
+      expect(startShown(true, card)).toBe(true)
+    }
+    expect(startShown(true, here('focus', 'running'))).toBe(false)
+    expect(startShown(true, here('focus', 'paused'))).toBe(false)
+  })
+
+  it('never while the tags can’t be read, nor in a tab without the timer', () => {
+    expect(startShown(false, here('focus', 'idle'))).toBe(false)
+    expect(startShown(true, { ...here('focus', 'idle'), hasTimer: false })).toBe(false)
+  })
+})
 
 describe('which sessions count (N1)', () => {
   it('only those with exactly this tag', () => {

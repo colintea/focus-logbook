@@ -32,20 +32,16 @@ export interface HeatGridProps {
   readonly tip: HeatTooltipState
   readonly onTip: Dispatch<SetStateAction<HeatTooltipState>>
   readonly grid: RefObject<HTMLDivElement | null>
-  /** The box the grid scrolls in, if it does: a day out of its view has no tooltip. */
-  readonly frame?: RefObject<HTMLElement | null>
   readonly className: string
-  /** The grid's name, or the id of what names it. */
-  readonly label?: string
-  readonly labelledBy?: string
+  /** The id of what names the grid. */
+  readonly labelledBy: string
   /** What tells a square from the others in its row: two days with the same one share an element, one after the other. */
   readonly keyOf: (date: string) => string | number
 }
 
 /**
  * A grid of days (spec 5; D-124, D-126, D-134): History's half year
- * (HistoryPage.tsx), and until slice R8 the old year on a tag's page
- * (StatsHeatMap.tsx). Display only (D-69): the days, their names, the keys and
+ * (HistoryPage.tsx). Display only (D-69): the days, their names, the keys and
  * the tooltip's rules come from heatGrid.ts; this component draws them and
  * moves focus. Its owner keeps the grid's day.
  *
@@ -59,7 +55,7 @@ export interface HeatGridProps {
  * The tooltip is one element in the top layer (popover="manual"), placed from
  * the day's rectangle, so nothing around the grid can cut it off.
  */
-export function HeatGrid({ view, day, onDay, tip, onTip, grid, frame, className, label, labelledBy, keyOf }: HeatGridProps) {
+export function HeatGrid({ view, day, onDay, tip, onTip, grid, className, labelledBy, keyOf }: HeatGridProps) {
   const tipDay = heatTooltipDay(tip, day)
   const tipCell = tipDay === null ? null : heatMapCell(view, tipDay)
   const tipText = tipCell !== null && tipCell.focusable ? tipCell.tooltip : null
@@ -93,14 +89,6 @@ export function HeatGrid({ view, day, onDay, tip, onTip, grid, frame, className,
         return
       }
       const square = cell.getBoundingClientRect()
-      const box = frame?.current
-      if (box !== null && box !== undefined) {
-        const seen = box.getBoundingClientRect()
-        if (square.left < seen.left || square.right > seen.left + box.clientWidth) {
-          hidePopover(element)
-          return
-        }
-      }
       if (!element.matches(':popover-open')) {
         element.showPopover()
       }
@@ -116,7 +104,7 @@ export function HeatGrid({ view, day, onDay, tip, onTip, grid, frame, className,
       window.removeEventListener('scroll', place, true)
       window.removeEventListener('resize', place)
     }
-  }, [view, tipDay, tipText, grid, frame])
+  }, [view, tipDay, tipText, grid])
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
@@ -180,7 +168,6 @@ export function HeatGrid({ view, day, onDay, tip, onTip, grid, frame, className,
         ref={grid}
         role="grid"
         className={className}
-        aria-label={label}
         aria-labelledby={labelledBy}
         aria-readonly="true"
         onKeyDown={onKeyDown}

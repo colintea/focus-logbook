@@ -88,8 +88,8 @@
  *   under way counted as saved. Any other tab, including one whose timer
  *   hasn't been loaded yet, stops waiting for it, and the Timer page asks for
  *   a reload.
- * - Every saved session is read in one go (D-135), in every tab, since the
- *   Stats page works in every tab (D-81): when the database opens, after this
+ * - Every saved session is read in one go (D-135), in every tab, since
+ *   History and tag pages work in every tab (D-81): when the database opens, after this
  *   tab saves a session, when another tab says it saved one (the data-free
  *   session_saved message, D-82), and when this tab takes the timer over (a
  *   frozen page may have missed messages). The records are checked
@@ -109,8 +109,8 @@
  *   are hidden (D-82, D-137).
  * - Right after a session is saved, it may ask the browser for persistent
  *   storage (D-83).
- * - Tags (D-102, D-103) are read in every tab, since the Tags page works in
- *   every tab (D-81): when the database opens, and again whenever another
+ * - Tags (D-102, D-103) are read in every tab, since the sidebar and tag pages
+ *   work in every tab (D-81): when the database opens, and again whenever another
  *   tab says they changed. They are checked before use: one that fails is
  *   left out and stays stored, and the console names the check, never the
  *   record. The tags in use are kept in the snapshot (null while they can't
@@ -118,9 +118,6 @@
  *   timer, drops a chosen tag that is no longer in use: a timer step, so it
  *   is saved. While they can't be read, the chosen tag is kept as it is, and
  *   the snapshot keeps the last list read, for its name only (D-106).
- * - A Tags page in a tab that doesn't run the timer reads the saved timer
- *   record when its delete confirmation opens, checked as on load, to learn
- *   the tag of the session in progress (D-102).
  * - Adding, renaming and deleting a tag each run in one transaction that
  *   reads the stored tags again and runs the rules there, so two tabs can't
  *   both get past them (D-103). Once saved, the other tabs are told, with no
@@ -230,7 +227,6 @@ import {
   checkSavedTimer,
   endSavedTimer,
   sameOnReload,
-  savedSessionTag,
   type SavedState,
   type SavedTimer,
   type StoredForNotes,
@@ -291,7 +287,7 @@ export interface SessionLogSnapshot {
   /**
    * Every saved session that passes the session checks and isn't deleted
    * (usableSessions, D-127, D-148), as last read, in every tab (D-135): what every number is built
-   * from (the timer's numbers here, and the Stats page). Null while the
+   * from (the timer's numbers here, History and tag pages). Null while the
    * saved sessions can't be read: the database is opening, can't be opened,
    * the last read failed (D-171), or this tab has stopped saving or is out of
    * date. Null hides every number built from it.
@@ -302,7 +298,7 @@ export interface SessionLogSnapshot {
    * or failed, or the database is known not to open (unavailable, stepped
    * aside, out of date, a newer database). True once more while they are read
    * after Try again has opened the database (D-176). While the database opens
-   * and that read is under way, the Stats page shows only its title, so
+   * and that read is under way, History shows only its title, so
    * "can't be loaded" never flashes at a normal load (D-134).
    */
   readonly sessionsPending: boolean
@@ -383,7 +379,7 @@ export interface SessionLogSnapshot {
   /**
    * True until the first read of the tags has settled, whether it worked or
    * not, or the database is known not to open. While the database opens and
-   * that read is under way, the Tags page shows nothing yet, rather than say
+   * that read is under way, a tag's page shows nothing yet, rather than say
    * the tags can't be read, as the Timer page waits for the saved timer (D-88).
    */
   readonly tagsPending: boolean
@@ -556,14 +552,6 @@ export interface SessionLog {
    * while the saved ones can't be read: then the name waits.
    */
   readonly earlierTasks: () => EarlierTasks
-  /**
-   * The tag of the session in progress as the saved timer record tells it,
-   * for a Tags page in a tab that doesn't run the timer (D-102): read now,
-   * after the storage work queued so far, and checked as on load (D-87).
-   * Settles with null when the record can't be read, fails a check, or holds
-   * no focus session running or paused with a tag.
-   */
-  readonly readSessionTag: () => Promise<string | null>
   /**
    * Saves one setting (D-114) in one transaction, after the storage work
    * queued so far. Once saved, the other tabs are told and every tab, this
@@ -2142,28 +2130,6 @@ export function createSessionLog({
   }
 
   /**
-   * The tag of the session in progress, from the saved timer record, checked
-   * as on load (savedSessionTag). Null when there is no database, or the
-   * record can't be read or fails a check; the record is never logged.
-   */
-  function readSessionTag(): Promise<string | null> {
-    return new Promise<string | null>((resolve) => {
-      enqueue(async () => {
-        const target = storage
-        if (target === null) {
-          resolve(null)
-          return
-        }
-        try {
-          resolve(savedSessionTag(await target.readTimer(), now()))
-        } catch {
-          resolve(null)
-        }
-      })
-    })
-  }
-
-  /**
    * The tags in use now, or null while they can't be read: kept in the
    * snapshot, and given to the timer store, which drops a chosen tag that is
    * no longer in use in the tab running the timer, as a timer step (D-103).
@@ -2931,7 +2897,6 @@ export function createSessionLog({
     readNotes: () => queued(async () => (storage === null ? null : readSavedNotes(storage))),
     saveNote: (name, text) => queued(() => saveCheckedNote(name, text)),
     earlierTasks,
-    readSessionTag,
     changeSetting,
     markNotificationsAsked: () => {
       update({ notificationsAsked: true })

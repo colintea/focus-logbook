@@ -140,7 +140,6 @@ describe('going quiet (Q1)', () => {
     { kind: 'history' },
     { kind: 'tag', tagId: AZ_104.id, name: AZ_104.name, readable: true },
     { kind: 'settings' },
-    { kind: 'tags' },
     { kind: 'nothing_here' },
     { kind: 'waiting' },
     { kind: 'moved', to: '/' },

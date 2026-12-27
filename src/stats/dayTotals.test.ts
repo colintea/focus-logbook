@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { minutes, sessionOn } from '../testing/sessions.ts'
-import { completion } from './completion.ts'
 import { dayTotals, lastSevenDays, periodTotals, secondsWithin } from './dayTotals.ts'
+import { historyNumbers } from './history.ts'
 
 /** Seconds per date, as a plain object for readable comparisons. */
 const byDate = (sessions: Parameters<typeof dayTotals>[0]) => Object.fromEntries(dayTotals(sessions))
@@ -65,12 +65,12 @@ describe('day totals: overlap counted once (spec 5; D-15, D-63, D-127)', () => {
     expect(dayTotals(sessions)).toEqual(sums)
   })
 
-  it('leaves session counts and the completion rate alone', () => {
+  it('leaves session counts alone', () => {
     const a = sessionOn('2026-12-19', { start: '2026-12-19T15:00:00.000Z', focusedSeconds: minutes(50), outcome: 'completed' })
     const b = sessionOn('2026-12-19', { start: '2026-12-19T15:00:00.000Z', focusedSeconds: minutes(50), outcome: 'stopped_early' })
 
     expect(byDate([a, b])).toEqual({ '2026-12-19': minutes(50) })
-    expect(completion([a, b])).toEqual({ counted: 2, ratePercent: 50 })
+    expect(historyNumbers([a, b], '2026-12-19')?.sessionsIn).toEqual(new Map([[2026, 2]]))
   })
 
   it('has no entry for a date with no sessions', () => {

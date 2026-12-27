@@ -1,7 +1,7 @@
 /**
  * Focused time per local date, and the totals built from it (spec 5; D-15,
  * D-34, D-63, D-127): today, this week, this month, this year, all time and
- * the Last 7 days chart. The heat map reads the same day totals.
+ * the last 7 days. The grid in History reads the same day totals.
  */
 
 import type { SessionRecord } from '../timer/session.ts'

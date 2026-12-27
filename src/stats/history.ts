@@ -4,8 +4,7 @@
  * year's line. Pure functions over the session log's checked sessions and
  * today's local date (D-69), so every rule is tested here and the page only
  * renders the result. The math is in dayTotals.ts, streaks.ts and heatMap.ts,
- * which the old page used too, so the numbers are the same. What the grid
- * shares with the old one on a tag's page is in heatGrid.ts.
+ * and what a grid of days does in heatGrid.ts.
  *
  * The numbers come in two steps: historyNumbers changes only with the
  * sessions and the date, historyHalf also with the half year shown, so a

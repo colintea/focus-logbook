@@ -737,18 +737,6 @@ export function returnLostTag(state: TimerState, lost: string, tags: readonly Ta
   return state.tagId !== null || tagInUse(tags ?? [], lost) === undefined ? state : { ...state, tagId: lost }
 }
 
-/**
- * The tag of the session in progress (D-102, refined in the PR #12 review): a
- * focus session that is running or paused, and its chosen tag; null with a
- * ready focus timer, during a break (breaks have no tag) or with no tag
- * chosen. Deleting this tag is what the Tags page warns about: the current
- * session will then be saved without a tag.
- */
-export function sessionTag(state: Pick<TimerState, 'tagId' | 'timer'>): string | null {
-  const { timer } = state
-  return timer.mode === 'focus' && timer.countdown.status !== 'idle' ? state.tagId : null
-}
-
 // --- Changing presets (D-90, D-91, D-150) ----------------------------------
 
 /**
