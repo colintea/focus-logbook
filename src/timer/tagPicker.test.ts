@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { ONLY_POMODORO } from '../testing/presets.ts'
-import { heard } from '../testing/statusRegion.ts'
 import { AZ_104, tagId, tagRecord, WRITING } from '../testing/tags.ts'
 import { TIMER_ERRORS } from './timer.ts'
 import {
@@ -10,6 +9,7 @@ import {
   createLabel,
   currentRowName,
   currentTagPicker,
+  mostRows,
   NO_TAG_KEY,
   runTagChoice,
   TAG_PICKER_WORDS,
@@ -26,10 +26,11 @@ import {
 import { MAX_TAGS, type Tag, TAG_WORDS, tagsInUse } from './tags.ts'
 import { createTimerStore } from './timerStore.ts'
 
-// Spec 14, "Tag picker" (D-101, D-105 to D-107): the pill, the rows, the
-// highlight, the keys, every Create row state, the D-106 message, and what
-// closes the picker. The screen renders what these return; focus moves and
-// real keys are checked in a headless browser.
+// Spec 14, "Tags" (D-101, D-106, D-107, D-186): the pill, the rows, the
+// highlight, the keys, adding a tag, the D-106 message, and what closes the
+// picker, on the card and in a finished session. The screen renders what these
+// return; focus moves and real keys are checked in a headless browser. The
+// numbers are slice R8b's checks.
 
 const PORTFOLIO = tagRecord(4, 'Portfolio app')
 const SC_300 = tagRecord(5, 'SC-300 study')
@@ -45,6 +46,9 @@ const THIRTY: readonly Tag[] = tagsInUse(
 function context(more: Partial<TagPickerContext> = {}): TagPickerContext {
   return { tags: TAGS, chosen: null, mode: 'focus', ...more }
 }
+
+/** The same in a finished session's row, with this tag: no state of the timer matters there (D-186). */
+const inRow = (chosen: string | null, more: Partial<TagPickerContext> = {}): TagPickerContext => context({ chosen, mode: null, ...more })
 
 const OPEN: TagPickerEvent = { type: 'open', session: 1 }
 const typed = (text: string): TagPickerEvent => ({ type: 'text', text })
@@ -93,8 +97,8 @@ describe('the words of the pill and the picker (D-101, D-106, D-107)', () => {
     expect(TAG_PICKER_WORDS).toEqual({
       addTag: 'Add a tag',
       unknownTag: 'Tag',
-      dialog: 'Choose a tag',
-      field: 'Find or create a tag',
+      dialog: 'Tag',
+      field: 'Find or add a tag',
       list: 'Tags',
       noTag: 'No tag',
       current: 'current',
@@ -147,109 +151,169 @@ describe('the pill (D-101, D-106, D-108)', () => {
   })
 })
 
-describe('the rows (D-101)', () => {
-  it('with nothing typed: "No tag", then the tags A–Z, with a check on the current choice', () => {
-    expect(rowsAfter(context(), OPEN)).toEqual(['› No tag ✓', 'AZ-104 study', 'Portfolio app', 'SC-300 study', 'Writing'])
+describe('the rows (D-101, D-186)', () => {
+  it('with nothing typed: the tags A–Z with a check on the current one, then "No tag"; without a tag to take off, only the tags (L1)', () => {
+    expect(rowsAfter(context(), OPEN)).toEqual(['AZ-104 study', 'Portfolio app', 'SC-300 study', 'Writing'])
     expect(rowsAfter(context({ chosen: SC_300.id }), OPEN)).toEqual([
-      'No tag',
       'AZ-104 study',
       'Portfolio app',
-      '› SC-300 study ✓',
+      'SC-300 study ✓',
       'Writing',
+      'No tag',
     ])
+    // It is the same in a finished session.
+    expect(rowsAfter(inRow(null), OPEN)).toEqual(rowsAfter(context(), OPEN))
+    expect(rowsAfter(inRow(SC_300.id), OPEN)).toEqual(rowsAfter(context({ chosen: SC_300.id }), OPEN))
   })
 
-  it('with no tags yet: "No tag" alone', () => {
-    expect(rowsAfter(context({ tags: [] }), OPEN)).toEqual(['› No tag ✓'])
+  it('a session whose tag was deleted has no tag to take off (L1)', () => {
+    expect(rowsAfter(inRow(tagId(99)), OPEN)).toEqual(['AZ-104 study', 'Portfolio app', 'SC-300 study', 'Writing'])
   })
 
-  it('typing filters to the tags whose name contains the text, ignoring case; "No tag" hides', () => {
-    expect(rowsAfter(context(), OPEN, typed('study'))).toEqual(['› AZ-104 study', 'SC-300 study', 'Create tag “study”'])
-    expect(rowsAfter(context(), OPEN, typed('STUDY'))).toEqual(['› AZ-104 study', 'SC-300 study', 'Create tag “STUDY”'])
-    expect(rowsAfter(context(), OPEN, typed('o'))).toEqual(['› Portfolio app', 'Create tag “o”'])
+  it('with nothing typed, tucked tags don’t show, all but the current one (L1)', () => {
+    const tucked = new Set([AZ_104.id, SC_300.id])
+    const isTucked = (id: string): boolean => tucked.has(id)
+    expect(rowsAfter(context({ isTucked }), OPEN)).toEqual(['Portfolio app', 'Writing'])
+    expect(rowsAfter(inRow(SC_300.id, { isTucked }), OPEN)).toEqual(['Portfolio app', 'SC-300 study ✓', 'Writing', 'No tag'])
+    // With all of them tucked away there is only the field, and no row to say anything about.
+    const all = context({ isTucked: () => true })
+    expect(tagPickerView(pickerAfter(all, OPEN), all)).toMatchObject({ rows: [], highlight: null, status: '' })
   })
 
-  it('Create appears only when no tag has exactly that name, ignoring case: "az-104 STUDY" finds AZ-104 study and offers no Create', () => {
+  it('typing finds tucked tags too (L3)', () => {
+    expect(rowsAfter(context({ isTucked: () => true }), OPEN, typed('study'))).toEqual(['› AZ-104 study', 'SC-300 study', 'Add "study"'])
+  })
+
+  it('with no tags yet: nothing but the field, and what you type can be added (L1, L3)', () => {
+    expect(rowsAfter(context({ tags: [] }), OPEN)).toEqual([])
+    expect(rowsAfter(context({ tags: [] }), OPEN, typed('Piano'))).toEqual(['› Add "Piano"'])
+  })
+
+  it('typing filters to the tags whose name contains the text, ignoring case; "No tag" hides (L3)', () => {
+    expect(rowsAfter(context(), OPEN, typed('study'))).toEqual(['› AZ-104 study', 'SC-300 study', 'Add "study"'])
+    expect(rowsAfter(context(), OPEN, typed('STUDY'))).toEqual(['› AZ-104 study', 'SC-300 study', 'Add "STUDY"'])
+    expect(rowsAfter(context({ chosen: WRITING.id }), OPEN, typed('o'))).toEqual(['› Portfolio app', 'Add "o"'])
+  })
+
+  it('Add appears only when no tag has exactly that name, ignoring case: "az-104 STUDY" finds AZ-104 study and offers no Add (L3)', () => {
     expect(rowsAfter(context(), OPEN, typed('az-104 STUDY'))).toEqual(['› AZ-104 study'])
     expect(rowsAfter(context(), OPEN, typed('writing'))).toEqual(['› Writing'])
-    expect(rowsAfter(context(), OPEN, typed('Writ'))).toEqual(['› Writing', 'Create tag “Writ”'])
+    expect(rowsAfter(context(), OPEN, typed('Writ'))).toEqual(['› Writing', 'Add "Writ"'])
   })
 
-  it('compares names the way names.ts does: spaces at the ends and the Unicode form don’t count', () => {
+  it('compares names the way names.ts does: spaces at the ends and the Unicode form don’t count (L3)', () => {
     expect(rowsAfter(context(), OPEN, typed('  Writing  '))).toEqual(['› Writing'])
     // "Café" typed with a combining accent matches "Café" stored with a single character.
-    const cafe = tagRecord(6, 'Café')
-    expect(rowsAfter(context({ tags: [cafe] }), OPEN, typed('Café'))).toEqual(['› Café'])
-    expect(rowsAfter(context({ tags: [cafe] }), OPEN, typed('cafe'))).toEqual(['› Create tag “cafe”'])
+    const cafe = tagRecord(6, 'Caf\u00e9')
+    expect(rowsAfter(context({ tags: [cafe] }), OPEN, typed('Cafe\u0301'))).toEqual(['› Caf\u00e9'])
+    expect(rowsAfter(context({ tags: [cafe] }), OPEN, typed('cafe'))).toEqual(['› Add "cafe"'])
   })
 
-  it('names the tag to create without the spaces at its ends: Create tag “Spanish”', () => {
-    expect(rowsAfter(context(), OPEN, typed('  Spanish '))).toEqual(['› Create tag “Spanish”'])
-    expect(createLabel('  Spanish ')).toBe('Create tag “Spanish”')
+  it('names the tag to add without the spaces at its ends: Add "Spanish" (L3)', () => {
+    expect(rowsAfter(context(), OPEN, typed('  Spanish '))).toEqual(['› Add "Spanish"'])
+    expect(createLabel('  Spanish ')).toBe('Add "Spanish"')
   })
 
-  it('only spaces typed counts as nothing typed: "No tag" and every tag, and no Create', () => {
-    expect(rowsAfter(context(), OPEN, typed('   '))).toEqual(['› No tag ✓', 'AZ-104 study', 'Portfolio app', 'SC-300 study', 'Writing'])
+  it('only spaces typed counts as nothing typed: every tag, nothing highlighted, and no Add (L3, L6)', () => {
+    expect(rowsAfter(context({ chosen: WRITING.id }), OPEN, typed('   '))).toEqual(['AZ-104 study', 'Portfolio app', 'SC-300 study', 'Writing ✓', 'No tag'])
   })
 
   it('the current choice keeps its check while filtering', () => {
-    expect(rowsAfter(context({ chosen: SC_300.id }), OPEN, typed('study'))).toEqual(['› AZ-104 study', 'SC-300 study ✓', 'Create tag “study”'])
+    expect(rowsAfter(context({ chosen: SC_300.id }), OPEN, typed('study'))).toEqual(['› AZ-104 study', 'SC-300 study ✓', 'Add "study"'])
+  })
+
+  it('never has more rows than mostRows says, which the list keeps room for (P2)', () => {
+    for (const tags of [[], [AZ_104], TAGS, THIRTY]) {
+      for (const text of ['', 't', 'tag', 'study', 'zzz']) {
+        for (const chosen of [null, tags.at(0)?.id ?? null]) {
+          const on = inRow(chosen, { tags })
+          expect(rowsAfter(on, OPEN, typed(text)).length).toBeLessThanOrEqual(mostRows(on))
+        }
+      }
+    }
   })
 })
 
-describe('the Create row says why it can’t create (D-101, D-102)', () => {
-  it('at 30 tags: "You can have up to 30 tags.", and Enter or a press does nothing', () => {
-    const atLimit = context({ tags: THIRTY })
-    expect(rowsAfter(atLimit, OPEN, typed('Spanish'))).toEqual(['› You can have up to 30 tags.'])
-    const row = tagPickerView(pickerAfter(atLimit, OPEN, typed('Spanish')), atLimit).rows[0]
-    expect(row).toMatchObject({ kind: 'create', message: true, inert: true })
-    expect(lastStep(atLimit, OPEN, typed('Spanish'), ENTER)).toMatchObject({ command: null, focus: null, picker: { creating: false } })
-    expect(lastStep(atLimit, OPEN, typed('Spanish'), { type: 'pick', key: CREATE_KEY }).command).toBeNull()
-    // A name that is already a tag is still found and picked.
-    expect(rowsAfter(atLimit, OPEN, typed('tag 07'))).toEqual(['› tag 07'])
-    // 29 tags: Create again.
-    expect(rowsAfter(context({ tags: THIRTY.slice(1) }), OPEN, typed('Spanish'))).toEqual(['› Create tag “Spanish”'])
+describe('at 30 tags (L4)', () => {
+  const atLimit = context({ tags: THIRTY, chosen: THIRTY[3].id })
+
+  it('the limit shows only when nothing matches, as a line and not a row; Enter or a press there does nothing', () => {
+    const picker = pickerAfter(atLimit, OPEN, typed('Spanish'))
+    expect(tagPickerView(picker, atLimit)).toMatchObject({ rows: [], highlight: null, status: 'You can have up to 30 tags.' })
+    for (const event of [ENTER, DOWN, UP, { type: 'pick', key: CREATE_KEY } as const]) {
+      expect(tagPickerStep(picker, event, atLimit)).toEqual({ picker, command: null, focus: null })
+    }
   })
 
-  it('over 24 characters: "At most 24 characters", and Enter does nothing; 24 characters can be created', () => {
+  it('a name that is a tag, or part of one, still finds it, and nothing says the limit or offers to add', () => {
+    for (const [text, rows] of [['tag 07', ['› tag 07']], ['g 2', THIRTY.slice(19, 29).map(({ name }, index) => (index === 0 ? `› ${name}` : name))]] as const) {
+      expect(rowsAfter(atLimit, OPEN, typed(text))).toEqual(rows)
+      expect(tagPickerView(pickerAfter(atLimit, OPEN, typed(text)), atLimit).status).toBe('')
+    }
+    expect(tagPickerView(pickerAfter(atLimit, OPEN), atLimit).status).toBe('')
+  })
+
+  it('with 29 tags one can be added again', () => {
+    const on = context({ tags: THIRTY.slice(1) })
+    expect(rowsAfter(on, OPEN, typed('Spanish'))).toEqual(['› Add "Spanish"'])
+    expect(tagPickerView(pickerAfter(on, OPEN, typed('Spanish')), on).status).toBe('')
+  })
+})
+
+describe('the field (L5)', () => {
+  it('takes 24 characters and no more: a letter isn’t taken, a paste as far as it fits, like New tag', () => {
     const name24 = 'x'.repeat(24)
-    expect(rowsAfter(context(), OPEN, typed(name24))).toEqual([`› Create tag “${name24}”`])
-    expect(rowsAfter(context(), OPEN, typed(`${name24}y`))).toEqual(['› At most 24 characters'])
-    expect(lastStep(context(), OPEN, typed(`${name24}y`), ENTER).command).toBeNull()
-    // Spaces at the ends don't count.
-    expect(rowsAfter(context(), OPEN, typed(` ${name24} `))).toEqual([`› Create tag “${name24}”`])
-  })
-
-  it('at 30 tags the limit is what it says, even for a name over 24 characters (the rules check the limit first)', () => {
-    expect(rowsAfter(context({ tags: THIRTY }), OPEN, typed('y'.repeat(25)))).toEqual(['› You can have up to 30 tags.'])
+    expect(rowsAfter(context(), OPEN, typed(name24))).toEqual([`› Add "${name24}"`])
+    expect(pickerAfter(context(), OPEN, typed(name24), typed(`${name24}y`)).text).toBe(name24)
+    expect(pickerAfter(context(), OPEN, typed(`${name24}yz`)).text).toBe(name24)
+    expect(lastStep(context(), OPEN, typed(`${name24}y`), ENTER).command).toEqual({ type: 'create', name: name24, session: 1 })
   })
 })
 
-describe('the highlight (D-107)', () => {
-  it('starts on the current choice, or on "No tag" when there is none', () => {
-    expect(pickerAfter(context({ chosen: WRITING.id }), OPEN).highlight).toBe(WRITING.id)
-    expect(pickerAfter(context({ chosen: null }), OPEN).highlight).toBe(NO_TAG_KEY)
+describe('the highlight (D-107, D-186)', () => {
+  it('nothing is highlighted when it opens, with a tag chosen or without one (L6)', () => {
+    for (const on of [context(), context({ chosen: WRITING.id }), inRow(null), inRow(WRITING.id)]) {
+      expect(pickerAfter(on, OPEN).highlight).toBeNull()
+      expect(tagPickerView(pickerAfter(on, OPEN), on).rows.some((row) => row.highlighted)).toBe(false)
+    }
   })
 
-  it('starts on the first row if the current choice isn’t in the list', () => {
-    expect(pickerAfter(context({ chosen: tagId(99) }), OPEN).highlight).toBe(NO_TAG_KEY)
-  })
-
-  it('while typing, is on the first match, or on Create when nothing matches; with the field emptied, back on the current choice', () => {
+  it('while typing, is on the first match, or on Add when nothing matches; with the field emptied, on nothing again (L6)', () => {
     const on = context({ chosen: WRITING.id })
     expect(pickerAfter(on, OPEN, typed('s')).highlight).toBe(AZ_104.id)
     expect(pickerAfter(on, OPEN, typed('sc')).highlight).toBe(SC_300.id)
     expect(pickerAfter(on, OPEN, typed('Spanish')).highlight).toBe(CREATE_KEY)
-    expect(pickerAfter(on, OPEN, typed('Spanish'), typed('')).highlight).toBe(WRITING.id)
+    expect(pickerAfter(on, OPEN, typed('Spanish'), typed('')).highlight).toBeNull()
+    expect(pickerAfter(on, OPEN, DOWN, typed('s'), typed('')).highlight).toBeNull()
   })
 
-  it('Up and Down move it, and stop at the first and last rows', () => {
+  it('the first Down goes to the row after the current tag, and Up to the one before it (L6)', () => {
+    const on = context({ chosen: PORTFOLIO.id })
+    expect(rowsAfter(on, OPEN, DOWN)).toEqual(['AZ-104 study', 'Portfolio app ✓', '› SC-300 study', 'Writing', 'No tag'])
+    expect(rowsAfter(on, OPEN, UP)).toEqual(['› AZ-104 study', 'Portfolio app ✓', 'SC-300 study', 'Writing', 'No tag'])
+    // The same after typing and emptying the field.
+    expect(pickerAfter(on, OPEN, typed('w'), typed(''), DOWN).highlight).toBe(SC_300.id)
+  })
+
+  it('with no current tag, a deleted one included, both go to the first row (L6)', () => {
+    for (const on of [context(), inRow(tagId(99))]) {
+      for (const move of [DOWN, UP]) {
+        expect(pickerAfter(on, OPEN, move).highlight).toBe(AZ_104.id)
+      }
+    }
+  })
+
+  it('Up and Down stop at the first and last rows (L6)', () => {
     const on = context({ chosen: AZ_104.id })
-    expect(rowsAfter(on, OPEN, DOWN)).toEqual(['No tag', 'AZ-104 study ✓', '› Portfolio app', 'SC-300 study', 'Writing'])
-    expect(rowsAfter(on, OPEN, UP)).toEqual(['› No tag', 'AZ-104 study ✓', 'Portfolio app', 'SC-300 study', 'Writing'])
-    expect(rowsAfter(on, OPEN, UP, UP)).toEqual(['› No tag', 'AZ-104 study ✓', 'Portfolio app', 'SC-300 study', 'Writing'])
-    expect(rowsAfter(on, OPEN, DOWN, DOWN, DOWN, DOWN, DOWN)).toEqual(['No tag', 'AZ-104 study ✓', 'Portfolio app', 'SC-300 study', '› Writing'])
-    expect(rowsAfter(on, OPEN, typed('study'), DOWN, DOWN)).toEqual(['AZ-104 study ✓', 'SC-300 study', '› Create tag “study”'])
+    expect(rowsAfter(on, OPEN, UP)).toEqual(['› AZ-104 study ✓', 'Portfolio app', 'SC-300 study', 'Writing', 'No tag'])
+    expect(rowsAfter(on, OPEN, DOWN, UP, UP, UP)).toEqual(['› AZ-104 study ✓', 'Portfolio app', 'SC-300 study', 'Writing', 'No tag'])
+    expect(rowsAfter(on, OPEN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN)).toEqual(['AZ-104 study ✓', 'Portfolio app', 'SC-300 study', 'Writing', '› No tag'])
+    expect(rowsAfter(on, OPEN, typed('study'), DOWN, DOWN, DOWN)).toEqual(['AZ-104 study ✓', 'SC-300 study', '› Add "study"'])
+  })
+
+  it('Up and Down with no rows do nothing', () => {
+    const on = context({ tags: [] })
+    expect(lastStep(on, OPEN, DOWN)).toMatchObject({ picker: { highlight: null }, command: null, focus: null })
   })
 
   it('a change from another tab refreshes the list; if the highlighted row has gone, the highlight moves to the first row', () => {
@@ -260,19 +324,23 @@ describe('the highlight (D-107)', () => {
     // Another tab renamed Writing: the list follows, the highlight stays.
     const renamed = context({ tags: tagsInUse([AZ_104, PORTFOLIO, SC_300, { ...WRITING, name: 'Blog' }], 'en') })
     expect(currentTagPicker(picker, renamed)).toBe(picker)
-    expect(tagPickerView(picker, renamed).rows.map((row) => row.label)).toEqual(['No tag', 'AZ-104 study', 'Blog', 'Portfolio app', 'SC-300 study'])
+    expect(tagPickerView(picker, renamed).rows.map((row) => row.label)).toEqual(['AZ-104 study', 'Blog', 'Portfolio app', 'SC-300 study'])
 
     // Another tab deleted SC-300 study: the highlight moves to the first row.
     const deleted = context({ tags: tagsInUse([AZ_104, PORTFOLIO, WRITING], 'en') })
-    expect(currentTagPicker(picker, deleted)?.highlight).toBe(NO_TAG_KEY)
-    expect(tagPickerView(picker, deleted).rows.find((row) => row.highlighted)?.label).toBe('No tag')
+    expect(currentTagPicker(picker, deleted)?.highlight).toBe(AZ_104.id)
+    expect(tagPickerView(picker, deleted).rows.find((row) => row.highlighted)?.label).toBe('AZ-104 study')
 
     // While typing, the first row is the first match left.
     const typing = pickerAfter(before, OPEN, typed('study'), DOWN) // on SC-300 study
     expect(currentTagPicker(typing, deleted)?.highlight).toBe(AZ_104.id)
+
+    // With nothing highlighted, a change highlights nothing (L6).
+    const opened = pickerAfter(before, OPEN)
+    expect(currentTagPicker(opened, deleted)).toBe(opened)
   })
 
-  it('a new tag from another tab with the typed name replaces the Create row, and the highlight moves to it', () => {
+  it('a new tag from another tab with the typed name replaces the row that adds it, and the highlight moves to it', () => {
     const picker = pickerAfter(context(), OPEN, typed('Spanish'))
     const spanish = tagRecord(7, 'Spanish')
     const added = context({ tags: tagsInUse([...TAGS, spanish], 'en') })
@@ -311,17 +379,26 @@ describe('the keys (D-101, D-107)', () => {
     })
   })
 
+  it('Enter with nothing typed and no arrow key pressed closes the list and changes nothing; focus goes where a pick puts it (L7)', () => {
+    for (const on of [context(), context({ chosen: WRITING.id }), context({ tags: [] })]) {
+      expect(lastStep(on, OPEN, ENTER)).toEqual({ picker: null, command: null, focus: 'primary' })
+      expect(lastStep(on, OPEN, typed('writ'), typed(''), ENTER)).toEqual({ picker: null, command: null, focus: 'primary' })
+    }
+    expect(lastStep(inRow(WRITING.id), OPEN, ENTER)).toEqual({ picker: null, command: null, focus: 'pill' })
+  })
+
   it('Enter on "No tag" clears the choice: "No tag chosen"', () => {
-    expect(lastStep(context({ chosen: WRITING.id }), OPEN, UP, UP, UP, UP, ENTER)).toEqual({
+    expect(lastStep(context({ chosen: WRITING.id }), OPEN, DOWN, ENTER)).toEqual({
       picker: null,
       command: { type: 'choose', tagId: null, announcement: 'No tag chosen' },
       focus: 'primary',
     })
   })
 
-  it('Enter on the current choice chooses it again: nothing changes, and focus still goes to Start/Pause', () => {
-    expect(lastStep(context({ chosen: WRITING.id }), OPEN, ENTER)).toMatchObject({
-      command: { type: 'choose', tagId: WRITING.id },
+  it('a pick of the current tag chooses it again, so it is read out: nothing changes, and focus still goes to Start/Pause (L9)', () => {
+    expect(lastStep(context({ chosen: WRITING.id }), OPEN, typed('writing'), ENTER)).toEqual({
+      picker: null,
+      command: { type: 'choose', tagId: WRITING.id, announcement: 'Writing chosen' },
       focus: 'primary',
     })
   })
@@ -355,11 +432,12 @@ describe('the keys (D-101, D-107)', () => {
   })
 })
 
-describe('creating a tag (D-105, D-107)', () => {
+describe('adding a tag (D-107, D-186)', () => {
   const SPANISH = tagRecord(7, 'Spanish')
   const creating = (on = context()) => pickerAfter(on, OPEN, typed(' Spanish '), ENTER)
+  const FAILED: TagPickerEvent = { type: 'created', session: 1, result: { type: 'failed' } }
 
-  it('Enter on Create asks for the tag, named without the spaces at its ends, and waits for the result', () => {
+  it('Enter on Add asks for the tag, named without the spaces at its ends, and waits for the result', () => {
     const asked = lastStep(context(), OPEN, typed(' Spanish '), ENTER)
     expect(asked.command).toEqual({ type: 'create', name: 'Spanish', session: 1 })
     expect(asked.focus).toBeNull()
@@ -378,41 +456,28 @@ describe('creating a tag (D-105, D-107)', () => {
     })
   })
 
-  it('a save that fails shows "Couldn’t save the tag. Try again." in the Create row, read out, and chooses nothing', () => {
-    const failed = tagPickerStep(creating(), { type: 'created', session: 1, result: { type: 'failed' } }, context())
+  it('a tag that can’t be added: the list stays with what you typed, and chooses nothing; the message at the bottom says why (L8)', () => {
+    const failed = tagPickerStep(creating(), FAILED, context())
+    expect(failed).toEqual({ picker: { session: 1, readable: true, text: ' Spanish ', highlight: CREATE_KEY, creating: false }, command: null, focus: null })
+    // Nothing in the list says so: its row still offers the same.
+    expect(tagPickerView(failed.picker as TagPicker, context())).toMatchObject({ rows: [{ key: CREATE_KEY, label: 'Add "Spanish"', highlighted: true }], status: '' })
+  })
+
+  it('then Enter tries again, and so it goes on; the next edit changes the row like any other (L8)', () => {
+    let { picker } = tagPickerStep(creating(), FAILED, context())
+    for (let time = 0; time < 2; time++) {
+      const again = tagPickerStep(picker, ENTER, context())
+      expect(again.command).toEqual({ type: 'create', name: 'Spanish', session: 1 })
+      ;({ picker } = tagPickerStep(again.picker, FAILED, context()))
+    }
+    const edited = tagPickerStep(picker, typed('Spanish!'), context()).picker as TagPicker
+    expect(tagPickerView(edited, context()).rows.map((row) => row.label)).toEqual(['Add "Spanish!"'])
+  })
+
+  it('refused because another tab added the 30th meanwhile: the list stays, and says the limit (L4, L8)', () => {
+    const failed = tagPickerStep(creating(), FAILED, context({ tags: THIRTY }))
     expect(failed.command).toBeNull()
-    expect(failed.focus).toBeNull()
-    const view = tagPickerView(failed.picker as TagPicker, context())
-    expect(view.rows).toEqual([expect.objectContaining({ key: CREATE_KEY, label: TAG_WORDS.saveFailed, message: true, inert: false, highlighted: true })])
-    expect(TAG_WORDS.saveFailed).toBe("Couldn't save the tag. Try again.")
-    expect(view.status).toBe(TAG_WORDS.saveFailed)
-  })
-
-  it('a retry that fails the same way is read out again: each failure counts as a new announcement (D-109)', () => {
-    const failed: TagPickerEvent = { type: 'created', session: 1, result: { type: 'failed' } }
-    const first = tagPickerStep(creating(), failed, context()).picker as TagPicker
-    const retried = tagPickerStep(first, ENTER, context()).picker as TagPicker
-    const second = tagPickerStep(retried, failed, context()).picker as TagPicker
-    const views = [tagPickerView(first, context()), tagPickerView(second, context())]
-    expect(views.map((view) => view.status)).toEqual([TAG_WORDS.saveFailed, TAG_WORDS.saveFailed])
-    expect(views[1].statusCount).toBe(views[0].statusCount + 1)
-    expect(heard(views.map((view) => ({ text: view.status, count: view.statusCount })))).toEqual([TAG_WORDS.saveFailed, TAG_WORDS.saveFailed])
-    // A picker opened again starts from no failures.
-    expect(tagPickerView(pickerAfter(context(), OPEN), context()).statusCount).toBe(0)
-  })
-
-  it('after a failed save, Enter tries again, and the next edit puts the row back to Create', () => {
-    const failed = tagPickerStep(creating(), { type: 'created', session: 1, result: { type: 'failed' } }, context()).picker
-    expect(tagPickerStep(failed, ENTER, context()).command).toEqual({ type: 'create', name: 'Spanish', session: 1 })
-    const edited = tagPickerStep(failed, typed('Spanish!'), context()).picker as TagPicker
-    expect(tagPickerView(edited, context()).rows.map((row) => row.label)).toEqual(['Create tag “Spanish!”'])
-    expect(tagPickerView(edited, context()).status).toBe('')
-  })
-
-  it('a refusal shows its message in the Create row, and chooses nothing', () => {
-    const refused = tagPickerStep(creating(), { type: 'created', session: 1, result: { type: 'refused', message: TAG_WORDS.tooMany } }, context())
-    expect(refused.command).toBeNull()
-    expect(tagPickerView(refused.picker as TagPicker, context()).rows.map((row) => row.label)).toEqual([TAG_WORDS.tooMany])
+    expect(tagPickerView(failed.picker as TagPicker, context({ tags: THIRTY }))).toMatchObject({ text: ' Spanish ', rows: [], status: TAG_WORDS.tooMany })
   })
 
   it('a tag added after its picker closed is still chosen (the timer logic refuses it during a break), and focus is left alone', () => {
@@ -490,6 +555,29 @@ describe('when the picker can open, and what closes it (D-101, D-107)', () => {
     expect(tagPickerOnTimerChange(picker, { status: 'running' }, { mode: 'focus', status: 'paused' })).toBe(picker)
     expect(tagPickerOnTimerChange(picker, { status: 'idle' }, { mode: 'focus', status: 'idle' })).toBe(picker)
     expect(tagPickerOnTimerChange(null, { status: 'running' }, { mode: 'short_break', status: 'idle' })).toBeNull()
+  })
+})
+
+describe('in a finished session (D-186)', () => {
+  const on = inRow(WRITING.id)
+  const SPANISH = tagRecord(7, 'Spanish')
+
+  it('a pick, and a tag just added, put focus back on its tag, as Enter with nothing typed and Esc do (R2)', () => {
+    expect(lastStep(on, OPEN, { type: 'pick', key: AZ_104.id })).toEqual({ picker: null, command: { type: 'choose', tagId: AZ_104.id, announcement: 'AZ-104 study chosen' }, focus: 'pill' })
+    expect(lastStep(on, OPEN, typed('Spanish'), ENTER, { type: 'created', session: 1, result: { type: 'applied', tag: SPANISH } }).focus).toBe('pill')
+    expect(lastStep(on, OPEN, ENTER).focus).toBe('pill')
+    expect(lastStep(on, OPEN, { type: 'close', how: 'escape' }).focus).toBe('pill')
+  })
+
+  it('no state of the timer closes it: its context has none (R5)', () => {
+    const opened = lastStep(on, OPEN)
+    expect(opened).toMatchObject({ focus: 'field', picker: { readable: true } })
+    expect(currentTagPicker(opened.picker, on)).toBe(opened.picker)
+  })
+
+  it('closes when the tags can’t be read any more, and opened then it says so (R9)', () => {
+    expect(currentTagPicker(pickerAfter(on, OPEN, typed('w')), inRow(WRITING.id, { tags: null }))).toBeNull()
+    expect(lastStep(inRow(WRITING.id, { tags: null }), OPEN)).toMatchObject({ focus: 'picker', picker: { readable: false } })
   })
 })
 

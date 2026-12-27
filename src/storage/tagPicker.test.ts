@@ -4,9 +4,7 @@ import { openDB } from 'idb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeChannels, FakeLocks, FakeTimeouts } from '../testing/fakeTabs.ts'
 import { type Clock, MINUTE, openedTab, openTab, type Tab, type TabOptions, toronto } from '../testing/logHarness.ts'
-import type { Announcement } from '../components/statusRegion.ts'
 import { ADDED_AT } from '../testing/presets.ts'
-import { heard } from '../testing/statusRegion.ts'
 import { AZ_104, tagRecord, WRITING } from '../testing/tags.ts'
 import { nextLine } from '../timer/display.ts'
 import {
@@ -25,12 +23,14 @@ import { MAX_TAGS, type Tag, TAG_WORDS } from '../timer/tags.ts'
 import { TIMER_ERRORS } from '../timer/timer.ts'
 import { DB_NAME, DB_VERSION, type LogbookStorage, openLogbook } from './db.ts'
 import { type OpenEvents, timerPagePhase } from './sessionLog.ts'
+import { addForList, createTagEdits, type TagEdits } from './tagEdits.ts'
 
-// The tag picker on a real session log and timer store (spec 14, "Tag
-// picker"; D-103, D-105 to D-107): what the Timer page does with each step's
-// command, run here without React. Creating then choosing, a create that
-// meets a break, a failed save, a refusal decided inside the database, and the
-// last list read, which only ever names the chosen tag (D-106).
+// The card's tag picker on a real session log and timer store (spec 14, "Tags";
+// D-103, D-106, D-107, D-186): what the Timer page does with each step's
+// command, run here without React. Adding then choosing, an add that meets a
+// break, a failed save, a refusal decided inside the database, and the last
+// list read, which only ever names the chosen tag (D-106). In a finished
+// session's row it is in rowTags.test.ts.
 
 const AT_9 = toronto('2026-12-10', '09:00')
 
@@ -65,11 +65,14 @@ class Screen {
   readonly moves: NonNullable<TagPickerStep['focus']>[] = []
   /** The choices refused by the timer logic, as runTagChoice returned them. */
   readonly refusals: string[] = []
+  /** What the message at the bottom hears of (message.ts). */
+  readonly edits: TagEdits
   private sessions = 0
   private readonly tab: Tab
 
   constructor(tab: Tab) {
     this.tab = tab
+    this.edits = createTagEdits(tab.log)
   }
 
   context(): TagPickerContext {
@@ -98,7 +101,7 @@ class Screen {
         this.refusals.push(refusal)
       }
     } else if (command?.type === 'create') {
-      return this.tab.log.addTag(command.name).then((created) => this.dispatch({ type: 'created', session: command.session, result: created }))
+      return addForList(this.edits, this.tab.log, command.name).then((created) => this.dispatch({ type: 'created', session: command.session, result: created }))
     }
     return Promise.resolve()
   }
@@ -153,8 +156,8 @@ async function settle(...tabs: Tab[]): Promise<void> {
   }
 }
 
-describe('creating a tag from the picker (D-105, D-107)', () => {
-  it('Create adds the tag, chooses it, announces it, closes the picker and sends focus to Start/Pause; the session ends with it', async () => {
+describe('adding a tag from the picker (D-107, D-186)', () => {
+  it('Add adds the tag, chooses it, announces it, closes the picker and sends focus to Start/Pause; the session ends with it', async () => {
     await writeTags([AZ_104, WRITING])
     const tab = await openedTab({ clock })
     const screen = new Screen(tab)
@@ -162,7 +165,7 @@ describe('creating a tag from the picker (D-105, D-107)', () => {
     screen.open()
     expect(screen.focus).toBe('field')
     await screen.dispatch({ type: 'text', text: 'Spanish' })
-    expect(screen.rows()).toEqual(['› Create tag “Spanish”'])
+    expect(screen.rows()).toEqual(['› Add "Spanish"'])
     await screen.dispatch({ type: 'enter' })
 
     const spanish = tab.log.getSnapshot().tags?.find((tag) => tag.name === 'Spanish')
@@ -227,60 +230,69 @@ describe('creating a tag from the picker (D-105, D-107)', () => {
     expect(tab.timer.getSnapshot().records.at(-1)).toMatchObject({ tagId: null, outcome: 'completed' })
   })
 
-  it('a save that fails shows "Couldn’t save the tag. Try again." in the Create row and chooses nothing; the next edit puts Create back', async () => {
-    const open = async (events: OpenEvents): Promise<LogbookStorage> => ({
-      ...(await openLogbook({ ...events, now: () => clock.now })),
-      changeTags: async () => {
-        throw new DOMException('The disk is full.', 'QuotaExceededError')
+  /** A tab where no tag can be saved, until `works` is called. */
+  async function tagsNotSaved(): Promise<{ readonly tab: Tab; readonly works: () => void }> {
+    let fails = true
+    const open = async (events: OpenEvents): Promise<LogbookStorage> => {
+      const storage = await openLogbook({ ...events, now: () => clock.now })
+      return {
+        ...storage,
+        changeTags: async (decide) => {
+          if (fails) {
+            throw new DOMException('The disk is full.', 'QuotaExceededError')
+          }
+          await storage.changeTags(decide)
+        },
+      }
+    }
+    return {
+      tab: await openedTab({ clock, open }),
+      works: () => {
+        fails = false
       },
-    })
-    const tab = await openedTab({ clock, open })
+    }
+  }
+
+  it('a tag that can’t be saved: the list stays with what you typed, nothing is chosen, and the message at the bottom says so (L8)', async () => {
+    const { tab } = await tagsNotSaved()
     const screen = new Screen(tab)
 
     screen.open()
     await screen.dispatch({ type: 'text', text: 'Spanish' })
     await screen.dispatch({ type: 'enter' })
 
-    expect(screen.rows()).toEqual([`› ${TAG_WORDS.saveFailed}`])
-    expect(tagPickerView(screen.picker as TagPicker, screen.context()).status).toBe("Couldn't save the tag. Try again.")
+    expect(screen.picker).toMatchObject({ text: 'Spanish', creating: false })
+    expect(screen.rows()).toEqual(['› Add "Spanish"'])
+    expect(screen.edits.getSnapshot().news).toEqual({ count: 1, kind: 'save_failed', name: '' })
     expect(screen.focus).toBeNull()
-    expect(tab.timer.getSnapshot().state.tagId).toBeNull()
+    expect(tab.timer.getSnapshot()).toMatchObject({ state: { tagId: null }, announcement: '' })
     expect(tab.log.getSnapshot().tags).toEqual([])
 
     await screen.dispatch({ type: 'text', text: 'Spanis' })
-    expect(screen.rows()).toEqual(['› Create tag “Spanis”'])
+    expect(screen.rows()).toEqual(['› Add "Spanis"'])
   })
 
-  it('Enter again after a failed save tries again; failing the same way, it is read out again (D-109)', async () => {
-    const open = async (events: OpenEvents): Promise<LogbookStorage> => ({
-      ...(await openLogbook({ ...events, now: () => clock.now })),
-      changeTags: async () => {
-        throw new DOMException('The disk is full.', 'QuotaExceededError')
-      },
-    })
-    const tab = await openedTab({ clock, open })
+  it('Enter then tries again; each time it fails is a message of its own, so it is read out again, and once it works the tag is chosen (L8)', async () => {
+    const { tab, works } = await tagsNotSaved()
     const screen = new Screen(tab)
     const changes = vi.spyOn(tab.log, 'addTag')
-    const spoken: Announcement[] = []
-    const listen = () => {
-      const view = tagPickerView(screen.picker as TagPicker, screen.context())
-      spoken.push({ text: view.status, count: view.statusCount })
-    }
 
     screen.open()
     await screen.dispatch({ type: 'text', text: 'Spanish' })
     await screen.dispatch({ type: 'enter' })
-    listen()
     await screen.dispatch({ type: 'enter' })
-    listen()
-
     expect(changes).toHaveBeenCalledTimes(2)
-    expect(screen.rows()).toEqual([`› ${TAG_WORDS.saveFailed}`])
-    expect(heard(spoken)).toEqual([TAG_WORDS.saveFailed, TAG_WORDS.saveFailed])
-    expect(tab.log.getSnapshot().tags).toEqual([])
+    expect(screen.edits.getSnapshot().news?.count).toBe(2)
+    expect(screen.rows()).toEqual(['› Add "Spanish"'])
+
+    works()
+    await screen.dispatch({ type: 'enter' })
+    expect(screen.picker).toBeNull()
+    expect(screen.pill()).toBe('Spanish')
+    expect(screen.edits.getSnapshot().news?.count).toBe(2)
   })
 
-  it('at 30 tags, another tab’s 30th makes this tab’s Create a refusal decided in the database; no 31st tag is saved', async () => {
+  it('at 30 tags, another tab’s 30th makes this tab’s Add a refusal decided in the database; no 31st tag is saved, and the list says the limit (L4, L8)', async () => {
     const twentyNine = Array.from({ length: MAX_TAGS - 1 }, (_, index) => tagRecord(index + 10, `tag ${index + 1}`))
     await writeTags(twentyNine)
     const tab = await openedTab({ clock })
@@ -288,20 +300,33 @@ describe('creating a tag from the picker (D-105, D-107)', () => {
 
     screen.open()
     await screen.dispatch({ type: 'text', text: 'Spanish' })
-    expect(screen.rows()).toEqual(['› Create tag “Spanish”'])
+    expect(screen.rows()).toEqual(['› Add "Spanish"'])
 
     // Another tab adds the 30th; its notice hasn't arrived here yet.
     await writeTags([tagRecord(50, 'French')])
     await screen.dispatch({ type: 'enter' })
 
     expect(tab.log.getSnapshot().tags).toHaveLength(MAX_TAGS)
-    expect(screen.rows()).toEqual(['› You can have up to 30 tags.'])
+    expect(screen.edits.getSnapshot().news).toEqual({ count: 1, kind: 'tags_full', name: '' })
+    expect(screen.rows()).toEqual([])
+    expect(tagPickerView(screen.picker as TagPicker, screen.context()).status).toBe('You can have up to 30 tags.')
     expect(tab.timer.getSnapshot().state.tagId).toBeNull()
-    expect(screen.picker).toMatchObject({ creating: false })
-    // Enter does nothing more on the limit row.
+    // Enter does nothing more at the limit.
     await screen.dispatch({ type: 'enter' })
-    expect(screen.picker).toMatchObject({ creating: false })
+    expect(screen.picker).toMatchObject({ text: 'Spanish', creating: false })
     expect(tab.log.getSnapshot().tags).toHaveLength(MAX_TAGS)
+  })
+
+  it('a tag another tab has just added with that name is found, and chosen and read out as it is written there', async () => {
+    await writeTags([AZ_104])
+    const tab = await openedTab({ clock })
+    const screen = new Screen(tab)
+    screen.open()
+    await screen.dispatch({ type: 'text', text: 'spanish' })
+    await writeTags([tagRecord(50, 'Spanish')])
+    await screen.dispatch({ type: 'enter' })
+    expect(tab.timer.getSnapshot()).toMatchObject({ state: { tagId: tagRecord(50, '').id }, announcement: 'Spanish chosen' })
+    expect(screen.edits.getSnapshot().news).toBeNull()
   })
 })
 
@@ -375,10 +400,10 @@ describe('another tab changes the tags while the picker is open (D-101, D-103)',
     const screen = new Screen(a)
 
     screen.open()
-    expect(screen.rows()).toEqual(['› No tag', 'AZ-104 study', 'Writing'])
+    expect(screen.rows()).toEqual(['AZ-104 study', 'Writing'])
     expect((await b.log.addTag('Spanish')).type).toBe('applied')
     await settle(a, b)
-    expect(screen.rows()).toEqual(['› No tag', 'AZ-104 study', 'Spanish', 'Writing'])
+    expect(screen.rows()).toEqual(['AZ-104 study', 'Spanish', 'Writing'])
   })
 })
 

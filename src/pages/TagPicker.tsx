@@ -1,6 +1,5 @@
 import { type KeyboardEvent, type PointerEvent, type Ref, type RefObject, useEffect, useImperativeHandle, useRef } from 'react'
 import { CheckIcon, PlusIcon, SearchIcon, SmallChevronIcon, TagIcon } from '../components/icons.tsx'
-import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { useTopLayerPopover } from '../components/useTopLayerPopover.ts'
 import type { PickerListEvent } from '../timer/pickerList.ts'
 import {
@@ -49,10 +48,6 @@ export interface PickerPanelRow {
   readonly label: string
   readonly current: boolean
   readonly highlighted: boolean
-  /** The timer's Create row shows a message instead of Create tag “…”. */
-  readonly message?: boolean
-  /** Enter or a press does nothing. */
-  readonly inert?: boolean
 }
 
 /** What the open picker shows. */
@@ -63,11 +58,8 @@ export interface PickerPanelView {
   readonly rows: readonly PickerPanelRow[]
   /** The highlighted row's key, or null with no rows. */
   readonly highlight: string | null
-  /** A line in place of the list ("No tags match", D-130), or null (the list shows). */
-  readonly noMatch?: string | null
-  /** What the picker's polite status region reads out, and how many times it has said it (D-109). */
+  /** The line in place of the list, which is read out, or '' while the list shows. */
   readonly status: string
-  readonly statusCount: number
 }
 
 interface PickerPanelProps {
@@ -94,9 +86,7 @@ interface PickerPanelProps {
  */
 export function PickerPanel({ ids, words, className, timerControl, view, onEvent, root, field }: PickerPanelProps) {
   useTopLayerPopover(root, () => onEvent({ type: 'close', how: 'outside' }))
-  // What the status region reads out, each time, even in the same words as the last (D-109).
-  const spoken = useStatusRegion(view.status, view.statusCount)
-  const noMatch = view.noMatch ?? null
+  const noMatch = view.status === '' ? null : view.status
 
   // The highlighted row stays in sight when Up and Down move it through a list that scrolls.
   useEffect(() => {
@@ -178,12 +168,10 @@ export function PickerPanel({ ids, words, className, timerControl, view, onEvent
                   // rather than hidden text, which Chrome would join with a space: "AZ-104 study , current".
                   aria-label={row.current ? words.currentRowName(row.label) : undefined}
                   aria-selected={row.highlighted ? true : undefined}
-                  aria-disabled={row.inert ? true : undefined}
                   data-kind={row.kind}
-                  data-message={row.message}
                   onClick={() => onEvent({ type: 'pick', key: row.key })}
                 >
-                  {row.kind === 'create' && !row.message && <PlusIcon />}
+                  {row.kind === 'create' && <PlusIcon />}
                   <span className="tag-picker-label">{row.label}</span>
                   {row.current && <CheckIcon className="tag-picker-check" />}
                 </li>
@@ -197,7 +185,7 @@ export function PickerPanel({ ids, words, className, timerControl, view, onEvent
           )}
           {/* Read out politely each time: why a create didn't happen (D-105, D-109), or that no tag matches (D-130). */}
           <p className="visually-hidden" role="status">
-            {spoken}
+            {view.status}
           </p>
         </>
       )}

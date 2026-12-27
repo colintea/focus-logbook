@@ -1,7 +1,7 @@
 /**
  * What you do in a finished session's open row (spec 3.5, 3.8, 6.2, 6.8, 6.10;
- * handoff 4.5; D-148, D-179): rename it, write in its note, delete it, bring it
- * back, and work on it again.
+ * handoff 4.5; D-148, D-179, D-186): rename it, give it another tag, write in
+ * its note, delete it, take either back, and work on it again.
  *
  * Plain TypeScript with a subscribe/getSnapshot pair, over the session log,
  * which saves the changes, and the timer store. It belongs to the app and not
@@ -11,18 +11,22 @@
  *   said, change nothing.
  * - A note is saved as you type, one save at a time, always with the latest
  *   text, so saves never queue up behind your typing.
- * - What is done after it waits until it is saved: a new name, a delete and
- *   Work on this again get the note as you left it, whole words and all.
+ * - A tag counts as you pick it, and shows once it is saved.
+ * - What is done after it waits until it is saved: a new name, a tag, a delete
+ *   and Work on this again get the note as you left it, whole words and all.
  * - What couldn't be saved stays as you typed it until it is, or until the page
  *   reloads. The next letter and leaving the field try again.
- * - The row you are typing in stays in the list until you leave its field, so
- *   its session is kept here as it was last known.
+ * - The row you are typing in, or whose tag list is open, stays in the list
+ *   until you leave its field or the list closes, so its session is kept here
+ *   as it was last known.
  *
- * Names and notes are never logged.
+ * Names, notes and tags are never logged.
  */
 
 import { rebasedNote } from '../timer/noteText.ts'
 import type { SessionRecord } from '../timer/session.ts'
+import type { SessionChange } from '../timer/sessionChange.ts'
+import { chosenAnnouncement, chosenTagName } from '../timer/tagPicker.ts'
 import { shownName } from '../stats/finished.ts'
 import type { TaskTaken, TimerStore } from '../timer/timerStore.ts'
 import { takeNote, takeTaskName } from '../timer/typedText.ts'
@@ -41,20 +45,26 @@ export interface TypedInRow {
 export interface RowNews {
   /** One more with each, so the shell shows each once. */
   readonly count: number
-  /** It was deleted, which Undo takes back; that Undo couldn't be saved; or another change couldn't. */
-  readonly kind: 'session_deleted' | 'undo_failed' | 'save_failed'
-  /** The deleted session as its row named it, or '' for a message that names nothing. */
+  /**
+   * It was deleted, or left the tag's page it was on for another tag's or for
+   * none, which Undo takes back; that Undo couldn't be saved; or another
+   * change couldn't.
+   */
+  readonly kind: 'session_deleted' | 'session_moved' | 'tag_removed' | 'undo_failed' | 'save_failed'
+  /** The deleted session as its row named it, the tag it was moved to, or '' for a message that names nothing. */
   readonly name: string
 }
 
 export interface RowEditsSnapshot {
   /** By session ID: only sessions with something typed. */
   readonly typed: ReadonlyMap<string, TypedInRow>
-  /** The session whose row you are typing in, as last known, or null. */
+  /** The session whose row you are typing in, or whose tag list is open, as last known, or null. */
   readonly held: SessionRecord | null
   /** The latest message, or null until the first. */
   readonly news: RowNews | null
-  /** How many names and letters were changed in rows here: your next change ends an older Undo (D-152). */
+  /** The latest pick of a tag, for screen readers, unless a message says it: "Reading chosen" (D-186). */
+  readonly said: { readonly text: string; readonly count: number }
+  /** How many names, tags and letters were changed in rows here: your next change ends an older Undo (D-152). */
   readonly changes: number
 }
 
@@ -73,15 +83,27 @@ export interface RowEdits {
   readonly writeNote: (sessionId: string, text: string) => void
   /** You left the note: what couldn't be saved is tried again, and the other tabs hear of the rest. */
   readonly leaveNote: (sessionId: string) => void
-  /** The cursor is in a field of this row, or in none (null): that row stays in the list (F4). */
+  /** The cursor is in a field of this row, or its tag list is open; or neither, in any row (null): that row stays in the list (F4). */
   readonly hold: (sessionId: string | null) => void
+  /** The ID of the session's tag, in use or not, or null for none. On a tag's page too, where the rows don't say it. */
+  readonly tagOf: (sessionId: string) => string | null
+  /**
+   * A pick in the row's tag list (D-186): the session gets the tag, or none
+   * (null), and nothing else changes. On the page of another tag, `pageTag`,
+   * it leaves the list, so a message says so and has Undo; anywhere else
+   * (null) the pick is read out, as is one of the tag it has. One in a session
+   * that was deleted in another tab is saved, without a message. If it can't
+   * be saved, a message says so. Settles with whether the session has the tag.
+   */
+  readonly setTag: (sessionId: string, tagId: string | null, pageTag: string | null) => Promise<boolean>
   /** Deletes the session at once. Settles with whether it is gone. */
   readonly remove: (sessionId: string) => Promise<boolean>
   /**
-   * Undo of the last delete, saved like any change (D-179): settles with the ID
-   * of the session that is back, or null. Then a message says that it couldn't
-   * be saved, and it can be tried again. A second call while the first is under
-   * way does nothing.
+   * Undo of the last delete, or of the last move away from a tag's page,
+   * whichever came last, saved like any change (D-179, D-186): the session is
+   * back, or has the tag it had. Settles with its ID, or null. Then a message
+   * says that it couldn't be saved, and it can be tried again. A second call
+   * while the first is under way does nothing.
    */
   readonly undoDelete: () => Promise<string | null>
   /**
@@ -107,13 +129,13 @@ const isNameless = (taskName: string): boolean => taskName === ''
 const wasSaved = ({ type }: SessionChangeResult): boolean => type === 'applied' || type === 'unchanged'
 
 export function createRowEdits(log: LogForRows, timer: Pick<TimerStore, 'workOnAgain'>): RowEdits {
-  let snapshot: RowEditsSnapshot = { typed: new Map(), held: null, news: null, changes: 0 }
+  let snapshot: RowEditsSnapshot = { typed: new Map(), held: null, news: null, said: { text: '', count: 0 }, changes: 0 }
   const listeners = new Set<() => void>()
   const saving = new Map<string, NoteSaving>()
-  /** The last save of each session's name and note that is still under way. */
+  /** The last save of each session's name, tag and note that is still under way. */
   const underWay = new Map<string, Promise<void>>()
-  /** The session the last delete took, for Undo. */
-  let deleted: SessionRecord | null = null
+  /** What Undo does: the other way round what the last delete or move did. */
+  let undoable: { readonly sessionId: string; readonly change: SessionChange } | null = null
   let undoing = false
 
   function update(change: Partial<RowEditsSnapshot>): void {
@@ -145,7 +167,7 @@ export function createRowEdits(log: LogForRows, timer: Pick<TimerStore, 'workOnA
     }
   }
 
-  /** Settles once nothing typed in this row is being saved any more. */
+  /** Settles once nothing typed or picked in this row is being saved any more. */
   async function saved(sessionId: string): Promise<void> {
     if (underWay.has(sessionId)) {
       await underWay.get(sessionId)
@@ -153,7 +175,7 @@ export function createRowEdits(log: LogForRows, timer: Pick<TimerStore, 'workOnA
   }
 
   /** Remembers a save until it is over. */
-  function follow(sessionId: string, save: Promise<void>): void {
+  function follow(sessionId: string, save: Promise<unknown>): void {
     const last: Promise<void> = Promise.all([underWay.get(sessionId), save]).then(() => {
       if (underWay.get(sessionId) === last) {
         underWay.delete(sessionId)
@@ -264,6 +286,45 @@ export function createRowEdits(log: LogForRows, timer: Pick<TimerStore, 'workOnA
     log.leaveSessionNote() // With the last letters, so the other tabs never keep half a word.
   }
 
+  // --- The tag ---
+
+  async function saveTag(sessionId: string, tagId: string | null, pageTag: string | null): Promise<boolean> {
+    // The row can be gone by the time it is saved: then this is how the session was when it was picked.
+    const picked = sessionOf(sessionId)
+    await saved(sessionId)
+    const before = sessionOf(sessionId) ?? picked
+    const hadIt = before?.tagId === tagId
+    // Also the one it has, by this tab: another can have changed it a moment ago.
+    const result = await log.changeSession(sessionId, { tagId })
+    if (!wasSaved(result) && !hadIt) {
+      update(news('save_failed'))
+      return false
+    }
+    const { tags, lastReadTags } = log.getSnapshot()
+    const name = chosenTagName(tagId, tags, lastReadTags)
+    const said = { text: chosenAnnouncement(name), count: snapshot.said.count + 1 }
+    if (result.type !== 'applied') {
+      update({ said })
+      return true
+    }
+    keepHeld(sessionId, { tagId })
+    const changes = snapshot.changes + 1
+    const isMove = pageTag !== null && pageTag !== tagId && before !== undefined && !hadIt && !result.session.deleted
+    if (isMove) {
+      undoable = { sessionId, change: { tagId: before.tagId } }
+      update({ changes, ...(name === null ? news('tag_removed') : news('session_moved', name)) })
+    } else {
+      update({ changes, said })
+    }
+    return true
+  }
+
+  function setTag(sessionId: string, tagId: string | null, pageTag: string | null): Promise<boolean> {
+    const save = saveTag(sessionId, tagId, pageTag)
+    follow(sessionId, save)
+    return save
+  }
+
   // --- Delete and Undo ---
 
   async function remove(sessionId: string): Promise<boolean> {
@@ -280,7 +341,7 @@ export function createRowEdits(log: LogForRows, timer: Pick<TimerStore, 'workOnA
     // It goes now, also if you came to Delete from one of its fields, and so still held it (F4).
     const held = snapshot.held?.id === sessionId ? null : snapshot.held
     if (result.type === 'applied') {
-      deleted = result.session
+      undoable = { sessionId, change: { deleted: false } }
       update({ held, ...news('session_deleted', shownName(result.session.taskName)) })
     } else {
       update({ held })
@@ -289,19 +350,21 @@ export function createRowEdits(log: LogForRows, timer: Pick<TimerStore, 'workOnA
   }
 
   async function undoDelete(): Promise<string | null> {
-    const session = deleted
-    if (session === null || undoing) {
+    const last = undoable
+    if (last === null || undoing) {
       return null
     }
     undoing = true
-    const result = await log.changeSession(session.id, { deleted: false })
+    const save = saved(last.sessionId).then(() => log.changeSession(last.sessionId, last.change))
+    follow(last.sessionId, save) // So a tag picked right after it is the last one given.
+    const result = await save
     undoing = false
     if (!wasSaved(result)) {
       update(news('undo_failed'))
       return null
     }
-    deleted = deleted === session ? null : deleted
-    return session.id
+    undoable = undoable === last ? null : undoable
+    return last.sessionId
   }
 
   return {
@@ -328,6 +391,8 @@ export function createRowEdits(log: LogForRows, timer: Pick<TimerStore, 'workOnA
         update({ held })
       }
     },
+    tagOf: (sessionId) => sessionOf(sessionId)?.tagId ?? null,
+    setTag,
     remove,
     undoDelete,
     workOnAgain: async (sessionId) => {

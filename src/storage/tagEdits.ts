@@ -1,7 +1,7 @@
 /**
- * What you do with tags in the sidebar and on a tag's page (spec 3.6, 3.8, 6.6;
- * handoff 4.7; D-154, D-186): add one, give one another name, delete one and
- * bring it back.
+ * What you do with tags in the sidebar, on a tag's page and in the tag list
+ * (spec 3.6, 3.8, 6.2, 6.6; handoff 4.7; D-154, D-186): add one, give one
+ * another name, delete one and bring it back.
  *
  * Plain TypeScript with a subscribe/getSnapshot pair, over the session log,
  * which runs each change's rule in one transaction (changeTag). It belongs to
@@ -13,7 +13,8 @@
  */
 
 import { sameName, trimName } from '../timer/names.ts'
-import { type Tag, TAG_WORDS } from '../timer/tags.ts'
+import type { TagCreateResult } from '../timer/tagPicker.ts'
+import { type Tag, TAG_WORDS, tagInUse } from '../timer/tags.ts'
 import type { SessionLog } from './sessionLog.ts'
 
 /** What the message at the bottom says about a tag. */
@@ -35,7 +36,7 @@ export interface TagEditsSnapshot {
   readonly news: TagNews | null
 }
 
-/** What became of the name typed in New tag. */
+/** What became of the name typed in New tag, or in the tag list. */
 export type AddedTag =
   /** The tag with that name: new, or one you already had. */
   | { readonly type: 'tag'; readonly tagId: string }
@@ -67,6 +68,16 @@ export interface TagEdits {
 }
 
 type LogForTags = Pick<SessionLog, 'getSnapshot' | 'addTag' | 'renameTag' | 'deleteTag' | 'undeleteTag'>
+
+/** Adds the tag the tag list asks for, and tells the list which one it is, by the name it has now: it may have been there already. */
+export async function addForList(edits: Pick<TagEdits, 'add'>, log: Pick<SessionLog, 'getSnapshot'>, typed: string): Promise<TagCreateResult> {
+  const added = await edits.add(typed)
+  if (added.type !== 'tag') {
+    return { type: 'failed' }
+  }
+  const { tags, lastReadTags } = log.getSnapshot()
+  return { type: 'applied', tag: { id: added.tagId, name: tagInUse(tags ?? lastReadTags ?? [], added.tagId)?.name ?? typed } }
+}
 
 export function createTagEdits(log: LogForTags): TagEdits {
   let snapshot: TagEditsSnapshot = { news: null }

@@ -1,39 +1,41 @@
 /**
- * The tag pill on the card and the tag picker it opens (spec 6.2; D-101,
- * D-105 to D-107): what the pill says, which rows the picker lists, where the
- * highlight is, what the Create row says, what each key does, and where
- * keyboard focus goes.
+ * A tag and the tag list it opens, on the card and in a finished session's
+ * open row (spec 6.2; handoff 4.7; D-101, D-107, D-186): what the tag says,
+ * which rows the list has, where the highlight is, what each key does, and
+ * where keyboard focus goes.
  *
- * A pure reducer, like timerScreen.ts and presetScreen.ts, so these rules are
+ * A pure reducer, like timerScreen.ts and presetPanel.ts, so these rules are
  * tested here and the screen stays thin (D-69): each user event gives the
- * picker's next state, the change to make, if any, and where focus goes. The
- * screen renders what tagPickerView returns, chooses the tag on the timer
- * store (runTagChoice) and creates a tag through the session log. Every word
- * the pill and the picker show is here or in tags.ts.
+ * list's next state, the change to make, if any, and where focus goes. The
+ * screen renders what tagPickerView returns, gives the tag to the timer
+ * (runTagChoice) or to the session (rowEdits.ts), and adds one through
+ * tagEdits.ts, which also says why it couldn't. Every word shown is here or in
+ * tags.ts.
  *
- * The picker only offers what the rules allow; the timer logic has the last
- * word on a choice (setTag refuses a break, or a tag no longer in use), and
- * the session log on a new tag (checked inside the database, D-103).
+ * The list only offers what the rules allow; the timer logic has the last word
+ * on a choice for the card (setTag refuses a break, or a tag no longer in use),
+ * and the session log on a new tag (checked inside the database, D-103).
  */
 
-import { NAME_MAX_CHARACTERS, nameLength, trimName } from './names.ts'
-import { highlightIn, movedHighlight, type PickerListEvent, pickerRows } from './pickerList.ts'
+import { trimName } from './names.ts'
+import { highlightIn, itemsFound, movedHighlight, type PickerListEvent } from './pickerList.ts'
 import { MAX_TAGS, type Tag, TAG_WORDS, tagInUse } from './tags.ts'
 import type { TimerView } from './timer.ts'
 import type { TimerStore } from './timerStore.ts'
+import { takeTagName } from './typedText.ts'
 import type { TimerMode } from './validation.ts'
 
-/** The words of the pill and the picker (D-101, D-106 to D-108). The messages are TAG_WORDS'. */
+/** The words of the pill and the picker (D-101, D-106 to D-108, D-186). The limit's are TAG_WORDS'. */
 export const TAG_PICKER_WORDS = {
   /** The pill with no tag chosen, and its accessible name: the same words, so a speech-control user can say them (D-108). */
   addTag: 'Add a tag',
   /** A chosen tag whose name was never read (D-106). */
   unknownTag: 'Tag',
-  /** The picker's accessible name, as in the mockup. */
-  dialog: 'Choose a tag',
+  /** The picker's accessible name. */
+  dialog: 'Tag',
   /** The field's placeholder and accessible name. */
-  field: 'Find or create a tag',
-  /** The list's accessible name, as in the mockup. */
+  field: 'Find or add a tag',
+  /** The rows' accessible name. */
   list: 'Tags',
   noTag: 'No tag',
   /** Read after the current choice's name, which the eye gets from the check: "AZ-104 study, current". */
@@ -47,9 +49,9 @@ export function pillName(name: string): string {
   return `Tag: ${name}. Change tag`
 }
 
-/** The Create row (D-101): Create tag “Spanish”, with the name as it will be kept (the spaces at its ends removed). */
+/** The row that adds a tag (handoff 4.7): Add "Spanish", with the name as it will be kept (the spaces at its ends removed). */
 export function createLabel(name: string): string {
-  return `Create tag “${trimName(name)}”`
+  return `Add "${trimName(name)}"`
 }
 
 /** The current choice's accessible name in the list: "AZ-104 study, current" (the eye gets it from the check). */
@@ -57,7 +59,7 @@ export function currentRowName(label: string): string {
   return `${label}, ${TAG_PICKER_WORDS.current}`
 }
 
-/** What screen readers hear after a pick or a create (D-107): "AZ-104 study chosen", or "No tag chosen". */
+/** What screen readers hear after a pick, a tag just added included (D-107): "AZ-104 study chosen", or "No tag chosen". */
 export function chosenAnnouncement(name: string | null): string {
   return name === null ? `${TAG_PICKER_WORDS.noTag} chosen` : `${name} chosen`
 }
@@ -103,12 +105,12 @@ export function tagPill(name: string | null): TagPillView {
 
 /** The "No tag" row's key. A tag row's key is its ID. */
 export const NO_TAG_KEY = 'none'
-/** The Create row's key. */
+/** The key of the row that adds a tag. */
 export const CREATE_KEY = 'create'
 
 /** The picker while it is open. */
 export interface TagPicker {
-  /** Which opening this is, numbered by the screen, so a create's result finds the picker it came from. */
+  /** Which opening this is, numbered by the screen, so an added tag finds the picker it came from. */
   readonly session: number
   /**
    * It opened while the tags could be read, with its field and list; it
@@ -116,30 +118,24 @@ export interface TagPicker {
    * False: it opened with only the D-106 message.
    */
   readonly readable: boolean
-  /** The field as typed. */
+  /** The field as typed, 24 characters at most (D-186). */
   readonly text: string
-  /** The highlighted row's key. */
-  readonly highlight: string
-  /** Why the last create didn't happen, shown in the Create row until the next edit (D-105, D-107). */
-  readonly createProblem: string | null
-  /**
-   * How many creates haven't happened since the picker opened: the count of
-   * its status region's announcements, so a retry that fails the same way is
-   * read out again (D-109, statusRegion.ts).
-   */
-  readonly problems: number
-  /** A create is under way: keys and presses wait for its result. */
+  /** The highlighted row's key, or null for none: until you type or press an arrow key (D-186). */
+  readonly highlight: string | null
+  /** A tag is being added: keys and presses wait for its result. */
   readonly creating: boolean
 }
 
-/** What the picker needs from the timer and the session log. */
+/** What the picker needs from the timer or the finished session, and from the session log. */
 export interface TagPickerContext {
   /** The tags in use, A–Z (the session log's snapshot), or null while they can't be read (D-103). */
   readonly tags: readonly Tag[] | null
-  /** The chosen tag's ID (the timer's), or null for no tag. */
+  /** The sidebar tucks this tag away (useSidebarTags.ts), so it shows only when you type (D-154). Left out: none is. */
+  readonly isTucked?: (tagId: string) => boolean
+  /** The ID of the tag on the card, or the session's, or null for no tag. One that isn't in use any more counts as none. */
   readonly chosen: string | null
-  /** The picker works during focus only (D-101). */
-  readonly mode: TimerMode
+  /** The timer's mode, for the card: its picker works during focus only (D-101). Null in a finished session, where it works whatever the timer does (D-186). */
+  readonly mode: TimerMode | null
 }
 
 export type TagPickerRowKind = 'none' | 'tag' | 'create'
@@ -148,17 +144,13 @@ export interface TagPickerRow {
   /** NO_TAG_KEY, the tag's ID, or CREATE_KEY. */
   readonly key: string
   readonly kind: TagPickerRowKind
-  /** "No tag", the tag's name, Create tag “…”, or the message the Create row shows instead. */
+  /** "No tag", the tag's name, or Add "…". */
   readonly label: string
-  /** The tag a press chooses: null for "No tag" (and for the Create row, which creates one). */
+  /** The tag a press chooses: null for "No tag" (and for the row that adds one). */
   readonly tagId: string | null
   /** The current choice: it shows the check. */
   readonly current: boolean
-  /** The Create row shows a message instead of Create tag “…”. */
-  readonly message: boolean
-  /** Enter or a press does nothing: the Create row at 30 tags or over 24 characters. */
-  readonly inert: boolean
-  /** The keyboard's row (aria-activedescendant), tinted. */
+  /** The keyboard's row (aria-activedescendant). */
   readonly highlighted: boolean
 }
 
@@ -168,109 +160,88 @@ export interface TagPickerView {
   readonly unreadable: boolean
   readonly text: string
   readonly rows: readonly TagPickerRow[]
-  /** The highlighted row's key, or null with no rows. */
+  /** The highlighted row's key, or null for none. */
   readonly highlight: string | null
-  /** What the picker's polite status region reads out: why a create didn't happen (D-105); empty otherwise. */
+  /** The line in place of the rows, which is read out: with 30 tags nothing can be added, and none matches (D-186). Empty otherwise. */
   readonly status: string
-  /** How many times it has said why: the same words with a higher count are read out again (D-109). */
-  readonly statusCount: number
 }
 
-/** The row the highlight starts on with nothing typed: the current choice, "No tag" if none (D-107). */
-function currentKey(context: TagPickerContext): string {
-  return context.chosen === null ? NO_TAG_KEY : context.chosen
+/** Is there text in the field? Only spaces count as nothing. */
+const isTyping = ({ text }: Pick<TagPicker, 'text'>): boolean => trimName(text) !== ''
+
+/** The current choice's key, or null without one. */
+function currentKey({ tags, chosen }: TagPickerContext): string | null {
+  return tagInUse(tags ?? [], chosen)?.id ?? null
 }
 
-/** The Create row for a typed name that matches no tag exactly (D-101, D-105). */
-function createRow(typed: string, tags: readonly Tag[], problem: string | null): Omit<TagPickerRow, 'highlighted'> {
-  const row = { key: CREATE_KEY, kind: 'create', tagId: null, current: false } as const
-  // The limit before the name, as addTag checks them (D-102).
-  if (tags.length >= MAX_TAGS) {
-    return { ...row, label: TAG_WORDS.tooMany, message: true, inert: true }
-  }
-  if (nameLength(typed) > NAME_MAX_CHARACTERS) {
-    return { ...row, label: TAG_WORDS.nameTooLong, message: true, inert: true }
-  }
-  if (problem !== null) {
-    // Enter tries again (D-105: the message goes away at the next edit or try).
-    return { ...row, label: problem, message: true, inert: false }
-  }
-  return { ...row, label: createLabel(typed), message: false, inert: false }
-}
+type Row = Omit<TagPickerRow, 'highlighted'>
 
 /**
- * The rows, before the highlight (D-101): with nothing typed, "No tag" and
- * the tags A–Z; while typing, the tags whose name contains the text, ignoring
- * case (names.ts), then the Create row if no tag has exactly that name
- * (pickerList.ts, shared with the Stats filter). None while the tags can't be
- * read (D-106).
+ * The rows, before the highlight (D-101, D-186). With nothing typed: the tags
+ * A–Z that aren't tucked away, the current one in any case, then "No tag" if
+ * there is a tag to take off. While typing: every tag whose name contains the
+ * text, ignoring case (names.ts), then the row that adds one, unless a tag has
+ * exactly that name or there are 30. None while the tags can't be read (D-106).
  */
-function rowsOf(text: string, problem: string | null, context: TagPickerContext): Omit<TagPickerRow, 'highlighted'>[] {
-  const { tags, chosen } = context
+function rowsOf({ text }: Pick<TagPicker, 'text'>, context: TagPickerContext): readonly Row[] {
+  const { tags, isTucked } = context
   if (tags === null) {
     return []
   }
-  const noTag = {
-    key: NO_TAG_KEY,
-    kind: 'none',
-    label: TAG_PICKER_WORDS.noTag,
-    tagId: null,
-    current: chosen === null,
-    message: false,
-    inert: false,
-  } as const
-  return pickerRows<Tag, Omit<TagPickerRow, 'highlighted'>>(text, tags, {
-    nameOf: (tag) => tag.name,
-    row: (tag) => ({
-      key: tag.id,
-      kind: 'tag',
-      label: tag.name,
-      tagId: tag.id,
-      current: tag.id === chosen,
-      message: false,
-      inert: false,
-    }),
-    first: [noTag],
-    last: [],
-    createRow: (typed) => createRow(typed, tags, problem),
-  })
+  const current = currentKey(context)
+  const tagRow = ({ id, name }: Tag): Row => ({ key: id, kind: 'tag', label: name, tagId: id, current: id === current })
+  if (!isTyping({ text })) {
+    const inView = tags.filter(({ id }) => id === current || isTucked?.(id) !== true).map(tagRow)
+    return current === null ? inView : [...inView, { key: NO_TAG_KEY, kind: 'none', label: TAG_PICKER_WORDS.noTag, tagId: null, current: false }]
+  }
+  const { found, isNamed } = itemsFound(tags, text)
+  const canAdd = !isNamed && tags.length < MAX_TAGS
+  return [...found.map(tagRow), ...(canAdd ? [{ key: CREATE_KEY, kind: 'create', label: createLabel(text), tagId: null, current: false } as const] : [])]
 }
 
-/** What the open picker shows for the tags and the timer as they are now. */
+/** What the open picker shows for the tags as they are now. */
 export function tagPickerView(picker: TagPicker, context: TagPickerContext): TagPickerView {
-  const rows = rowsOf(picker.text, picker.createProblem, context)
-  const highlight = highlightIn(rows, picker.highlight)
+  const rows = rowsOf(picker, context)
+  const highlight = highlightIn(rows, picker.highlight, isTyping(picker))
   return {
     unreadable: context.tags === null,
     text: picker.text,
     rows: rows.map((row) => ({ ...row, highlighted: row.key === highlight })),
     highlight,
-    status: context.tags === null ? '' : (picker.createProblem ?? ''),
-    statusCount: picker.problems,
+    // Something typed always finds a tag or can be added, but for the limit.
+    status: context.tags !== null && isTyping(picker) && rows.length === 0 ? TAG_WORDS.tooMany : '',
   }
 }
 
+/** How many rows it can have at most, whatever you type: every tag, and the one that adds another or "No tag". */
+export function mostRows({ tags }: Pick<TagPickerContext, 'tags'>): number {
+  return (tags?.length ?? 0) + 1
+}
+
 /**
- * The picker as it stands now (D-101, D-106, D-107): closed during a break,
- * and closed if it opened with the list and the tags can no longer be read
- * (the tab went out of date); otherwise open, its highlight moved to the
- * first row if its row has gone (another tab changed the tags).
+ * The picker as it stands now (D-101, D-106, D-107): the one on the card
+ * closed during a break, and any closed if it opened with the list and the
+ * tags can no longer be read (the tab went out of date); otherwise open, its
+ * highlight moved to the first row if its row has gone (another tab changed
+ * the tags).
  */
 export function currentTagPicker(picker: TagPicker | null, context: TagPickerContext): TagPicker | null {
-  if (picker === null || context.mode !== 'focus' || (picker.readable && context.tags === null)) {
+  const { tags, mode } = context
+  if (picker === null || (mode !== null && mode !== 'focus') || (picker.readable && tags === null)) {
     return null
   }
-  if (context.tags === null) {
+  if (tags === null) {
     return picker
   }
-  const highlight = highlightIn(rowsOf(picker.text, picker.createProblem, context), picker.highlight)
-  return highlight === null || highlight === picker.highlight ? picker : { ...picker, highlight }
+  const highlight = highlightIn(rowsOf(picker, context), picker.highlight, isTyping(picker))
+  return highlight === picker.highlight ? picker : { ...picker, highlight }
 }
 
 /**
- * The picker after the timer changed by itself (D-107): it closes with no
- * change when a run ends (a session reaching zero or auto-ending) or a break
- * comes. Where focus goes then is timerScreen.ts's focusOnTimerChange.
+ * The card's picker after the timer changed by itself (D-107): it closes with
+ * no change when a run ends (a session reaching zero or auto-ending) or a
+ * break comes. Where focus goes then is timerScreen.ts's focusOnTimerChange.
+ * The one in a finished session doesn't care (D-186).
  */
 export function tagPickerOnTimerChange(
   picker: TagPicker | null,
@@ -284,18 +255,15 @@ export function tagPickerOnTimerChange(
   return runEnded || after.mode !== 'focus' ? null : picker
 }
 
-/** What became of a create, as the session log reports it (its TagChangeResult). */
-export type TagCreateResult =
-  | { readonly type: 'applied'; readonly tag: Tag }
-  | { readonly type: 'refused'; readonly message: string }
-  | { readonly type: 'failed' }
+/** What became of the tag that was asked for: there it is, new or not, or it couldn't be added, and the message at the bottom says why (tagEdits.ts). */
+export type TagCreateResult = { readonly type: 'applied'; readonly tag: Pick<Tag, 'id' | 'name'> } | { readonly type: 'failed' }
 
 export type TagPickerEvent =
   /** A press on the pill, or T. `session` numbers this opening. */
   | { readonly type: 'open'; readonly session: number }
   /** The field and the list: typing, Up and Down, Enter, a press on a row, Esc, Tab and a press outside (pickerList.ts). */
   | PickerListEvent
-  /** A create the picker asked for has settled. */
+  /** The tag this picker asked for has been added, or couldn't be. */
   | { readonly type: 'created'; readonly session: number; readonly result: TagCreateResult }
 
 export type TagPickerCommand =
@@ -305,11 +273,10 @@ export type TagPickerCommand =
   | { readonly type: 'create'; readonly name: string; readonly session: number }
 
 /**
- * Where keyboard focus goes (D-101, D-107): the field when the picker opens
- * (the picker itself when it shows only the D-106 message), the pill after
- * Esc, Tab or Shift+Tab, and Start/Pause after a pick or a create, so the
- * next Space starts or pauses. After a press outside it stays where the
- * press put it.
+ * Where keyboard focus goes (D-101, D-107, D-186): the field when the picker
+ * opens (the picker itself when it shows only the D-106 message), the pill
+ * after Esc, Tab or Shift+Tab, and after a pick (focusAfterPick). After a press
+ * outside it stays where the press put it.
  */
 export type TagPickerFocus = 'field' | 'picker' | 'pill' | 'primary'
 
@@ -323,46 +290,38 @@ function step(picker: TagPicker | null, command: TagPickerCommand | null = null,
   return { picker, command, focus }
 }
 
+/** Where a pick puts focus: on the card on Start/Pause, so the next Space starts or pauses (D-101), and in a finished session back on its tag (D-186). */
+export function focusAfterPick({ mode }: Pick<TagPickerContext, 'mode'>): 'pill' | 'primary' {
+  return mode === null ? 'pill' : 'primary'
+}
+
 /** A press, or Enter, on a row. */
-function onRow(picker: TagPicker, row: TagPickerRow): TagPickerStep {
-  if (row.inert) {
-    return step({ ...picker, highlight: row.key })
-  }
+function onRow(picker: TagPicker, row: TagPickerRow, context: TagPickerContext): TagPickerStep {
   if (row.kind === 'create') {
-    const name = trimName(picker.text)
-    return step({ ...picker, highlight: row.key, creating: true }, { type: 'create', name, session: picker.session })
+    return step({ ...picker, highlight: row.key, creating: true }, { type: 'create', name: trimName(picker.text), session: picker.session })
   }
-  // Applies at once (D-09) and moves focus to Start/Pause, so the next Space starts or pauses (D-101).
+  // Applies at once (D-09).
   const announcement = chosenAnnouncement(row.kind === 'tag' ? row.label : null)
-  return step(null, { type: 'choose', tagId: row.tagId, announcement }, 'primary')
+  return step(null, { type: 'choose', tagId: row.tagId, announcement }, focusAfterPick(context))
 }
 
 /**
  * The picker's next state after a user event, the change to make and where
- * focus goes (D-101, D-105 to D-107).
+ * focus goes (D-101, D-107, D-186).
  */
 export function tagPickerStep(previous: TagPicker | null, event: TagPickerEvent, context: TagPickerContext): TagPickerStep {
   const picker = currentTagPicker(previous, context)
 
   if (event.type === 'created') {
-    return onCreated(picker, event)
+    return onCreated(picker, event, context)
   }
   if (event.type === 'open') {
-    // During focus only, ready, running or paused (D-101); a press on the pill while it is open closes it as a press outside.
-    if (picker !== null || context.mode !== 'focus') {
+    // On the card during focus only, ready, running or paused (D-101); a press on the pill while it is open closes it as a press outside.
+    if (picker !== null || (context.mode !== null && context.mode !== 'focus')) {
       return step(picker)
     }
     const readable = context.tags !== null
-    const opened: TagPicker = {
-      session: event.session,
-      readable,
-      text: '',
-      highlight: currentKey(context),
-      createProblem: null,
-      problems: 0,
-      creating: false,
-    }
-    return step(currentTagPicker(opened, context), null, readable ? 'field' : 'picker')
+    return step({ session: event.session, readable, text: '', highlight: null, creating: false }, null, readable ? 'field' : 'picker')
   }
   if (picker === null) {
     return step(null)
@@ -371,56 +330,49 @@ export function tagPickerStep(previous: TagPicker | null, event: TagPickerEvent,
     // No change (D-107). Esc, Tab and Shift+Tab put focus back on the pill; a press outside leaves it where it went.
     return step(null, null, event.how === 'outside' ? null : 'pill')
   }
-  // Nothing to edit or pick while the tags can't be read (D-106), or while a create is under way.
+  // Nothing to edit or pick while the tags can't be read (D-106), or while one is being added.
   const view = tagPickerView(picker, context)
   if (view.unreadable || picker.creating) {
     return step(picker)
   }
   switch (event.type) {
     case 'text': {
-      // Typing puts the Create row back to Create (D-105) and the highlight on the first match, or on Create
-      // when nothing matches; with the field emptied, back on the current choice (D-107).
-      const edited: TagPicker = { ...picker, text: event.text, createProblem: null }
-      const rows = rowsOf(event.text, null, context)
-      const highlight = trimName(event.text) === '' ? currentKey(context) : (rows.at(0)?.key ?? CREATE_KEY)
-      return step({ ...edited, highlight: highlightIn(rows, highlight) ?? highlight })
+      // Typing puts the highlight on the first row, and emptying the field takes it away (D-186).
+      const edited: TagPicker = { ...picker, text: takeTagName(picker.text, event.text).text, highlight: null }
+      return step(currentTagPicker(edited, context))
     }
-    case 'move': {
-      const next = movedHighlight(view.rows, event.by)
-      return next === null ? step(picker) : step({ ...picker, highlight: next })
-    }
+    case 'move':
+      return step({ ...picker, highlight: movedHighlight(view.rows, view.highlight, currentKey(context), event.by) })
     case 'enter': {
       const row = view.rows.find((item) => item.highlighted)
-      return row === undefined ? step(picker) : onRow(picker, row)
+      if (row !== undefined) {
+        return onRow(picker, row, context)
+      }
+      // With nothing typed and no arrow key pressed it only closes (D-186). At the limit it does nothing.
+      return isTyping(picker) ? step(picker) : step(null, null, focusAfterPick(context))
     }
     case 'pick': {
       const row = view.rows.find((item) => item.key === event.key)
-      return row === undefined ? step(picker) : onRow(picker, row)
+      return row === undefined ? step(picker) : onRow(picker, row, context)
     }
   }
 }
 
 /**
- * A create has settled (D-105, D-107). A new tag is then chosen, wherever the
- * picker is by now: the timer logic refuses it if the timer has moved to a
- * break in between, and the tag stays added. If the picker it came from is
- * still open, it closes and focus goes to Start/Pause. A refusal or a failed
- * save shows in that picker's Create row; with the picker closed, nothing
- * changed, so there is nothing to say.
+ * The tag that was asked for has been added (D-107), and is then chosen,
+ * wherever the picker is by now: on the card the timer logic refuses it if the
+ * timer has moved to a break in between, and the tag stays added. If the picker
+ * it came from is still open, it closes and focus goes where a pick puts it. If
+ * the tag couldn't be added, that picker stays with what you typed, and Enter
+ * tries again (D-186).
  */
-function onCreated(picker: TagPicker | null, event: Extract<TagPickerEvent, { type: 'created' }>): TagPickerStep {
-  const ours = picker !== null && picker.session === event.session && picker.creating
-  const { result } = event
+function onCreated(picker: TagPicker | null, { session, result }: Extract<TagPickerEvent, { type: 'created' }>, context: TagPickerContext): TagPickerStep {
+  const ours = picker !== null && picker.session === session && picker.creating
   if (result.type === 'applied') {
     const choose: TagPickerCommand = { type: 'choose', tagId: result.tag.id, announcement: chosenAnnouncement(result.tag.name) }
-    return ours ? step(null, choose, 'primary') : step(picker, choose)
+    return ours ? step(null, choose, focusAfterPick(context)) : step(picker, choose)
   }
-  if (!ours) {
-    return step(picker)
-  }
-  // Counted, so the same words after a retry are read out again (D-109).
-  const problem = result.type === 'refused' ? result.message : TAG_WORDS.saveFailed
-  return step({ ...picker, creating: false, createProblem: problem, problems: picker.problems + 1 })
+  return step(ours ? { ...picker, creating: false } : picker)
 }
 
 /** The parts of a keydown in the picker that it reads. A KeyboardEvent fits. */
@@ -436,7 +388,6 @@ export interface PickerKeyPress {
  * picker has a single stop, so Tab doesn't stay inside it, unlike the other
  * popovers, D-78). Null for every other key, which the field takes. The
  * screen prevents the browser's own handling of the keys that mean something.
- * The Stats tag filter's picker reads its keys the same way (D-130).
  */
 export function tagPickerKey(press: PickerKeyPress): PickerListEvent | null {
   if (press.isComposing) {
@@ -464,8 +415,7 @@ export function tagPickerKey(press: PickerKeyPress): PickerListEvent | null {
  * applied choice is announced through the timer's status region, even one
  * that changed nothing (the tag already chosen: the store's announce speaks
  * the same words again), a refused one by the store with the reason, like any
- * refused step. A create is run by the screen through the session log, whose
- * result comes back as a 'created' event.
+ * refused step.
  */
 export function runTagChoice(
   store: Pick<TimerStore, 'setTag' | 'announce'>,

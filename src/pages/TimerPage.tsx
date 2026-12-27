@@ -10,7 +10,9 @@ import { NOTHING_SLOW, type SlowLoading } from '../shell/troubleLine.ts'
 import { TroubleRow } from '../shell/TroubleRow.tsx'
 import { headerTotal } from '../stats/today.ts'
 import { timerPagePhase } from '../storage/sessionLog.ts'
+import { addForList } from '../storage/tagEdits.ts'
 import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
+import { useTagEdits } from '../storage/useTagEdits.ts'
 import { hasNote } from '../timer/cardNote.ts'
 import { type DotState, dotStates, formatClock, lengthName, modeName, progressLabel, sessionLabel, timerControls, upNext } from '../timer/display.ts'
 import { type NotesEvent, notesStep, paperShows } from '../timer/notesPaper.ts'
@@ -183,8 +185,9 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arriving }: Time
   // The tags come from the session log (D-103). Its changes are followed as they happen, before
   // React re-renders, so the picker can close while focus is still inside it (D-107).
   const storage = useSessionLog()
-  const { getSnapshot: storageSnapshot, subscribe: subscribeStorage, earlierTasks } = useSessionLogSource()
-  const { addTag } = useSessionLogActions()
+  const log = useSessionLogSource()
+  const { getSnapshot: storageSnapshot, subscribe: subscribeStorage, earlierTasks } = log
+  const tagEdits = useTagEdits()
   const latestTags = useRef<readonly Tag[] | null>(storage.tags)
   const [storedTagPicker, setStoredTagPicker] = useState<TagPickerState | null>(null)
   // The latest picker, for a key, a timer change or a create's result that comes before React re-renders.
@@ -494,7 +497,7 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arriving }: Time
     if (command?.type === 'choose') {
       runCommand(() => runTagChoice(store, command))
     } else if (command?.type === 'create') {
-      void addTag(command.name).then((created) => dispatchTag({ type: 'created', session: command.session, result: created }))
+      void addForList(tagEdits, log, command.name).then((created) => dispatchTag({ type: 'created', session: command.session, result: created }))
     }
   }
 

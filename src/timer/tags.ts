@@ -34,8 +34,6 @@ export const TAG_WORDS = {
   nameTooLong: 'At most 24 characters',
   nameTaken: 'You already have a tag with this name',
   tooMany: 'You can have up to 30 tags.',
-  /** A change that couldn't be saved, in the picker's Create row (D-105). In the sidebar and on a tag's page the message at the bottom says it (shell/message.ts). */
-  saveFailed: "Couldn't save the tag. Try again.",
   /** Not worded in the spec: the screen only ever names tags in use. */
   unknownTag: "That tag doesn't exist.",
 } as const
