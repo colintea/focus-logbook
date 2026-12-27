@@ -62,6 +62,9 @@ const SCREENS = {
   'not-restored': { notice: 'Not restored' },
   'ended-by-itself': { start: 'Next session', notesWritten: true, notice: 'Ended by itself' },
   'no-page': { view: 'Missing' },
+  'tag-morning': { view: 'Tag', day: 'New morning' },
+  'settings-not-loading': { view: 'Settings', day: 'Not loading' },
+  'settings-old-tab': { view: 'Settings', tab: 'Out of date' },
   'settings-no-notifications': { view: 'Settings', notify: 'Unavailable' },
   // accounts, for phase 3
   welcome: { account: 'Signed out' },
@@ -143,7 +146,10 @@ class Wellspent extends Screen {
       added: 0,
       zen: p.distractionFree ?? false,
       sheet: p.notesOpen ?? false,
-      view: { History: 'history', Settings: 'settings', Tag: 'tag:w', Missing: 'missing', Privacy: 'privacy' }[p.view] ?? 'today',
+      view:
+        { History: 'history', Settings: 'settings', Tag: day === 'morning' ? 'tag:r' : 'tag:w', Missing: 'missing', Privacy: 'privacy' }[
+          p.view
+        ] ?? 'today',
       row: p.openSession ?? '',
       turn: 0,
       names,
@@ -435,6 +441,7 @@ class Wellspent extends Screen {
               ['10:30', 25, 'Sketch the History page', 'w'],
             ]),
             day('Sat', 356, 'Saturday, December 19', [
+              ...(s.day === 'morning' ? [['11:20', 25, 'Read chapter 2', 'r']] : []),
               ['10:05', 15, 'Reply to emails', 'a'],
               ['9:45', 15, 'Plan the groceries', 'a'],
             ]),
@@ -1551,6 +1558,17 @@ class Wellspent extends Screen {
           lost: "Couldn't restore your last timer.",
           ended: 'Your session ended after an hour on pause. 18 minutes are saved.',
         }[w];
+        const cant = "Some settings can't be changed ";
+        if (s.view === 'settings' && !(s.stale && !g))
+          return {
+            cantLoad: !loaded,
+            notice: s.trying
+              ? 'Loading your settings'
+              : cant + (g === 'old' ? 'until you reload this tab.' : g === 'wait' ? 'until you close other Wellspent tabs.' : 'right now.'),
+            canTry: !s.trying && g !== 'wait',
+            tryLabel: g === 'old' ? 'Reload tab' : 'Try again',
+            tryAgain: () => (g === 'old' ? this.passGate() : this.tryAgain()),
+          };
         if (s.stale && !g)
           return {
             cantLoad: true,
@@ -1737,7 +1755,7 @@ class Wellspent extends Screen {
       isAll,
       isTag,
       tagName: s.names[tagId] ?? '',
-      tagWeek: fmt(week(tagId)),
+      tagWeek: week(tagId) ? fmt(week(tagId)) : 'Nothing yet',
       tagAll: fmt(ever),
       tagLast: hist ? hist[3] : '',
       tagUsed: isTag && lately && tagRun < 2,
@@ -1746,7 +1764,7 @@ class Wellspent extends Screen {
       tagQuiet: isTag && !lately && ever > 0,
       tagEmpty: isTag && ever === 0,
       showWeek: loaded && (isAll ? some : lately),
-      canStart: !busy,
+      canStart: !busy && loaded && !s.gate,
       retitle: (e) => loaded && this.put({ names: { ...s.names, [tagId]: this.cap(e.target.value, 24) } }),
       nameRef: (el) => {
         this.nameBox = el;
@@ -1910,10 +1928,12 @@ class Wellspent extends Screen {
       saveCopy: () => this.say('Saved a copy to your downloads.'),
       addCopy: () => this.say('Added 48 sessions from your copy.'),
       chime: s.chime,
-      toggleChime: () => this.put({ chime: !s.chime }),
+      swClass: loaded ? 'sw' : 'sw still',
+      swShut: !loaded,
+      toggleChime: () => loaded && this.put({ chime: !s.chime }),
       ring: () => this.ring(),
       keys: s.keys,
-      toggleKeys: () => this.put({ keys: !s.keys }),
+      toggleKeys: () => loaded && this.put({ keys: !s.keys }),
       keysClass: s.keys ? 'keys' : 'keys mute',
       themes: ['Light', 'Dark', 'Auto'].map((name) => ({ name, on: theme === name, pick: () => this.setTheme(name) })),
       thumbX: ['Light', 'Dark', 'Auto'].indexOf(theme) * 76,

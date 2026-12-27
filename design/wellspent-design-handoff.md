@@ -26,7 +26,6 @@ These parts of it are stand-ins:
 
 - Open a new tab (4.15) shows the new tab in place of the old one.
 - Export and Change email don't do anything real, and Microsoft's sign-in page is skipped.
-- Its Import and Export buttons in Settings, and the words "so keep a copy", aren't built (4.8, D-168).
 - The chime is a placeholder. Keep yours (D-112).
 - Of its presets, only Pomodoro is yours. Short, Deep work, and all the tags, tasks and sessions are samples.
 - Tooltips are the browser's own. Keep the app's (D-126).
@@ -34,7 +33,6 @@ These parts of it are stand-ins:
 - It never saves a note with a session that has no task name. The app does (4.4, D-147).
 - Its Undo is gone after exactly 7 seconds. The app's can be held and outlasted (4.11, D-152).
 - It lists tags in the order they were added. The app lists them A to Z (4.7).
-- It shows Start a session in an out-of-date tab. The app hides it (4.7, D-172).
 
 Contents: 1 What changes, 2 Decisions, 3 Look, 4 Behavior (4.15 other tabs, 4.16 accounts, 4.17 addresses), 5 Data, 6 What's left, 7 Slices, 8 Prompts
 
@@ -107,6 +105,8 @@ The reasons, the alternatives and what each one replaces are in `decisions-log-a
 | D-169 | Small rules: focus after a delete, tucked tags, short sessions without a name, plain text | Settled |
 | D-170 | What the tab with the timer shows when it goes out of date, and what the tag list shows while tags can't be read | Settled |
 | D-181 | How a session dated after today shows in History | Settled |
+| D-184 | A tag's page keeps its streak until the day is over, with no reminder | Settled |
+| D-185 | Settings while settings can't be read | Settled |
 | D-171 | Two small rules: a read that fails later, and when a tag tucks away | Settled |
 | D-172 | What a tab hands over, two buttons that hide, and two notes for one task | Settled |
 
@@ -230,8 +230,10 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 | `no-page` | A page that doesn't exist |
 | `sidebar` | The sidebar open in a narrow window. Make the window narrower than 796 px |
 | `tag` | A tag's page |
+| `tag-morning` | A tag's page with a streak up to yesterday |
 | `tag-new`, `tag-pick`, `tags-many` | Adding a tag in the sidebar, picking one on the card, 14 tags |
 | `settings`, `settings-blocked`, `settings-no-notifications` | Settings, with notifications blocked, and in a browser without them |
+| `settings-not-loading`, `settings-old-tab` | Settings that can't be read, and in a tab that needs reloading |
 | `with-popout` | The pop-out floating over the app. Try both at once |
 | `popout`, `popout-ready`, `popout-break` | The pop-out by itself: focus running, before a session, break ready |
 | `popout-notes`, `popout-presets` | With notes open, and with presets open |
@@ -337,6 +339,9 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 - Names have up to 24 characters. Adding one that already exists, ignoring capitals, goes to that tag instead.
 - Tag page: the name is the title, and you can click it to rename. An emptied name goes back to the old one. So does a taken one, with the message "You already have a tag called Reading." "Start a session" goes to Today with this tag set and the cursor in the task name; it's hidden while a session is under way, while tags can't be read, and in a tab that doesn't have the timer (D-172). The ... menu has Rename and Delete tag.
 - Under the title: "2h 5m this week, and 2 days in a row. 55h 25m in all." Without a streak of 2 days: "15m this week, 12h 5m in all." Then the 7 bars and this tag's sessions by day.
+- **A tag's streak before today counts** reads the same: "25m this week, and 3 days in a row. 23h 20m in all." Today's empty bar shows that today isn't in it yet. If the day ends without a session, the streak goes from the sentence.
+- **There's no "Focus today to keep it going." here.** You may already have focused today on something else, so it could be wrong, and a tag isn't something you need to use every day. Today and History keep that reminder.
+- With nothing this week: "Nothing yet this week, and 3 days in a row. 23h 20m in all." Without a streak of 2 days: "Nothing yet this week, 12h 5m in all."
 - A tag you haven't used in the last 7 days says "2h 5m in all, last used October 14." and has no bars. A new one says "Nothing here yet. Sessions you tag with Piano show up on this page."
 - Deleting a tag keeps its sessions in History without a tag. Undo gives them the tag back.
 - Tags are listed A to Z, in the sidebar and on the card.
@@ -358,7 +363,24 @@ In this order, all on one page:
   - Nothing on the right: "Not available in this browser."
 - **Appearance.** Theme: Light, Dark or Auto, which follows the device.
 - **Keyboard.** Shortcuts on or off, with the full list under it. The list goes quiet when they're off.
-- **Your data.** "Saved in this browser", with "Clearing your browser's data erases it." under it and no buttons. There's no Import, and Export comes with accounts, when this section changes (4.16, D-168). The pictures still show both buttons.
+- **Your data.** "Saved in this browser", with "Clearing your browser's data erases it." under it and no buttons. There's no Import, and Export comes with accounts, when this section changes (4.16, D-168).
+
+**While settings can't be read**, two switches can't be changed: Chime and Shortcuts. Everything else on the page works, because it doesn't depend on them: Play, Notifications and the theme.
+
+- One quiet line under the title says so:
+
+| When | Line | Button |
+|---|---|---|
+| Settings can't be read | "Some settings can't be changed right now." | Try again |
+| This tab is out of date | "Some settings can't be changed until you reload this tab." | Reload tab |
+| An older tab is holding up an update | "Some settings can't be changed until you close other Wellspent tabs." | None |
+| The tab with the timer is out of date | The same line as Today (4.15) | The same |
+
+- **The two switches** show the last values read, or on if there are none. They turn into an outline: a 1.8 px ring and a 16 px knob, both in `outline`, with the knob on the same side as before. The shortcuts list under it stays as it was.
+- A press does nothing. Tab still reaches them, and screen readers hear the line as the reason (D-116).
+- Try again reads everything again, like on Today. It says "Loading your settings" while it tries. When it works, the line goes and the switches are back.
+- When the page first opens, nothing of this shows for half a second, so it doesn't flash.
+- If settings can be read but not saved, there's no line. The switch goes back and the message is the one in 4.11.
 
 ### 4.9 Distraction-free
 
@@ -460,11 +482,11 @@ One tab has the timer. In any other, this takes the timer's place on the card:
 | An older tab is holding up an update | "Close other Wellspent tabs to finish updating", "This one carries on by itself once they're closed." | None |
 
 - In the first two, the rest of the page works as usual, and nothing goes quiet when the other tab's clock runs.
-- In the last two, sessions can't be read. Today hides its list, and History says "Reload this tab to see your sessions." or "Close other Wellspent tabs to see your sessions."
+- In the last two, sessions can't be read. Today hides its list, and History says "Reload this tab to see your sessions." or "Close other Wellspent tabs to see your sessions." For Settings, see 4.8.
 - The pop-out and distraction-free icons are hidden, and the keys do nothing.
 - How tabs hand over the timer doesn't change (D-81, D-88, D-89, D-95).
 
-**When the tab with the timer goes out of date**, it keeps the timer and the card stays as it is. One line shows under the card, and under the title on History and tag pages:
+**When the tab with the timer goes out of date**, it keeps the timer and the card stays as it is. One line shows under the card, and under the title on History, tag pages and Settings:
 
 | When | Line | Button |
 |---|---|---|
@@ -570,8 +592,6 @@ The spec has these and the design doesn't. Don't make them up: each gets designe
 
 | What | Before |
 |---|---|
-| A tag's own streak when today doesn't count yet | R8 |
-| Settings while settings can't be read | R9 |
 | Change email: entering and confirming the new address | Phase 3 |
 
 ---
@@ -589,8 +609,8 @@ Each slice is one pull request into `main`, like the ones before it (D-45), and 
 | **R5 Presets** | The panel, renaming, limits, reordering, Undo, "Just this once" | 4.2, 4.3, 4.11 | `presets`, `presets-many`, `length-once`, `break-once` | The old buttons, dialog and time popover are gone |
 | **R6 Notes** | Notes under the card and under finished rows. Renaming and deleting a finished session | 4.4, 4.5 | `notes`, `notes-tucked`, `session-edit` | Every rule in 4.4 and 4.5 has a test |
 | **R7 History** | Replaces Stats: the sentence, bars, grid with arrows, the year's total and the list | 4.5, 4.6, 4.13 | `history`, `history-note`, `history-earlier`, `history-ahead`, `history-first` | The numbers match the old Stats page for the same sessions |
-| **R8 Tags** | Tag pages, the picker on the card and in open rows, tucked tags. The Tags page goes | 4.5, 4.7, 4.11 | `tag`, `tag-new`, `tag-pick`, `tags-many`, `session-edit` | Add, rename, delete and undo all work without a Tags page |
-| **R9 Settings** | The new page and the Auto theme. No Import or Export (D-168) | 4.8 | `settings`, `settings-blocked`, `settings-no-notifications` | The theme button and Settings menu item are gone |
+| **R8 Tags** | Tag pages, the picker on the card and in open rows, tucked tags. The Tags page goes | 4.5, 4.7, 4.11 | `tag`, `tag-morning`, `tag-new`, `tag-pick`, `tags-many`, `session-edit` | Add, rename, delete and undo all work without a Tags page |
+| **R9 Settings** | The new page and the Auto theme. No Import or Export (D-168) | 4.8 | `settings`, `settings-blocked`, `settings-no-notifications`, `settings-not-loading`, `settings-old-tab` | The theme button and Settings menu item are gone |
 | **R10 Distraction-free** | The bare timer and the way in and out | 4.9, 3.4 | `bare`, `bare-notes` | Works from every page, and with reduced motion |
 | **R11 Pop-out** | The card on its own, its notes and presets, resizing | 4.12, 3.3, 3.4 | `with-popout` and every `popout` screen | Both windows stay in step, and the old pop-out is gone |
 | **R12 Last pass** | Keys, screen readers, reduced motion, more contrast, old code removed | 4.10, all | All but the account screens | The spec, the app and this file agree |

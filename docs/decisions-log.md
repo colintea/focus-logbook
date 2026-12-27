@@ -13,7 +13,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** You see what you're doing and what you've done in one place. It follows Things 3 more closely: the work itself is on the page, not controls and numbers around it.
 - **Alternatives:** B, Stage: a centered clock with the room changing around it. C, Day: sessions land on a timeline of the day, colored by tag.
 - **Not drawn yet** (to be designed before the slice that needs it): the tab running the timer goes out of date (D-85, D-95); the tag pill and its list while tags can't be read (D-106); Settings while settings can't be read (D-114); a tag's streak at risk (D-131); a session dated after today (D-127); entering a new address for Change email (D-05, phase 3).
-- **Drawn since:** the first two of these, the tab running the timer going out of date and the tag and its list while tags can't be read (D-170).
+- **Drawn since:** all but the last one. The tab running the timer going out of date, and the tag and its list while tags can't be read (D-170); a session dated after today (D-181); a tag's streak at risk (D-184); Settings while settings can't be read (D-185).
 - **Also changes the handoff:** when "Start a session" and "Work on this again" are hidden (D-172), what the task name's field does on Enter, on Esc and when a session ends (D-174), and what happens to a preset change that can't be saved (D-177).
 
 ### D-146 The name becomes Wellspent
@@ -81,11 +81,13 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** One less page to visit, and a tag's numbers and sessions are one click away.
 - **Alternatives:** Keep the Tags page; keep a tag filter on History. With the filter go the "No tag" view and a tag's month, year, longest streak and grid.
 - **Extended by D-169 and D-171:** when a tag counts as unused for a month.
+- **Extended by D-184:** a tag's streak while today isn't in it yet, and a tag with a session dated after today.
 
 ### D-155 Settings is one short page, and the theme moves there
 - **What:** Alerts, Appearance, Keyboard and Your data on one page, behind an icon at the bottom of the sidebar. The theme is Light, Dark or Auto. Auto follows the device and is the default. It's still saved per device and applied before the page draws (D-53). What Your data shows before accounts is in D-168. [4.8]
 - **Why:** You change these rarely, so they don't need room in the main menu.
 - **Alternatives:** Settings in the main menu; a theme button in the sidebar.
+- **Extended by D-185:** the page while settings can't be read.
 
 ### D-156 Distraction-free, and a page that goes quiet
 - **What:** D shows only the task name, clock, bar, dots and buttons. Everywhere else, everything but the card fades while the clock runs, and comes back when you pause, point at it or tab into it. Quiet text drops to about 3:1 while the clock runs, which is below our 4.5:1 rule (D-58) on purpose. Nothing fades for people whose system asks for more contrast. [3.1, 4.2, 4.9]
@@ -108,6 +110,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **What:** Today's total is in the page's header and beside Today in the sidebar. The streak is in History, from 2 days up. Until a session dated today is saved, Today and History say "3 days in a row. Focus today to keep it going." [4.6, 4.13]
 - **Why:** It nudges you once, then gets out of the way.
 - **Alternatives:** Keep Today, Streak and the keys in a footer (D-137).
+- **Extended by D-184:** a tag's page shows that tag's streak without the reminder.
 
 ### D-160 In a narrow window the sidebar slides over the page
 - **What:** Under 796 px wide it tucks behind a button at the top left. Down to 320 px, nothing scrolls sideways. [4.14]
@@ -191,6 +194,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
   - A tab waiting for an update has never read the tags, so its sidebar shows none. The `updating` picture shows them.
 - **Found by:** listing what the spec lets a person see that the design didn't show (D-145).
 - **Refined by D-172:** which line shows when Try again finds a newer database, and what counts as unsaved.
+- **Extended by D-185:** the line of the tab with the timer shows on Settings too.
 
 ### D-171 Two small rules: a read that fails later, and when a tag tucks away
 - **What:** Two places where the documents disagreed.
@@ -200,6 +204,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Keep the last list and numbers beside the line (nothing disappears, but they could be wrong with no sign of it). For tags: store when each one was added (exact, but one more field to add and sync); count only sessions, as in D-169 (a tag you've just made vanishes at once if you put it on an old session).
 - **Side effect:** renaming a tag, or undoing its deletion, keeps it in view for another 30 days.
 - **Found by:** Claude Code, PR #25.
+- **Extended by D-184:** a session dated after today counts as a recent one.
 
 ### D-172 What a tab hands over, and what it can't know while it can't read
 - **What:** The answers to three questions from PR #26.
@@ -295,6 +300,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
   - A line about saving also goes when nothing is left to save, as when the saved timer comes onto the card.
 - **Found by:** slice R4 planning, with a rough build in Chrome. A try that failed at once showed "Saving" for 1 ms, and one that worked put a length you had just set back to the preset's.
 - **Built in:** R4. Reaches the repo with R4's docs commit.
+- **Extended by D-185:** Settings has its own lines, and Try again says "Loading your settings" there.
 
 ### D-177 Presets: what can't be saved or read, where focus goes, and what Undo brings back
 - **What:** The rules slice R5 needed where the documents disagreed or said nothing.
@@ -393,6 +399,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Checked against D-10, D-127, D-153 and the code (2026-12-24):** all of it can work. The rules for Today, and no reminder, already hold since R3b.
 - **Designed** as `history-ahead`, one of the four screens the redesign still needed.
 - **Built in:** R7 (the list and the grid in History) and R8 (the list on a tag's page).
+- **Extended by D-184:** what a tag's page and the sidebar make of a tag with such a session.
 
 ### D-182 History in a narrow window, in an empty year and at midnight
 - **What:** The rules slice R7 needed that the design and the spec didn't have.
@@ -426,3 +433,40 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Known limitation:** the browser's own search (Cmd+F or Ctrl+F) only finds the days that have loaded.
 - **Found by:** slice R7b planning, with a rough build in Chrome.
 - **Built in:** R7b. Reaches the repo with R7b's docs commit.
+- **Known limitation (PR #41 review):** in Safari the page moves when a session joins the list above what you're reading, by a row or a day. Safari doesn't hold the scroll position when something above it changes height. Chrome, Edge and Firefox do.
+
+### D-184 A tag's page keeps its streak until the day is over, with no reminder
+- **What:** The last part of a tag's page that wasn't drawn. [4.7]
+  - **A tag's streak up to yesterday** counts until the day is over (D-127) and reads like any other: "25m this week, and 3 days in a row. 23h 20m in all." Today's empty bar shows that today isn't in it yet. If the day ends without a session with this tag, the streak goes from the sentence.
+  - **No "Focus today to keep it going."** on a tag's page, not even in other words. Today and History keep it (D-159).
+  - **With nothing this week** it says "Nothing yet this week, and 3 days in a row. 23h 20m in all.", or "Nothing yet this week, 12h 5m in all." without a streak of 2 days. "Nothing yet" is semibold, as in History (D-182).
+  - **A tag with a session dated after today (D-181)** counts as just used, however far ahead that session is. Its page has the sentence and the bars, and never says "last used December 22" on December 21. The tag doesn't tuck away in the sidebar either (D-171). The design doesn't cover this; it's my choice (2026-12-26).
+- **Why:** You may already have focused today on something else, so the reminder could be wrong. And a tag isn't something you need to use every day. For a session dated ahead, a "last used" date that hasn't come yet makes no sense.
+- **Alternatives:** The same reminder as in History, as the old Stats page had it with a tag chosen (D-131); leave the streak out until today counts. For a session dated ahead: "last used December 22", going strictly by the last 7 days.
+- **Checked against D-127, D-159, D-181, D-182 and the code (2026-12-26):** all of it can work. D-182's rule that the reminder goes when a line about trouble shows has nothing to do here, and its two-line times above the bars hold for a tag's bars too.
+- **Designed** as `tag-morning`, one of the four screens the redesign still needed.
+- **Built in:** R8.
+
+### D-185 Settings while settings can't be read
+- **What:** Two switches can't be changed then, Chime and Shortcuts. Play, Notifications, the theme and the list of keys work as usual. [4.8]
+  - **One quiet line under the title** says why. It takes the place of the boxed notice (D-114):
+    - Settings can't be read: "Some settings can't be changed right now." with **Try again**.
+    - This tab is out of date: "Some settings can't be changed until you reload this tab." with **Reload tab**.
+    - An older tab is holding up an update: "Some settings can't be changed until you close other Wellspent tabs.", with no button.
+    - The tab with the timer is out of date: the same line and button as on Today (D-170).
+  - **The two switches** show the last values read, or on if there are none. They are outlines instead of grey (D-116). A press does nothing, Tab still reaches them, and screen readers hear the line as the reason.
+  - **Try again** reads everything again, as on Today (D-176), and says "Loading your settings".
+  - **Settings that can be read but not saved:** no line. The switch goes back, and the message at the bottom says "Couldn't save that. Try again." It takes the place of the message under the row (D-114).
+- **When the page opens (my choice, 2026-12-26):** until the settings are read, only the title shows, for half a second at most. After that the whole page shows, with "Loading your settings" and the outlines.
+- **Stated defaults, from D-162, D-170 and D-176:**
+  - Lines about sessions or saving don't show on Settings.
+  - If the app already knows that settings can't be read, the line shows as soon as you open the page, because then nothing can flash.
+  - "Loading your settings" stays for at least half a second after a press on Try again, and focus follows the rules for that button on Today.
+  - Space on one of the two switches does nothing. It doesn't start the timer, as with a minus at its limit (D-177).
+- **Why:** Most of the page doesn't depend on the database, so it shouldn't look broken. The switch keeps its side, so you still see what's on, and the line stands where every other line about trouble stands (D-162).
+- **Alternatives:** The boxed notice and grey switches (D-114, D-116). For the first moment: the whole page at once with both switches on (one you had turned off would jump from on to off).
+- **Known limitation, accepted (2026-12-26):** in a tab that has never read the settings, the keys work and can't be turned off there, also for someone who had turned them off. That goes against WCAG 2.1.4 (D-76). It takes a broken database, or a browser that blocks all site data, and it has been so since D-114. Alternatives: no keys until the settings are read (then nobody has them while site data is blocked), or let that one switch work until the next reload (the design says neither can be changed).
+- **Known limitation, from D-176:** only the first tab that waits for an older one can say "until you close other Wellspent tabs". A later one keeps saying "Loading your settings", because the browser tells only the first.
+- **Checked against D-114, D-116, D-155, D-170, D-176 and the code (2026-12-26):** all of it can work. The outline is 3.3:1 in light and 4.2:1 in dark on the page, and the rule is 3:1 (D-58).
+- **Designed** as `settings-not-loading` and `settings-old-tab`. Of the four screens the redesign still needed, only Change email is left, for phase 3.
+- **Built in:** R9. Reaches the repo, like D-184, with its own docs change.
