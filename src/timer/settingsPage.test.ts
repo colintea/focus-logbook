@@ -86,7 +86,7 @@ describe('the list of keys (P6)', () => {
   const words = (rows: ReturnType<typeof keyRows>): string[] => rows.map(({ key, does }) => `${key}: ${does}`)
 
   it('row by row, with Undo as this keyboard has it', () => {
-    const rows = ['Space: Start or pause', 'S: Stop, or skip a break', 'E: Pick a preset', 'T: Pick a tag', 'N: Open the notes', "Esc: Close what's open"]
+    const rows = ['Space: Start or pause', 'S: Stop, or skip a break', 'E: Pick a preset', 'T: Pick a tag', 'N: Open the notes', 'D: Distraction-free', "Esc: Close what's open"]
     expect(words(keyRows(true, false))).toEqual([...rows, 'Ctrl+Z: Undo'])
     expect(words(keyRows(true, true))).toEqual([...rows, '⌘Z: Undo'])
   })

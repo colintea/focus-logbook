@@ -122,6 +122,8 @@ export interface SidebarProps {
   readonly view: SidebarView
   /** In a narrow window, the sidebar is open as a panel over the page. */
   readonly open: boolean
+  /** Only the timer shows (D-188): it is out of sight and out of reach, also while it still slides away. */
+  readonly away: boolean
   readonly root: RefObject<HTMLElement | null>
   /** The tags under "Show 8 more" show. */
   readonly moreOpen: boolean
@@ -139,7 +141,7 @@ export interface SidebarProps {
  * What it shows comes from sidebarView.ts (D-69). Under 796 px it is a panel
  * (Sidebar.css), which the shell opens and closes.
  */
-export function Sidebar({ view, open, root, moreOpen, onMore, onPick, onOpenTag }: SidebarProps) {
+export function Sidebar({ view, open, away, root, moreOpen, onMore, onPick, onOpenTag }: SidebarProps) {
   const { tags, tucked } = view
   const moreId = useId()
   // Each New tag field has a number of its own, so the next one starts empty; null while there is none.
@@ -173,7 +175,7 @@ export function Sidebar({ view, open, root, moreOpen, onMore, onPick, onOpenTag 
   }
 
   return (
-    <nav ref={root} id={SIDEBAR_ID} className="sidebar" aria-label={SHELL_WORDS.navigation} data-open={open}>
+    <nav ref={root} id={SIDEBAR_ID} className="sidebar" aria-label={SHELL_WORDS.navigation} data-open={open} inert={away}>
       <p className="sidebar-brand">{APP_NAME}</p>
       <ul className="sidebar-list">
         <Row to={PATHS.today} icon={<TodayIcon />} name={PAGE_WORDS.today} {...view.today} onPress={onPress} />

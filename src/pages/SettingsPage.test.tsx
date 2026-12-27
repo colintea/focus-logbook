@@ -1,10 +1,18 @@
+import 'fake-indexeddb/auto'
+import { IDBFactory } from 'fake-indexeddb'
+import type { ReactElement, ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { AlertsContext } from '../alerts/useAlerts.ts'
+import { SessionLogContext } from '../storage/useSessionLog.ts'
+import { FakeNotifier, FakePage, FakePlayer } from '../testing/alerts.ts'
+import { openedTab } from '../testing/logHarness.ts'
+import { startAlerter } from '../timer/alerter.ts'
 import type { NotificationState } from '../timer/alerts.ts'
 import { NOTIFICATION_HINTS, switchView } from '../timer/settingsPage.ts'
 import { DEFAULT_SETTINGS } from '../timer/settings.ts'
 import { keyTargetOf } from '../timer/shortcuts.ts'
-import { NotificationsRow, SettingSwitch } from './SettingsPage.tsx'
+import { NotificationsRow, SettingsPage, SettingSwitch } from './SettingsPage.tsx'
 
 // The parts of Settings as they are rendered (P2 to P4, D-116, D-185). These
 // tests run in Node without a DOM (D-69): the whole page is rendered in
@@ -58,5 +66,70 @@ describe('Notifications (P1, P2, P4)', () => {
     expect(row('granted')).toMatch(/<span class="settings-state" data-state="on" tabindex="-1"><svg [^>]*aria-hidden="true".*<\/svg>On<\/span>/)
     expect(row('denied')).toContain('<span class="settings-state" data-state="blocked" tabindex="-1">Blocked</span>')
     expect(row('unsupported')).not.toMatch(/<button|<span/)
+  })
+})
+
+describe('Turn on, and then the first Start (D-113; slice R10: T2)', () => {
+  type Props = { readonly children?: ReactNode; readonly onTurnOn?: () => void }
+
+  /** What a press on Turn on does, found in the page as it is drawn: these tests have no DOM to press it in. */
+  function turnOnIn(node: ReactNode): (() => void) | undefined {
+    if (Array.isArray(node)) {
+      return node.map(turnOnIn).find((found) => found !== undefined)
+    }
+    if (typeof node !== 'object' || node === null || !('props' in node)) {
+      return undefined
+    }
+    const { type, props } = node as ReactElement<Props>
+    return type === NotificationsRow ? props.onTurnOn : turnOnIn(props.children)
+  }
+
+  /** A device that was never asked, with its Settings open. */
+  async function neverAsked() {
+    globalThis.indexedDB = new IDBFactory()
+    const { log, timer } = await openedTab()
+    const notifier = new FakeNotifier('default')
+    const player = new FakePlayer()
+    startAlerter({
+      timer,
+      chimeOn: () => true,
+      notificationsAsked: () => log.getSnapshot().notificationsAsked,
+      markNotificationsAsked: () => log.markNotificationsAsked(),
+      popOutOpen: () => false,
+      player,
+      notifier,
+      page: new FakePage(),
+    })
+    let press: (() => void) | undefined
+    function Page(): ReactNode {
+      const page = SettingsPage({ trouble: null, waits: false })
+      press = turnOnIn(page)
+      return page
+    }
+    renderToString(
+      <SessionLogContext value={log}>
+        <AlertsContext value={{ player, notifier }}>
+          <Page />
+        </AlertsContext>
+      </SessionLogContext>,
+    )
+    return { timer, notifier, turnOn: () => press?.() }
+  }
+
+  it('counts as having asked: Start doesn’t ask again, also when the question was dismissed', async () => {
+    const { timer, notifier, turnOn } = await neverAsked()
+    notifier.answer = 'default'
+    turnOn()
+    expect(notifier.requests).toBe(1)
+    await Promise.resolve()
+    expect(notifier.permission()).toBe('default')
+    timer.act('start')
+    expect(notifier.requests).toBe(1)
+  })
+
+  it('without it, that Start asks', async () => {
+    const { timer, notifier } = await neverAsked()
+    timer.act('start')
+    expect(notifier.requests).toBe(1)
   })
 })

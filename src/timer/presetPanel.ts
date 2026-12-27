@@ -38,6 +38,8 @@ export const PANEL_WORDS = {
   unread: "Presets can't be changed right now.",
   opened: 'Presets open',
   closed: 'Presets closed',
+  /** The last button of the menu in distraction-free: to the presets on Today (D-188). */
+  edit: 'Edit',
 } as const
 
 // --- The numbers -------------------------------------------------------------
@@ -219,6 +221,14 @@ export type PanelEvent =
   | { readonly type: 'move'; readonly presetId: string; readonly by: 1 | -1 }
   /** A press on the clock: opens "Just this once", or closes it, as a press anywhere else does. */
   | { readonly type: 'clock' }
+  /**
+   * The same in distraction-free, and E there (D-188): before a session "Just
+   * this once" is one of the rows of a menu with the presets, which is open
+   * whenever it is.
+   */
+  | { readonly type: 'menu' }
+  /** A press on a preset in that menu. */
+  | { readonly type: 'menu_pick'; readonly presetId: string }
   | { readonly type: 'once_type'; readonly text: string }
   | { readonly type: 'once_step'; readonly by: 1 | -1 }
   /** A press anywhere but on the box, or focus moving out of it: keeps the length and closes it. */
@@ -246,8 +256,11 @@ export type PanelCommand =
  * of a preset just added, the box's field, the clock or the preset's name on
  * the card. `preset_name_from_panel`: only if focus is in the panel, which E
  * and a press on the name close without moving focus from anywhere else.
+ *
+ * In distraction-free (D-188), `menu_preset` is the preset in use in the menu,
+ * and `clock` what had focus before the menu opened.
  */
-export type PanelFocus = 'primary' | 'name' | 'once' | 'clock' | 'preset_name' | 'preset_name_from_panel'
+export type PanelFocus = 'primary' | 'name' | 'once' | 'clock' | 'menu_preset' | 'preset_name' | 'preset_name_from_panel'
 
 export interface PanelStep {
   readonly panel: PanelState
@@ -344,7 +357,8 @@ export function panelStep(previous: PanelState, event: PanelEvent, { state, unre
       return step(PANEL_CLOSED, [...finish, { type: 'drop_untouched' }])
     case 'once_leave':
       return once === null ? step(panel) : step({ ...panel, once: null }, finishedOnce(once, state))
-    case 'clock': {
+    case 'clock':
+    case 'menu': {
       if (once !== null) {
         return step({ ...panel, once: null }, finishedOnce(once, state), 'clock')
       }
@@ -353,7 +367,18 @@ export function panelStep(previous: PanelState, event: PanelEvent, { state, unre
         return step(panel)
       }
       const minutes = countdown.plannedMinutes
-      return step({ ...closed, once: { mode, presetId: state.presetId, text: String(minutes), before: { minutes, justOnce: state.justOnce === true } } }, finish, 'once')
+      const justOnce = state.justOnce === true
+      const hasPresets = event.type === 'menu' && mode === 'focus'
+      return step(
+        { ...closed, once: { mode, presetId: state.presetId, text: String(minutes), before: { minutes, justOnce } } },
+        hasPresets && unread ? [...finish, { type: 'say', text: PANEL_WORDS.unread }] : finish,
+        hasPresets && !unread && !justOnce ? 'menu_preset' : 'once',
+      )
+    }
+    case 'menu_pick': {
+      const picked = presetInUse(state.presets, event.presetId)
+      // The preset in use too: that ends a length for just this once.
+      return once === null || unread || picked === undefined ? step(panel) : step(closed, [{ type: 'pick', presetId: picked.id, announcement: selectedAnnouncement(picked) }], 'primary')
     }
     case 'once_type': {
       if (once === null) {
@@ -587,4 +612,46 @@ export function panelView(panel: PanelState, { state, unread }: PanelContext): P
     round: roundBlocks(preset),
     line: limits === null ? roundLine(preset) : { text: limits, spoken: limits },
   }
+}
+
+// --- The menu in distraction-free (D-188) --------------------------------------
+
+export interface MenuPreset {
+  readonly id: string
+  readonly name: string
+  /** "25 min, 5 min break". */
+  readonly lengths: string
+  /** It has the check: the one in use, unless a length is set for just this once. */
+  readonly checked: boolean
+  readonly inUse: boolean
+}
+
+export interface MenuView {
+  readonly presets: readonly MenuPreset[]
+  /** There is a New preset: not at 12. */
+  readonly canAdd: boolean
+}
+
+/**
+ * What the menu has beside "Just this once": the presets, New preset and Edit.
+ * Null while the presets can't be read: then their one line takes the place of
+ * all of that.
+ */
+export function menuView({ state, unread }: PanelContext): MenuView | null {
+  if (unread) {
+    return null
+  }
+  const presets = presetsInUse(state.presets)
+  return {
+    presets: presets.map(({ id, name, focusMinutes, shortBreakMinutes }) => {
+      const inUse = id === state.presetId
+      return { id, name, lengths: `${focusMinutes} min, ${shortBreakMinutes} min break`, checked: inUse && state.justOnce !== true, inUse }
+    }),
+    canAdd: presets.length < MAX_PRESETS,
+  }
+}
+
+/** Where Up or Down goes from a preset in the menu, of so many: it stops at the ends. */
+export function nextInMenu(index: number, by: 1 | -1, count: number): number {
+  return Math.min(count - 1, Math.max(0, index + by))
 }

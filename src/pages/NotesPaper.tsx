@@ -32,6 +32,7 @@ export function NotesButton({ ref, open, written, onPress }: NotesButtonProps) {
       aria-label={notesButtonName(written)}
       aria-expanded={open}
       aria-controls={PAPER_ID}
+      data-flies="notes"
       onClick={onPress}
     >
       <NotesIcon className="card-notes-icon" />

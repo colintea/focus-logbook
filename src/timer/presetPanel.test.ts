@@ -5,7 +5,9 @@ import {
   currentPanel,
   heldTo,
   limitsLine,
+  menuView,
   movedAnnouncement,
+  nextInMenu,
   nextNumber,
   numberKey,
   onceLimits,
@@ -766,4 +768,118 @@ it('the keys of a number’s field: the arrows, Enter and Esc, but not those tha
 
 it('heldTo gives the nearest limit', () => {
   expect([14, 15, 100, 180, 181].map((value) => heldTo(LIMITS.focusMinutes, value))).toEqual([15, 15, 100, 180, 180])
+})
+
+// Slice R10's checks M1 to M6 and M8 (spec 6.11, D-188). Where the menu opens
+// is in menuPlace.test.ts, and where focus really goes in a browser.
+describe('the menu in distraction-free', () => {
+  const MENU: PanelEvent = { type: 'menu' }
+  const LEAVE: PanelEvent = { type: 'once_leave' }
+  const type = (text: string): PanelEvent => ({ type: 'once_type', text })
+  const pickIn = (app: Page, name: string): void => app.send({ type: 'menu_pick', presetId: app.state().presets.find((preset) => preset.name === name)?.id ?? 'none' })
+  const menu = (app: Page, unread = false) => menuView({ state: app.state(), unread })
+  const checked = (app: Page): readonly string[] => (menu(app)?.presets ?? []).filter((preset) => preset.checked).map(({ name }) => name)
+
+  /** Before a session, with the menu open and 40 typed in the number. */
+  function at40(): Page {
+    const app = page()
+    app.send(MENU, type('40'))
+    expect(app.minutes()).toBe(40)
+    return app
+  }
+
+  it('has the presets in order, with their lengths and a check on the one in use', () => {
+    expect(menu(page())).toEqual({
+      presets: [
+        { id: POMODORO_PRESET.id, name: 'Pomodoro', lengths: '25 min, 5 min break', checked: true, inUse: true },
+        { id: DEEP_WORK.id, name: 'Deep work', lengths: '50 min, 10 min break', checked: false, inUse: false },
+        { id: SHORT.id, name: 'Short', lengths: '15 min, 3 min break', checked: false, inUse: false },
+      ],
+      canAdd: true,
+    })
+  })
+
+  it('opens before a session with focus on the preset in use, or on the number while a one-off length is set (M1, M2)', () => {
+    const app = page()
+    app.send(MENU)
+    expect([app.panel().once?.text, app.panel().open, app.focus()]).toEqual(['25', false, 'menu_preset'])
+    app.send(type('40'), MENU, MENU)
+    expect([app.panel().once?.text, app.focus()]).toEqual(['40', 'once'])
+  })
+
+  it('on a break only "Just this once" opens, with focus in it, and not at all while the clock runs (M1)', () => {
+    const app = page()
+    app.store.act('start')
+    app.send(MENU)
+    expect(app.panel().once).toBeNull()
+    app.clock.now += 25 * MINUTE
+    app.store.tick()
+    app.send(MENU)
+    expect([app.panel().once?.mode, app.panel().once?.text, app.focus()]).toEqual(['short_break', '5', 'once'])
+    app.store.act('start')
+    expect(app.panel().once).toBeNull()
+  })
+
+  it('Up and Down stop at the ends (M2)', () => {
+    expect([nextInMenu(0, -1, 3), nextInMenu(0, 1, 3), nextInMenu(1, 1, 3), nextInMenu(2, 1, 3), nextInMenu(0, 1, 1)]).toEqual([0, 1, 2, 2, 0])
+  })
+
+  it('a pick uses the preset, reads it out, closes the menu and goes to the main button (M3)', () => {
+    const app = page()
+    app.send(MENU)
+    expect(app.said(() => pickIn(app, 'Short'))).toBe('Short selected')
+    expect([app.inUse(), app.minutes(), app.panel(), app.focus()]).toEqual(['Short', 15, PANEL_CLOSED, 'primary'])
+  })
+
+  it('so does the preset in use, which ends a one-off length; until then none has the check (M3)', () => {
+    const app = at40()
+    expect(checked(app)).toEqual([])
+    expect(app.said(() => pickIn(app, 'Pomodoro'))).toBe('Pomodoro selected')
+    expect([app.minutes(), app.state().justOnce === true, app.focus(), checked(app)]).toEqual([25, false, 'primary', ['Pomodoro']])
+    // With nothing to end it changes nothing, and says so all the same.
+    app.send(MENU)
+    expect(app.said(() => pickIn(app, 'Pomodoro'))).toBe('Pomodoro selected')
+    expect([app.minutes(), app.panel()]).toEqual([25, PANEL_CLOSED])
+  })
+
+  it('Esc puts back the length from before, marked as it was (M4, M5)', () => {
+    const app = page()
+    app.send(MENU, type('40'), { type: 'escape' })
+    expect([app.minutes(), app.state().justOnce === true, app.panel(), app.focus()]).toEqual([25, false, PANEL_CLOSED, 'clock'])
+    app.send(MENU, type('40'), LEAVE, MENU, type('90'), { type: 'escape' })
+    expect([app.minutes(), app.state().justOnce]).toEqual([40, true])
+  })
+
+  it('E or a press on the clock, Enter in the number and a press beside the menu keep it (M4, M5)', () => {
+    for (const [event, focus] of [[MENU, 'clock'], [{ type: 'enter' }, 'primary'], [LEAVE, null]] as const) {
+      const app = at40()
+      app.send(event)
+      expect([app.minutes(), app.panel(), app.focus()]).toEqual([40, PANEL_CLOSED, focus])
+    }
+  })
+
+  it('a number that waits is held to its limits by all of those', () => {
+    for (const event of [MENU, { type: 'enter' }, LEAVE] as const) {
+      const app = page()
+      app.send(MENU, type('5'), event)
+      expect(app.minutes()).toBe(15)
+    }
+  })
+
+  it('there is a New preset, but not at 12 (M6)', () => {
+    const many = (count: number): readonly Preset[] =>
+      Array.from({ length: count }, (_, index) => presetRecord(`${String(index).padStart(8, '0')}-1111-4111-8111-111111111111`, `Preset ${index}`, POMODORO, index))
+    expect([menu(page(many(11)))?.canAdd, menu(page(many(12)))?.canAdd]).toEqual([true, false])
+  })
+
+  it('with presets that can’t be read it has none of that, says why, and "Just this once" still works (M8)', () => {
+    const app = page(THREE, { unread: true })
+    expect(menu(app, true)).toBeNull()
+    expect(app.said(() => app.send(MENU))).toBe("Presets can't be changed right now.")
+    expect(app.focus()).toBe('once')
+    pickIn(app, 'Short')
+    expect(app.panel().once).not.toBeNull()
+    app.send(type('40'), { type: 'enter' })
+    expect([app.minutes(), app.inUse()]).toEqual([40, 'Pomodoro'])
+  })
 })

@@ -225,6 +225,7 @@ describe('the tooltips of the main window (W1, D-180)', () => {
   it('are exactly these', () => {
     const triggers = COMPONENTS.flatMap((file) => [...read(file).matchAll(HAS_TOOLTIP)].map(([, name]) => `${file}: ${name.trim()}`))
     expect(triggers).toEqual([
+      'pages/BareMenu.tsx: bare-menu-item bare-menu-preset', // A preset's name in distraction-free's menu, only while it is cut short (D-188).
       'pages/HistoryPage.tsx: history-arrow', // The grid's two arrows, with where they go, or why they can't.
       'pages/PresetPanel.tsx: presets-name presets-add', // Only an icon: a new preset.
       'pages/PresetPanel.tsx: presets-name', // A name, only while it is cut short.
@@ -234,6 +235,7 @@ describe('the tooltips of the main window (W1, D-180)', () => {
       'shell/Sidebar.tsx: sidebar-row', // A tag's name, only while it is cut short.
       'shell/Sidebar.tsx: sidebar-settings', // Only an icon: Settings.
       'shell/TopBar.tsx: top-button', // Only an icon: Pop out, or Close the pop-out.
+      'shell/TopBar.tsx: top-button', // Only an icon: Distraction-free, or Show everything.
       'shell/TopBar.tsx: top-button', // Only an icon: opens the sidebar.
     ])
   })
@@ -241,7 +243,7 @@ describe('the tooltips of the main window (W1, D-180)', () => {
   it('have no other way in: a tooltip without its button, a class put together, or the browser’s own', () => {
     // One tooltip for each of those above, and the grid's days, which have their own (D-126).
     const tooltips = COMPONENTS.flatMap((file) => [...read(file).matchAll(/className="(tooltip|[\w-]+-tooltip)[ "]/g)].map(([, name]) => `${file}: ${name}`)).filter((found) => !found.endsWith('has-tooltip'))
-    expect(tooltips).toHaveLength(11)
+    expect(tooltips).toHaveLength(13)
     expect(tooltips.filter((found) => !found.endsWith(': tooltip'))).toEqual(['pages/HeatGrid.tsx: heat-tooltip'])
     for (const file of COMPONENTS) {
       const code = read(file)
@@ -253,7 +255,7 @@ describe('the tooltips of the main window (W1, D-180)', () => {
 
   it('a name has one only while it is cut short: what followTooltips.ts looks for is on the name in its row', () => {
     expect(read('shell/followTooltips.ts')).toContain("querySelector('[data-may-be-cut]')")
-    expect(COMPONENTS.filter((file) => read(file).includes('data-may-be-cut'))).toEqual(['components/TagNameField.tsx', 'pages/PresetPanel.tsx', 'pages/TagPicker.tsx', 'pages/TagTitle.tsx', 'shell/Sidebar.tsx'])
+    expect(COMPONENTS.filter((file) => read(file).includes('data-may-be-cut'))).toEqual(['components/TagNameField.tsx', 'pages/BareMenu.tsx', 'pages/PresetPanel.tsx', 'pages/TagPicker.tsx', 'pages/TagTitle.tsx', 'shell/Sidebar.tsx'])
     // The field a name is typed in has it only where it is told to: in the title, and not in New tag's.
     expect(COMPONENTS.filter((file) => /\bmayBeCut$/m.test(read(file)))).toEqual(['pages/TagTitle.tsx'])
   })
