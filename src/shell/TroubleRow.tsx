@@ -7,11 +7,13 @@ import './TroubleRow.css'
 export interface TroubleRowProps {
   /** Null for none. The page keeps this component either way, so it can put focus back when the line goes. */
   readonly line: TroubleLine | null
+  /** An id for its words, where something is described by them. */
+  readonly wordsId?: string
 }
 
 /**
  * The one quiet line about trouble, under the card or a page's title (handoff
- * 4.13; D-162, D-170, D-176), with its button after it, or under it where
+ * 4.8, 4.13; D-162, D-170, D-176, D-185), with its button after it, or under it where
  * there isn't room. Display only (D-69): what it says comes from
  * troubleLine.ts, and Try again is the session log's. The shell reads the
  * words out (Shell.tsx).
@@ -20,7 +22,7 @@ export interface TroubleRowProps {
  * the tab reloads, it waits on the words. After Try again it goes back to the
  * button, or to the page's title if the line, or its button, has gone.
  */
-export function TroubleRow({ line }: TroubleRowProps) {
+export function TroubleRow({ line, wordsId }: TroubleRowProps) {
   const { trying } = useSessionLog()
   const { tryAgain } = useSessionLogActions()
   const [reloading, setReloading] = useState(false)
@@ -84,7 +86,7 @@ export function TroubleRow({ line }: TroubleRowProps) {
   return (
     <div className="trouble">
       {/* Not a Tab stop: focus only waits here. Moving it away yourself ends that. */}
-      <p ref={words} className="trouble-words" tabIndex={-1} onBlur={() => (keepsFocus.current = false)}>
+      <p ref={words} id={wordsId} className="trouble-words" tabIndex={-1} onBlur={() => (keepsFocus.current = false)}>
         {shown.words}
       </p>
       {shown.button !== null && (

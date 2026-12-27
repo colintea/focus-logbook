@@ -107,8 +107,8 @@ function watchThemeAttribute(document: Document): ThemeWatch {
 
 /**
  * Keeps the pop-out's theme the same as the main page's (D-117): now, and
- * whenever the main page's `data-theme` changes (the theme toggle, or the
- * device setting while no choice is saved, D-53), as `watch` reports it.
+ * whenever the main page's `data-theme` changes (a pick in Settings, or
+ * the device's setting while that is Auto, D-155), as `watch` reports it.
  * Returns the function that stops following.
  */
 export function followTheme(from: ThemedDocument, to: ThemedDocument, watch: ThemeWatch): () => void {

@@ -31,10 +31,11 @@ export function useSessionLogSource(): Pick<SessionLog, 'getSnapshot' | 'subscri
 }
 
 /**
- * What a page can ask of the session log: Use here (D-81), a setting change
- * from the Settings page (D-114), and the mark that the Settings page's Turn on
- * asked for notifications (D-113). Tags are changed through tagEdits.ts, and
- * finished sessions through rowEdits.ts.
+ * What a page can ask of the session log: Use here (D-81), Try again (D-176),
+ * a setting change from the old pop-out (D-121), and the mark that the Settings
+ * page's Turn on asked for notifications (D-113). The switches in Settings go
+ * through settingEdits.ts, tags through tagEdits.ts, and finished sessions
+ * through rowEdits.ts.
  */
 export function useSessionLogActions(): Pick<SessionLog, 'askForTimer' | 'tryAgain' | 'changeSetting' | 'markNotificationsAsked'> {
   const { askForTimer, tryAgain, changeSetting, markNotificationsAsked } = useLog()

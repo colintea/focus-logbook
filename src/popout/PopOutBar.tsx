@@ -45,8 +45,6 @@ const ICONS: { readonly [I in PopOutIcon]: ComponentType } = {
 /** The events a press or key in the pop-out can send: the timer buttons and the discard question (D-74). */
 type PopOutEvent = Extract<ScreenEvent, { type: 'act' | 'keep_going' | 'discard' }>
 
-const NOTHING_TO_STOP = (): void => undefined
-
 /**
  * The element a key press came from, read through the pop-out window's own
  * element type: an element made in another window fails the main page's
@@ -378,7 +376,7 @@ export function PopOutBar({ window: popOut }: PopOutBarProps) {
     }
   }
 
-  /** A press on the Chime toggle, or its save settling: the Settings page's rules for the Chime row (D-114, D-121). */
+  /** A press on the Chime toggle, or its save settling (D-114, D-121). */
   function dispatchChime(event: ChimeEvent): void {
     const result = chimeToggleStep(latestChimePage.current, event, storageSnapshot())
     if (result.page !== latestChimePage.current) {
@@ -386,7 +384,8 @@ export function PopOutBar({ window: popOut }: PopOutBarProps) {
       setChimePage(result.page)
     }
     if (result.command !== null) {
-      runSettingsPageCommand({ changeSetting, playChime: NOTHING_TO_STOP, askNotifications: NOTHING_TO_STOP }, result.command, (settled) => {
+      // Straight to the session log, so a save that fails says so here and not at the bottom of the page (settingEdits.ts).
+      runSettingsPageCommand(changeSetting, result.command, (settled) => {
         if (settled.type === 'saved') {
           dispatchChime({ type: 'saved', result: settled.result })
         }

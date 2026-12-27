@@ -7,6 +7,7 @@
 
 import { DB_VERSION } from '../storage/db.ts'
 import { createRowEdits, type RowEdits } from '../storage/rowEdits.ts'
+import { createSettingEdits, type SettingEdits } from '../storage/settingEdits.ts'
 import { createTagEdits, type TagEdits } from '../storage/tagEdits.ts'
 import { noteOnCard } from '../timer/cardNote.ts'
 import type { SessionRecord } from '../timer/session.ts'
@@ -23,6 +24,8 @@ export interface RowTab {
   readonly storage: TroubledStorage
   readonly rows: RowEdits
   readonly tags: TagEdits
+  /** The two switches in Settings. */
+  readonly settings: SettingEdits
   /** The sessions of its rows, by task name: the newest of each. */
   readonly session: (taskName: string) => SessionRecord
   /** What the note on the card says. */
@@ -81,6 +84,7 @@ export class RowTabs {
     const { timer, log } = tab
     const rows = createRowEdits(log, timer)
     const tags = createTagEdits(log)
+    const settings = createSettingEdits(log)
     let edit: NameEdit | null = null
     const send = (event: Parameters<typeof nameStep>[1]): void => {
       const { state, view } = timer.getSnapshot()
@@ -95,6 +99,7 @@ export class RowTabs {
       storage,
       rows,
       tags,
+      settings,
       session: (taskName) => {
         const { sessions, finishedHere } = log.getSnapshot()
         const found = (sessions ?? finishedHere ?? []).filter((session) => session.taskName === taskName).toSorted((a, b) => b.startedAt.localeCompare(a.startedAt))
@@ -172,5 +177,5 @@ export class RowTabs {
 
 /** Everything the browser can do works again. */
 export function allWorks({ storage }: RowTab): void {
-  Object.assign(storage.trouble, { open: 'works', savesFail: false, readsFail: false, noteReadsFail: false, presetReadsFail: false, timerReadsFail: false })
+  Object.assign(storage.trouble, { open: 'works', savesFail: false, readsFail: false, noteReadsFail: false, presetReadsFail: false, timerReadsFail: false, sessionReadsFail: false, settingReadsFail: false, settingSavesFail: false, closesAfterSettingSave: false })
 }

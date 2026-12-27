@@ -1,95 +1,149 @@
 /**
- * The Settings page (spec 6.7; D-114, D-116): what it shows, what each press
- * does, which change to save and what is read out.
+ * The Settings page (spec 6.7; handoff 4.8; D-155, D-185, D-187): its words,
+ * and what each part shows. Pure functions, so these rules are tested here and
+ * the page stays thin (D-69). Its one line about trouble comes from
+ * src/shell/troubleLine.ts, and a press on a switch goes through
+ * src/storage/settingEdits.ts.
  *
- * A pure reducer, like presetPanel.ts, so these rules are tested here and the
- * page stays thin (D-69): each press, and each result the session log sends
- * back, gives the page's next state and the change to save, if any. The page
- * renders what settingsPageView returns and runs each command with
- * runSettingsPageCommand. Every word it shows is here or in settings.ts.
- *
- * The values come from the session log: the latest read, or while settings
- * can't be read, the last values read, else the defaults (settingsInEffect).
- * A switch shows its new value while its save is under way; if the save
- * fails, it goes back and its row says so (D-114). Keyboard focus never
- * moves: it stays on the switch that was pressed.
- *
- * Under the Chime description, Play the chime plays the focus-done sound,
- * even with the chime off (D-116). The Desktop notifications row has no
- * switch, because the browser holds the permission (D-113): it shows the
- * permission as it is now, with Turn on while the browser hasn't been asked
- * (or the prompt was dismissed). It doesn't depend on storage, so it shows
- * as usual while settings can't be read.
+ * At the end is what the old pop-out's Chime still needs, until slice R11.
  */
 
 import type { NotificationState } from './alerts.ts'
 import { type SettingName, type Settings, SETTINGS_WORDS, settingsInEffect } from './settings.ts'
+import type { ThemeChoice } from '../theme/theme.ts'
 
-/** The words of the Settings page (spec 6.7, D-116). The messages are SETTINGS_WORDS'. */
+/** The words of the page that belong to no row below. */
 export const SETTINGS_PAGE_WORDS = {
   title: 'Settings',
-  /** The section with the theme button, which isn't one of the settings below: its choice is the browser's own (D-53). */
+  alerts: 'Alerts',
   appearance: 'Appearance',
   theme: 'Theme',
+  keyboard: 'Keyboard',
+  yourData: 'Your data',
+  /** Until accounts (phase 3) there is no button here, and never an Import (D-168). */
+  savedHere: 'Saved in this browser',
+  savedHereHint: "Clearing your browser's data erases it.",
 } as const
 
-/** Each setting's row: its name and its description (spec 6.7, D-116). */
-export const SETTING_ROWS: { readonly [Name in SettingName]: { readonly label: string; readonly description: string } } = {
-  chime: {
-    label: 'Chime',
-    description: 'A soft sound when a focus session or a break ends.',
-  },
+/** The two switches: the word on screen, the name a screen reader says, and the hint under the word, which describes the switch. */
+export const SETTING_ROWS: { readonly [Name in SettingName]: { readonly label: string; readonly name: string; readonly hint: string } } = {
+  chime: { label: 'Chime', name: 'Chime', hint: 'A soft sound when a session or break ends.' },
   keyboardShortcuts: {
-    label: 'Keyboard shortcuts',
-    description:
-      'Space starts or pauses, E opens presets, N opens notes, S stops or skips the break, T picks a tag. Turn them off if you use speech control, which can press them by accident.',
+    label: 'Shortcuts',
+    name: 'Keyboard shortcuts',
+    hint: 'Turn these off if you use speech control, which can press them by accident.',
   },
 }
 
-/** The Chime row's text button, under its description (D-116): it plays the focus-done sound. The ▶ is an icon, not read out. */
-export const PLAY_CHIME_LABEL = 'Play the chime'
+/** The button beside the chime's switch: it plays the sound of a session that ends, with the chime off too. */
+export const PLAY_WORDS = { label: 'Play', name: 'Play the chime' } as const
 
-/** The Desktop notifications row's words, for each permission state (spec 6.7, D-113). */
+/** The ids that tie a control to the words that describe it. */
+export const SETTINGS_IDS = {
+  hint: (name: SettingName | 'notifications'): string => `setting-${name}-hint`,
+  /** The line under the title. */
+  line: 'settings-line',
+  theme: 'settings-theme-label',
+} as const
+
+export interface SwitchView {
+  readonly checked: boolean
+  /** An outline: it can't be changed right now, but it can still be reached with Tab, and says why. */
+  readonly still: boolean
+  readonly describedBy: string
+}
+
+/**
+ * A switch: the value being saved, or the one in effect. While the page has a
+ * line (`hasLine`) it is an outline with the value in effect, and the line is
+ * part of its description (D-116, D-185).
+ */
+export function switchView(name: SettingName, inEffect: Settings, saving: { readonly [Name in SettingName]?: boolean }, hasLine: boolean): SwitchView {
+  const hint = SETTINGS_IDS.hint(name)
+  return hasLine
+    ? { checked: inEffect[name], still: true, describedBy: `${hint} ${SETTINGS_IDS.line}` }
+    : { checked: saving[name] ?? inEffect[name], still: false, describedBy: hint }
+}
+
+// --- Notifications (D-113) ---------------------------------------------------
+
 export const NOTIFICATION_WORDS = {
-  label: 'Desktop notifications',
-  /** Not asked yet, or the prompt was dismissed: with Turn on. */
-  ask: "Get a notification when a session or break ends while you're in another window.",
-  on: "Shown when a session or break ends while you're in another window. To turn them off, use your browser's site settings.",
-  blocked: 'Blocked in this browser. To allow them, open the site settings next to the address bar. The chime still plays.',
-  unsupported: 'Not available in this browser.',
-  onStatus: 'On',
-  blockedStatus: 'Blocked',
+  label: 'Notifications',
+  on: 'On',
+  blocked: 'Blocked',
   turnOn: 'Turn on',
-  /** Turn on's accessible name, which contains its visible words. */
+  /** What a screen reader says for Turn on. */
   turnOnName: 'Turn on notifications',
 } as const
 
-/** A row of the page: a setting's switch, or the Desktop notifications row. */
-export type SettingsRowName = SettingName | 'notifications'
+/** The hint for each state. 'default': not asked yet, or the question was dismissed. */
+export const NOTIFICATION_HINTS: { readonly [State in NotificationState]: string } = {
+  granted: "Shown while you're in another window. Your browser can turn them off.",
+  default: "Tells you when a session ends while you're in another window.",
+  denied: 'Your browser is blocking these. Allow them from the icon beside the address.',
+  unsupported: 'Not available in this browser.',
+}
 
-/** The page's sections, in order, each with its 15 px heading and its rows (D-116). */
-export const SETTINGS_SECTIONS: readonly { readonly id: string; readonly heading: string; readonly rows: readonly SettingsRowName[] }[] = [
-  { id: 'alerts', heading: 'Alerts', rows: ['chime', 'notifications'] },
-  { id: 'keyboard', heading: 'Keyboard', rows: ['keyboardShortcuts'] },
+/** What is at the right of the Notifications row. There is no switch, because the browser holds the permission. */
+export type NotificationsControl = 'turn_on' | 'on' | 'blocked' | null
+
+export function notificationsControl(permission: NotificationState): NotificationsControl {
+  switch (permission) {
+    case 'default':
+      return 'turn_on'
+    case 'granted':
+      return 'on'
+    case 'denied':
+      return 'blocked'
+    case 'unsupported':
+      return null
+  }
+}
+
+// --- The theme (D-155) ---------------------------------------------------------
+
+/** The three parts of the theme's control, in order. */
+export const THEME_PARTS: readonly { readonly choice: ThemeChoice; readonly label: string }[] = [
+  { choice: 'light', label: 'Light' },
+  { choice: 'dark', label: 'Dark' },
+  { choice: 'auto', label: 'Auto' },
 ]
 
-/**
- * The ids that tie each switch to the words around it (D-116): its label
- * names it; its description, and while they show the read-only notice and
- * its row's failed-save message, describe it.
- */
-export const SETTINGS_IDS = {
-  label: (name: SettingName) => `setting-${name}-label`,
-  description: (name: SettingName) => `setting-${name}-description`,
-  message: (name: SettingName) => `setting-${name}-message`,
-  unreadable: 'settings-unreadable-notice',
-  notificationsLabel: 'setting-notifications-label',
-  notificationsDescription: 'setting-notifications-description',
-} as const
+// --- The list of keys (D-187) ----------------------------------------------------
 
-// --- What the page needs ---------------------------------------------------
+export interface KeyRow {
+  readonly key: string
+  readonly does: string
+  /** It does nothing now: the shortcuts are off, and it is one of those. */
+  readonly faded: boolean
+}
 
-/** The session log's snapshot as the Settings page reads it. */
+/** What the switch turns off. D, distraction-free, comes in slice R10, after N. */
+const SHORTCUT_KEYS = [
+  ['Space', 'Start or pause'],
+  ['S', 'Stop, or skip a break'],
+  ['E', 'Pick a preset'],
+  ['T', 'Pick a tag'],
+  ['N', 'Open the notes'],
+] as const
+
+/** The list under Shortcuts, row by row. Esc and Undo work with the shortcuts off too, so they never fade. */
+export function keyRows(shortcutsOn: boolean, isApple: boolean): readonly KeyRow[] {
+  return [
+    ...SHORTCUT_KEYS.map(([key, does]) => ({ key, does, faded: !shortcutsOn })),
+    { key: 'Esc', does: "Close what's open", faded: false },
+    { key: isApple ? '⌘Z' : 'Ctrl+Z', does: 'Undo', faded: false },
+  ]
+}
+
+/** A Mac, an iPhone or an iPad, whose keyboards have ⌘ (an iPad can say it is a Mac). From navigator.platform. */
+export function isAppleDevice(platform: string): boolean {
+  return /^(?:Mac|iPhone|iPad|iPod)/.test(platform)
+}
+
+// --- The old pop-out's Chime, until slice R11 (D-121) ----------------------------
+
+/** The session log's snapshot as the toggle reads it. */
 export interface SettingsLog {
   /** The storage status ('opening', 'ready', …). */
   readonly status: string
@@ -101,185 +155,45 @@ export interface SettingsLog {
 export interface SettingsPageContext {
   /** The settings from a fresh read, or null while they can't be read (D-114). */
   readonly settings: Settings | null
-  /** What the switches show: settingsInEffect. */
+  /** What applies: settingsInEffect. */
   readonly inEffect: Settings
-  /**
-   * Nothing to show yet but the title: the database is opening, or the first
-   * read is under way. Not to be mistaken for settings that can't be read.
-   */
+  /** The database is opening, or the first read is under way. Not to be mistaken for settings that can't be read. */
   readonly loading: boolean
-  /** The notification permission as the browser has it now (D-113). */
-  readonly notifications: NotificationState
 }
 
-/** The page's context from the session log's snapshot and the notification permission. */
-export function settingsPageContext(log: SettingsLog, notifications: NotificationState): SettingsPageContext {
+export function settingsPageContext(log: SettingsLog): SettingsPageContext {
   const loading = log.settings === null && (log.status === 'opening' || (log.status === 'ready' && log.settingsPending))
-  return { settings: log.settings, inEffect: settingsInEffect(log), loading, notifications }
+  return { settings: log.settings, inEffect: settingsInEffect(log), loading }
 }
 
-// --- The page's state -------------------------------------------------------
-
-/** What the page's polite status region reads out: the latest words, and how many announcements so far (D-109). */
+/** What its status region reads out: the latest words, and how many announcements so far (D-109). */
 export interface Spoken {
   readonly text: string
   readonly count: number
 }
 
 export interface SettingsPage {
-  /** The value each switch is being saved with, while its save is under way. */
+  /** The value a setting is being saved with, while its save is under way. */
   readonly saving: { readonly [Name in SettingName]?: boolean }
-  /** Why a switch's last change didn't happen, under its row until its next press (D-114). */
+  /** Why its last change didn't happen, until its next press (D-114). */
   readonly problems: { readonly [Name in SettingName]?: string }
   readonly spoken: Spoken
 }
 
-/** The page as it opens: nothing saving, no message, nothing said. */
+/** As the pop-out opens: nothing saving, no message, nothing said. */
 export const SETTINGS_PAGE_AT_REST: SettingsPage = { saving: {}, problems: {}, spoken: { text: '', count: 0 } }
-
-// --- What the page shows ----------------------------------------------------
-
-export interface SettingRowView {
-  readonly kind: 'switch'
-  readonly name: SettingName
-  readonly label: string
-  readonly description: string
-  /** The switch's state: the value being saved, or the one in effect. */
-  readonly checked: boolean
-  /** Settings can't be read: the switch is greyed out, still focusable, and a press does nothing (D-114). */
-  readonly greyed: boolean
-  /** Under the row: why its last change didn't happen, or null. */
-  readonly problem: string | null
-  readonly labelId: string
-  readonly descriptionId: string
-  /** The id of the problem under the row, or null when there is none. */
-  readonly problemId: string | null
-  /**
-   * The switch's aria-describedby: its description, then the read-only notice
-   * while it is greyed, or its row's problem while that shows (D-116). Both
-   * are aria-hidden on the page, as their words are also read out from a
-   * status region when they appear (D-109); a description still reads them,
-   * so a switch focused later says why it is greyed or what went wrong.
-   */
-  readonly describedBy: string
-  /** The text button under the description, or null: Play the chime, on the Chime row only (D-116). */
-  readonly play: string | null
-}
-
-/**
- * The Desktop notifications row (D-113): its name, a description for the
- * permission state, and on the right either Turn on (not asked yet, or
- * dismissed), a status ("On", with a check, or "Blocked"), or nothing (not
- * available).
- */
-export interface NotificationsRowView {
-  readonly kind: 'notifications'
-  readonly name: 'notifications'
-  readonly label: string
-  readonly description: string
-  readonly labelId: string
-  readonly descriptionId: string
-  /** The status on the right, or null. `on` shows the check. */
-  readonly status: { readonly text: string; readonly on: boolean } | null
-  /** Turn on, with its visible words and accessible name, or null when it isn't offered. */
-  readonly turnOn: { readonly label: string; readonly name: string } | null
-}
-
-export type SettingsRowView = SettingRowView | NotificationsRowView
-
-/** The Desktop notifications row for a permission state (D-113). */
-export function notificationsRow(permission: NotificationState): NotificationsRowView {
-  const common = {
-    kind: 'notifications',
-    name: 'notifications',
-    label: NOTIFICATION_WORDS.label,
-    labelId: SETTINGS_IDS.notificationsLabel,
-    descriptionId: SETTINGS_IDS.notificationsDescription,
-  } as const
-  switch (permission) {
-    case 'default':
-      return {
-        ...common,
-        description: NOTIFICATION_WORDS.ask,
-        status: null,
-        turnOn: { label: NOTIFICATION_WORDS.turnOn, name: NOTIFICATION_WORDS.turnOnName },
-      }
-    case 'granted':
-      return { ...common, description: NOTIFICATION_WORDS.on, status: { text: NOTIFICATION_WORDS.onStatus, on: true }, turnOn: null }
-    case 'denied':
-      return {
-        ...common,
-        description: NOTIFICATION_WORDS.blocked,
-        status: { text: NOTIFICATION_WORDS.blockedStatus, on: false },
-        turnOn: null,
-      }
-    case 'unsupported':
-      return { ...common, description: NOTIFICATION_WORDS.unsupported, status: null, turnOn: null }
-  }
-}
-
-export interface SettingsPageView {
-  /** Nothing to show yet but the title. */
-  readonly loading: boolean
-  /** Settings can't be read: the message above the greyed switches (D-114), with the id that describes them (D-116). */
-  readonly readOnly: boolean
-  readonly sections: readonly { readonly id: string; readonly heading: string; readonly rows: readonly SettingsRowView[] }[]
-  readonly spoken: Spoken
-}
-
-/** What the page shows for the settings as they are now. */
-export function settingsPageView(page: SettingsPage, context: SettingsPageContext): SettingsPageView {
-  const readOnly = !context.loading && context.settings === null
-  const rowOf = (name: SettingName): SettingRowView => {
-    const problem = readOnly ? null : (page.problems[name] ?? null)
-    const problemId = problem === null ? null : SETTINGS_IDS.message(name)
-    const extra = readOnly ? SETTINGS_IDS.unreadable : problemId
-    return {
-      kind: 'switch',
-      name,
-      ...SETTING_ROWS[name],
-      checked: readOnly ? context.inEffect[name] : (page.saving[name] ?? context.inEffect[name]),
-      greyed: readOnly,
-      problem,
-      labelId: SETTINGS_IDS.label(name),
-      descriptionId: SETTINGS_IDS.description(name),
-      problemId,
-      describedBy: extra === null ? SETTINGS_IDS.description(name) : `${SETTINGS_IDS.description(name)} ${extra}`,
-      play: name === 'chime' ? PLAY_CHIME_LABEL : null,
-    }
-  }
-  // Not a setting: the permission is the browser's, so the row is the same while settings can't be read.
-  const anyRow = (name: SettingsRowName): SettingsRowView => (name === 'notifications' ? notificationsRow(context.notifications) : rowOf(name))
-  return {
-    loading: context.loading,
-    readOnly,
-    sections: context.loading ? [] : SETTINGS_SECTIONS.map(({ id, heading, rows }) => ({ id, heading, rows: rows.map(anyRow) })),
-    spoken: page.spoken,
-  }
-}
-
-// --- Events and commands ----------------------------------------------------
 
 /** What became of a change, as the session log reports it (its SettingChangeResult). */
 export type SettingChangeOutcome = { readonly type: 'applied' } | { readonly type: 'failed' }
 
 export type SettingsPageEvent =
-  /** A press on a switch: Space, Enter, a click or a tap. */
+  /** A press: Space, Enter, a click or a tap. */
   | { readonly type: 'toggle'; readonly name: SettingName }
   /** A save has settled. */
   | { readonly type: 'saved'; readonly name: SettingName; readonly result: SettingChangeOutcome }
-  /** A press on Play the chime. */
-  | { readonly type: 'play_chime' }
-  /** A press on Turn on. */
-  | { readonly type: 'turn_on_notifications' }
 
-export type SettingsPageCommand =
-  /** Save this setting with this value (the session log saves it in one transaction, D-114). */
-  | { readonly type: 'save'; readonly name: SettingName; readonly value: boolean }
-  /** Play the focus-done chime now, even with the Chime setting off (D-116), unlocking the audio first: this is a press. */
-  | { readonly type: 'play_chime' }
-  /** Ask the browser for the notification permission, inside this press (D-113). */
-  | { readonly type: 'ask_notifications' }
+/** Save this setting with this value (the session log saves it in one transaction, D-114). */
+export type SettingsPageCommand = { readonly type: 'save'; readonly name: SettingName; readonly value: boolean }
 
 export interface SettingsPageStep {
   readonly page: SettingsPage
@@ -292,22 +206,13 @@ function without<T>(record: { readonly [Name in SettingName]?: T }, name: Settin
 }
 
 /**
- * The page's next state after an event, and the change to save (spec 6.7,
- * D-114). A press flips its switch and saves the new value, its row's message
- * going away; a press while settings can't be read, or while that switch's
- * save is under way, does nothing. A failed save puts the switch back and
- * shows the message under its row, read out again even if it repeats (D-109).
- * Play the chime always plays, whatever the Chime setting and even while
- * settings can't be read; Turn on asks only while the browser hasn't been
- * asked (or the prompt was dismissed).
+ * The next state after an event, and the change to save (D-114). A press
+ * flips the setting and saves the new value, its message going away; a press
+ * while settings can't be read, or while that setting's save is under way,
+ * does nothing. A failed save puts it back and shows the message, read out
+ * again even if it repeats (D-109).
  */
 export function settingsPageStep(page: SettingsPage, event: SettingsPageEvent, context: SettingsPageContext): SettingsPageStep {
-  if (event.type === 'play_chime') {
-    return { page, command: { type: 'play_chime' } }
-  }
-  if (event.type === 'turn_on_notifications') {
-    return { page, command: context.notifications === 'default' ? { type: 'ask_notifications' } : null }
-  }
   const { name } = event
   if (event.type === 'saved') {
     if (page.saving[name] === undefined) {
@@ -315,7 +220,7 @@ export function settingsPageStep(page: SettingsPage, event: SettingsPageEvent, c
     }
     const saving = without(page.saving, name)
     if (event.result.type === 'applied') {
-      // The session log has read the settings again, so the switch shows the saved value from there.
+      // The session log has the saved value by now, so it shows from there.
       return { page: { ...page, saving }, command: null }
     }
     const problem = SETTINGS_WORDS.saveFailed
@@ -334,28 +239,11 @@ export function settingsPageStep(page: SettingsPage, event: SettingsPageEvent, c
   }
 }
 
-/** What the page's commands are run with: the session log's change, and this tab's chime player and notifier. */
-export interface SettingsPageHandlers {
-  readonly changeSetting: (name: SettingName, value: boolean) => Promise<SettingChangeOutcome>
-  /** Unlocks the audio and plays the focus-done chime (called inside the press). */
-  readonly playChime: () => void
-  /** Marks that Logbook asked and asks the browser (called inside the press). */
-  readonly askNotifications: () => void
-}
-
-/**
- * Runs a command, synchronously for the two that need the press (Play the
- * chime, Turn on), and sends a save's result back as an event.
- */
-export function runSettingsPageCommand(handlers: SettingsPageHandlers, command: SettingsPageCommand, dispatch: (event: SettingsPageEvent) => void): void {
-  switch (command.type) {
-    case 'save':
-      void handlers.changeSetting(command.name, command.value).then((result) => dispatch({ type: 'saved', name: command.name, result }))
-      return
-    case 'play_chime':
-      handlers.playChime()
-      return
-    case 'ask_notifications':
-      handlers.askNotifications()
-  }
+/** Runs a save, and sends its result back as an event. */
+export function runSettingsPageCommand(
+  changeSetting: (name: SettingName, value: boolean) => Promise<SettingChangeOutcome>,
+  { name, value }: SettingsPageCommand,
+  dispatch: (event: SettingsPageEvent) => void,
+): void {
+  void changeSetting(name, value).then((result) => dispatch({ type: 'saved', name, result }))
 }

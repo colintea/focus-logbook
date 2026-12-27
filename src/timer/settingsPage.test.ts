@@ -1,40 +1,128 @@
 import { describe, expect, it, vi } from 'vitest'
 import { heard } from '../testing/statusRegion.ts'
-import type { NotificationState } from './alerts.ts'
 import { DEFAULT_SETTINGS, type SettingName, type Settings, SETTINGS_WORDS } from './settings.ts'
 import {
-  PLAY_CHIME_LABEL,
+  isAppleDevice,
+  keyRows,
+  NOTIFICATION_HINTS,
+  NOTIFICATION_WORDS,
+  notificationsControl,
+  PLAY_WORDS,
   runSettingsPageCommand,
   SETTING_ROWS,
   SETTINGS_IDS,
   SETTINGS_PAGE_AT_REST,
   SETTINGS_PAGE_WORDS,
-  SETTINGS_SECTIONS,
   type SettingsLog,
   type SettingsPage,
   type SettingsPageEvent,
   settingsPageContext,
   settingsPageStep,
-  settingsPageView,
+  switchView,
+  THEME_PARTS,
 } from './settingsPage.ts'
 
-// Spec 6.7 and 14, "Settings" (D-114, D-116): the rows and their words; a
-// change flips the switch and is saved; a failed save puts the switch back and
-// shows "Couldn't save the setting. Try again.", read out again when a retry
-// fails the same way, and gone at the next press; while settings can't be
-// read, the last values read (or the defaults) show, greyed out, read-only.
+// Spec 6.7 and 14, "Settings" (D-116, D-185, D-187): the words, and what each
+// part shows. The numbers (P1 to P7, L3) are slice R9's checks. When there is
+// a line is in src/shell/troubleLine.test.ts, a change to a switch in
+// src/storage/settingEdits.test.ts, and the page itself in
+// src/pages/SettingsPage.test.tsx.
 
-const SHORTCUTS_OFF: Settings = { chime: true, keyboardShortcuts: false }
-const CHIME_OFF: Settings = { chime: false, keyboardShortcuts: true }
+describe('the words of the page (P1, P2)', () => {
+  it('the headings, the rows and their hints', () => {
+    expect(SETTINGS_PAGE_WORDS).toEqual({
+      title: 'Settings',
+      alerts: 'Alerts',
+      appearance: 'Appearance',
+      theme: 'Theme',
+      keyboard: 'Keyboard',
+      yourData: 'Your data',
+      savedHere: 'Saved in this browser',
+      savedHereHint: "Clearing your browser's data erases it.",
+    })
+    expect(SETTING_ROWS).toEqual({
+      chime: { label: 'Chime', name: 'Chime', hint: 'A soft sound when a session or break ends.' },
+      keyboardShortcuts: { label: 'Shortcuts', name: 'Keyboard shortcuts', hint: 'Turn these off if you use speech control, which can press them by accident.' },
+    })
+    expect(PLAY_WORDS).toEqual({ label: 'Play', name: 'Play the chime' })
+  })
 
-/** The session log as the page reads it: settings read and ready, unless given. */
+  it('Notifications: four hints, and Turn on, On, Blocked or nothing beside them', () => {
+    expect(NOTIFICATION_WORDS).toEqual({ label: 'Notifications', on: 'On', blocked: 'Blocked', turnOn: 'Turn on', turnOnName: 'Turn on notifications' })
+    expect((['default', 'granted', 'denied', 'unsupported'] as const).map((state) => [notificationsControl(state), NOTIFICATION_HINTS[state]])).toEqual([
+      ['turn_on', "Tells you when a session ends while you're in another window."],
+      ['on', "Shown while you're in another window. Your browser can turn them off."],
+      ['blocked', 'Your browser is blocking these. Allow them from the icon beside the address.'],
+      [null, 'Not available in this browser.'],
+    ])
+  })
+
+  it('the theme: Light, Dark, Auto (P7)', () => {
+    expect(THEME_PARTS).toEqual([
+      { choice: 'light', label: 'Light' },
+      { choice: 'dark', label: 'Dark' },
+      { choice: 'auto', label: 'Auto' },
+    ])
+  })
+})
+
+describe('the two switches (L3, P2, P3)', () => {
+  const OFF: Settings = { chime: false, keyboardShortcuts: true }
+
+  it('without a line: the value in effect, or the one being saved, described by its hint', () => {
+    expect(switchView('chime', OFF, {}, false)).toEqual({ checked: false, still: false, describedBy: 'setting-chime-hint' })
+    expect(switchView('chime', OFF, { chime: true }, false).checked).toBe(true)
+    expect(switchView('keyboardShortcuts', OFF, { chime: true }, false)).toEqual({ checked: true, still: false, describedBy: 'setting-keyboardShortcuts-hint' })
+  })
+
+  it('with one: an outline with the value in effect, whatever was being saved, described by the line as well', () => {
+    expect(switchView('chime', OFF, { chime: true }, true)).toEqual({ checked: false, still: true, describedBy: 'setting-chime-hint settings-line' })
+    expect(switchView('keyboardShortcuts', OFF, {}, true)).toEqual({ checked: true, still: true, describedBy: 'setting-keyboardShortcuts-hint settings-line' })
+    expect(SETTINGS_IDS.line).toBe('settings-line')
+  })
+})
+
+describe('the list of keys (P6)', () => {
+  const words = (rows: ReturnType<typeof keyRows>): string[] => rows.map(({ key, does }) => `${key}: ${does}`)
+
+  it('row by row, with Undo as this keyboard has it', () => {
+    const rows = ['Space: Start or pause', 'S: Stop, or skip a break', 'E: Pick a preset', 'T: Pick a tag', 'N: Open the notes', "Esc: Close what's open"]
+    expect(words(keyRows(true, false))).toEqual([...rows, 'Ctrl+Z: Undo'])
+    expect(words(keyRows(true, true))).toEqual([...rows, '⌘Z: Undo'])
+  })
+
+  it('with the shortcuts off all but Esc and Undo fade, which go on working', () => {
+    expect(keyRows(true, false).filter(({ faded }) => faded)).toEqual([])
+    expect(keyRows(false, false).filter(({ faded }) => !faded).map(({ key }) => key)).toEqual(['Esc', 'Ctrl+Z'])
+    expect(words(keyRows(false, false))).toEqual(words(keyRows(true, false)))
+  })
+
+  it.each([
+    ['MacIntel', true],
+    ['iPhone', true],
+    ['iPad', true],
+    ['Win32', false],
+    ['Linux x86_64', false],
+    ['Linux armv8l', false],
+    ['', false],
+  ])('%s has a ⌘ key: %s', (platform, isApple) => {
+    expect(isAppleDevice(platform)).toBe(isApple)
+  })
+})
+
+// --- The old pop-out's Chime, until slice R11 (C3) ---------------------------------
+//
+// These rules were the old Settings page's too. How the pop-out draws them is
+// in popOut.test.ts.
+
+/** The session log as the toggle reads it: settings read and ready, unless given. */
 function log(more: Partial<SettingsLog> = {}): SettingsLog {
   return { status: 'ready', settings: DEFAULT_SETTINGS, lastReadSettings: DEFAULT_SETTINGS, settingsPending: false, ...more }
 }
 
-/** The page after these events, each against `context`. Returns every command too. */
+/** The state after these events, each against `from`, and every command. */
 function run(events: readonly SettingsPageEvent[], from: SettingsLog = log(), page: SettingsPage = SETTINGS_PAGE_AT_REST) {
-  const context = settingsPageContext(from, 'default')
+  const context = settingsPageContext(from)
   const commands = []
   let current = page
   for (const event of events) {
@@ -44,329 +132,58 @@ function run(events: readonly SettingsPageEvent[], from: SettingsLog = log(), pa
       commands.push(result.command)
     }
   }
-  return { page: current, commands, view: settingsPageView(current, context) }
-}
-
-/** A row of the view, by setting. */
-function rowOf(view: ReturnType<typeof settingsPageView>, name: SettingName) {
-  const row = view.sections.flatMap((section) => section.rows).find((candidate) => candidate.name === name)
-  if (row?.kind !== 'switch') {
-    throw new Error(`No row for ${name}.`)
-  }
-  return row
+  return { page: current, commands }
 }
 
 const toggle = (name: SettingName): SettingsPageEvent => ({ type: 'toggle', name })
 const failed = (name: SettingName): SettingsPageEvent => ({ type: 'saved', name, result: { type: 'failed' } })
 const applied = (name: SettingName): SettingsPageEvent => ({ type: 'saved', name, result: { type: 'applied' } })
 
-describe('what the Settings page shows (spec 6.7, D-116)', () => {
-  it('the title, then "Alerts" with Chime and Desktop notifications, and "Keyboard" with Keyboard shortcuts, in their exact words', () => {
-    expect(SETTINGS_PAGE_WORDS.title).toBe('Settings')
-    const { view } = run([])
-    expect(view.loading).toBe(false)
-    expect(view.readOnly).toBe(false)
-    expect(view.sections.map((section) => [section.heading, section.rows.map((row) => row.label)])).toEqual([
-      ['Alerts', ['Chime', 'Desktop notifications']],
-      ['Keyboard', ['Keyboard shortcuts']],
-    ])
-    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(['alerts', 'keyboard'])
-    expect(SETTING_ROWS.chime.description).toBe('A soft sound when a focus session or a break ends.')
-    expect(SETTING_ROWS.keyboardShortcuts.description).toBe(
-      'Space starts or pauses, E opens presets, N opens notes, S stops or skips the break, T picks a tag. Turn them off if you use speech control, which can press them by accident.',
-    )
-  })
-
-  it('each switch shows the value in effect: on by default', () => {
-    expect(rowOf(run([]).view, 'chime')).toMatchObject({ checked: true, greyed: false, problem: null })
-    expect(rowOf(run([], log({ settings: SHORTCUTS_OFF })).view, 'keyboardShortcuts').checked).toBe(false)
-    expect(rowOf(run([], log({ settings: CHIME_OFF })).view, 'chime').checked).toBe(false)
-  })
-
-  it('shows only the title while the database opens or the first read is under way, never the read-only message', () => {
-    for (const opening of [log({ status: 'opening', settings: null, lastReadSettings: null, settingsPending: true }), log({ settings: null, lastReadSettings: null, settingsPending: true })]) {
-      const { view } = run([], opening)
-      expect(view).toMatchObject({ loading: true, readOnly: false, sections: [] })
-    }
-  })
-})
-
-describe('changing a setting (D-114)', () => {
-  it('a press flips the switch at once and saves the new value', () => {
-    const { commands, view } = run([toggle('keyboardShortcuts')])
-    expect(commands).toEqual([{ type: 'save', name: 'keyboardShortcuts', value: false }])
-    expect(rowOf(view, 'keyboardShortcuts').checked).toBe(false)
-    expect(rowOf(view, 'chime').checked).toBe(true)
-  })
-
-  it('from off, a press saves on', () => {
-    expect(run([toggle('keyboardShortcuts')], log({ settings: SHORTCUTS_OFF })).commands).toEqual([{ type: 'save', name: 'keyboardShortcuts', value: true }])
-  })
-
-  it('once saved, the switch shows what the session log read back', () => {
-    const saving = run([toggle('chime')]).page
-    const after = settingsPageStep(saving, applied('chime'), settingsPageContext(log({ settings: CHIME_OFF }), 'default'))
-    expect(after.command).toBeNull()
-    const view = settingsPageView(after.page, settingsPageContext(log({ settings: CHIME_OFF }), 'default'))
-    expect(rowOf(view, 'chime')).toMatchObject({ checked: false, problem: null })
-    expect(view.spoken.text).toBe('')
-  })
-
-  it('a second press while that switch saves does nothing; the other switch still works', () => {
-    const { commands } = run([toggle('chime'), toggle('chime'), toggle('keyboardShortcuts')])
-    expect(commands).toEqual([
-      { type: 'save', name: 'chime', value: false },
-      { type: 'save', name: 'keyboardShortcuts', value: false },
-    ])
-  })
-
-  it('a change made in another tab shows at once: the switch follows the session log', () => {
-    const page = run([]).page
-    expect(rowOf(settingsPageView(page, settingsPageContext(log({ settings: SHORTCUTS_OFF }), 'default')), 'keyboardShortcuts').checked).toBe(false)
-  })
-})
-
-describe('a save that fails (D-114, D-109)', () => {
-  it('puts the switch back and says "Couldn\'t save the setting. Try again." under its row only, read out', () => {
-    const { page, view } = run([toggle('keyboardShortcuts'), failed('keyboardShortcuts')])
-    expect(rowOf(view, 'keyboardShortcuts')).toMatchObject({ checked: true, problem: SETTINGS_WORDS.saveFailed })
-    expect(rowOf(view, 'chime').problem).toBeNull()
-    expect(page.spoken).toEqual({ text: SETTINGS_WORDS.saveFailed, count: 1 })
-  })
-
-  it('a retry that fails the same way is read out again', () => {
-    const { page } = run([toggle('chime'), failed('chime')])
-    const again = run([toggle('chime'), failed('chime')], log(), page)
-    expect(again.page.spoken).toEqual({ text: SETTINGS_WORDS.saveFailed, count: 2 })
-    expect(heard([{ text: '', count: 0 }, page.spoken, again.page.spoken])).toEqual([SETTINGS_WORDS.saveFailed, SETTINGS_WORDS.saveFailed])
-  })
-
-  it('the message goes away at that switch’s next press', () => {
-    const { page } = run([toggle('chime'), failed('chime')])
-    const pressed = run([toggle('chime')], log(), page)
-    expect(rowOf(pressed.view, 'chime')).toMatchObject({ checked: false, problem: null })
-    expect(pressed.commands).toEqual([{ type: 'save', name: 'chime', value: false }])
-  })
-
-  it('a result for a switch that isn’t saving changes nothing', () => {
-    const { page } = run([failed('chime'), applied('keyboardShortcuts')])
-    expect(page).toEqual(SETTINGS_PAGE_AT_REST)
-  })
-})
-
-describe('while settings can’t be read (D-114)', () => {
-  const unreadable = (lastReadSettings: Settings | null) => log({ status: 'stepped_aside', settings: null, lastReadSettings })
-
-  it('shows the last values read, greyed out', () => {
-    const { view } = run([], unreadable(SHORTCUTS_OFF))
-    expect(view.readOnly).toBe(true)
-    expect(rowOf(view, 'keyboardShortcuts')).toMatchObject({ checked: false, greyed: true })
-    expect(rowOf(view, 'chime')).toMatchObject({ checked: true, greyed: true })
-  })
-
-  it('shows the defaults if none were ever read (the database never opened)', () => {
-    const { view } = run([], log({ status: 'unavailable', settings: null, lastReadSettings: null }))
-    expect(view.readOnly).toBe(true)
-    expect(rowOf(view, 'keyboardShortcuts')).toMatchObject({ checked: true, greyed: true })
-    expect(rowOf(view, 'chime')).toMatchObject({ checked: true, greyed: true })
-  })
-
-  it('a press does nothing and saves nothing', () => {
-    const { commands, view, page } = run([toggle('keyboardShortcuts'), toggle('chime')], unreadable(SHORTCUTS_OFF))
-    expect(commands).toEqual([])
-    expect(page).toEqual(SETTINGS_PAGE_AT_REST)
-    expect(rowOf(view, 'keyboardShortcuts').checked).toBe(false)
-  })
-
-  it('a save that was under way when the tab went read-only shows the last values read, and no row message', () => {
-    const saving = run([toggle('keyboardShortcuts')]).page
-    const failedNow = settingsPageStep(saving, failed('keyboardShortcuts'), settingsPageContext(unreadable(DEFAULT_SETTINGS), 'default'))
-    const view = settingsPageView(failedNow.page, settingsPageContext(unreadable(DEFAULT_SETTINGS), 'default'))
-    expect(rowOf(view, 'keyboardShortcuts')).toMatchObject({ checked: true, greyed: true, problem: null })
-  })
-})
-
-describe('what describes each switch (D-116, refined in the PR #15 review)', () => {
-  const unreadable = log({ status: 'stepped_aside', settings: null, lastReadSettings: SHORTCUTS_OFF })
-
-  it('the ids that tie a switch to its words', () => {
-    expect(SETTINGS_IDS.label('chime')).toBe('setting-chime-label')
-    expect(SETTINGS_IDS.description('chime')).toBe('setting-chime-description')
-    expect(SETTINGS_IDS.message('keyboardShortcuts')).toBe('setting-keyboardShortcuts-message')
-    expect(SETTINGS_IDS.unreadable).toBe('settings-unreadable-notice')
-  })
-
-  it('normally: named by its label, described by its description only', () => {
-    const { view } = run([])
-    for (const name of ['chime', 'keyboardShortcuts'] as const) {
-      expect(rowOf(view, name)).toMatchObject({
-        labelId: `setting-${name}-label`,
-        descriptionId: `setting-${name}-description`,
-        problemId: null,
-        describedBy: `setting-${name}-description`,
-      })
-    }
-  })
-
-  it('while its save is under way: still its description only', () => {
-    const { view } = run([toggle('chime')])
-    expect(rowOf(view, 'chime').describedBy).toBe('setting-chime-description')
-  })
-
-  it('greyed (settings can’t be read): its description, then the read-only notice, on every switch', () => {
-    const { view } = run([], unreadable)
-    for (const name of ['chime', 'keyboardShortcuts'] as const) {
-      expect(rowOf(view, name)).toMatchObject({ problemId: null, describedBy: `setting-${name}-description settings-unreadable-notice` })
-    }
-  })
-
-  it('greyed with nothing ever read (no database): the same', () => {
-    const { view } = run([], log({ status: 'unavailable', settings: null, lastReadSettings: null }))
-    expect(rowOf(view, 'keyboardShortcuts').describedBy).toBe('setting-keyboardShortcuts-description settings-unreadable-notice')
-  })
-
-  it('after a failed save: its description, then that row’s message; the other switch keeps its description only', () => {
-    const { view } = run([toggle('keyboardShortcuts'), failed('keyboardShortcuts')])
-    expect(rowOf(view, 'keyboardShortcuts')).toMatchObject({
-      problem: SETTINGS_WORDS.saveFailed,
-      problemId: 'setting-keyboardShortcuts-message',
-      describedBy: 'setting-keyboardShortcuts-description setting-keyboardShortcuts-message',
+describe('a change in the old pop-out (D-114)', () => {
+  it('a press saves the other value, and shows it meanwhile', () => {
+    expect(run([toggle('chime')])).toEqual({
+      page: { ...SETTINGS_PAGE_AT_REST, saving: { chime: false } },
+      commands: [{ type: 'save', name: 'chime', value: false }],
     })
-    expect(rowOf(view, 'chime')).toMatchObject({ problemId: null, describedBy: 'setting-chime-description' })
+    expect(run([toggle('chime')], log({ settings: { ...DEFAULT_SETTINGS, chime: false } })).commands).toEqual([{ type: 'save', name: 'chime', value: true }])
   })
 
-  it('a retry that fails the same way keeps the message in the description', () => {
-    const { view } = run([toggle('chime'), failed('chime'), toggle('chime'), failed('chime')])
-    expect(rowOf(view, 'chime').describedBy).toBe('setting-chime-description setting-chime-message')
+  it('once saved, the session log has the value', () => {
+    expect(run([toggle('chime'), applied('chime')]).page).toEqual(SETTINGS_PAGE_AT_REST)
   })
 
-  it('the message leaves the description when it goes, at that switch’s next press, and stays gone once saved', () => {
-    const pressedAgain = run([toggle('chime'), failed('chime'), toggle('chime')])
-    expect(rowOf(pressedAgain.view, 'chime')).toMatchObject({ problem: null, problemId: null, describedBy: 'setting-chime-description' })
-    const savedNow = run([toggle('chime'), failed('chime'), toggle('chime'), applied('chime')])
-    expect(rowOf(savedNow.view, 'chime').describedBy).toBe('setting-chime-description')
+  it('a second press while it saves does nothing', () => {
+    expect(run([toggle('chime'), toggle('chime')]).commands).toHaveLength(1)
   })
 
-  it('a failed save in a tab that then goes read-only: the notice, not the hidden message', () => {
-    const failedPage = run([toggle('chime'), failed('chime')]).page
-    const view = settingsPageView(failedPage, settingsPageContext(unreadable, 'default'))
-    expect(rowOf(view, 'chime')).toMatchObject({ problemId: null, describedBy: 'setting-chime-description settings-unreadable-notice' })
+  it('a press while the settings load or can’t be read does nothing', () => {
+    for (const from of [log({ status: 'opening', settings: null, lastReadSettings: null, settingsPending: true }), log({ status: 'stepped_aside', settings: null })]) {
+      expect(run([toggle('chime')], from)).toEqual({ page: SETTINGS_PAGE_AT_REST, commands: [] })
+    }
   })
-})
 
-describe('runSettingsPageCommand', () => {
+  it('one that fails goes back and says so, in its own words, until the next press', () => {
+    const { page } = run([toggle('chime'), failed('chime')])
+    expect(page).toEqual({ saving: {}, problems: { chime: "Couldn't save the setting. Try again." }, spoken: { text: SETTINGS_WORDS.saveFailed, count: 1 } })
+    expect(run([toggle('chime')], log(), page).page.problems).toEqual({})
+  })
+
+  it('a second failure is read out again', () => {
+    const { page } = run([toggle('chime'), failed('chime')])
+    const again = run([toggle('chime'), failed('chime')], log(), page).page
+    expect(heard([{ text: '', count: 0 }, page.spoken, again.spoken])).toEqual([SETTINGS_WORDS.saveFailed, SETTINGS_WORDS.saveFailed])
+  })
+
+  it('a result for a change that isn’t being saved changes nothing', () => {
+    expect(run([failed('chime'), applied('keyboardShortcuts')]).page).toEqual(SETTINGS_PAGE_AT_REST)
+  })
+
   it('saves through the session log and sends the result back as an event', async () => {
     const changeSetting = vi.fn(async () => ({ type: 'failed' }) as const)
     const dispatch = vi.fn()
-    runSettingsPageCommand({ changeSetting, playChime: vi.fn(), askNotifications: vi.fn() }, { type: 'save', name: 'chime', value: false }, dispatch)
+    runSettingsPageCommand(changeSetting, { type: 'save', name: 'chime', value: false }, dispatch)
     await vi.waitFor(() => expect(dispatch).toHaveBeenCalledOnce())
     expect(changeSetting).toHaveBeenCalledExactlyOnceWith('chime', false)
     expect(dispatch).toHaveBeenCalledWith(failed('chime'))
-  })
-})
-
-/** Settings that can't be read: a tab that stepped aside, with these last read. */
-const cantRead = (lastReadSettings: Settings) => log({ status: 'stepped_aside', settings: null, lastReadSettings })
-
-describe('Play the chime (spec 6.7, D-116)', () => {
-  it('sits on the Chime row only, as "Play the chime"', () => {
-    const { view } = run([])
-    expect(rowOf(view, 'chime').play).toBe('Play the chime')
-    expect(PLAY_CHIME_LABEL).toBe('Play the chime')
-    expect(rowOf(view, 'keyboardShortcuts').play).toBeNull()
-  })
-
-  it('a press plays the chime, even with the chime off, and even while settings can’t be read', () => {
-    expect(run([{ type: 'play_chime' }]).commands).toEqual([{ type: 'play_chime' }])
-    expect(run([{ type: 'play_chime' }], log({ settings: CHIME_OFF, lastReadSettings: CHIME_OFF })).commands).toEqual([{ type: 'play_chime' }])
-    expect(run([{ type: 'play_chime' }], cantRead(CHIME_OFF)).commands).toEqual([{ type: 'play_chime' }])
-    // Nothing else changes: no message, nothing said.
-    expect(run([{ type: 'play_chime' }]).page).toEqual(SETTINGS_PAGE_AT_REST)
-  })
-
-  it('runs the player inside the press', () => {
-    const playChime = vi.fn()
-    runSettingsPageCommand({ changeSetting: vi.fn(), playChime, askNotifications: vi.fn() }, { type: 'play_chime' }, vi.fn())
-    expect(playChime).toHaveBeenCalledOnce()
-  })
-})
-
-describe('the Desktop notifications row (spec 6.7, D-113)', () => {
-  /** The notifications row for a permission. */
-  function notificationsRowFor(permission: NotificationState, from: SettingsLog = log()) {
-    const view = settingsPageView(SETTINGS_PAGE_AT_REST, settingsPageContext(from, permission))
-    const row = view.sections.flatMap((section) => section.rows).find((candidate) => candidate.kind === 'notifications')
-    if (row?.kind !== 'notifications') {
-      throw new Error('No notifications row.')
-    }
-    return row
-  }
-
-  it('comes after Chime in Alerts, with no switch', () => {
-    expect(SETTINGS_SECTIONS[0].rows).toEqual(['chime', 'notifications'])
-    expect(notificationsRowFor('default')).not.toHaveProperty('checked')
-  })
-
-  it('not asked yet, or dismissed: the description and Turn on, named "Turn on notifications"', () => {
-    expect(notificationsRowFor('default')).toEqual({
-      kind: 'notifications',
-      name: 'notifications',
-      label: 'Desktop notifications',
-      description: "Get a notification when a session or break ends while you're in another window.",
-      labelId: 'setting-notifications-label',
-      descriptionId: 'setting-notifications-description',
-      status: null,
-      turnOn: { label: 'Turn on', name: 'Turn on notifications' },
-    })
-  })
-
-  it('allowed: "On", with the check, and how to turn them off', () => {
-    expect(notificationsRowFor('granted')).toMatchObject({
-      description: "Shown when a session or break ends while you're in another window. To turn them off, use your browser's site settings.",
-      status: { text: 'On', on: true },
-      turnOn: null,
-    })
-  })
-
-  it('blocked: "Blocked", how to allow them, and that the chime still plays; never "On"', () => {
-    const row = notificationsRowFor('denied')
-    expect(row).toMatchObject({
-      description: 'Blocked in this browser. To allow them, open the site settings next to the address bar. The chime still plays.',
-      status: { text: 'Blocked', on: false },
-      turnOn: null,
-    })
-    expect(row.status?.text).not.toBe('On')
-  })
-
-  it('not supported: "Not available in this browser." and no control', () => {
-    expect(notificationsRowFor('unsupported')).toMatchObject({ description: 'Not available in this browser.', status: null, turnOn: null })
-  })
-
-  it('follows the permission given: the same page shows a change made in the browser', () => {
-    expect(notificationsRowFor('default').turnOn).not.toBeNull()
-    expect(notificationsRowFor('denied').status?.text).toBe('Blocked')
-  })
-
-  it('shows as usual while settings can’t be read: it doesn’t depend on storage', () => {
-    expect(notificationsRowFor('default', cantRead(DEFAULT_SETTINGS))).toEqual(notificationsRowFor('default'))
-    expect(notificationsRowFor('granted', cantRead(DEFAULT_SETTINGS)).status?.text).toBe('On')
-  })
-
-  it('Turn on asks the browser only while it hasn’t been asked (or the prompt was dismissed)', () => {
-    const press = { type: 'turn_on_notifications' } as const
-    const step = (permission: NotificationState) => settingsPageStep(SETTINGS_PAGE_AT_REST, press, settingsPageContext(log(), permission))
-    expect(step('default').command).toEqual({ type: 'ask_notifications' })
-    expect(step('granted').command).toBeNull()
-    expect(step('denied').command).toBeNull()
-    expect(step('unsupported').command).toBeNull()
-    expect(settingsPageStep(SETTINGS_PAGE_AT_REST, press, settingsPageContext(cantRead(DEFAULT_SETTINGS), 'default')).command).toEqual({
-      type: 'ask_notifications',
-    })
-  })
-
-  it('runs the request inside the press', () => {
-    const askNotifications = vi.fn()
-    runSettingsPageCommand({ changeSetting: vi.fn(), playChime: vi.fn(), askNotifications }, { type: 'ask_notifications' }, vi.fn())
-    expect(askNotifications).toHaveBeenCalledOnce()
   })
 })

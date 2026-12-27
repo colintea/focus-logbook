@@ -22,6 +22,13 @@ export interface Trouble {
   noteReadsFail: boolean
   /** Reads of the sessions, the tags and the settings. */
   readsFail: boolean
+  /** Reads of the sessions alone. */
+  sessionReadsFail: boolean
+  /** Reads of the settings alone. */
+  settingReadsFail: boolean
+  settingSavesFail: boolean
+  /** The browser closes the database right after a setting was saved, before anything else. */
+  closesAfterSettingSave: boolean
 }
 
 export interface TroubledStorage {
@@ -36,8 +43,8 @@ export interface TroubledStorage {
   readonly tries: { opens: number; saves: number; sessionChanges: number; timerReads: number; sessionReads: number }
   /** The older tab closes: an opening it holds up goes on. */
   readonly letOpen: () => void
-  /** Holds back the next openings, saves or reads of the saved timer, until the returned function is called. */
-  readonly hold: (what: 'open' | 'save' | 'timer_read') => () => void
+  /** Holds back the next openings, saves (a setting's apart) or reads of the saved timer, until the returned function is called. */
+  readonly hold: (what: 'open' | 'save' | 'timer_read' | 'setting_save') => () => void
   /** The connection closes under the tab, as db.ts closes it. */
   readonly close: (reason: ClosedReason) => void
   /** The same while a save is under way: as in a browser, the connection finishes that save before it is gone. */
@@ -51,7 +58,7 @@ const failure = (): never => {
 }
 
 export function troubledStorage(clock: Clock): TroubledStorage {
-  const trouble: Trouble = { open: 'works', savesFail: false, timerReadsFail: false, presetReadsFail: false, noteReadsFail: false, readsFail: false }
+  const trouble: Trouble = { open: 'works', savesFail: false, timerReadsFail: false, presetReadsFail: false, noteReadsFail: false, readsFail: false, sessionReadsFail: false, settingReadsFail: false, settingSavesFail: false, closesAfterSettingSave: false }
   const saved: StepToSave[] = []
   const sessionsAlone: (readonly SessionRecord[])[] = []
   const tries = { opens: 0, saves: 0, sessionChanges: 0, timerReads: 0, sessionReads: 0 }
@@ -166,10 +173,20 @@ export function troubledStorage(clock: Clock): TroubledStorage {
         readNotes: async () => (trouble.noteReadsFail ? failure() : storage.readNotes()),
         readSessions: () => {
           tries.sessionReads += 1
-          return readingAll(storage.readSessions)()
+          return trouble.sessionReadsFail ? failure() : readingAll(storage.readSessions)()
         },
         readTags: readingAll(storage.readTags),
-        readSettings: readingAll(storage.readSettings),
+        readSettings: async () => (trouble.settingReadsFail ? failure() : readingAll(storage.readSettings)()),
+        saveSetting: async (record) => {
+          await held.get('setting_save')
+          if (trouble.settingSavesFail) {
+            failure()
+          }
+          await storage.saveSetting(record)
+          if (trouble.closesAfterSettingSave) {
+            close('closed_by_browser')
+          }
+        },
       }
     },
   }

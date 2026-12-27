@@ -171,6 +171,28 @@ button {
   inset: auto 0 100%;
 }
 
+/*
+ * For a moment after a theme was picked in Settings, every color fades to the
+ * new one (D-187; theme.ts says how long). It stands in for each part's own
+ * transitions meanwhile, hence !important. Never with reduced motion: this
+ * would win over the rule below.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme-fades],
+  :root[data-theme-fades] *,
+  :root[data-theme-fades] ::before,
+  :root[data-theme-fades] ::after {
+    transition:
+      transform 0.3s var(--ease),
+      background-color 0.35s ease,
+      color 0.35s ease,
+      border-color 0.35s ease,
+      fill 0.35s ease,
+      stroke 0.35s ease,
+      box-shadow 0.35s ease !important;
+  }
+}
+
 /* Nothing moves with reduced motion (spec 6.3). */
 @media (prefers-reduced-motion: reduce) {
   *,

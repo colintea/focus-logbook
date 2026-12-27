@@ -1,80 +1,62 @@
 import { renderToString } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, type SettingName, SETTINGS_WORDS } from '../timer/settings.ts'
-import {
-  SETTINGS_PAGE_AT_REST,
-  type SettingsLog,
-  type SettingsPage,
-  type SettingsPageEvent,
-  settingsPageContext,
-  settingsPageStep,
-  settingsPageView,
-} from '../timer/settingsPage.ts'
-import { SettingRow } from './SettingsPage.tsx'
+import { describe, expect, it, vi } from 'vitest'
+import type { NotificationState } from '../timer/alerts.ts'
+import { NOTIFICATION_HINTS, switchView } from '../timer/settingsPage.ts'
+import { DEFAULT_SETTINGS } from '../timer/settings.ts'
+import { keyTargetOf } from '../timer/shortcuts.ts'
+import { NotificationsRow, SettingSwitch } from './SettingsPage.tsx'
 
-// One setting's row as the page renders it (D-116). These tests run in Node
-// without a DOM (D-69); the whole page is rendered in App.test.tsx, and what
-// a screen reader gets from the accessibility tree is checked in a headless
-// browser. Here: the ids a switch's aria-describedby points at are on the
-// page, in each case the view gives.
+// The parts of Settings as they are rendered (P2 to P4, D-116, D-185). These
+// tests run in Node without a DOM (D-69): the whole page is rendered in
+// App.test.tsx, and presses, focus and the accessibility tree are checked in a
+// headless browser.
 
-const READY: SettingsLog = { status: 'ready', settings: DEFAULT_SETTINGS, lastReadSettings: DEFAULT_SETTINGS, settingsPending: false }
-const UNREADABLE: SettingsLog = { status: 'stepped_aside', settings: null, lastReadSettings: DEFAULT_SETTINGS, settingsPending: false }
+const OFF = { ...DEFAULT_SETTINGS, chime: false }
+const nothing = (): void => undefined
+const render = (hasLine: boolean, inEffect = DEFAULT_SETTINGS): string => renderToString(<SettingSwitch name="chime" view={switchView('chime', inEffect, {}, hasLine)} onPress={nothing} />)
 
-/** The row for `name` after these events, rendered. */
-function render(name: SettingName, events: readonly SettingsPageEvent[] = [], log: SettingsLog = READY): string {
-  const context = settingsPageContext(log, 'default')
-  const page = events.reduce<SettingsPage>((current, event) => settingsPageStep(current, event, context).page, SETTINGS_PAGE_AT_REST)
-  const row = settingsPageView(page, context)
-    .sections.flatMap((section) => section.rows)
-    .find((candidate) => candidate.name === name)
-  if (row?.kind !== 'switch') {
-    throw new Error(`No row for ${name}.`)
-  }
-  return renderToString(<SettingRow row={row} dispatch={() => undefined} />)
-}
-
-/** The switch's opening tag. */
-function switchTag(html: string): string {
-  const match = html.match(/<button [^>]*role="switch"[^>]*>/)
-  if (match === null) {
-    throw new Error('No switch.')
-  }
-  return match[0]
-}
-
-/** Every id the switch's aria-describedby lists, in order. */
-function describedBy(html: string): string[] {
-  return switchTag(html).match(/aria-describedby="([^"]*)"/)?.[1].split(' ') ?? []
-}
-
-const toggle = (name: SettingName): SettingsPageEvent => ({ type: 'toggle', name })
-const failed = (name: SettingName): SettingsPageEvent => ({ type: 'saved', name, result: { type: 'failed' } })
-
-describe('what describes a setting’s switch (D-116)', () => {
-  it('normally, its description only, which is in the row', () => {
-    const html = render('chime')
-    expect(describedBy(html)).toEqual(['setting-chime-description'])
-    expect(html).toContain('<p id="setting-chime-description" class="settings-description">')
-    expect(html).not.toContain('settings-message')
+describe('a switch', () => {
+  it('has its name, its state and its hint', () => {
+    expect(render(false)).toBe('<button type="button" role="switch" class="settings-switch" aria-label="Chime" aria-checked="true" aria-describedby="setting-chime-hint" data-keeps-space=""></button>')
+    expect(render(false, OFF)).toContain('aria-checked="false"')
   })
 
-  it('after a failed save, its description then the message, which is in the row with that id, hidden from the page’s reading order', () => {
-    const html = render('keyboardShortcuts', [toggle('keyboardShortcuts'), failed('keyboardShortcuts')])
-    expect(describedBy(html)).toEqual(['setting-keyboardShortcuts-description', 'setting-keyboardShortcuts-message'])
-    expect(html).toContain(`<p id="setting-keyboardShortcuts-message" class="settings-message" aria-hidden="true">${SETTINGS_WORDS.saveFailed.replace("'", '&#x27;')}</p>`)
+  it('that can’t be changed is the same element, with aria-disabled and the line in its description, and Tab still reaches it (P3)', () => {
+    const html = render(true, OFF)
+    expect(html).toBe('<button type="button" role="switch" class="settings-switch" aria-label="Chime" aria-checked="false" aria-describedby="setting-chime-hint settings-line" aria-disabled="true" data-keeps-space=""></button>')
+    expect(html).not.toMatch(/\sdisabled=|tabindex/)
   })
 
-  it('at the next press the message goes, from the row and from the description', () => {
-    const html = render('chime', [toggle('chime'), failed('chime'), toggle('chime')])
-    expect(describedBy(html)).toEqual(['setting-chime-description'])
-    expect(html).not.toContain('setting-chime-message')
+  it('a press changes it, and does nothing on an outline', () => {
+    const onPress = vi.fn()
+    const pressOn = (hasLine: boolean): void => SettingSwitch({ name: 'chime', view: switchView('chime', OFF, {}, hasLine), onPress }).props.onClick?.()
+    pressOn(true)
+    expect(onPress).not.toHaveBeenCalled()
+    pressOn(false)
+    expect(onPress).toHaveBeenCalledExactlyOnceWith('chime')
   })
 
-  it('greyed: its description then the page’s read-only notice (rendered by the page, App.test.tsx), and no tooltip (D-180)', () => {
-    const html = render('chime', [], UNREADABLE)
-    expect(describedBy(html)).toEqual(['setting-chime-description', 'settings-unreadable-notice'])
-    expect(switchTag(html)).toContain('aria-disabled="true"')
-    expect(html).not.toContain('tooltip')
+  it('keeps Space for itself both ways, so it never starts the timer (P3)', () => {
+    for (const hasLine of [false, true]) {
+      const { 'aria-disabled': ariaDisabled, 'data-keeps-space': keepsSpace, role } = SettingSwitch({ name: 'chime', view: switchView('chime', OFF, {}, hasLine), onPress: nothing }).props
+      const element = { tagName: 'BUTTON', role, ariaDisabled: ariaDisabled === undefined ? null : String(ariaDisabled), dataset: { keepsSpace } }
+      expect(keyTargetOf(element)).toBe('space_control')
+    }
+  })
+})
+
+describe('Notifications (P1, P2, P4)', () => {
+  const row = (permission: NotificationState): string => renderToString(<NotificationsRow permission={permission} onTurnOn={nothing} />)
+
+  it.each(['default', 'granted', 'denied', 'unsupported'] as const)('%s: its hint, and never a switch', (permission) => {
+    expect(row(permission)).toContain(`<div class="settings-words">Notifications<p id="setting-notifications-hint" class="settings-hint">${NOTIFICATION_HINTS[permission].replaceAll("'", '&#x27;')}</p></div>`)
+    expect(row(permission)).not.toContain('role="switch"')
+  })
+
+  it('Turn on is a button; "On" and "Blocked" are words that can hold focus but are no Tab stop', () => {
+    expect(row('default')).toContain('<button type="button" class="settings-button settings-turn-on" aria-label="Turn on notifications" aria-describedby="setting-notifications-hint">Turn on</button>')
+    expect(row('granted')).toMatch(/<span class="settings-state" data-state="on" tabindex="-1"><svg [^>]*aria-hidden="true".*<\/svg>On<\/span>/)
+    expect(row('denied')).toContain('<span class="settings-state" data-state="blocked" tabindex="-1">Blocked</span>')
+    expect(row('unsupported')).not.toMatch(/<button|<span/)
   })
 })

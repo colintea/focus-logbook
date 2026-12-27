@@ -4,7 +4,7 @@
  * shell/useMessage.ts does, on a clock the test moves.
  */
 
-import { messageFromRows, messageFromTagEdits, messageFromTags, messageFromTimer, type Message, type MessageEvent, messageStep, messageText, NO_MESSAGE, offersUndo } from '../shell/message.ts'
+import { messageFromRows, messageFromSettings, messageFromTagEdits, messageFromTags, messageFromTimer, type Message, type MessageEvent, messageStep, messageText, NO_MESSAGE, offersUndo } from '../shell/message.ts'
 import type { RowTab } from './rowTabs.ts'
 
 export interface Messages {
@@ -15,7 +15,7 @@ export interface Messages {
 }
 
 /** Follows the messages of a tab from now on. */
-export function followMessages({ tab, rows, tags }: RowTab): Messages {
+export function followMessages({ tab, rows, tags, settings }: RowTab): Messages {
   let message = NO_MESSAGE
   let at = 0
   const take = (event: MessageEvent | null): void => {
@@ -33,6 +33,7 @@ export function followMessages({ tab, rows, tags }: RowTab): Messages {
   follow(tab.log, messageFromTags)
   follow(rows, (before, after) => messageFromRows(before, after, at))
   follow(tags, (before, after) => messageFromTagEdits(before, after, at))
+  follow(settings, (before, after) => messageFromSettings(before, after, at))
   return {
     now: () => message,
     text: () => messageText(message),
