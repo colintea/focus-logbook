@@ -1,26 +1,22 @@
 /*
- * The tag pill on the card, the pill of the History page's filter, and the
- * tag picker both open (spec 6.2, 6.3; D-101, D-107). The card's pill follows
- * the prototype; the filter's pill and the picker keep the old look until
- * their own slices. Colors come from tokens only.
+ * A tag that can be changed, on the card and in a finished session's open row,
+ * and the tag list both open (handoff 4.2, 4.5, 4.7; spec 6.2, 6.3; D-101,
+ * D-186). Sizes follow the prototype; colors come from tokens only.
  */
 
 /*
- * The card's tag pill (handoff 4.2): words on a fill, no icon, 28 px tall. It
- * looks the same on hover, so only the hand cursor says it can be pressed. It
- * takes a press 44 px tall (::before). The picker opens just below it
- * (position-anchor below).
+ * Words on a fill, no icon. It looks the same on hover, so only the hand cursor
+ * says it can be pressed, and it takes a press past its edges (::before).
  *
  * A name wider than the card, a long one without spaces in a narrow window,
- * breaks inside (D-109), and the pill grows taller rather than spill out.
+ * breaks inside (D-109), and the tag grows taller rather than spill out.
  */
-.card-tag {
+.card-tag,
+.row-tag {
   position: relative;
   display: inline-flex;
   align-items: center;
   max-width: 100%;
-  min-height: 1.75rem; /* 28 px */
-  padding: 4px 12px;
   border: none;
   border-radius: var(--radius-full);
   background-color: var(--color-hover);
@@ -28,184 +24,127 @@
   font-size: var(--font-size-sm); /* 13 px */
   font-weight: var(--font-weight-medium);
   cursor: pointer;
-  anchor-name: --tag-pill;
 }
 
-.card-tag[data-chosen='true'] {
+.card-tag[data-chosen='true'],
+.row-tag[data-chosen='true'] {
   background-color: var(--color-accent-tint);
   color: var(--color-accent);
 }
 
+/* The list is placed next to the tag that opened it: only that one is its anchor. */
+.card-tag[aria-expanded='true'],
+.row-tag[aria-expanded='true'] {
+  anchor-name: --open-tag;
+}
+
 /* "anywhere", so the text's box can shrink to the card instead of staying as wide as its longest word (D-109). */
-.card-tag-text {
+.card-tag-text,
+.row-tag-text {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-/* The 44 px press area, centered on the pill (spec 6.3). */
+.card-tag::before,
+.row-tag::before {
+  content: '';
+  position: absolute;
+}
+
+/* On the card it is 28 px tall, and takes a press 44 px tall, centered on it (spec 6.3). */
+.card-tag {
+  min-height: 1.75rem;
+  padding: 4px 12px;
+}
+
 .card-tag::before {
-  content: '';
-  position: absolute;
   inset: calc((100% - var(--size-hit)) / 2) 0;
 }
 
-/*
- * The filter's pill (D-130). A tag chosen: a small soft pill, 28 px tall, fully rounded, with no outline:
- * primary text on the Lines color (D-101). It looks 28 px tall but takes a
- * press 44 px tall (::before; D-80). Its place, and
- * the picker's, are in StatsPage.css.
- *
- * A name wider than the line, a long one without spaces in a narrow window,
- * breaks inside (D-109), and the pill grows taller rather than spill out
- * sideways; one line keeps the 28 px look.
- */
-.tag-pill {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  min-height: 1.75rem; /* 28 px */
-  padding: 4px 12px 4px 10px;
-  border: none;
-  border-radius: var(--radius-full);
-  background-color: var(--color-line);
-  color: var(--color-text);
-  font-size: var(--font-size-sm); /* 13 px */
-  line-height: 1.25;
-  cursor: pointer;
-  transition: background-color var(--duration-fast) ease;
-}
-
-/* "anywhere", so the text's box can shrink to the line instead of staying as wide as its longest word (D-109). */
-.tag-pill-text {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-/* The 44 px press area, centered on the pill (spec 6.3). */
-.tag-pill::before {
-  content: '';
-  position: absolute;
-  inset: calc((100% - var(--size-hit)) / 2) 0;
-}
-
-.tag-pill > svg {
-  flex: none;
-}
-
-/* All tags: in secondary text, no fill, as the mockup draws it (D-101). */
-.tag-pill[data-chosen='false'] {
-  min-height: 2rem; /* 32 px */
+/* In a row it is 24 px tall, and takes a press 42 px tall, or 46 with a finger: as high as a closed row. */
+.row-tag {
+  min-height: 1.5rem;
   padding: 0 10px;
-  border-radius: var(--radius-md);
-  background-color: transparent;
-  color: var(--color-text-secondary);
-  font-size: 0.875rem; /* 14 px */
+  pointer-events: auto;
+}
+
+.row-tag::before {
+  inset: -9px 0;
 }
 
 /*
- * On hover and while the picker is open, the chosen pill gets the hover color
- * laid over its own fill, and "All tags" gets it behind its words (D-107,
- * D-165). Hover only where there is a real pointer.
- */
-.tag-pill[data-chosen='true'][aria-expanded='true'] {
-  background-image: linear-gradient(var(--color-hover), var(--color-hover));
-}
-
-.tag-pill[data-chosen='false'][aria-expanded='true'] {
-  background-color: var(--color-hover);
-}
-
-@media (hover: hover) {
-  .tag-pill[data-chosen='true']:hover {
-    background-image: linear-gradient(var(--color-hover), var(--color-hover));
-  }
-
-  .tag-pill[data-chosen='false']:hover {
-    background-color: var(--color-hover);
-  }
-}
-
-/*
- * The picker: 248 px wide, or the window less 32 px, with the border-strong
- * outline, a 10 px radius and no shadow, like the other popovers (D-101). A
- * browser without anchor positioning keeps its own place for a popover: the
- * middle of the window.
+ * The list: a menu, 252 px wide, or the window less 32 px. It says all of its
+ * text's look itself, since in a row it would get the row's, and takes its own
+ * presses, which what is in a row lets through. A browser without anchor
+ * positioning keeps its own place for a popover: the middle of the window.
  */
 .tag-picker {
-  width: min(15.5rem, 100% - var(--space-7));
+  --list-width: min(15.75rem, 100% - var(--space-7));
+  --list-start: 6px;
+
+  width: var(--list-width);
   max-height: calc(100vh - var(--space-7));
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-lg);
+  padding: 6px;
+  overflow: visible;
+  border: none;
+  border-radius: 12px;
   background-color: var(--color-surface);
+  box-shadow: var(--shadow-menu);
   color: var(--color-text);
-  font-size: 0.875rem; /* 14 px, as in the mockup */
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-normal);
-  position-anchor: --tag-pill;
+  text-align: left;
+  pointer-events: auto;
 }
 
-/* The field over the list, in one column. Only while open: an author display would override the browser's display: none for a closed popover. */
+/* The field over the rows. Only while open: an author display would override the browser's display: none for a closed popover. */
 .tag-picker:popover-open {
   display: flex;
   flex-direction: column;
 }
 
 /*
- * Just below the pill, centered on it, and always there: no flip above it,
- * so it opens in the same place every time, its list scrolling inside in the
- * space below if it must. 16 px from the window's sides (global.css, D-109).
+ * 6 px under the tag, starting 6 px left of it, and at least 16 px from the
+ * window's sides (D-109). It is as high as there is room under the tag, also
+ * when the page scrolls, and the rows scroll. Where it opens above the tag,
+ * its top stays where it is as the rows come and go (listPlace.ts).
  */
 @supports (position-area: bottom) {
   .tag-picker {
     inset: auto;
-    max-height: calc(100% - var(--space-4));
-    margin-block: 6px 0;
-    position-area: bottom;
+    left: max(var(--space-4), min(anchor(left) - var(--list-start), 100% - var(--space-4) - var(--list-width)));
+    max-height: calc(100% - 6px - var(--space-4));
+    margin: 6px 0 0;
+    position-anchor: --open-tag;
+    position-area: bottom span-all;
     position-try-fallbacks: none;
+    justify-self: start;
+  }
+
+  .tag-picker[data-side='above'] {
+    top: calc(anchor(top) - var(--list-up));
+    max-height: var(--list-max-height);
+    margin-top: 0;
+    position-area: none;
   }
 }
 
-/*
- * The field without a box, a line under it (D-101). The line turns to the
- * accent while the field has focus, which is how keyboard focus shows here.
- */
-.tag-picker-search {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-2);
-  height: var(--size-hit);
-  padding: 0 var(--space-3);
-  border-bottom: 1px solid var(--color-line);
-  color: var(--color-text-secondary);
+.tag-picker[data-side='measured'] {
+  max-height: none;
 }
 
-.tag-picker-search:focus-within {
-  border-bottom-color: var(--color-accent);
-  box-shadow: inset 0 -1px 0 var(--color-accent);
-}
-
-.tag-picker-search > svg {
-  flex: none;
-}
-
+/* The field without a box. */
 .tag-picker-field {
-  flex: 1;
-  min-width: 0;
+  flex: none;
+  width: 100%;
   height: 2.5rem; /* 40 px */
-  padding: 0;
+  padding: 0 12px;
   border: none;
   outline: none;
   background: transparent;
-  color: var(--color-text);
+  color: inherit;
   font: inherit;
-}
-
-.tag-picker-field:focus-visible {
-  outline: none;
 }
 
 .tag-picker-field::placeholder {
@@ -213,117 +152,139 @@
   opacity: 1;
 }
 
-/* About five rows show; more scroll inside (D-101). Half a sixth row hints that the list goes on. */
-.tag-picker-list {
+/* A hairline under the field, then the rows: more than 212 px of them scroll. */
+.tag-picker-rows {
+  box-sizing: content-box;
   flex: 0 1 auto;
   min-height: 0;
-  max-height: calc(5.5 * var(--size-hit) + var(--space-2));
-  margin: 0;
-  padding: var(--space-1);
+  max-height: 212px;
+  padding-top: 6px;
   overflow-y: auto;
+  border-top: 1px solid var(--color-line);
+  scroll-padding-top: 6px;
+}
+
+.tag-picker-list {
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 
-/* 44 px rows (spec 6.3); the check on the current one sits on the right. */
-.tag-picker-option {
+.tag-picker-option,
+.tag-picker-limit {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  min-height: var(--size-hit);
-  padding: 0 10px;
-  border-radius: var(--radius-sm);
-  color: var(--color-text);
+  min-height: 2.5rem; /* 40 px */
+  padding: 0 12px;
+}
+
+.tag-picker-option {
+  gap: 10px;
+  border-radius: 8px;
   cursor: pointer;
-}
-
-.tag-picker-option[data-kind='none'] {
-  color: var(--color-text-secondary);
-}
-
-/* + Create tag “…” in the accent color (D-101). */
-.tag-picker-option[data-kind='create'] {
-  color: var(--color-accent);
-}
-
-/* The Create row's message in its place: primary text, as the other messages that say what's wrong. */
-.tag-picker-option[data-message='true'] {
-  color: var(--color-text);
-}
-
-.tag-picker-option[aria-disabled='true'] {
-  cursor: default;
 }
 
 .tag-picker-option > svg {
   flex: none;
 }
 
-.tag-picker-label {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
+.tag-picker-option[data-kind='none'],
+.tag-picker-limit {
+  color: var(--color-text-secondary);
 }
 
+.tag-picker-option[data-kind='create'],
 .tag-picker-check {
   color: var(--color-accent);
 }
 
+/* A long name ends in "…", and has a tooltip then. */
+.tag-picker-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The keyboard's row (aria-activedescendant). While there is one, the row under the mouse has no color: never two (D-186). */
+.tag-picker-option[aria-selected='true'] {
+  background-color: var(--color-hover);
+}
+
 @media (hover: hover) {
-  .tag-picker-option:hover {
+  .tag-picker-list[data-highlighted='false'] > .tag-picker-option:hover {
     background-color: var(--color-hover);
   }
 }
 
-/* The keyboard's row (aria-activedescendant), tinted with accent-tint (D-101). After hover, so it wins. */
-.tag-picker-option[aria-selected='true'] {
-  background-color: var(--color-accent-tint);
-}
-
 /*
- * "No tags match" in place of the list (the Stats tag filter, D-130): one
- * quiet line where the first row would be. Not an option.
+ * A cut name's tooltip, under its row, or above it where there is no room, as
+ * in the sidebar (Sidebar.css): the rows scroll, which cuts off whatever
+ * reaches past them, so it is placed on the window itself.
  */
-.tag-picker-no-match {
-  display: flex;
-  align-items: center;
-  min-height: var(--size-hit);
-  margin: var(--space-1);
-  padding: 0 10px;
-  color: var(--color-text-secondary);
+.tag-picker-tooltip {
+  top: calc(100% + var(--space-2));
+  bottom: auto;
+  overflow-wrap: anywhere;
 }
 
-/* While the tags can't be read: this line alone (D-106). */
+.has-tooltip[data-tooltip-shown] > .tag-picker-tooltip::before {
+  inset: auto 0 100%;
+}
+
+@supports not (anchor-scope: all) {
+  .tag-picker-option {
+    position: relative;
+  }
+}
+
+@supports (anchor-scope: all) {
+  .tag-picker-option {
+    anchor-name: --tag-picker-row;
+    anchor-scope: --tag-picker-row;
+  }
+
+  .tag-picker-tooltip {
+    position: fixed;
+    inset: auto;
+    margin-block: var(--space-2);
+    position-anchor: --tag-picker-row;
+    position-area: bottom span-right;
+    position-try-fallbacks: flip-block;
+  }
+}
+
+/* While the tags can't be read: this line alone, 272 px wide (D-106, D-176). */
+.tag-picker-one-line {
+  --list-width: min(17rem, 100% - var(--space-7));
+}
+
 .tag-picker-message {
-  padding: var(--space-3);
-  color: var(--color-text);
-}
-
-/*
- * The card's list while the tags can't be read (handoff 4.7; D-176): one line
- * on a menu as the prototype draws it, 272 px wide, 6 px under the pill and
- * starting 6 px left of it. The filter's on History keeps the line above.
- */
-.tag-picker.tag-picker-one-line {
-  width: min(17rem, 100% - var(--space-7));
-  padding: 6px;
-  border: none;
-  border-radius: 12px;
-  box-shadow: var(--shadow-menu);
-  font-size: var(--font-size-md);
-}
-
-.tag-picker-one-line > .tag-picker-message {
   padding: 10px 12px;
   color: var(--color-text-secondary);
   white-space: nowrap;
 }
 
-/* It starts at the pill instead of centered on it, still 16 px from the window's sides (D-109). */
-@supports (position-area: bottom) {
-  .tag-picker.tag-picker-one-line {
-    top: anchor(bottom);
-    left: max(var(--space-4), min(anchor(left) - 6px, 100% - var(--space-4) - 17rem));
-    margin-inline: 0;
-    position-area: none;
+/* In a narrow window a row's tag is under its name (FinishedList.css), and its list starts 24 px from the window's edge. */
+@media (width <= 560px) {
+  .tag-picker[data-place='row'] {
+    --list-start: 46px;
+  }
+}
+
+/* A finger needs 44 px. */
+@media (pointer: coarse) {
+  .row-tag::before {
+    inset: -11px 0;
+  }
+
+  .tag-picker-field {
+    height: var(--size-hit);
+  }
+
+  .tag-picker-option,
+  .tag-picker-limit {
+    min-height: var(--size-hit);
   }
 }

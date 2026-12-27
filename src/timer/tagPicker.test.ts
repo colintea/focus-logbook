@@ -361,6 +361,9 @@ describe('the keys (D-101, D-107)', () => {
     for (const other of ['a', 'T', ' ', 'Home', 'End', 'Backspace', 'ArrowLeft']) {
       expect(key(other)).toBeNull()
     }
+    // An Enter still held down from opening the list picks nothing; a held arrow key goes on.
+    expect(tagPickerKey({ key: 'Enter', isComposing: false, repeat: true })).toBeNull()
+    expect(tagPickerKey({ key: 'ArrowDown', isComposing: false, repeat: true })).toEqual({ type: 'move', by: 1 })
     // While an input method composes text, Enter and Esc are its own.
     expect(key('Enter', true)).toBeNull()
     expect(key('Escape', true)).toBeNull()
@@ -507,6 +510,13 @@ describe('while the tags can’t be read (D-106)', () => {
     expect(opened.focus).toBe('picker')
     expect(opened.picker).toMatchObject({ readable: false })
     expect(tagPickerView(opened.picker as TagPicker, unreadable)).toMatchObject({ unreadable: true, rows: [], highlight: null, status: '' })
+  })
+
+  it('makes way for the field and the rows once they can be read, and closes like any list if they then can’t (R9)', () => {
+    const now = currentTagPicker(pickerAfter(unreadable, OPEN), context()) as TagPicker
+    expect(now.readable).toBe(true)
+    expect(tagPickerView(now, context())).toMatchObject({ unreadable: false, highlight: null })
+    expect(currentTagPicker(now, unreadable)).toBeNull()
   })
 
   it('nothing in it can choose or create a tag; Esc, Tab or a press outside closes it', () => {

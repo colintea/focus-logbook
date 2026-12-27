@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useCallback, useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router'
 import { focusIsLost, focusPageTitle } from '../components/focus.ts'
 import { useShownAfter } from '../components/useShownAfter.ts'
@@ -11,6 +11,7 @@ import { type Arriving, TimerPage } from '../pages/TimerPage.tsx'
 import { usePopOut } from '../popout/usePopOut.ts'
 import { statsPageLoading } from '../stats/statsPage.ts'
 import { type SessionLogSnapshot, type TimerPagePhase, timerPagePhase } from '../storage/sessionLog.ts'
+import { useRowEditsSource } from '../storage/useRowEdits.ts'
 import { useSessionLog } from '../storage/useSessionLog.ts'
 import { useTagEdits } from '../storage/useTagEdits.ts'
 import { useFollowDeviceTheme } from '../theme/useTheme.ts'
@@ -21,11 +22,13 @@ import { isQuiet } from './aroundCard.ts'
 import { cardMessage, spokenCardMessage } from './cardMessage.ts'
 import { followTooltips } from './followTooltips.ts'
 import { MessageBar } from './MessageBar.tsx'
-import { addressOf, browserTitle, pageAt, pageShown, PATHS, type ShownPage, tagsAreLoading } from './pages.ts'
+import { addressOf, browserTitle, isSameTagPage, pageAt, pageShown, pageWithRow, PATHS, type ShownPage, type ShownTagPage, tagsAreLoading } from './pages.ts'
 import { NARROW_QUERY, type Panel, PANEL_AT_REST, type PanelEvent, panelKey, panelStep } from './panel.ts'
+import { PickSaid } from './PickSaid.tsx'
 import { Sidebar } from './Sidebar.tsx'
 import { sidebarPlace } from './sidebarPlace.ts'
 import { runningClock, SHELL_WORDS, sidebarView } from './sidebarView.ts'
+import { type TagsHere, TagsHereContext } from './tagsHere.ts'
 import { TopBar } from './TopBar.tsx'
 import { asksBeforeClosing, LOADING_LINE_AFTER_MS, type SlowLoading, type TroubleLine, troubleLine } from './troubleLine.ts'
 import { TroubleRow } from './TroubleRow.tsx'
@@ -101,6 +104,28 @@ function useAskBeforeClosing(asks: boolean): void {
   }, [asks])
 }
 
+/** You type in a finished session's row, or its tag list is open. */
+function useRowInUse(): boolean {
+  const { subscribe, getSnapshot } = useRowEditsSource()
+  const isInUse = (): boolean => getSnapshot().held !== null
+  return useSyncExternalStore(subscribe, isInUse, isInUse)
+}
+
+/**
+ * The page of the address, but for a tag's page with a row in use, which stays
+ * when its tag is deleted in another tab (pageWithRow). It remembers what that
+ * page last was for as long as you're there.
+ */
+function usePageWithRow(now: ShownPage, pathname: string): ShownPage {
+  const isRowInUse = useRowInUse()
+  const [last, setLast] = useState<{ readonly path: string; readonly page: ShownTagPage } | null>(null)
+  const lastHere = last?.path === pathname ? last.page : null
+  if (now.kind === 'tag' && (lastHere === null || !isSameTagPage(lastHere, now))) {
+    setLast({ path: pathname, page: now })
+  }
+  return pageWithRow(now, lastHere, isRowInUse)
+}
+
 /** On screen, so focus can stay on it. The sidebar and the buttons at the top left each go in one of the two layouts. */
 function isShown(element: Element): boolean {
   return element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible'
@@ -147,7 +172,8 @@ export function Shell() {
   if (held !== null && held.path !== pathname) {
     setHeld(null)
   }
-  const page = pageShown(pageAt(addressOf(pathname), log), held?.path === pathname ? held.page : null)
+  const pageNow = usePageWithRow(pageAt(addressOf(pathname), log), pathname)
+  const page = pageShown(pageNow, held?.path === pathname ? held.page : null)
   const phase = timerPagePhase(log, snapshot.loaded)
   const clock = runningClock(phase, snapshot.view)
   const slow = useSlowLoading(log, phase)
@@ -157,6 +183,8 @@ export function Shell() {
 
   const { away, moreOpen, onMore } = useSidebarTags(log, snapshot.view.today, phase === 'ready' ? snapshot.state.tagId : null, page)
   const sidebarNow = sidebarView(page, clock, log, away)
+  const pageTag = page.kind === 'tag' ? page.tagId : null
+  const tagsHere = useMemo<TagsHere>(() => ({ away, pageTag }), [away, pageTag])
 
   const [notesOpen, setNotesOpen] = useState(false)
   const [panel, setPanel] = useState<Panel>(PANEL_AT_REST)
@@ -452,6 +480,7 @@ export function Shell() {
       <p className="visually-hidden" role="status">
         {trouble?.text ?? ''}
       </p>
+      <PickSaid />
       {/* The dimmed page behind the panel: a click on it closes the panel and does nothing else. Not a Tab stop; Esc is the keyboard's way. */}
       <button type="button" tabIndex={-1} className="sidebar-veil" aria-label={SHELL_WORDS.closeSidebar} data-open={panel.open} onClick={() => dispatch({ type: 'close' })} />
       <Sidebar view={sidebarNow} open={panel.open} root={sidebar} moreOpen={moreOpen} onMore={onMore} onPick={() => dispatch({ type: 'close' })} onOpenTag={onOpenTag} />
@@ -467,17 +496,19 @@ export function Shell() {
         <main ref={main} className="app-page-area">
           {/* Keyed by its address, so each page is new: it starts at rest and fades in. */}
           <div key={pathname} className="app-page">
-            <PageContent
-              page={page}
-              slow={slow}
-              trouble={trouble}
-              notes={{ open: notesOpen, set: setNotesOpen }}
-              arriving={arriving}
-              onAgain={onAgain}
-              onNaming={onNaming}
-              onStart={onStart}
-              onDelete={() => void onDelete()}
-            />
+            <TagsHereContext value={tagsHere}>
+              <PageContent
+                page={page}
+                slow={slow}
+                trouble={trouble}
+                notes={{ open: notesOpen, set: setNotesOpen }}
+                arriving={arriving}
+                onAgain={onAgain}
+                onNaming={onNaming}
+                onStart={onStart}
+                onDelete={() => void onDelete()}
+              />
+            </TagsHereContext>
           </div>
         </main>
       </div>

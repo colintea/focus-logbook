@@ -113,9 +113,9 @@ export interface TagPicker {
   /** Which opening this is, numbered by the screen, so an added tag finds the picker it came from. */
   readonly session: number
   /**
-   * It opened while the tags could be read, with its field and list; it
-   * closes if they stop being readable (D-101: the tab went out of date).
-   * False: it opened with only the D-106 message.
+   * The tags can be read, so it has its field and list; it closes if they stop
+   * being readable (D-101: the tab went out of date). False: it opened with
+   * only the D-106 message, which makes way for them once they can.
    */
   readonly readable: boolean
   /** The field as typed, 24 characters at most (D-186). */
@@ -234,7 +234,7 @@ export function currentTagPicker(picker: TagPicker | null, context: TagPickerCon
     return picker
   }
   const highlight = highlightIn(rowsOf(picker, context), picker.highlight, isTyping(picker))
-  return highlight === picker.highlight ? picker : { ...picker, highlight }
+  return highlight === picker.highlight && picker.readable ? picker : { ...picker, readable: true, highlight }
 }
 
 /**
@@ -380,14 +380,17 @@ export interface PickerKeyPress {
   readonly key: string
   /** True while an input method is composing text: Enter and Esc belong to it then. */
   readonly isComposing: boolean
+  /** True for the presses a held key repeats. */
+  readonly repeat?: boolean
 }
 
 /**
  * What a key in the picker means (D-101, D-107): Up and Down move the
  * highlight, Enter picks, Esc closes, and Tab and Shift+Tab close too (the
  * picker has a single stop, so Tab doesn't stay inside it, unlike the other
- * popovers, D-78). Null for every other key, which the field takes. The
- * screen prevents the browser's own handling of the keys that mean something.
+ * popovers, D-78). Null for every other key, which the field takes, and for an
+ * Enter still held down from opening the picker. The screen prevents the
+ * browser's own handling of the keys that mean something.
  */
 export function tagPickerKey(press: PickerKeyPress): PickerListEvent | null {
   if (press.isComposing) {
@@ -399,7 +402,7 @@ export function tagPickerKey(press: PickerKeyPress): PickerListEvent | null {
     case 'ArrowUp':
       return { type: 'move', by: -1 }
     case 'Enter':
-      return { type: 'enter' }
+      return press.repeat === true ? null : { type: 'enter' }
     case 'Escape':
       return { type: 'close', how: 'escape' }
     case 'Tab':

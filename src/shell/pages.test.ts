@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { StorageStatus } from '../storage/sessionLog.ts'
 import { AZ_104, WRITING } from '../testing/tags.ts'
-import { addressOf, browserTitle, pageAt, pageName, pageShown, PATHS, type ShownPage } from './pages.ts'
+import { addressOf, browserTitle, isSameTagPage, pageAt, pageName, pageShown, pageWithRow, PATHS, type ShownPage, type ShownTagPage } from './pages.ts'
 
 type Log = Parameters<typeof pageAt>[1]
 
@@ -95,6 +95,38 @@ describe('a tag’s page that is held, while you type its name or it is being de
   it('follows the tag while it is there: its new name from another tab', () => {
     const renamed = { ...AZ_104, name: 'AZ-305' }
     expect(pageShown(at(path, { ...READ, tags: [renamed] }), page)).toMatchObject({ name: 'AZ-305', readable: true })
+  })
+})
+
+// D-186, slice R8b's check R8: on a tag's page you can type in a session's row, or have its tag list open.
+describe('a tag’s page with a row on it in use', () => {
+  const path = PATHS.tag(AZ_104.id)
+  const last = at(path) as ShownTagPage
+  const GONE: Log = { ...READ, tags: [WRITING] }
+
+  it('stays as it last was when the tag is deleted in another tab, and goes once you leave the row', () => {
+    expect(pageWithRow(at(path, GONE), last, true)).toBe(last)
+    expect(pageWithRow(at(path, GONE), last, false)).toEqual({ kind: 'nothing_here' })
+  })
+
+  it('is what it is now as long as there is one: a new name, or tags that can’t be read', () => {
+    const renamed = at(path, { ...READ, tags: [{ ...AZ_104, name: 'AZ-305' }] })
+    expect(pageWithRow(renamed, last, true)).toBe(renamed)
+    const unread = at(path, { ...READ, tags: null })
+    expect(unread).toMatchObject({ kind: 'tag', readable: false })
+    expect(pageWithRow(unread, last, true)).toBe(unread)
+  })
+
+  it('is no page that wasn’t there: an address of no tag, or any other page', () => {
+    expect(pageWithRow(at(path, GONE), null, true)).toEqual({ kind: 'nothing_here' })
+    expect(pageWithRow(at('/history'), null, true)).toEqual({ kind: 'history' })
+  })
+
+  it('is remembered anew only when it says something else', () => {
+    expect(isSameTagPage(last, at(path) as ShownTagPage)).toBe(true)
+    for (const change of [{ name: 'AZ-305' }, { readable: false }, { tagId: WRITING.id }]) {
+      expect(isSameTagPage(last, { ...last, ...change })).toBe(false)
+    }
   })
 })
 

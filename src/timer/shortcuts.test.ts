@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closesRow, isUndoElsewhere, isUndoKey, type KeyPress, type KeyTarget, keyTargetOf, type ShortcutEvent, shortcutFor, type UndoKeyPress } from './shortcuts.ts'
+import { closesRow, isUndoElsewhere, isUndoKey, type KeyPress, type KeyTarget, keyTargetOf, rowListKey, type ShortcutEvent, shortcutFor, type UndoKeyPress } from './shortcuts.ts'
 import type { ScreenEvent } from './timerScreen.ts'
 import type { TimerView } from './timer.ts'
 
@@ -368,6 +368,44 @@ describe('T while the tag list is only one line', () => {
 
   it('a list with its field still takes T as a letter', () => {
     expect(shortcut('ready', press('t'), { tagPickerOpen: true })).toEqual(IGNORED)
+  })
+})
+
+// D-186, slice R8b's check R6: the list's own keys are tagPickerKey's; these are all the others.
+describe('rowListKey: a key in the tag list of a finished session’s row', () => {
+  const WITH_FIELD = { oneLine: false, shortcutsOn: true }
+  const ONE_LINE = { oneLine: true, shortcutsOn: true }
+  const KEYS = [' ', 't', 'T', 's', 'e', 'n', 'x', '1', 'Enter', 'Home', 'Backspace']
+
+  it('none of them reaches the timer or the page, with the field and with the one line, and with the shortcuts off', () => {
+    for (const list of [WITH_FIELD, ONE_LINE, { ...WITH_FIELD, shortcutsOn: false }, { ...ONE_LINE, shortcutsOn: false }]) {
+      for (const key of KEYS) {
+        expect(rowListKey(press(key), list).stays, key).toBe(true)
+      }
+    }
+  })
+
+  it('with the field they are typed, T and Space too', () => {
+    for (const key of KEYS) {
+      expect(rowListKey(press(key), WITH_FIELD), key).toEqual({ closes: false, stays: true, preventDefault: false })
+    }
+  })
+
+  it('on the one line T closes it, and Space does nothing: it doesn’t scroll the page either', () => {
+    for (const key of ['t', 'T']) {
+      expect(rowListKey(press(key), ONE_LINE)).toEqual({ closes: true, stays: true, preventDefault: false })
+    }
+    expect(rowListKey(press(' '), ONE_LINE)).toEqual({ closes: false, stays: true, preventDefault: true })
+    expect(rowListKey(press('t', { repeat: true }), ONE_LINE).closes).toBe(false)
+    expect(rowListKey(press('t'), { ...ONE_LINE, shortcutsOn: false }).closes).toBe(false)
+  })
+
+  it('with Ctrl, Cmd or Alt a key means what it means anywhere: Undo still hears its own', () => {
+    for (const more of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }]) {
+      for (const key of ['z', 't', ' ']) {
+        expect(rowListKey(press(key, more), ONE_LINE)).toEqual({ closes: false, stays: false, preventDefault: false })
+      }
+    }
   })
 })
 

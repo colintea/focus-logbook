@@ -6,13 +6,12 @@ import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { AROUND_CARD_WORDS, aroundCard, type CardLine } from '../shell/aroundCard.ts'
 import { cardMessage } from '../shell/cardMessage.ts'
 import { PAGE_WORDS } from '../shell/pages.ts'
+import { useTagsHere } from '../shell/tagsHere.ts'
 import { NOTHING_SLOW, type SlowLoading } from '../shell/troubleLine.ts'
 import { TroubleRow } from '../shell/TroubleRow.tsx'
 import { headerTotal } from '../stats/today.ts'
 import { timerPagePhase } from '../storage/sessionLog.ts'
-import { addForList } from '../storage/tagEdits.ts'
 import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
-import { useTagEdits } from '../storage/useTagEdits.ts'
 import { hasNote } from '../timer/cardNote.ts'
 import { type DotState, dotStates, formatClock, lengthName, modeName, progressLabel, sessionLabel, timerControls, upNext } from '../timer/display.ts'
 import { type NotesEvent, notesStep, paperShows } from '../timer/notesPaper.ts'
@@ -33,17 +32,14 @@ import { keyTargetOf, shortcutFor } from '../timer/shortcuts.ts'
 import {
   chosenTagName,
   currentTagPicker,
+  mostRows,
   runTagChoice,
-  type TagPicker as TagPickerState,
   type TagPickerContext,
-  type TagPickerEvent,
   type TagPickerFocus,
   tagPickerOnTimerChange,
-  tagPickerStep,
   tagPickerView,
   tagPill,
 } from '../timer/tagPicker.ts'
-import type { Tag } from '../timer/tags.ts'
 import { type NameContext, type NameEdit, type NameEvent, nameFieldShown, nameKey, nameStep, runNameStep, TASK_NAME_WORDS } from '../timer/taskName.ts'
 import {
   type FocusTarget,
@@ -68,6 +64,7 @@ import { reducedMotion } from './scrolling.ts'
 import { TagPicker, type TagPickerHandle } from './TagPicker.tsx'
 import { useCardForRows } from './useCardForRows.ts'
 import { type FinishedHandle, useEscClosesRow } from './useOpenRow.ts'
+import { useTagPicker } from './useTagPicker.ts'
 import './TimerPage.css'
 
 /**
@@ -116,7 +113,7 @@ interface TimerScreenProps {
   readonly handle: Ref<CardHandle>
   /** The finished sessions under it, whose open row Esc closes first. */
   readonly finished: RefObject<FinishedHandle | null>
-  readonly arriving: RefObject<Arriving | null>
+  readonly arrivingRef: RefObject<Arriving | null>
 }
 
 /**
@@ -124,10 +121,9 @@ interface TimerScreenProps {
  * (handoff 4.2 to 4.4). Display only (D-69): every rule and every word shown
  * comes from src/timer. The task name's field follows taskName.ts, the presets
  * and "Just this once" presetPanel.ts, the notes notesPaper.ts, the timer's buttons and where focus goes after a
- * step timerScreen.ts, the tag pill and the tag picker tagPicker.ts, and the
- * shortcuts shortcuts.ts; this component renders their state, runs the timer
- * commands they return, creates a tag through the session log, and moves
- * keyboard focus.
+ * step timerScreen.ts, the tag and its list tagPicker.ts (useTagPicker.ts keeps
+ * it), and the shortcuts shortcuts.ts; this component renders their state, runs
+ * the timer commands they return, and moves keyboard focus.
  *
  * Stop works at once. The message that offers Undo after an early stop
  * belongs to the shell (src/shell/message.ts), since it stays when another
@@ -146,7 +142,7 @@ interface TimerScreenProps {
  * while another page is open. What a start or a pick in it closes here follows
  * from the timer (currentPanel).
  */
-function TimerScreen({ focusOnShowRef, notes, handle, finished, arriving }: TimerScreenProps) {
+function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: TimerScreenProps) {
   const { snapshot, store } = useTimer()
   const { state, view } = snapshot
 
@@ -172,6 +168,7 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arriving }: Time
   const pendingNotesFocus = useRef<'note' | 'button' | null>(null)
   // The note of the task that Work on this again put on the card is about to slide out, unless you do something first.
   const noteTimeout = useRef<number | undefined>(undefined)
+  const isHere = useRef(true)
   // The N that opened the notes is still held down: its repeats aren't typed into the note.
   const openedByHeldKey = useRef(false)
   // Focus moves after a render. A name put back where it was changes nothing else, so this asks for one.
@@ -182,22 +179,36 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arriving }: Time
   // A user event's own command is running: the event already said where focus goes.
   const runningCommand = useRef(false)
 
-  // The tags come from the session log (D-103). Its changes are followed as they happen, before
-  // React re-renders, so the picker can close while focus is still inside it (D-107).
+  // The tags come from the session log (D-103), and which are tucked away from the shell (D-186).
   const storage = useSessionLog()
-  const log = useSessionLogSource()
-  const { getSnapshot: storageSnapshot, subscribe: subscribeStorage, earlierTasks } = log
-  const tagEdits = useTagEdits()
-  const latestTags = useRef<readonly Tag[] | null>(storage.tags)
-  const [storedTagPicker, setStoredTagPicker] = useState<TagPickerState | null>(null)
-  // The latest picker, for a key, a timer change or a create's result that comes before React re-renders.
-  const latestTagPicker = useRef<TagPickerState | null>(null)
+  const { getSnapshot: storageSnapshot, earlierTasks } = useSessionLogSource()
+  const { isTucked } = useTagsHere()
   const tagPickerHandle = useRef<TagPickerHandle>(null)
   const pendingTagFocus = useRef<Exclude<TagPickerFocus, 'primary'> | null>(null)
-  // Numbers each opening of the picker, so a create's result finds the picker it came from.
-  const tagSessions = useRef(0)
-  const tagContext: TagPickerContext = { tags: storage.tags, chosen: state.tagId, mode: view.mode }
-  const tagPicker = currentTagPicker(storedTagPicker, tagContext)
+  // The tag list on the card. The timer logic has the last word on a choice: during a break it refuses it.
+  const tagPicker = useTagPicker({
+    contextNow: () => {
+      const { state: stateNow, view: viewNow } = store.getSnapshot()
+      return { tags: storageSnapshot().tags, isTucked, chosen: stateNow.tagId, mode: viewNow.mode }
+    },
+    // A run that ended meanwhile closes the list, and the event does nothing.
+    before: () => store.tick(),
+    choose: (command) => runCommand(() => runTagChoice(store, command)),
+    onFocus: (target) => {
+      if (target === 'primary') {
+        queueFocus('primary')
+      } else {
+        pendingTagFocus.current = target
+      }
+    },
+    onOpenChange: (isOpen) => {
+      if (isOpen) {
+        dispatchPanel({ type: 'tag_list_opened' })
+      }
+    },
+  })
+  const tagContext: TagPickerContext = { tags: storage.tags, isTucked, chosen: state.tagId, mode: view.mode }
+  const openPicker = currentTagPicker(tagPicker.stored, tagContext)
   // While the tags can't be read, the names last read (D-106).
   const tagName = chosenTagName(view.tagId, storage.tags, storage.lastReadTags)
 
@@ -316,8 +327,8 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arriving }: Time
   // Both when it comes from another page: this one has just opened, and what takes focus is there. Before the shell
   // looks where focus went with the old page.
   const onArriving = useEffectEvent(() => {
-    const arrived = arriving.current
-    arriving.current = null
+    const arrived = arrivingRef.current
+    arrivingRef.current = null
     if (arrived === null) {
       return
     }
@@ -333,7 +344,6 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arriving }: Time
   })
   useLayoutEffect(() => onArriving(), [])
   // Not cleared as the page goes, but asked for then: in development React runs each effect twice, and would clear it.
-  const isHere = useRef(true)
   useEffect(() => {
     isHere.current = true
     return () => {
@@ -464,64 +474,6 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arriving }: Time
   })
   useEffect(() => () => onLeavingPage(), [])
 
-  /** The picker's context as it is right now: the timer from the store, the tags as last heard from the session log. */
-  function tagContextNow(): TagPickerContext {
-    const { state: stateNow, view: viewNow } = store.getSnapshot()
-    return { tags: latestTags.current, chosen: stateNow.tagId, mode: viewNow.mode }
-  }
-
-  function setTagPicker(next: TagPickerState | null): void {
-    if (next !== latestTagPicker.current) {
-      latestTagPicker.current = next
-      setStoredTagPicker(next)
-    }
-  }
-
-  /**
-   * Runs a press on the pill, a key or a press in the tag picker, or a
-   * create's result: the picker's next state, the choice or the create, and
-   * where focus goes after the render (D-101, D-107). The timer logic has the
-   * last word on a choice: during a break it refuses it.
-   */
-  function dispatchTag(event: TagPickerEvent): void {
-    // Catch up with the clock first: a run that ended meanwhile closes the picker, and the event does nothing.
-    store.tick()
-    const result = tagPickerStep(latestTagPicker.current, event, tagContextNow())
-    setTagPicker(result.picker)
-    if (result.focus === 'primary') {
-      queueFocus('primary')
-    } else if (result.focus !== null) {
-      pendingTagFocus.current = result.focus
-    }
-    const { command } = result
-    if (command?.type === 'choose') {
-      runCommand(() => runTagChoice(store, command))
-    } else if (command?.type === 'create') {
-      void addForList(tagEdits, log, command.name).then((created) => dispatchTag({ type: 'created', session: command.session, result: created }))
-    }
-  }
-
-  function openTagPicker(): void {
-    tagSessions.current += 1
-    dispatchTag({ type: 'open', session: tagSessions.current })
-  }
-
-  // Whenever the session log changes: a change in another tab refreshes the
-  // open list, its highlight moving to the first row if its row has gone,
-  // and if the tags stop being readable (the tab went out of date) a picker
-  // with a list closes with no change, focus going to Start/Pause if it was
-  // inside (D-101, D-107). Decided now, while the picker is still in the page.
-  const onStorageChange = useEffectEvent(() => {
-    latestTags.current = storageSnapshot().tags
-    const before = latestTagPicker.current
-    const now = currentTagPicker(before, tagContextNow())
-    if (before !== null && now === null) {
-      queueFocus('primary')
-    }
-    setTagPicker(now)
-  })
-  useEffect(() => subscribeStorage(() => onStorageChange()), [subscribeStorage])
-
   // Whenever the timer changes: a change by itself (a run that ended) moves
   // focus as timerScreen.ts says, and the stored state keeps in step (a session
   // that starts closes the presets, D-177; the tag picker closes when a run ends
@@ -533,7 +485,7 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arriving }: Time
     if (!runningCommand.current) {
       queueFocus(focusOnTimerChange(SCREEN_AT_REST, lastView.current, after))
     }
-    setTagPicker(tagPickerOnTimerChange(latestTagPicker.current, lastView.current, after))
+    tagPicker.set(tagPickerOnTimerChange(tagPicker.now(), lastView.current, after))
     const hasStarted = lastView.current.status === 'idle' && after.status !== 'idle'
     // Decided now, while they are still in the page. A start takes them all away; a pick in the pop-out can take the
     // name you are in, or "Just this once" (D-177).
@@ -615,7 +567,7 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arriving }: Time
       presetsOpen: currentPanel(latestPanel.current, stateNow).open,
       notesOpen: latestNotesOpen.current,
       rowOpen: finished.current?.isOpen(),
-      tagPickerOpen: currentTagPicker(latestTagPicker.current, tagContextNow()) === null ? false : latestTags.current === null ? 'one_line' : true,
+      tagPickerOpen: tagPicker.now() === null ? false : storageSnapshot().tags === null ? 'one_line' : true,
       // As the session log has it now: another tab's change applies at once, with no reload (D-114, D-115).
       shortcutsOn: settingsInEffect(storageSnapshot()).keyboardShortcuts,
       view: now,
@@ -624,10 +576,10 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arriving }: Time
       event.preventDefault()
     }
     if (result.event?.type === 'open_tag_picker') {
-      openTagPicker()
+      tagPicker.open()
     } else if (result.event?.type === 'close_tag_picker') {
       // As Esc: focus goes back to the pill.
-      dispatchTag({ type: 'close', how: 'escape' })
+      tagPicker.dispatch({ type: 'close', how: 'escape' })
     } else if (result.event?.type === 'toggle_presets') {
       dispatchPanel({ type: 'toggle', by: 'key' })
     } else if (result.event?.type === 'close_presets') {
@@ -720,10 +672,12 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arriving }: Time
               <div key="tag" className="card-choices">
                 <TagPicker
                   ref={tagPickerHandle}
+                  place="card"
                   pill={tagPill(tagName)}
-                  picker={tagPicker === null ? null : tagPickerView(tagPicker, tagContext)}
-                  onOpen={openTagPicker}
-                  onEvent={dispatchTag}
+                  picker={openPicker === null ? null : tagPickerView(openPicker, tagContext)}
+                  most={mostRows(tagContext)}
+                  onOpen={tagPicker.open}
+                  onEvent={tagPicker.dispatch}
                 />
                 <PresetButton
                   ref={presetName}
@@ -891,7 +845,7 @@ export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED, arriving 
         )}
       </PageHeader>
 
-      {ready && <TimerScreen focusOnShowRef={focusOnShowRef} notes={notes} handle={card} finished={finished} arriving={arriving} />}
+      {ready && <TimerScreen focusOnShowRef={focusOnShowRef} notes={notes} handle={card} finished={finished} arrivingRef={arriving} />}
       {message !== null && <MessageCard message={message} onUseHere={onUseHere} focusOnShowRef={focusOnShowRef} />}
 
       <TroubleRow line={trouble} />

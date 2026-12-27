@@ -31,15 +31,12 @@ export function useSessionLogSource(): Pick<SessionLog, 'getSnapshot' | 'subscri
 }
 
 /**
- * What a page can ask of the session log: Use here (D-81), the tag changes
- * (D-101, D-102; the sidebar and a tag's page make theirs through tagEdits.ts),
- * a setting change from the Settings page (D-114), and the mark that the
- * Settings page's Turn on asked for notifications (D-113).
+ * What a page can ask of the session log: Use here (D-81), a setting change
+ * from the Settings page (D-114), and the mark that the Settings page's Turn on
+ * asked for notifications (D-113). Tags are changed through tagEdits.ts, and
+ * finished sessions through rowEdits.ts.
  */
-export function useSessionLogActions(): Pick<
-  SessionLog,
-  'askForTimer' | 'tryAgain' | 'addTag' | 'renameTag' | 'deleteTag' | 'changeSetting' | 'markNotificationsAsked'
-> {
-  const { askForTimer, tryAgain, addTag, renameTag, deleteTag, changeSetting, markNotificationsAsked } = useLog()
-  return { askForTimer, tryAgain, addTag, renameTag, deleteTag, changeSetting, markNotificationsAsked }
+export function useSessionLogActions(): Pick<SessionLog, 'askForTimer' | 'tryAgain' | 'changeSetting' | 'markNotificationsAsked'> {
+  const { askForTimer, tryAgain, changeSetting, markNotificationsAsked } = useLog()
+  return { askForTimer, tryAgain, changeSetting, markNotificationsAsked }
 }

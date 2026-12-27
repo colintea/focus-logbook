@@ -8,6 +8,11 @@
  * may be cut short, the name's element is marked data-may-be-cut, and there is
  * a tooltip only while it is.
  *
+ * In the tag list focus stays in the field, and the keys move a highlight over
+ * its rows (aria-activedescendant). It says so with HIGHLIGHT_MOVED, sent from
+ * the highlighted row, or from the field when there is none: then the row's
+ * tooltip shows as if it had focus (D-186).
+ *
  * Not a component, like dragNames.ts: the mark is an attribute React doesn't
  * set. The window hears everything first (capture), so nothing on the page can
  * keep an event from it, and it keeps none from the page, all but a press on a
@@ -17,6 +22,9 @@
 import { canHover } from '../components/canHover.ts'
 import { swallowNextClick } from '../components/swallowNextClick.ts'
 import { NO_TOOLTIPS, type TooltipEvent, type Tooltips, tooltipShown, tooltipStep, tooltipWait } from './tooltips.ts'
+
+/** The event that says which row of a list has the highlight now, by where it comes from. */
+export const HIGHLIGHT_MOVED = 'highlightmoved'
 
 /** On the button whose tooltip shows. */
 const SHOWN = 'data-tooltip-shown'
@@ -123,6 +131,10 @@ export function followTooltips(clock: () => number): () => void {
     step(target === document.activeElement ? { type: 'window_left' } : { type: 'focus', on: null, visible: false })
   }
 
+  function onHighlight({ target }: Event): void {
+    step({ type: 'focus', on: buttonAt(target), visible: true })
+  }
+
   const listening = new AbortController()
   const options = { signal: listening.signal, capture: true }
   window.addEventListener('pointerover', onPointerOver, options)
@@ -133,6 +145,7 @@ export function followTooltips(clock: () => number): () => void {
   window.addEventListener('keydown', onKeyDown, options)
   window.addEventListener('focusin', onFocusIn, options)
   window.addEventListener('focusout', onFocusOut, options)
+  window.addEventListener(HIGHLIGHT_MOVED, onHighlight, options)
 
   return () => {
     listening.abort()

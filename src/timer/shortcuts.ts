@@ -223,6 +223,33 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
   return event === null ? ignored : { event, preventDefault: true }
 }
 
+// --- The tag list in a finished session's row (D-186) ------------------------
+
+export interface RowListKey {
+  /** It closes the list. */
+  readonly closes: boolean
+  /** The page doesn't hear of it. */
+  readonly stays: boolean
+  /** Stop the browser's own handling of the key: Space scrolling the page. */
+  readonly preventDefault: boolean
+}
+
+/**
+ * What a key does in the tag list of a finished session's row, when it isn't
+ * one of the list's own (tagPickerKey). It never reaches the timer: while the
+ * tags can't be read the list is one line, with no field to type in, and
+ * Space would start a session there and T open the card's list over it. T
+ * closes it, as on the card (D-176), unless the shortcuts are off. With Ctrl,
+ * Cmd or Alt a key means what it means anywhere: Undo, say.
+ */
+export function rowListKey(press: KeyPress, { oneLine, shortcutsOn }: { readonly oneLine: boolean; readonly shortcutsOn: boolean }): RowListKey {
+  if (press.ctrlKey || press.metaKey || press.altKey) {
+    return { closes: false, stays: false, preventDefault: false }
+  }
+  const isShortcut = oneLine && shortcutsOn
+  return { closes: isShortcut && press.key.toLowerCase() === 't' && !press.repeat, stays: true, preventDefault: isShortcut && press.key === ' ' }
+}
+
 // --- Undo (D-152) ------------------------------------------------------------
 
 /** Inputs that take no typing: the ones Space presses, and a slider. */

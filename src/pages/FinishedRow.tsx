@@ -9,6 +9,7 @@ import { takeTaskName } from '../timer/typedText.ts'
 import { keepToLimit } from './fieldTyping.ts'
 import { type FieldNote, NoteField } from './NoteField.tsx'
 import { canWorkOnAgain, type CardForRows, ROW_WORDS, rowShown } from './openRow.ts'
+import { RowTag } from './RowTag.tsx'
 import type { RowActions } from './useOpenRow.ts'
 
 /** The check before a finished session: filled, with the card's color for the tick (handoff 3.5). */
@@ -57,24 +58,25 @@ function isSameRow(before: FinishedRowProps, now: FinishedRowProps): boolean {
 }
 
 /**
- * One finished session (handoff 4.5; D-179): a row that opens in place, with
- * its name and its note to write in, Delete, and Work on this again. What its
- * fields do and when that is saved comes from storage/rowEdits.ts, its words
- * from openRow.ts.
+ * One finished session (handoff 4.5; D-179, D-186): a row that opens in place,
+ * with its name and its note to write in, its tag to change (RowTag.tsx),
+ * Delete, and Work on this again. What its fields do and when that is saved
+ * comes from storage/rowEdits.ts, its words from openRow.ts.
  *
- * The button lies under the whole row, so a press anywhere but on the name
- * opens or closes it, and it says all of the row at once: what you see is
- * hidden from screen readers. A closed row has nothing under it. The paper
+ * The button lies under the whole row, so a press anywhere but on the name and
+ * the tag opens or closes it, and it says all of the row at once: what you see
+ * is hidden from screen readers. A closed row has nothing under it. The paper
  * comes into the page when the row opens, and slides out from the start
  * (@starting-style, FinishedList.css); while it slides back in, nothing in it
  * can be focused or read out (inert).
  *
  * A list can have thousands of rows, so one draws again only when it says
- * something else, and only an open one listens to its note.
+ * something else, and only an open one listens to its note and to the tags.
  *
  * While the cursor is in one of its fields the row is held (RowEdits.hold), so
- * it stays in the list, also when its session has to go (F4). Its own Delete
- * and Work on this again don't end that: a press on them still does something.
+ * it stays in the list, also when its session has to go (F4). Its own tag,
+ * Delete and Work on this again don't end that: a press on them still does
+ * something. While its tag list is open it is held too.
  */
 export const FinishedRow = memo(function FinishedRow({ row, typed, open, joined, card, onToggle, onBackToRow, onDelete, onAgain, onDropped }: FinishedRowProps) {
   const { id } = row
@@ -188,9 +190,9 @@ export const FinishedRow = memo(function FinishedRow({ row, typed, open, joined,
           ) : (
             <span className="finished-name">{shown.name}</span>
           )}
-          {(row.tag !== null || isWritten(shown.note)) && (
-            <span className="finished-meta" aria-hidden={open ? true : undefined}>
-              {row.tag !== null && <span className="finished-tag">{row.tag}</span>}
+          {(open || row.tag !== null || isWritten(shown.note)) && (
+            <span className="finished-meta">
+              {open ? <RowTag id={id} /> : row.tag !== null && <span className="finished-tag">{row.tag}</span>}
               {isWritten(shown.note) && <NotesIcon className="finished-note-icon" size={15} />}
             </span>
           )}

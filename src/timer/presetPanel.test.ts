@@ -388,6 +388,27 @@ describe('opening and closing (P1, P2, F2)', () => {
     expect(app.panel().open).toBe(false)
   })
 
+  it('the card’s tag list opening closes it, finishes the name you were typing, and takes away a new preset nobody touched (D-186, slice R8b: P7)', () => {
+    const naming = onShort()
+    naming.send(inName, typeName('Sprint'), { type: 'tag_list_opened' })
+    // Focus goes to the list's field, so not here, and nothing is read out.
+    expect([naming.panel().open, naming.focus(), naming.names().includes('Sprint')]).toEqual([false, null, true])
+
+    const adding = page()
+    adding.send(OPEN, { type: 'add' })
+    expect(adding.names()).toHaveLength(4)
+    adding.send({ type: 'tag_list_opened' })
+    expect([adding.panel().open, adding.names()]).toEqual([false, page().names()])
+    // One you did something with stays.
+    adding.send(OPEN, { type: 'add' }, stepIn('focusMinutes', 1), { type: 'tag_list_opened' })
+    expect(adding.names()).toHaveLength(4)
+
+    // Closed, it stays closed.
+    const closed = page()
+    closed.send({ type: 'tag_list_opened' })
+    expect([closed.panel().open, closed.focus()]).toEqual([false, null])
+  })
+
   it('only before a focus session: a start closes it, and it stays closed in a session, on a break and while one is on offer', () => {
     const app = page()
     app.send(OPEN)
