@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { TimerPagePhase } from '../storage/sessionLog.ts'
 import { sessionOn } from '../testing/sessions.ts'
 import type { TabRole } from '../tabs/tabCoordinator.ts'
+import { DEFAULT_SETTINGS } from '../timer/settings.ts'
 import type { ShownPage } from './pages.ts'
-import { ACTION_WORDS, asksBeforeClosing, LOADING_LINE_AFTER_MS, NOTHING_SLOW, pauseEndText, shownLine, type SlowLoading, type TroubleLine, troubleLine, type TroubleLog } from './troubleLine.ts'
+import { ACTION_WORDS, asksBeforeClosing, LOADING_LINE_AFTER_MS, NOTHING_SLOW, pauseEndText, type SettingsLineLog, settingsLine, settingsWait, shownLine, type SlowLoading, type TroubleLine, troubleLine, type TroubleLog } from './troubleLine.ts'
 
 // Spec 6.10 and 14, "Trouble lines" (D-162, D-170, D-176): which line shows,
 // where, and with which button. The numbers (W1 to W6, W9, S9 and H4) are
@@ -147,7 +148,7 @@ describe('who says what (W2, C6, H4)', () => {
     }
   })
 
-  it('Settings, "Nothing here" and an address on its way have no line', () => {
+  it('"Nothing here" and an address on its way have no line, and Settings none of these: it has its own (settingsLine)', () => {
     for (const page of ['settings', 'nothing_here', 'moved'] as const) {
       for (const log of [OUT_OF_DATE, WAITING_SESSION, NO_DATABASE, { sessions: null }, LOADING_SESSIONS]) {
         expect(say(log, page)).toBeNull()
@@ -244,6 +245,98 @@ describe('closing asks first (S9)', () => {
     expect(asks({ ...OUT_OF_DATE, unsavedHere: true, tab: 'handing_over' }, 'elsewhere')).toBe(false)
     for (const log of [{}, WAITING_SESSION, NO_DATABASE, { ...CLOSED, unsaved: 'stopped' as const }, { sessions: null }, { restoreFailed: true }, ENDED]) {
       expect(asks(log)).toBe(false)
+    }
+  })
+})
+
+// --- Settings (L1 to L5, D-185, D-187) ------------------------------------------
+//
+// Its two switches are outlines exactly while this gives a line (L3): the page
+// asks nothing else (SettingsPage.test.tsx).
+
+describe('the line of Settings (slice R9: L1 to L5)', () => {
+  /** Everything read, in the tab with the timer. */
+  const READ: SettingsLineLog = {
+    status: 'ready',
+    tab: 'in_charge',
+    unsavedHere: false,
+    trying: null,
+    tryingSettings: false,
+    settings: DEFAULT_SETTINGS,
+    lastReadSettings: DEFAULT_SETTINGS,
+    settingsPending: false,
+  }
+  const RELOAD = "Some settings can't be changed until you reload this tab."
+  const CLOSE = "Some settings can't be changed until you close other Wellspent tabs."
+  const LOADING_SETTINGS = 'Loading your settings'
+  const CANT_READ = "Some settings can't be changed right now."
+
+  const settingsSay = (more: Partial<SettingsLineLog>, phase: TimerPagePhase = 'ready', isLate = true): string | null => {
+    const shown = settingsLine({ ...READ, ...more }, phase, isLate)
+    if (shown === null) {
+      return null
+    }
+    const { words, button } = shownLine(shown, false)
+    return button === null ? words : `${words} [${button}]`
+  }
+
+  const GONE = { settings: null } as const
+  const NEVER_READ = { settings: null, lastReadSettings: null } as const
+  const PENDING = { ...NEVER_READ, settingsPending: true } as const
+
+  /** Each state, and its line in the tab with the timer and in one without it. */
+  const STATES: readonly (readonly [string, Partial<SettingsLineLog>, withTimer: string | null, without: string | null])[] = [
+    ['read', {}, null, null],
+    ['out of date', { status: 'stepped_aside', ...GONE }, `${UPDATED} [Reload tab]`, `${RELOAD} [Reload tab]`],
+    ['out of date, never read', { status: 'stepped_aside', ...NEVER_READ }, `${UPDATED} [Reload tab]`, `${RELOAD} [Reload tab]`],
+    ['out of date, something unsaved here', { status: 'stepped_aside', ...GONE, unsavedHere: true }, `${CANT_SAVE} [Open a new tab]`, `${RELOAD} [Reload tab]`],
+    ['the database can’t be opened', { status: 'unavailable', ...NEVER_READ }, `${CANT_READ} [Try again]`, `${CANT_READ} [Try again]`],
+    ['the browser closed it', { status: 'closed_by_browser', ...GONE }, `${CANT_READ} [Try again]`, `${CANT_READ} [Try again]`],
+    ['the read failed', GONE, `${CANT_READ} [Try again]`, `${CANT_READ} [Try again]`],
+    ['the first read failed', NEVER_READ, `${CANT_READ} [Try again]`, `${CANT_READ} [Try again]`],
+    ['the database opens', { status: 'opening', ...PENDING }, LOADING_SETTINGS, LOADING_SETTINGS],
+    ['the first read runs', PENDING, LOADING_SETTINGS, LOADING_SETTINGS],
+  ]
+
+  it.each(STATES)('%s', (_name, state, withTimer, without) => {
+    expect(settingsSay(state, 'ready')).toBe(withTimer)
+    for (const phase of ['elsewhere', 'out_of_date', 'loading'] as const) {
+      expect(settingsSay(state, phase), phase).toBe(without)
+    }
+  })
+
+  it('an older tab holds up the update: close the others, no button', () => {
+    expect(settingsSay({ status: 'upgrade_blocked', ...PENDING, tab: 'waiting' }, 'upgrading')).toBe(CLOSE)
+    // Out of date comes before that.
+    expect(settingsSay({ status: 'upgrade_blocked', ...PENDING, tab: 'out_of_date' }, 'upgrading')).toBe(`${RELOAD} [Reload tab]`)
+  })
+
+  it.each(STATES)('%s, while a Try again runs that was pressed about the settings', (name, state, withTimer) => {
+    for (const trying of ['loading', 'saving'] as const) {
+      // Out of date comes first; else it loads, also once they are back.
+      expect(settingsSay({ ...state, trying, tryingSettings: true })).toBe(name.startsWith('out of date') ? withTimer : LOADING_SETTINGS)
+    }
+  })
+
+  it('a Try again about something else shows nothing while the settings are fine (L2)', () => {
+    for (const trying of ['loading', 'saving'] as const) {
+      expect(settingsSay({ trying })).toBeNull()
+      // They are lost meanwhile: it reads them again too.
+      expect(settingsSay({ trying, ...GONE })).toBe(LOADING_SETTINGS)
+    }
+  })
+
+  it('until they have been read once, the first half second shows neither a line nor the rest, also after a read that failed at once (L4)', () => {
+    for (const [name, state] of STATES) {
+      const waits = 'lastReadSettings' in state
+      expect(settingsWait({ ...READ, ...state }, false), name).toBe(waits)
+      expect(settingsWait({ ...READ, ...state }, true), name).toBe(false)
+      if (waits) {
+        expect(settingsSay(state, 'ready', false), name).toBeNull()
+      } else {
+        // Read before: whatever happens then shows at once.
+        expect(settingsSay(state, 'ready', false), name).toBe(settingsSay(state, 'ready', true))
+      }
     }
   })
 })

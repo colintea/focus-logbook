@@ -6,7 +6,7 @@ import { POMODORO_AND_DEEP_WORK } from '../testing/presets.ts'
 import { heard } from '../testing/statusRegion.ts'
 import { AZ_104, WRITING } from '../testing/tags.ts'
 import { createTimerStore } from '../timer/timerStore.ts'
-import { type Holder, type Message, MESSAGE_MS, type MessageEvent, type MessageKind, messageFromRows, messageFromTagEdits, messageFromTags, messageFromTimer, messageStep, messageText, namesTask, NO_MESSAGE, offersUndo, timeLeft, undoesDelete, undoesTagDelete, undoMessage, UNDO_WORD } from './message.ts'
+import { type Holder, type Message, MESSAGE_MS, type MessageEvent, type MessageKind, messageFromRows, messageFromSettings, messageFromTagEdits, messageFromTags, messageFromTimer, messageStep, messageText, namesTask, NO_MESSAGE, offersUndo, timeLeft, undoesDelete, undoesTagDelete, undoMessage, UNDO_WORD } from './message.ts'
 import { MessageBar } from './MessageBar.tsx'
 
 // The message at the bottom and its Undo (spec 3.8, handoff 4.11; D-149,
@@ -526,5 +526,19 @@ describe('where it sits', () => {
     // Both classes, so it wins over the position of .visually-hidden, whichever stylesheet comes first.
     const css = readFileSync(new URL('MessageBar.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.message-status\.visually-hidden \{\s*position: fixed;\s*\}/)
+  })
+})
+
+describe('what a switch in Settings says (C2, C4)', () => {
+  const news = (count: number) => ({ news: { count } })
+
+  it('only that it couldn’t be saved, each time', () => {
+    expect(messageFromSettings({ news: null }, news(1), 7)).toEqual({ type: 'say', kind: 'save_failed', at: 7 })
+    expect(messageFromSettings(news(1), news(2), 9)).toEqual({ type: 'say', kind: 'save_failed', at: 9 })
+  })
+
+  it('nothing for a press, or a save that worked: that ends no Undo', () => {
+    expect(messageFromSettings({ news: null }, { news: null }, 0)).toBeNull()
+    expect(messageFromSettings(news(1), news(1), 0)).toBeNull()
   })
 })

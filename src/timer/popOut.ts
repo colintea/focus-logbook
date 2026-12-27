@@ -33,7 +33,6 @@ import {
   settingsPageContext,
   type SettingsPageStep,
   settingsPageStep,
-  settingsPageView,
   type Spoken,
 } from './settingsPage.ts'
 import { type KeyPress, type KeyTarget, shortcutFor, type ShortcutResult } from './shortcuts.ts'
@@ -504,19 +503,10 @@ export function greyedSwitcherStops(press: Pick<KeyPress, 'key' | 'ctrlKey' | 'm
 
 // --- The Chime toggle (D-114, D-121) ----------------------------------------
 
-/**
- * The Chime toggle's context: the Settings page's, from the session log
- * (settingsPageContext). The notification permission is only for the Settings
- * page's notifications row, which the pop-out doesn't show.
- */
-function chimeContext(log: SettingsLog) {
-  return settingsPageContext(log, 'unsupported')
-}
-
 export interface ChimeToggleView {
   /** "Chime". */
   readonly name: string
-  /** aria-pressed: the value being saved, or the one in effect, as on the Settings page. */
+  /** aria-pressed: the value being saved, or the one in effect. */
   readonly pressed: boolean
   /** Settings can't be read: greyed out, still focusable, and a press does nothing (D-114). */
   readonly greyed: boolean
@@ -529,21 +519,18 @@ export interface ChimeToggleView {
 }
 
 /**
- * The Chime toggle (D-121): the Settings page's Chime switch (settingsPage.ts,
- * the same reducer), drawn as a speaker button. It flips at once and shows
+ * The Chime toggle (D-121), a speaker button, by the rules at the end of
+ * settingsPage.ts. It flips at once and shows
  * the value being saved; presses are ignored while its save runs; a failed
  * save puts it back with SETTINGS_WORDS.saveFailed; while settings can't be
  * read it is greyed out with SETTINGS_WORDS.unreadable.
  */
 export function chimeToggleView(page: SettingsPage, log: SettingsLog): ChimeToggleView {
-  const context = chimeContext(log)
-  const row = settingsPageView(page, context)
-    .sections.flatMap((section) => section.rows)
-    .find((candidate) => candidate.kind === 'switch' && candidate.name === 'chime')
-  // Until the first read settles the page shows no rows: the value in effect, presses ignored.
-  const pressed = row?.kind === 'switch' ? row.checked : context.inEffect.chime
-  const greyed = row?.kind === 'switch' && row.greyed
-  const problem = row?.kind === 'switch' ? row.problem : null
+  const { settings, inEffect, loading } = settingsPageContext(log)
+  // Until the first read settles: the value in effect, and presses are ignored.
+  const greyed = settings === null && !loading
+  const pressed = settings === null ? inEffect.chime : (page.saving.chime ?? inEffect.chime)
+  const problem = settings === null ? null : (page.problems.chime ?? null)
   let describedBy: string | null = null
   if (greyed) {
     describedBy = POP_OUT_IDS.chimeReason
@@ -560,13 +547,13 @@ export function chimeToggleView(page: SettingsPage, log: SettingsLog): ChimeTogg
   }
 }
 
-/** A press on the Chime toggle, or its save settling: the Settings page's events for the Chime row. */
+/** A press on the Chime toggle, or its save settling. */
 export type ChimeEvent = { readonly type: 'toggle' } | { readonly type: 'saved'; readonly result: SettingChangeOutcome }
 
-/** The Settings page's step for the Chime row (settingsPageStep): the same rules, the same save. */
+/** The toggle's next state, and the change to save (settingsPageStep). */
 export function chimeToggleStep(page: SettingsPage, event: ChimeEvent, log: SettingsLog): SettingsPageStep {
   const pageEvent = event.type === 'toggle' ? ({ type: 'toggle', name: 'chime' } as const) : ({ type: 'saved', name: 'chime', result: event.result } as const)
-  return settingsPageStep(page, pageEvent, chimeContext(log))
+  return settingsPageStep(page, pageEvent, settingsPageContext(log))
 }
 
 // --- The numbers (D-82, D-121, D-133, D-137) ----------------------------------

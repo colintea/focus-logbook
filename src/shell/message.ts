@@ -22,6 +22,7 @@
 
 import type { RowEditsSnapshot } from '../storage/rowEdits.ts'
 import type { SessionLogSnapshot } from '../storage/sessionLog.ts'
+import type { SettingEditsSnapshot } from '../storage/settingEdits.ts'
 import type { TagEditsSnapshot } from '../storage/tagEdits.ts'
 import { TAG_WORDS } from '../timer/tags.ts'
 import type { TimerSnapshot, TimerStore } from '../timer/timerStore.ts'
@@ -246,4 +247,9 @@ export function messageFromTags(before: Pick<SessionLogSnapshot, 'tagChanges'>, 
     return { type: 'cleared' }
   }
   return after.tagChanges.made > before.tagChanges.made ? { type: 'changed' } : null
+}
+
+/** What a switch in Settings says: only that a change couldn't be saved. One that is saved isn't your next change, so an Undo that waits goes on (D-187). */
+export function messageFromSettings(before: Pick<SettingEditsSnapshot, 'news'>, after: Pick<SettingEditsSnapshot, 'news'>, at: number): MessageEvent | null {
+  return after.news === null || after.news.count === before.news?.count ? null : { type: 'say', kind: 'save_failed', at }
 }

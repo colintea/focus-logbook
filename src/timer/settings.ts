@@ -8,6 +8,7 @@
  * which read the settings again (D-114).
  */
 
+import { APP_NAME } from '../appName.ts'
 import type { Instant } from './countdown.ts'
 import { parseUtcSecond, toUtcSecond } from './validation.ts'
 
@@ -43,11 +44,21 @@ export function settingRecord(name: SettingName, value: boolean, now: Instant): 
   return { name, value, updatedAt: toUtcSecond(now) }
 }
 
-/** The words about settings (spec 6.7; D-114, D-116). The screen shows them as they are. */
+/** The one line under the title of Settings: why its two switches can't be changed (spec 6.7, handoff 4.8, D-185). Which one shows is in src/shell/troubleLine.ts. */
+export const SETTINGS_LINE_WORDS = {
+  /** This tab is out of date. */
+  reload: "Some settings can't be changed until you reload this tab.",
+  /** An older tab is holding up an update. */
+  closeOthers: `Some settings can't be changed until you close other ${APP_NAME} tabs.`,
+  loading: 'Loading your settings',
+  cantRead: "Some settings can't be changed right now.",
+} as const
+
+/** The words of the old pop-out's Chime (popOut.ts), until slice R11. The message of Settings itself is the one at the bottom (settingEdits.ts). */
 export const SETTINGS_WORDS = {
-  /** A change that couldn't be saved, under its row (D-114). */
+  /** A change that couldn't be saved. */
   saveFailed: "Couldn't save the setting. Try again.",
-  /** Above the greyed-out switches while settings can't be read (D-114), and as the tooltip of the old pop-out's Chime then. */
+  /** Its tooltip while settings can't be read. */
   unreadable: "Settings can't be changed in this tab right now.",
 } as const
 

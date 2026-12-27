@@ -1,6 +1,7 @@
 /**
- * The one quiet line about trouble, on Today, History and a tag's page (spec
- * 6.10; handoff 4.13, 4.15; D-162, D-170, D-176): what it says, its button,
+ * The one quiet line about trouble, on Today, History, a tag's page and
+ * Settings (spec 6.7, 6.10; handoff 4.8, 4.13, 4.15; D-162, D-170, D-176,
+ * D-185): what it says, its button,
  * and what the page asks before closing. One table decides, so there is never
  * more than one line: the first row that applies shows, and the first-visit
  * line and the streak reminder (aroundCard.ts) come after all of them. Pure
@@ -22,12 +23,17 @@
  *
  * Only the tab with the timer talks about saving, and about its timer. Any
  * other tab says only that sessions are loading or can't be loaded.
+ *
+ * Settings has a table of its own (settingsLine): only what stops its two
+ * switches, and nothing about sessions or saving. They are outlines exactly
+ * while it has a line, so this decides that too.
  */
 
 import { statsPageLoading } from '../stats/statsPage.ts'
 import { spokenTotal } from '../stats/today.ts'
 import { isOutOfDate, type PauseEnd, savingTrouble, type SessionLogSnapshot, STORAGE_WORDS, type TimerPagePhase } from '../storage/sessionLog.ts'
 import { TAB_WORDS } from '../tabs/tabCoordinator.ts'
+import { SETTINGS_LINE_WORDS } from '../timer/settings.ts'
 import type { ShownPage } from './pages.ts'
 
 /** Loading says so only after this long, so a normal load never flashes a line (spec 6.10). */
@@ -73,6 +79,9 @@ export type TroubleLog = Pick<
   'status' | 'tab' | 'sessions' | 'sessionsPending' | 'unsaved' | 'saveFailed' | 'restoreFailed' | 'pauseEnd' | 'unsavedHere' | 'trying'
 >
 
+/** What the line of Settings reads from it. */
+export type SettingsLineLog = Pick<SessionLogSnapshot, 'status' | 'tab' | 'unsavedHere' | 'trying' | 'tryingSettings' | 'settings' | 'lastReadSettings' | 'settingsPending'>
+
 /** What has been loading for more than half a second, counted from when it started, not from when a page opened. */
 export interface SlowLoading {
   readonly timer: boolean
@@ -98,7 +107,12 @@ export function pauseEndText({ focusedSeconds, saved }: PauseEnd): string {
 
 const line = (text: string, action: TroubleAction | null = null): TroubleLine => ({ text, action })
 
-/** The line of a page as things are now, or null for none. Settings and "Nothing here" never have one. */
+/** The line of the tab with the timer once it is out of date (row 1): the same on every page that has a line (D-170, D-185). */
+function timerTabLine({ unsavedHere }: Pick<TroubleLog, 'unsavedHere'>): TroubleLine {
+  return unsavedHere ? line(STORAGE_WORDS.cantSaveHere, 'new_tab') : line(STORAGE_WORDS.carriesOn, 'reload')
+}
+
+/** The line of a page as things are now, or null for none. Settings has a table of its own (settingsLine), and "Nothing here" never has a line. */
 export function troubleLine(log: TroubleLog, page: ShownPage['kind'], phase: TimerPagePhase, slow: SlowLoading): TroubleLine | null {
   if (page === 'waiting') {
     return slow.tags ? line(STORAGE_WORDS.loading) : null
@@ -110,7 +124,7 @@ export function troubleLine(log: TroubleLog, page: ShownPage['kind'], phase: Tim
   const hasTimer = phase === 'ready'
   if (isOutOfDate(log)) {
     if (hasTimer) {
-      return log.unsavedHere ? line(STORAGE_WORDS.cantSaveHere, 'new_tab') : line(STORAGE_WORDS.carriesOn, 'reload')
+      return timerTabLine(log)
     }
     return onToday ? null : line(STORAGE_WORDS.reloadToSee, 'reload')
   }
@@ -152,4 +166,43 @@ export function troubleLine(log: TroubleLog, page: ShownPage['kind'], phase: Tim
  */
 export function asksBeforeClosing(log: Pick<SessionLogSnapshot, 'status' | 'tab' | 'unsavedHere'>, phase: TimerPagePhase): boolean {
   return phase === 'ready' && isOutOfDate(log) && log.unsavedHere
+}
+
+// --- Settings ----------------------------------------------------------------
+
+/**
+ * Does Settings show only its title (D-185)? Until the settings have been read
+ * once, and for half a second at most, so nothing flashes: a switch that was
+ * turned off never shows as on first. `isLate`: they haven't been read in the
+ * LOADING_LINE_AFTER_MS since the app started. That counts on after a read
+ * that failed, so one that fails at once waits too.
+ */
+export function settingsWait({ lastReadSettings }: Pick<SettingsLineLog, 'lastReadSettings'>, isLate: boolean): boolean {
+  return lastReadSettings === null && !isLate
+}
+
+/**
+ * The line of Settings, or null for none (spec 6.7, D-185, D-187): why its two
+ * switches can't be changed, the first that applies. While there is one, they
+ * are outlines.
+ *
+ * Try again shows here only if the settings couldn't be read when it was
+ * pressed, or can't be now, not when it was pressed on Today about something
+ * else.
+ */
+export function settingsLine(log: SettingsLineLog, phase: TimerPagePhase, isLate: boolean): TroubleLine | null {
+  if (settingsWait(log, isLate)) {
+    return null
+  }
+  if (isOutOfDate(log)) {
+    return phase === 'ready' ? timerTabLine(log) : line(SETTINGS_LINE_WORDS.reload, 'reload')
+  }
+  if (phase === 'upgrading') {
+    return line(SETTINGS_LINE_WORDS.closeOthers)
+  }
+  const cantRead = log.settings === null
+  if (log.tryingSettings || (cantRead && (log.settingsPending || log.trying !== null))) {
+    return line(SETTINGS_LINE_WORDS.loading)
+  }
+  return cantRead ? line(SETTINGS_LINE_WORDS.cantRead, 'try_again') : null
 }

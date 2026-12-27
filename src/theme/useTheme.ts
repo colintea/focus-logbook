@@ -1,71 +1,62 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { DARK_SCHEME_QUERY, resolveTheme, THEME_STORAGE_KEY, type Theme } from './theme.ts'
+import { createThemeStore, DARK_SCHEME_QUERY, THEME_STORAGE_KEY, type ThemeChoice, type ThemeDevice, type ThemeStore } from './theme.ts'
 
-function readStoredTheme(): string | null {
-  try {
-    return window.localStorage.getItem(THEME_STORAGE_KEY)
-  } catch {
-    return null
+/** The browser, as the theme needs it. The page's theme is data-theme on <html>, as public/theme-init.js sets it before the first paint. */
+function browserTheme(): ThemeDevice {
+  const page = document.documentElement.dataset
+  const dark = window.matchMedia(DARK_SCHEME_QUERY)
+  return {
+    readStored: () => window.localStorage.getItem(THEME_STORAGE_KEY),
+    writeStored: (theme) => {
+      if (theme === null) {
+        window.localStorage.removeItem(THEME_STORAGE_KEY)
+      } else {
+        window.localStorage.setItem(THEME_STORAGE_KEY, theme)
+      }
+    },
+    prefersDark: () => dark.matches,
+    watchDevice: (onChange) => {
+      dark.addEventListener('change', onChange)
+      return () => dark.removeEventListener('change', onChange)
+    },
+    // Without data-theme the page shows the light tokens.
+    shown: () => (page.theme === 'dark' ? 'dark' : 'light'),
+    show: (theme) => {
+      page.theme = theme
+    },
+    setFading: (fades) => {
+      if (fades) {
+        page.themeFades = ''
+      } else {
+        delete page.themeFades
+      }
+    },
+    after: (ms, run) => {
+      const timeout = window.setTimeout(run, ms)
+      return () => window.clearTimeout(timeout)
+    },
   }
 }
 
-function saveTheme(theme: Theme): void {
-  try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, theme)
-  } catch {
-    // Storage is blocked: the choice still applies until the page is reloaded.
-  }
+let store: ThemeStore | null = null
+
+/** The tab's one theme, made when the app first needs it: it reads the stored choice then, and never again. */
+function themeStore(): ThemeStore {
+  store ??= createThemeStore(browserTheme())
+  return store
 }
 
-/** What renders from the theme (the theme button), told when it changes. */
-const listeners = new Set<() => void>()
+const subscribe = (listener: () => void): (() => void) => themeStore().subscribe(listener)
+const getChoice = (): ThemeChoice => themeStore().getChoice()
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
-function applyTheme(theme: Theme): void {
-  document.documentElement.dataset.theme = theme
-  for (const listener of listeners) {
-    listener()
-  }
-}
-
-/** The theme on the page now, as set by public/theme-init.js. Without data-theme the page shows the light tokens, so report light. */
-function readAppliedTheme(): Theme {
-  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
-}
-
-/**
- * Follows live changes to the device's theme while no manual choice is saved
- * (spec 6.4, D-53). The shell runs it, so it works on every page, not only
- * where the theme button is.
- */
+/** Follows live changes of the device's theme while Auto is picked (spec 6.4). The shell runs it, so it works on every page. */
 export function useFollowDeviceTheme(): void {
-  useEffect(() => {
-    const media = window.matchMedia(DARK_SCHEME_QUERY)
-    function handleDeviceChange(event: MediaQueryListEvent): void {
-      // A saved manual choice wins, so this only changes the theme when none is saved.
-      applyTheme(resolveTheme(readStoredTheme(), event.matches))
-    }
-    media.addEventListener('change', handleDeviceChange)
-    return () => media.removeEventListener('change', handleDeviceChange)
-  }, [])
+  useEffect(() => themeStore().followDevice(), [])
 }
 
-/** The current theme and a toggle, which applies the other theme and saves it as a manual choice (spec 6.4, D-53). */
-export function useTheme(): { theme: Theme; toggle: () => void } {
-  // Server rendering (the smoke tests) has no page to read: light.
-  const theme = useSyncExternalStore(subscribe, readAppliedTheme, () => 'light' as const)
-
-  function toggle(): void {
-    const next: Theme = theme === 'dark' ? 'light' : 'dark'
-    applyTheme(next)
-    saveTheme(next)
-  }
-
-  return { theme, toggle }
+/** What is picked, and what picks another (theme.ts). */
+export function useThemeChoice(): { readonly choice: ThemeChoice; readonly pick: (choice: ThemeChoice) => void } {
+  // Server rendering (the smoke tests) has no browser to ask: Auto, the default.
+  const choice = useSyncExternalStore(subscribe, getChoice, () => 'auto' as const)
+  return { choice, pick: (next) => themeStore().pick(next) }
 }

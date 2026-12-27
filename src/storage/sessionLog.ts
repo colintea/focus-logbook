@@ -168,7 +168,8 @@
  *   record means the default and is never written. While they can't be
  *   read, the snapshot keeps the last values read. A change is saved in one
  *   transaction, then every other tab is told, with no data, and this tab
- *   reads them again too.
+ *   reads them again too. What it saved counts as read from that moment
+ *   (D-185): it stays in effect when that read fails, or the database closes.
  * - When the notification permission was asked for (D-113) is kept in the
  *   meta store. It is read each time this tab takes the timer, before the
  *   timer loads, so whether Start should ask is known at once, in memory,
@@ -234,7 +235,7 @@ import {
 } from '../timer/savedTimer.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import { changedSession, type ChangedSession, type SessionChange } from '../timer/sessionChange.ts'
-import { checkStoredSettings, type SettingName, type Settings, sameSettings, settingRecord } from '../timer/settings.ts'
+import { checkStoredSettings, type SettingName, type Settings, sameSettings, settingRecord, settingsInEffect } from '../timer/settings.ts'
 import {
   addTag as addTagRule,
   checkStoredTags,
@@ -353,6 +354,13 @@ export interface SessionLogSnapshot {
   readonly finishedHere: readonly SessionRecord[] | null
   /** What Try again is doing, for at least TRY_SHOWN_MS after it was pressed; null when it isn't (D-176). */
   readonly trying: Trying | null
+  /**
+   * Try again runs, and the settings couldn't be read when it was pressed: then
+   * Settings says that they are loading until it is over, also once they are
+   * back (D-187). `trying` alone doesn't tell: it is set as well when Try again
+   * was pressed about something else.
+   */
+  readonly tryingSettings: boolean
   /** The saved timer couldn't be restored, so a fresh one was loaded; true until the next Start (spec 3.2, D-87). */
   readonly restoreFailed: boolean
   /**
@@ -400,10 +408,11 @@ export interface SessionLogSnapshot {
   /**
    * The last settings read successfully, or null until a read has worked.
    * While settings is null, the app keeps to these, else the defaults
-   * (settingsInEffect), and the Settings page shows them read-only (D-114).
+   * (settingsInEffect), and the Settings page shows them as outlines
+   * (D-185). A value this tab has just saved counts as read.
    */
   readonly lastReadSettings: Settings | null
-  /** True until the first read of the settings has settled, as tagsPending. The Settings page shows only its title until then. */
+  /** True until the first read of the settings has settled, as tagsPending. */
   readonly settingsPending: boolean
   /**
    * Whether Logbook has asked for the notification permission on this device
@@ -554,8 +563,9 @@ export interface SessionLog {
   readonly earlierTasks: () => EarlierTasks
   /**
    * Saves one setting (D-114) in one transaction, after the storage work
-   * queued so far. Once saved, the other tabs are told and every tab, this
-   * one included, reads the settings again. Settles with what became of it.
+   * queued so far. Once saved, it is in effect here, the other tabs are told
+   * and every tab, this one included, reads the settings again. Settles with
+   * what became of it. The Settings page goes through settingEdits.ts.
    */
   readonly changeSetting: (name: SettingName, value: boolean) => Promise<SettingChangeResult>
   /**
@@ -850,6 +860,7 @@ export function createSessionLog({
     unsavedHere: false,
     finishedHere: null,
     trying: null,
+    tryingSettings: false,
     restoreFailed: false,
     presetsUnread: false,
     tab: 'starting',
@@ -1158,7 +1169,10 @@ export function createSessionLog({
     if (run === 0 || snapshot.trying !== null || status === 'opening' || status === 'upgrade_blocked' || status === 'stepped_aside') {
       return
     }
-    update({ trying: timer.getSnapshot().loaded && savingTrouble(snapshot) !== null ? 'saving' : 'loading' })
+    update({
+      trying: timer.getSnapshot().loaded && savingTrouble(snapshot) !== null ? 'saving' : 'loading',
+      tryingSettings: snapshot.settings === null,
+    })
     const shown = new Promise<void>((resolve) => after(TRY_SHOWN_MS, resolve))
     const thisRun = run
     if (storage === null) {
@@ -1169,7 +1183,7 @@ export function createSessionLog({
       await queued(() => catchUp(thisRun))
     }
     await shown
-    update({ trying: null })
+    update({ trying: null, tryingSettings: false })
   }
 
   /**
@@ -2121,6 +2135,10 @@ export function createSessionLog({
           resolve({ type: 'failed' }) // Nothing was saved, so nothing changes here either.
           return
         }
+        // Saved, so it counts as read, whatever becomes of the read below (D-185). While the settings can't be read,
+        // because the database closed meanwhile, say, they stay so, and this is the last value read.
+        const lastReadSettings = { ...settingsInEffect(snapshot), [name]: value }
+        update({ settings: snapshot.settings === null ? null : lastReadSettings, lastReadSettings })
         tabCoordinator.settingsChanged()
         // This tab reads them again too, as every other tab does (D-114).
         await refreshSettings()
