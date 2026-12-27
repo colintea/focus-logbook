@@ -14,7 +14,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** B, Stage: a centered clock with the room changing around it. C, Day: sessions land on a timeline of the day, colored by tag.
 - **Not drawn yet** (to be designed before the slice that needs it): the tab running the timer goes out of date (D-85, D-95); the tag pill and its list while tags can't be read (D-106); Settings while settings can't be read (D-114); a tag's streak at risk (D-131); a session dated after today (D-127); entering a new address for Change email (D-05, phase 3).
 - **Drawn since:** all but the last one. The tab running the timer going out of date, and the tag and its list while tags can't be read (D-170); a session dated after today (D-181); a tag's streak at risk (D-184); Settings while settings can't be read (D-185).
-- **Also changes the handoff:** when "Start a session" and "Work on this again" are hidden (D-172), what the task name's field does on Enter, on Esc and when a session ends (D-174), what happens to a preset change that can't be saved (D-177), and what Enter does in the tag list before you type (D-186).
+- **Also changes the handoff:** when "Start a session" and "Work on this again" are hidden (D-172), what the task name's field does on Enter, on Esc and when a session ends (D-174), what happens to a preset change that can't be saved (D-177), what Enter does in the tag list before you type (D-186), and which keys Settings lists (D-187).
 
 ### D-146 The name becomes Wellspent
 - **What:** Wellspent, as in time well spent. Only words on screen change. The repo (`focus-logbook`), the database (`logbook`) and the names of storage keys, locks and channels stay, because a renamed database would leave everyone's sessions behind. The name is kept in one place in the code. The sign-in tenant's name and domain count as words on screen (D-141).
@@ -90,6 +90,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** You change these rarely, so they don't need room in the main menu.
 - **Alternatives:** Settings in the main menu; a theme button in the sidebar.
 - **Extended by D-185:** the page while settings can't be read.
+- **Extended by D-187:** the list of keys, the chosen theme, and focus after Turn on.
 
 ### D-156 Distraction-free, and a page that goes quiet
 - **What:** D shows only the task name, clock, bar, dots and buttons. Everywhere else, everything but the card fades while the clock runs, and comes back when you pause, point at it or tab into it. Quiet text drops to about 3:1 while the clock runs, which is below our 4.5:1 rule (D-58) on purpose. Nothing fades for people whose system asks for more contrast. [3.1, 4.2, 4.9]
@@ -479,6 +480,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
   - **Why:** the app knows what it saved. It's the last value it's sure of.
   - **Alternative:** accept the jump back; the saved value returns with the next read that works, or a reload.
   - **Found by:** Claude Code. Reaches the repo with R8's docs commit.
+- **Extended by D-187:** a save that fails after you've left Settings, and a Try again pressed on another page.
 
 ### D-186 Tags: a break and Start a session, Undo after a delete, and Enter in the list
 - **What:** The rules slice R8 needed where the documents disagreed or said nothing.
@@ -519,3 +521,28 @@ Format: what we chose, why, alternatives considered. Numbers match references in
   - A timer step doesn't close the list in a row. Only the one on the card.
   - A pick in a session that was deleted in another tab is saved in it, without a message.
 - **Found while planning R8b (2026-12-27):** since R8a, a tag's page goes when its tag is deleted in another tab, also while you're typing in a session there. D-179 says that row stays. R8b fixes it.
+- **As built (PR #44):** the list opens under the tag only if it still fits there once typing has brought up as many tags as there can be. So with tags tucked away it sometimes opens above, though what it shows at first would fit under. After a move off a tag's page the next row stays closed, as after a delete. The prototype opens it.
+
+### D-187 Settings: the list of keys, the chosen theme, and focus after Turn on
+- **What:** The rules slice R9 needed where the design left something out or the documents disagreed.
+  - **The list of keys also has Undo:** Ctrl+Z, or ⌘Z on Apple devices, in the empty eighth place. With shortcuts off the list fades, all but Esc and Undo, because those two still work. This changes the handoff (4.8), whose drawing has seven keys that all fade.
+  - **The chosen theme** looks as drawn. When the system asks for more contrast, it gets an outline.
+- **Stated defaults in the R9 plan:**
+  - **D, distraction-free,** isn't in the list until R10 builds it.
+  - **After Turn on,** focus moves to the word that takes the button's place, "On" or "Blocked".
+  - **The faded keys** count as greyed out, so 3:1 is enough (D-96). They are 3.7:1 in light and 3.4:1 in dark.
+  - **Changing a setting or the theme** doesn't end an Undo that is still waiting.
+  - **Picking a theme** fades the colors over 0.35 seconds, as in the prototype. Not with reduced motion, and not when the change comes from the device.
+  - **On a touchscreen** the three theme buttons press as 44 px. They are drawn 38 px high.
+- **From the rough build (2026-12-27):**
+  - **Each open tab keeps its own theme** until it's reloaded, and its Settings shows that one. Bringing a pick to the other tabs stays on the later list.
+  - **With localStorage blocked,** a pick lasts until the reload, also when the device changes meanwhile. Until now the device's change replaced it.
+  - **A save that fails after you've left Settings** still says so at the bottom.
+  - **Try again pressed on another page** while the settings could be read shows no line on Settings.
+  - **With the system's high-contrast colors** (`forced-colors`) every state of a switch and the chosen theme still has to show. The old switches had their own rules for it (D-116), and without new ones both disappear.
+- **Why:** Since most tooltips went (D-180), Settings is the only place that names the keys, and the handoff asks for the full list. Nothing on screen says that Ctrl+Z still works once a message has gone. A key that works shouldn't look switched off. For Turn on: the button goes when the browser's answer comes, and focus went with it, on `main` since slice 10b.
+- **Alternatives:** For the keys: seven, as drawn. For the theme: an outline for everyone (3.3:1 in light and 4.5:1 in dark; changes the design). For focus: the page's title, as after Try again (sends you back to the top of the page).
+- **Known limitation, accepted:** the chosen theme is 1.2:1 against the rest of its control in light and 1.9:1 in dark, and its word 2.8:1 and 2.0:1 against the other two. WCAG 1.4.11 asks for 3:1. Screen readers hear which one is chosen.
+- **Until R12** the keys in the list only work on Today.
+- **Found by:** slice R9 planning, by measuring the design's colors, and with a rough build in Chrome.
+- **Built in:** R9. Reaches the repo with R9's docs commit.
