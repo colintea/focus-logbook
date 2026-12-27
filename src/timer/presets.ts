@@ -141,14 +141,15 @@ export function presetNamed(presets: readonly Preset[], name: string, except: st
 }
 
 /**
- * `name` if no preset in use has it, otherwise with the first number that
- * makes it free: "New preset 2" (handoff 4.3), or "Short 2" for one that Undo
- * brings back after its name was taken (D-177). Never longer than a name may
+ * `name` if none of `others` in use has it, otherwise with the first number
+ * that makes it free: "New preset 2" (handoff 4.3), or "Short 2" for one that
+ * Undo brings back after its name was taken (D-177). A tag that comes back
+ * gets its number here too: "Reading 2" (D-186). Never longer than a name may
  * be: the name is cut to make room for the number.
  */
-export function freeName(name: string, presets: readonly Preset[]): string {
+export function freeName(name: string, others: readonly Pick<Preset, 'name' | 'deleted'>[]): string {
   let free = name
-  for (let number = 2; presetNamed(presets, free, null) !== undefined; number += 1) {
+  for (let number = 2; others.some((other) => !other.deleted && sameName(other.name, free)); number += 1) {
     const ending = ` ${number}`
     free = trimName(cutName(name, NAME_MAX_CHARACTERS - ending.length)) + ending
   }

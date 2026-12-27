@@ -61,9 +61,10 @@ export interface LinePart {
   readonly strong: boolean
 }
 
-const strong = (text: string, spoken = text): LinePart => ({ text, spoken, strong: true })
-const words = (text: string): LinePart => ({ text, spoken: text, strong: false })
-const time = (seconds: number): LinePart => strong(formatTotal(seconds), spokenTotal(seconds))
+// The three kinds of piece, for a tag's sentence too (tagPage.ts).
+export const strong = (text: string, spoken = text): LinePart => ({ text, spoken, strong: true })
+export const words = (text: string): LinePart => ({ text, spoken: text, strong: false })
+export const time = (seconds: number): LinePart => strong(formatTotal(seconds), spokenTotal(seconds))
 
 // --- The sentence and the last 7 days ---------------------------------------------
 

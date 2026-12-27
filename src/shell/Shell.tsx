@@ -179,6 +179,10 @@ export function Shell() {
   })
   const [, renderForFocus] = useReducer((count: number) => count + 1, 0)
   function onUndone(cameBack: CameBack): void {
+    if (cameBack !== null && typeof cameBack === 'object' && 'tag' in cameBack) {
+      undone.current = 'closed'
+      return
+    }
     if (cameBack !== null && typeof cameBack === 'object') {
       undone.current = cameBack
       if (latestPage.current === 'today' || latestPage.current === 'history') {

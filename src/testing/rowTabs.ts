@@ -7,6 +7,7 @@
 
 import { DB_VERSION } from '../storage/db.ts'
 import { createRowEdits, type RowEdits } from '../storage/rowEdits.ts'
+import { createTagEdits, type TagEdits } from '../storage/tagEdits.ts'
 import { noteOnCard } from '../timer/cardNote.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import { type NameEdit, nameStep, runNameStep } from '../timer/taskName.ts'
@@ -21,6 +22,7 @@ export interface RowTab {
   readonly tab: Tab
   readonly storage: TroubledStorage
   readonly rows: RowEdits
+  readonly tags: TagEdits
   /** The sessions of its rows, by task name: the newest of each. */
   readonly session: (taskName: string) => SessionRecord
   /** What the note on the card says. */
@@ -78,6 +80,7 @@ export class RowTabs {
     })
     const { timer, log } = tab
     const rows = createRowEdits(log, timer)
+    const tags = createTagEdits(log)
     let edit: NameEdit | null = null
     const send = (event: Parameters<typeof nameStep>[1]): void => {
       const { state, view } = timer.getSnapshot()
@@ -91,6 +94,7 @@ export class RowTabs {
       tab,
       storage,
       rows,
+      tags,
       session: (taskName) => {
         const { sessions, finishedHere } = log.getSnapshot()
         const found = (sessions ?? finishedHere ?? []).filter((session) => session.taskName === taskName).toSorted((a, b) => b.startedAt.localeCompare(a.startedAt))

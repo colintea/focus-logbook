@@ -6,7 +6,7 @@ import { POMODORO_AND_DEEP_WORK } from '../testing/presets.ts'
 import { heard } from '../testing/statusRegion.ts'
 import { AZ_104, WRITING } from '../testing/tags.ts'
 import { createTimerStore } from '../timer/timerStore.ts'
-import { type Holder, type Message, MESSAGE_MS, type MessageEvent, type MessageKind, messageFromRows, messageFromTags, messageFromTimer, messageStep, messageText, namesTask, NO_MESSAGE, offersUndo, timeLeft, undoesDelete, undoMessage, UNDO_WORD } from './message.ts'
+import { type Holder, type Message, MESSAGE_MS, type MessageEvent, type MessageKind, messageFromRows, messageFromTagEdits, messageFromTags, messageFromTimer, messageStep, messageText, namesTask, NO_MESSAGE, offersUndo, timeLeft, undoesDelete, undoesTagDelete, undoMessage, UNDO_WORD } from './message.ts'
 import { MessageBar } from './MessageBar.tsx'
 
 // The message at the bottom and its Undo (spec 3.8, handoff 4.11; D-149,
@@ -400,6 +400,57 @@ describe('what the finished rows say (D-179)', () => {
   })
 })
 
+describe('tags (D-186)', () => {
+  const said = (kind: 'tag_deleted' | 'tag_undo_failed' | 'tag_name_taken' | 'tags_full' | 'save_failed', name = ''): Message => {
+    const event = messageFromTagEdits({ news: null }, { news: { count: 1, kind, name } }, 0)
+    return event === null ? NO_MESSAGE : messageStep(NO_MESSAGE, event)
+  }
+
+  it.each([
+    ['tag_deleted', 'Piano', 'Deleted Piano. Its sessions stay in History.', true],
+    ['tag_undo_failed', '', "Couldn't save that. Try again.", true],
+    ['tags_full', '', 'You can have up to 30 tags.', false],
+    ['tag_name_taken', 'Reading', 'You already have a tag called Reading.', false],
+    ['save_failed', '', "Couldn't save that. Try again.", false],
+  ] as const)('%s: its words, and whether it has an Undo', (kind, name, words, hasUndo) => {
+    const message = said(kind, name)
+    expect(messageText(message)).toBe(words)
+    expect([canUndo(message), undoesTagDelete(message), undoesDelete(message)]).toEqual([hasUndo, hasUndo, false])
+    // The timer has nothing of it to bring back.
+    expect(undoMessage(message, { undoStop: () => true, undoDelete: () => true })).toBeNull()
+    expect(namesTask(message)).toBe(false)
+  })
+
+  it('a name is shown as it was typed', () => {
+    const message = said('tag_deleted', '<b>Reading</b>')
+    const html = renderToStaticMarkup(createElement(MessageBar, { message, onEvent: () => undefined, onUndo: () => undefined }))
+    expect(html).toContain('Deleted &lt;b&gt;Reading&lt;/b&gt;. Its sessions stay in History.')
+    expect(html).not.toContain('<b>')
+  })
+
+  it('the same news says nothing again', () => {
+    const news = { count: 3, kind: 'tag_deleted', name: 'Piano' } as const
+    expect(messageFromTagEdits({ news }, { news }, 0)).toBeNull()
+    expect(messageFromTagEdits({ news: null }, { news: null }, 0)).toBeNull()
+  })
+
+  it('the tag on the card that goes with a delete, or comes back with its Undo, is no change of yours; a pick is (U5)', () => {
+    const store = createTimerStore(() => ({ now: 0, timeZone: 'America/Toronto', newId: () => crypto.randomUUID() }))
+    store.setTagsInUse([AZ_104, WRITING])
+    store.load(null, POMODORO_AND_DEEP_WORK)
+    const step = (act: () => void): MessageEvent | null => {
+      const before = store.getSnapshot()
+      act()
+      expect(store.getSnapshot().state).not.toBe(before.state)
+      return messageFromTimer(before, store.getSnapshot(), 0)
+    }
+    expect(step(() => store.setTag(AZ_104.id))).toEqual(CHANGED)
+    expect(step(() => store.setTagsInUse([WRITING]))).toBeNull()
+    expect(step(() => store.setTagsInUse([AZ_104, WRITING]))).toBeNull()
+    expect(step(() => store.startWithTag(WRITING.id))).toEqual(CHANGED)
+  })
+})
+
 describe('where it sits', () => {
   it('moves right of the sidebar at the width where the sidebar shows, and is 24 px from the bottom', () => {
     const css = readFileSync(new URL('MessageBar.css', import.meta.url), 'utf8')
@@ -419,7 +470,7 @@ describe('where it sits', () => {
     expect(css.split('-webkit-line-clamp')).toHaveLength(2)
     expect(css).toMatch(/\.message-text-task \{[^}]*-webkit-line-clamp: 2;[^}]*overflow: hidden;/)
     expect(css.match(/\.message-text \{[^}]*\}/)?.[0]).not.toContain('overflow: hidden')
-    const kinds: Readonly<Record<MessageKind, boolean>> = { session_deleted: true, stopped_early: false, preset_deleted: false, name_taken: false, undo_failed: false, save_failed: false }
+    const kinds: Readonly<Record<MessageKind, boolean>> = { session_deleted: true, stopped_early: false, preset_deleted: false, name_taken: false, undo_failed: false, tag_deleted: false, tag_undo_failed: false, tag_name_taken: false, tags_full: false, save_failed: false }
     for (const [kind, isCut] of Object.entries(kinds) as [MessageKind, boolean][]) {
       const message = after({ type: 'say', kind, name: 'W'.repeat(24), at: 0 })
       expect(namesTask(message), kind).toBe(isCut)

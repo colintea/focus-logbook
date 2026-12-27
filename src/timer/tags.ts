@@ -10,6 +10,7 @@
 
 import type { Instant } from './countdown.ts'
 import { NAME_MAX_CHARACTERS, nameLength, sameName, trimName } from './names.ts'
+import { freeName } from './presets.ts'
 import { isUuid, parseUtcSecond, toUtcSecond } from './validation.ts'
 
 /** A tag on this device: the spec 10.1 shape (the user ID comes with accounts in phase 3). No default tags (D-102). */
@@ -154,6 +155,27 @@ export function deleteTag(tags: readonly Tag[], id: string, now: Instant): TagCh
     return { ok: false, error: TAG_WORDS.unknownTag }
   }
   const tag: Tag = { ...current, deleted: true, updatedAt: toUtcSecond(now) }
+  return { ok: true, tags: tags.map((item) => (item.id === id ? tag : item)), tag, changed: true }
+}
+
+/**
+ * Undo of a delete (D-152, D-186): the tag `id` is in use again, with the same
+ * ID, so its sessions have it again, and changed now, so it doesn't tuck away.
+ * If its name was taken meanwhile it comes back with a number, "Reading 2".
+ * Refused with 30 others in use. One that is in use already stays as it is.
+ */
+export function undeleteTag(tags: readonly Tag[], id: string, now: Instant): TagChange {
+  const stored = tags.find((tag) => tag.id === id)
+  if (stored === undefined) {
+    return { ok: false, error: TAG_WORDS.unknownTag }
+  }
+  if (!stored.deleted) {
+    return { ok: true, tags, tag: stored, changed: false }
+  }
+  if (tags.filter((tag) => !tag.deleted).length >= MAX_TAGS) {
+    return { ok: false, error: TAG_WORDS.tooMany }
+  }
+  const tag: Tag = { ...stored, name: freeName(stored.name, tags), deleted: false, updatedAt: toUtcSecond(now) }
   return { ok: true, tags: tags.map((item) => (item.id === id ? tag : item)), tag, changed: true }
 }
 

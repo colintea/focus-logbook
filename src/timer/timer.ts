@@ -668,6 +668,31 @@ export function workOnAgain(state: TimerState, { taskName, tagId }: TaskAgain, s
 }
 
 /**
+ * Start a session on a tag's page (spec 6.6; D-186): the tag is on the card,
+ * and the task name is empty. The note that was there stays where it was, as
+ * with Work on this again, and one written without a name is on the card
+ * again. A break, on offer or under way, is skipped first, exactly as Skip
+ * break does it. Refused during a session, and for a tag that isn't one of
+ * `tags` in use.
+ */
+export function startWithTag(state: TimerState, tagId: string, tags: readonly Tag[], context: TimerContext): Step {
+  const caughtUp = advanceTimer(state, context)
+  if (caughtUp.ended !== null && caughtUp.ended.type !== 'break_ended') {
+    return { ...caughtUp, error: TIMER_ERRORS.alreadyEnded } // A session ended only now: this step has to report that one.
+  }
+  const { timer } = caughtUp.state
+  if (timer.mode === 'focus' && runUnderWay(caughtUp.state)) {
+    return { ...caughtUp, error: TIMER_ERRORS.sessionUnderWay }
+  }
+  if (tagInUse(tags, tagId) === undefined) {
+    return { ...caughtUp, error: TAG_WORDS.unknownTag }
+  }
+  const ready = timer.mode === 'focus' ? caughtUp : skipBreak(caughtUp.state, context)
+  // Without a name there is no earlier task, so no session's note is looked for.
+  return { ...ready, state: { ...putTaskOnCard(ready.state, '', [], nowOf(context)), tagId } }
+}
+
+/**
  * Writes in the note on the card (D-147, D-178), in any mode: `typed` is what
  * the field would say. A run that ended meanwhile ends first, so its session
  * gets the note as it was at that moment, and what is written after it is
@@ -700,6 +725,16 @@ export function dropMissingTag(state: TimerState, tags: readonly Tag[] | null): 
     return state
   }
   return { ...state, tagId: null }
+}
+
+/**
+ * The other way round (D-186): `lost`, a tag that a delete took off the card,
+ * is in use again, so it goes back on, in any mode and status. The caller
+ * makes sure that nothing was picked since. Returns the same state while it
+ * isn't in use.
+ */
+export function returnLostTag(state: TimerState, lost: string, tags: readonly Tag[] | null): TimerState {
+  return state.tagId !== null || tagInUse(tags ?? [], lost) === undefined ? state : { ...state, tagId: lost }
 }
 
 /**

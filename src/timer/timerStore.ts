@@ -52,12 +52,14 @@ import {
   newPreset,
   pauseTimer,
   resumeTimer,
+  returnLostTag,
   setNote,
   setPlannedMinutes,
   setTag,
   setTaskName,
   skipBreak,
   startTimer,
+  startWithTag,
   type Step,
   stopFocus,
   type StoppedFocus,
@@ -136,6 +138,13 @@ export interface TimerSnapshot {
    * change of yours, so it doesn't end an older Undo (D-152).
    */
   readonly notesInStep: number
+  /**
+   * How many times the tag on the card followed the tags in use (setTagsInUse):
+   * a delete took it off, here or in another tab, or its Undo put it back.
+   * That belongs to the delete and its Undo. It is no change of yours either,
+   * so it doesn't end an older Undo (D-186).
+   */
+  readonly tagInStep: number
 }
 
 export interface TimerStore {
@@ -245,6 +254,15 @@ export interface TimerStore {
    */
   readonly workOnAgain: (task: TaskAgain, sessions: readonly NamedSession[]) => boolean
   /**
+   * Start a session on a tag's page (D-186): the tag comes onto the card and
+   * the task name is empty, after a break is skipped (startWithTag, timer.ts).
+   * The tag is read out like a pick, also when it was there already. Returns
+   * false, with nothing changed, while a session is under way, in a tab that
+   * doesn't run the timer, and for a tag that isn't in use as of the last
+   * setTagsInUse.
+   */
+  readonly startWithTag: (tagId: string) => boolean
+  /**
    * What the note on the card says now, as it is typed (D-147, D-178), in any
    * mode and status: a timer step at each letter. It takes at most 5,000
    * characters, and a full one keeps its end (takeNote).
@@ -268,6 +286,13 @@ export interface TimerStore {
    * running the timer, a chosen tag that isn't one of them is dropped at
    * once, in any timer state: a timer step, so it is saved. Null keeps the
    * chosen tag as it is.
+   *
+   * The store remembers the tag it dropped. When that one is in use again,
+   * because of Undo, here or in another tab, it goes back on the card, also as
+   * a timer step (D-186). Not if anything was picked since: another tag, "No
+   * tag", Start a session, Work on this again, or a task name that brought its
+   * tag back. In memory only, so a reload or another tab taking the timer ends
+   * it too.
    */
   readonly setTagsInUse: (tags: readonly Tag[] | null) => void
   /**
@@ -345,6 +370,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     presetNews: null,
     inNote: false,
     notesInStep: 0,
+    tagInStep: 0,
   }
   const listeners = new Set<() => void>()
   /** The tags in use as of the last setTagsInUse, or null while they can't be read (or haven't been yet). */
@@ -353,6 +379,8 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
   let stopped: StoppedFocus | null = null
   /** The preset Undo would bring back, or null. Only one of the two is ever kept: a new message replaces the last one. */
   let deleted: DeletedPreset | null = null
+  /** The tag that a delete took off the card, or null: none did, it is back, or something was picked since (setTagsInUse). */
+  let lostTag: string | null = null
   /** Finishes the field the cursor is in, or null while it is in none (holdField). */
   let finishField: (() => void) | null = null
 
@@ -442,6 +470,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       presetNews: gone === null ? snapshot.presetNews : news('preset_deleted', gone.preset.name),
       inNote: snapshot.inNote,
       notesInStep: snapshot.notesInStep,
+      tagInStep: snapshot.tagInStep,
     })
     return step.error
   }
@@ -451,9 +480,10 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     publish({ ...snapshot, announcement: chosenAnnouncement(name), announcementCount: snapshot.announcementCount + 1 })
   }
 
-  /** The same for a tag that came back with a name (D-147), if one did. */
+  /** The same for a tag that came back with a name (D-147), if one did. It counts as a pick. */
   function sayChosen(tag: Tag | null): void {
     if (tag !== null) {
+      lostTag = null
       sayTag(tag.name)
     }
   }
@@ -550,14 +580,24 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     holdField: (finish) => {
       finishField = finish
     },
-    setTag: (tagId) => apply((state, context) => setTag(state, tagId, tags ?? [], context)),
+    setTag: (tagId) => {
+      const refusal = apply((state, context) => setTag(state, tagId, tags ?? [], context))
+      if (refusal === null) {
+        lostTag = null
+      }
+      return refusal
+    },
     setTaskName: (typed) => {
       apply((state, context) => setTaskName(state, typed, context))
     },
     bringBackTag: (tagId) => {
       const before = snapshot.state.tagId
       apply((state, context) => bringBackTag(state, tagId, tags ?? [], context))
-      return snapshot.state.tagId !== before
+      if (snapshot.state.tagId === before) {
+        return false
+      }
+      lostTag = null
+      return true
     },
     finishName: (earlier, lookUpTag = true) => {
       let tag: Tag | null = null
@@ -579,7 +619,22 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       if (refusal === null && tagId !== before && (tagId === null || tag !== undefined)) {
         sayTag(tag?.name ?? null)
       }
+      if (refusal === null) {
+        lostTag = null
+      }
       return refusal === null
+    },
+    startWithTag: (tagId) => {
+      const tag = tagInUse(tags ?? [], tagId)
+      const { mode, status } = snapshot.view
+      // Asked before the step, which would read out why it was refused: the button isn't there then, so nothing was pressed.
+      if (!snapshot.loaded || tag === undefined || (mode === 'focus' && status !== 'idle')) {
+        return false
+      }
+      apply((state, context) => startWithTag(state, tagId, tags ?? [], context))
+      lostTag = null
+      sayTag(tag.name)
+      return true
     },
     setNote: (typed) => {
       apply((state, context) => setNote(state, typed, context))
@@ -601,9 +656,17 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       if (!snapshot.loaded) {
         return // Nothing runs here: the tags are used when the timer is loaded.
       }
-      const state = dropMissingTag(snapshot.state, next)
-      if (state !== snapshot.state) {
-        publish({ ...snapshot, state, view: viewTimer(state, contextAt()) })
+      const before = snapshot.state
+      const dropped = dropMissingTag(before, next)
+      if (dropped !== before) {
+        lostTag = before.tagId
+      }
+      const state = lostTag === null ? dropped : returnLostTag(dropped, lostTag, next)
+      if (state.tagId !== null) {
+        lostTag = null
+      }
+      if (state !== before) {
+        publish({ ...snapshot, state, view: viewTimer(state, contextAt()), tagInStep: snapshot.tagInStep + 1 })
       }
     },
     announce: (text) => {
@@ -625,6 +688,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       const view = viewTimer(state, context)
       stopped = null
       deleted = null
+      lostTag = null
       publish({
         state,
         view,
@@ -638,6 +702,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
         presetNews: snapshot.presetNews,
         inNote: snapshot.inNote,
         notesInStep: snapshot.notesInStep,
+        tagInStep: snapshot.tagInStep,
       })
       return restored.changed
     },
@@ -653,6 +718,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       const kept = leaveNote(snapshot.kept)
       stopped = null
       deleted = null
+      lostTag = null
       const fresh = createTimerState(kept.presets, kept.presetId)
       publish({ ...snapshot, state: fresh, view: viewTimer(fresh, contextAt()), announcement: '', loaded: false, inNote: false })
       return kept

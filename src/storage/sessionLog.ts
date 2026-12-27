@@ -247,6 +247,7 @@ import {
   type Tag,
   type TagChange,
   tagsInUse,
+  undeleteTag as undeleteTagRule,
 } from '../timer/tags.ts'
 import type { EarlierTasks } from '../timer/taskName.ts'
 import { cardNames, type CardNames, cardNamesIn, countingNamed, notesWithChange, type NotesWithChange } from '../timer/taskNote.ts'
@@ -517,6 +518,12 @@ export interface SessionLog {
   readonly addTag: (name: string) => Promise<TagChangeResult>
   readonly renameTag: (tagId: string, name: string) => Promise<TagChangeResult>
   readonly deleteTag: (tagId: string) => Promise<TagChangeResult>
+  /**
+   * Undo of a delete (D-186), checked against the stored tags in the same way.
+   * The timer that lost the tag to the delete, here or in another tab, puts it
+   * back on its card (setTagsInUse), and saves that like any step.
+   */
+  readonly undeleteTag: (tagId: string) => Promise<TagChangeResult>
   /**
    * Changes a finished session's task name, tag, note or deleted flag
    * (D-148), from any tab: any of the four, and nothing else, whatever else
@@ -2917,6 +2924,7 @@ export function createSessionLog({
     addTag: (name) => changeTag((tags, at) => addTagRule(tags, name, newId(), at), true),
     renameTag: (tagId, name) => changeTag((tags, at) => renameTagRule(tags, tagId, name, at)),
     deleteTag: (tagId) => changeTag((tags, at) => deleteTagRule(tags, tagId, at)),
+    undeleteTag: (tagId) => changeTag((tags, at) => undeleteTagRule(tags, tagId, at)),
     changeSession: (sessionId, change) => queued(() => runSessionChange(sessionId, change)),
     writeSessionNote: (sessionId, from, text) => queued(() => runSessionChange(sessionId, { note: text }, from)),
     leaveSessionNote: () => enqueue(tellOfSessionNotes),
