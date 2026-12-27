@@ -507,3 +507,15 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Known limitations:** A long break is gone after one press, as with Skip break. The task name that Start a session empties can't be undone. A session that ends between the delete and the Undo keeps no tag. A tab without the timer doesn't know the tag on the card, so there it can tuck away.
 - **Found by:** slice R8 planning, by running the prototype, and with a rough build of R8a in Chrome.
 - **Built in:** R8a (tag pages and the sidebar) and R8b (the tag's list). Reaches the repo with R8a's docs commit.
+- **As built (PR #43):** when the last tag in the sidebar goes in another tab, focus moves to the button under it ("Show 8 more" or New tag). Start a session closes open notes, as in the prototype.
+- **From R8b's plan (my choices, 2026-12-27):**
+  - **No room under the tag:** the list opens above it, and its field stays in place while you type. In the prototype it runs off the window. Alternative: scroll the page, which can't work at the end of one.
+  - **The highlighted row** is only the hover gray, as under the mouse. The design doesn't draw it. Alternative: the gray with the blue ring that keyboard focus has elsewhere (over 3:1).
+    - **Known limitation, accepted:** the gray is about 1.1:1 in light and 1.3:1 in dark, and WCAG 1.4.11 asks for 3:1, so with weak eyesight it's hard to see which tag Enter picks. Screen readers hear it.
+- **Stated defaults in R8b's plan:**
+  - Enter with nothing typed puts focus where a pick does: on the main button, or on the row's tag.
+  - Opening the list on the card closes the presets, as in the prototype. In a row it doesn't, because the row would move away from under your pointer.
+  - While a row is highlighted, the one under the mouse doesn't turn gray too.
+  - A timer step doesn't close the list in a row. Only the one on the card.
+  - A pick in a session that was deleted in another tab is saved in it, without a message.
+- **Found while planning R8b (2026-12-27):** since R8a, a tag's page goes when its tag is deleted in another tab, also while you're typing in a session there. D-179 says that row stays. R8b fixes it.
