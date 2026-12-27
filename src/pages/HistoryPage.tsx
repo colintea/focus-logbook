@@ -1,8 +1,9 @@
-import { type FocusEvent, memo, type ReactNode, type RefCallback, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type FocusEvent, memo, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
-import { focusIsLost, focusPageTitle } from '../components/focus.ts'
+import { focusIsLost } from '../components/focus.ts'
 import { HalfYearIcon, HistoryIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
+import { type HoldFocus, useFocusHeld } from '../components/useFocusHeld.ts'
 import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { shownSessions } from '../shell/aroundCard.ts'
 import type { TroubleLine } from '../shell/troubleLine.ts'
@@ -11,7 +12,6 @@ import { HEAT_TOOLTIP_START, heatMapCell } from '../stats/heatGrid.ts'
 import {
   HISTORY_WORDS,
   type HistoryArrow,
-  type HistoryBar,
   historyDay,
   type HistoryHalf,
   historyHalf,
@@ -22,42 +22,20 @@ import {
   historySentence,
   historySquare,
   type HistoryStep,
-  type LinePart,
-  sessionsToCount,
 } from '../stats/history.ts'
 import { STATS_WORDS } from '../stats/statsPage.ts'
 import { useSessionLog } from '../storage/useSessionLog.ts'
-import type { SessionRecord } from '../timer/session.ts'
+import type { TaskTaken } from '../timer/timerStore.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { heatDayElement } from './heatDayElement.ts'
 import { HeatGrid } from './HeatGrid.tsx'
 import { HistoryList } from './HistoryList.tsx'
+import { Bars, Line } from './HistoryParts.tsx'
 import { useCardForRows } from './useCardForRows.ts'
+import { useSessionsToCount } from './useSessionsToCount.ts'
 import './HistoryPage.css'
 
-// --- The sentence, the bars and the year's line -------------------------------------
-
-/** A line's words, its numbers semibold. A time is heard in words: "3h 10m" as "3 hours 10 minutes". */
-function Line({ parts }: { readonly parts: readonly LinePart[] }) {
-  return parts.map((part, index) => {
-    if (!part.strong) {
-      return part.text
-    }
-    // A line's parts keep their places: the place is the key.
-    return (
-      <strong key={index}>
-        {part.spoken === part.text ? (
-          part.text
-        ) : (
-          <>
-            <span aria-hidden="true">{part.text}</span>
-            <span className="visually-hidden">{part.spoken}</span>
-          </>
-        )}
-      </strong>
-    )
-  })
-}
+// --- The sentence -------------------------------------------------------------------
 
 /** This week and the streak, with the reminder unless a line about trouble is there (D-159, D-182). */
 const Sentence = memo(function Sentence({ numbers, hasTrouble }: { readonly numbers: HistoryNumbers; readonly hasTrouble: boolean }) {
@@ -68,34 +46,10 @@ const Sentence = memo(function Sentence({ numbers, hasTrouble }: { readonly numb
   )
 })
 
-/** The last 7 days (D-34, D-153, D-182): to a screen reader a list of seven days, "Friday, 1 hour 40 minutes". */
-const Bars = memo(function Bars({ bars }: { readonly bars: readonly HistoryBar[] }) {
-  return (
-    <ol className="history-bars" aria-label={HISTORY_WORDS.lastSevenDays}>
-      {bars.map((bar) => (
-        <li key={bar.date} className="history-bar-day" data-today={bar.isToday}>
-          <span className="visually-hidden">{bar.spoken}</span>
-          {/* Two parts take a line each in a narrow window (HistoryPage.css). */}
-          <span className="history-bar-time" data-parts={bar.time.length} aria-hidden="true">
-            {bar.time.map((part, index) => (
-              <span key={part}>{index === 0 ? part : ` ${part}`}</span>
-            ))}
-          </span>
-          <span className="history-bar" data-empty={bar.isEmpty} style={{ height: `${bar.height}px` }} />
-          <span aria-hidden="true">{bar.label}</span>
-        </li>
-      ))}
-    </ol>
-  )
-})
-
 // --- The grid and its arrows ----------------------------------------------------------
 
 /** The heading, which names the grid. */
 const HEADING_ID = 'history-half-year'
-
-/** The ref of what can leave the page with focus in it (useFocusHeld): its cleanup runs while it is still there. */
-type HoldFocus = RefCallback<HTMLElement>
 
 interface ArrowProps {
   readonly direction: 'earlier' | 'later'
@@ -253,45 +207,10 @@ export function HistoryContent({ trouble, hasTrouble = false, isEmpty, shown, on
   )
 }
 
-/**
- * Keeps focus from being lost with what had it (spec 6.8, D-182): what can go
- * gets the ref this returns, and focus that went with it moves to the page's
- * title.
- */
-function useFocusHeld(): HoldFocus {
-  const wentAway = useRef(false)
-  useLayoutEffect(() => {
-    if (wentAway.current) {
-      wentAway.current = false
-      if (focusIsLost()) {
-        focusPageTitle()
-      }
-    }
-  })
-  return useCallback(
-    (element: HTMLElement) => () => {
-      if (element.contains(document.activeElement)) {
-        wentAway.current = true
-      }
-    },
-    [],
-  )
-}
-
-/** The page's numbers, worked out again only when the date or a session's times change. */
-function useHistoryNumbers(sessions: readonly SessionRecord[] | null, today: string): HistoryNumbers | null {
-  const [last, setLast] = useState<readonly SessionRecord[] | null>(null)
-  const counted = sessionsToCount(last, sessions)
-  if (counted !== last) {
-    setLast(counted)
-  }
-  return useMemo(() => (counted === null ? null : historyNumbers(counted, today)), [counted, today])
-}
-
 export interface HistoryPageProps {
   readonly trouble: TroubleLine | null
   /** Work on this again put a task on the card: Today opens (Shell.tsx). */
-  readonly onAgain: () => void
+  readonly onAgain: (taken: TaskTaken) => void
 }
 
 /**
@@ -316,7 +235,8 @@ export function HistoryPage({ trouble, onAgain }: HistoryPageProps) {
   const visit = useLocation().key
   const [lastPlace, setPlace] = useState<HistoryPlace | null>(null)
   const { back, presses } = historyPlace(lastPlace, visit)
-  const numbers = useHistoryNumbers(sessions, today)
+  const counted = useSessionsToCount(sessions)
+  const numbers = useMemo(() => (counted === null ? null : historyNumbers(counted, today)), [counted, today])
   const shown = useMemo(() => (numbers === null ? null : { numbers, half: historyHalf(numbers, today, back) }), [numbers, today, back])
 
   // Each press on an arrow is read out, also when it repeats the last one. A heading that changes by itself isn't.

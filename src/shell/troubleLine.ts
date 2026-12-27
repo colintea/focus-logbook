@@ -98,7 +98,7 @@ export function pauseEndText({ focusedSeconds, saved }: PauseEnd): string {
 
 const line = (text: string, action: TroubleAction | null = null): TroubleLine => ({ text, action })
 
-/** The line of a page as things are now, or null for none. Settings, the old Tags page and "Nothing here" never have one. */
+/** The line of a page as things are now, or null for none. Settings and "Nothing here" never have one. */
 export function troubleLine(log: TroubleLog, page: ShownPage['kind'], phase: TimerPagePhase, slow: SlowLoading): TroubleLine | null {
   if (page === 'waiting') {
     return slow.tags ? line(STORAGE_WORDS.loading) : null

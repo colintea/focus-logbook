@@ -9,18 +9,21 @@
  * - Undo, by its button or Ctrl+Z, works as long as the message shows. Once
  *   it has gone, Ctrl+Z works until your next change.
  *
- * One message at a time. Each kind has its own words and its own Undo here;
- * slices R7 and R8 add theirs. One that says a name is taken, or that a change
+ * One message at a time. Each kind has its own words and its own Undo here.
+ * One that says a name is taken, that there are 30 tags, or that a change
  * couldn't be saved, has no Undo, and while it is the last one Ctrl+Z does
  * nothing: it took the place of the one before, whose Undo went with it (D-177).
  *
- * Undo of a deleted session has to be saved, so it takes a moment (D-179):
- * until then the message stays, and pressing again does nothing. If it can't be
- * saved, the next message says so and has an Undo of its own.
+ * Undo of a deleted session or tag has to be saved, so it takes a moment
+ * (D-179, D-186): until then the message stays, and pressing again does
+ * nothing. If it can't be saved, the next message says so and has an Undo of
+ * its own.
  */
 
 import type { RowEditsSnapshot } from '../storage/rowEdits.ts'
 import type { SessionLogSnapshot } from '../storage/sessionLog.ts'
+import type { TagEditsSnapshot } from '../storage/tagEdits.ts'
+import { TAG_WORDS } from '../timer/tags.ts'
 import type { TimerSnapshot, TimerStore } from '../timer/timerStore.ts'
 
 /** The messages, by what they are about. */
@@ -32,6 +35,14 @@ export type MessageKind =
   | 'session_deleted'
   /** Bringing it back couldn't be saved. */
   | 'undo_failed'
+  /** A tag was deleted. */
+  | 'tag_deleted'
+  /** Bringing it back couldn't be saved. */
+  | 'tag_undo_failed'
+  /** Another tag has the name a tag was given. */
+  | 'tag_name_taken'
+  /** A tag was added or brought back with 30 in use. */
+  | 'tags_full'
   /** Any other change that couldn't be saved. */
   | 'save_failed'
 
@@ -44,11 +55,15 @@ const MESSAGE_TEXTS: { readonly [K in MessageKind]: (name: string) => string } =
   name_taken: (name) => `You already have a preset called ${name}.`,
   session_deleted: (name) => `Deleted ${name}.`,
   undo_failed: () => COULD_NOT_SAVE,
+  tag_deleted: (name) => `Deleted ${name}. Its sessions stay in History.`,
+  tag_undo_failed: () => COULD_NOT_SAVE,
+  tag_name_taken: (name) => `You already have a tag called ${name}.`,
+  tags_full: () => TAG_WORDS.tooMany,
   save_failed: () => COULD_NOT_SAVE,
 }
 
 /** The ones there is nothing to undo after. */
-const WITHOUT_UNDO: ReadonlySet<MessageKind> = new Set(['name_taken', 'save_failed'])
+const WITHOUT_UNDO: ReadonlySet<MessageKind> = new Set(['name_taken', 'tag_name_taken', 'tags_full', 'save_failed'])
 
 export const UNDO_WORD = 'Undo'
 
@@ -61,7 +76,7 @@ export type Holder = 'pointer' | 'focus'
 export interface Message {
   /** The last message, shown or gone, as long as it can still be undone; null for none. */
   readonly kind: MessageKind | null
-  /** The preset or the session it is about, as its name is written; empty for one that names nothing. */
+  /** The preset, the session or the tag it is about, as its name is written; empty for one that names nothing. */
   readonly name: string
   readonly shown: boolean
   /** What holds it now. */
@@ -117,10 +132,15 @@ export function undoesDelete({ kind }: Pick<Message, 'kind'>): boolean {
   return kind === 'session_deleted' || kind === 'undo_failed'
 }
 
+/** The same for a tag (D-186). */
+export function undoesTagDelete({ kind }: Pick<Message, 'kind'>): boolean {
+  return kind === 'tag_deleted' || kind === 'tag_undo_failed'
+}
+
 /** What Undo brought back: a stopped session, which is on Today's card, or a preset, which leaves you on the page you're on (D-177). */
 export type BroughtBack = 'session' | 'preset'
 
-/** Runs the message's own Undo on the timer, at once. Null when nothing came back. Not for a finished session (undoesDelete). */
+/** Runs the message's own Undo on the timer, at once. Null when nothing came back. Not for a finished session or a tag (undoesDelete, undoesTagDelete). */
 export function undoMessage({ kind }: Pick<Message, 'kind'>, store: Pick<TimerStore, 'undoStop' | 'undoDelete'>): BroughtBack | null {
   if (kind === 'stopped_early') {
     return store.undoStop() ? 'session' : null
@@ -177,11 +197,12 @@ export function messageStep(message: Message, event: MessageEvent): Message {
  * What a change of the timer store means for the message: Stop threw a
  * session away, a preset was deleted or can't have the name it was given, one
  * was added, or any other timer step. Null for a tick, which changes only
- * what the clock shows, and for notes that only follow what is stored.
+ * what the clock shows, and for notes, or the tag on the card, that only follow
+ * what is stored.
  */
 export function messageFromTimer(
-  before: Pick<TimerSnapshot, 'state' | 'undoableStops' | 'presetNews' | 'notesInStep'>,
-  after: Pick<TimerSnapshot, 'state' | 'undoableStops' | 'presetNews' | 'notesInStep'>,
+  before: Pick<TimerSnapshot, 'state' | 'undoableStops' | 'presetNews' | 'notesInStep' | 'tagInStep'>,
+  after: Pick<TimerSnapshot, 'state' | 'undoableStops' | 'presetNews' | 'notesInStep' | 'tagInStep'>,
   at: number,
 ): MessageEvent | null {
   if (after.undoableStops > before.undoableStops) {
@@ -190,7 +211,7 @@ export function messageFromTimer(
   if (after.presetNews !== null && after.presetNews !== before.presetNews) {
     return { type: 'say', kind: after.presetNews.kind, name: after.presetNews.name, at }
   }
-  if (after.state === before.state || after.notesInStep > before.notesInStep) {
+  if (after.state === before.state || after.notesInStep > before.notesInStep || after.tagInStep > before.tagInStep) {
     return null
   }
   return after.state.presets.length > before.state.presets.length ? { type: 'cleared' } : { type: 'changed' }
@@ -206,6 +227,11 @@ export function messageFromRows(before: Pick<RowEditsSnapshot, 'news' | 'changes
     return { type: 'say', kind: after.news.kind, name: after.news.name, at }
   }
   return after.changes > before.changes ? { type: 'changed' } : null
+}
+
+/** What a tag's delete, its Undo or a new name says (tagEdits.ts). */
+export function messageFromTagEdits(before: Pick<TagEditsSnapshot, 'news'>, after: Pick<TagEditsSnapshot, 'news'>, at: number): MessageEvent | null {
+  return after.news === null || after.news.count === before.news?.count ? null : { type: 'say', kind: after.news.kind, name: after.news.name, at }
 }
 
 /** What a change of the session log means for the message: a tag added, or changed in another way, in this tab. */

@@ -9,9 +9,8 @@ import {
   heatTooltipWaiting,
 } from './heatGrid.ts'
 
-// The tooltip of a grid of days, History's and the old year's on a tag's page.
-// The spoken names and the keys are tested over each of the two, in
-// history.test.ts and, until slice R8, heatMapView.test.ts.
+// The tooltip of a grid of days. The spoken names and the keys are tested over
+// History's grid, in history.test.ts.
 
 describe('the tooltip (D-126, D-134 notes)', () => {
   const run = (events: readonly HeatTooltipEvent[], start: HeatTooltipState = HEAT_TOOLTIP_START): HeatTooltipState => events.reduce(heatTooltipStep, start)

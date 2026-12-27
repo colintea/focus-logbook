@@ -1,9 +1,8 @@
 /*
  * The Settings page (spec 6.7; D-116). Layout and sizes follow mockup option
- * A on the design canvas (row "Settings page options (slice 10)"): the plain
- * style of the Tags and Stats pages, sections with 15 px headings, rows on
- * the page divided by lines in the Lines color, no card. Colors come from
- * tokens only; the switch's pairs are in the contrast test (D-116).
+ * A on the design canvas (row "Settings page options (slice 10)"): plain,
+ * sections with 15 px headings, rows on the page divided by lines in the Lines
+ * color, no card. Colors come from tokens only; the switch's pairs are in the contrast test (D-116).
  */
 
 .settings-page {
@@ -19,7 +18,7 @@
   gap: 36px;
 }
 
-/* While settings can't be read (D-114): the message above the greyed switches, as on the Tags page. */
+/* While settings can't be read (D-114): the message above the greyed switches. */
 .settings-unreadable {
   padding: var(--space-3) 14px;
   border: 1px solid var(--color-line);
@@ -77,7 +76,7 @@
   line-height: 1.45;
 }
 
-/* A save that failed (D-114), under the description, in primary text like the Tags page's messages. */
+/* A save that failed (D-114), under the description, in primary text. */
 .settings-message {
   margin-top: 6px;
   color: var(--color-text);
@@ -228,7 +227,7 @@
   }
 }
 
-/* Turn on (D-113, D-116): an outlined button like the Tags page's Add, with a 44 px press area. */
+/* Turn on (D-113, D-116): an outlined button with a 44 px press area. */
 .settings-turn-on {
   flex: none;
   min-height: var(--size-hit);

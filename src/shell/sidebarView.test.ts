@@ -6,14 +6,14 @@ import { AZ_104, tagRecord, WRITING } from '../testing/tags.ts'
 import { MAX_TAGS } from '../timer/tags.ts'
 import { createTimerStore, type TimerStore } from '../timer/timerStore.ts'
 import { browserTitle, type ShownPage } from './pages.ts'
-import { type RunningClock, runningClock, type SidebarLog, sidebarView } from './sidebarView.ts'
+import { isTucked, type RunningClock, runningClock, SHELL_WORDS, type SidebarLog, sidebarView, type TuckedAway } from './sidebarView.ts'
 
 const MINUTE = 60_000
 
 /** Every page. */
 const TODAY_PAGE: ShownPage = { kind: 'today' }
 const AZ_PAGE: ShownPage = { kind: 'tag', tagId: AZ_104.id, name: AZ_104.name, readable: true }
-const OTHER_PAGES: readonly ShownPage[] = [{ kind: 'history' }, AZ_PAGE, { kind: 'settings' }, { kind: 'tags' }, { kind: 'nothing_here' }, { kind: 'waiting' }]
+const OTHER_PAGES: readonly ShownPage[] = [{ kind: 'history' }, AZ_PAGE, { kind: 'settings' }, { kind: 'nothing_here' }, { kind: 'waiting' }]
 
 /** Sessions and tags read, in the tab with the timer: 1h 55m today, 1h 15m of it for AZ-104 study. */
 const READ: SidebarLog = {
@@ -147,7 +147,6 @@ describe('which row is the page you’re on', () => {
     [{ kind: 'history' }, ['History']],
     [AZ_PAGE, ['AZ-104 study']],
     [{ kind: 'settings' }, ['Settings']],
-    [{ kind: 'tags' }, []],
     [{ kind: 'nothing_here' }, []],
     [{ kind: 'waiting' }, []],
   ] as readonly [ShownPage, string[]][])('%o: %o', (page, rows) => {
@@ -166,12 +165,14 @@ describe('the tags in the sidebar', () => {
     })
   })
 
-  it('New tag stays with no tags and at 30 of them: it is the only way to rename and delete until slice R8', () => {
+  it('New tag stays with no tags, and goes at 30 of them, tucked away or not (B3, D-154)', () => {
     expect(sidebarView(TODAY_PAGE, null, { ...READ, tags: [] })).toMatchObject({ tags: [], newTag: true })
     const thirty = Array.from({ length: MAX_TAGS }, (_, index) => tagRecord(index + 10, `tag ${index}`))
     const view = sidebarView(TODAY_PAGE, null, { ...READ, tags: thirty })
     expect(view.tags).toHaveLength(MAX_TAGS)
-    expect(view.newTag).toBe(true)
+    expect(view.newTag).toBe(false)
+    expect(sidebarView(TODAY_PAGE, null, { ...READ, tags: thirty }, { tucked: new Set(thirty.slice(2).map(({ id }) => id)), onCard: null }).newTag).toBe(false)
+    expect(sidebarView(TODAY_PAGE, null, { ...READ, tags: thirty.slice(1) }).newTag).toBe(true)
   })
 
   it.each(['opening', 'upgrade_blocked', 'unavailable', 'closed_by_browser', 'ready'] as readonly StorageStatus[])(
@@ -204,5 +205,39 @@ describe('the tags in the sidebar', () => {
 
   it('a tab without the timer shows them all, with their times', () => {
     expect(sidebarView(TODAY_PAGE, null, { ...READ, tab: 'waiting' })).toEqual(sidebarView(TODAY_PAGE, null, READ))
+  })
+})
+
+describe('the tags tucked away under "Show 8 more" (B1, K2)', () => {
+  const [garden, piano, reading] = [tagRecord(20, 'Garden'), tagRecord(21, 'Piano'), tagRecord(22, 'Reading')]
+  const TAGS = [AZ_104, garden, piano, reading, WRITING]
+  const LOG: SidebarLog = { ...READ, tags: TAGS, lastReadTags: TAGS }
+  const TUCKED = new Set([garden.id, reading.id])
+  const rows = (log: SidebarLog, away: TuckedAway, page = TODAY_PAGE) => {
+    const { tags, tucked } = sidebarView(page, null, log, away)
+    return [tags.map(({ name }) => name), tucked.map(({ name }) => name)]
+  }
+
+  it('each tag is in one of the two parts, both A to Z', () => {
+    expect(rows(LOG, { tucked: TUCKED, onCard: null })).toEqual([['AZ-104 study', 'Piano', 'Writing'], ['Garden', 'Reading']])
+  })
+
+  it('the tag on the card is never tucked away (K2)', () => {
+    expect(rows(LOG, { tucked: TUCKED, onCard: reading.id })).toEqual([['AZ-104 study', 'Piano', 'Reading', 'Writing'], ['Garden']])
+    expect(isTucked(reading.id, { tucked: TUCKED, onCard: reading.id })).toBe(false)
+    expect(isTucked(garden.id, { tucked: TUCKED, onCard: reading.id })).toBe(true)
+  })
+
+  it('a tucked one is marked like any other while you’re on its page', () => {
+    const page: ShownPage = { kind: 'tag', tagId: garden.id, name: garden.name, readable: true }
+    expect(sidebarView(page, null, LOG, { tucked: TUCKED, onCard: null }).tucked.map(({ current }) => current)).toEqual([true, false])
+  })
+
+  it('an out-of-date tab keeps each one where it was', () => {
+    expect(rows({ ...LOG, ...UNREAD, status: 'stepped_aside', tab: 'out_of_date' }, { tucked: TUCKED, onCard: null })).toEqual([['AZ-104 study', 'Piano', 'Writing'], ['Garden', 'Reading']])
+  })
+
+  it('the button counts them', () => {
+    expect([SHELL_WORDS.showMore(8), SHELL_WORDS.showMore(1), SHELL_WORDS.showFewer]).toEqual(['Show 8 more', 'Show 1 more', 'Show fewer'])
   })
 })

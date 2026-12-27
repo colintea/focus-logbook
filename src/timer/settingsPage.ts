@@ -2,7 +2,7 @@
  * The Settings page (spec 6.7; D-114, D-116): what it shows, what each press
  * does, which change to save and what is read out.
  *
- * A pure reducer, like tagsPage.ts, so these rules are tested here and the
+ * A pure reducer, like presetPanel.ts, so these rules are tested here and the
  * page stays thin (D-69): each press, and each result the session log sends
  * back, gives the page's next state and the change to save, if any. The page
  * renders what settingsPageView returns and runs each command with

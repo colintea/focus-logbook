@@ -68,6 +68,14 @@ describe('keys while the panel is open', () => {
     expect(panelKey(press('r', { metaKey: true }))).toBe('pass')
     expect(panelKey(press('d', { altKey: true }))).toBe('pass')
   })
+
+  it('with the cursor in the New tag field every key is the field’s: letters are typed, and Esc closes the field before the panel (B8)', () => {
+    for (const key of ['e', 'S', '1', ' ', 'Enter', 'Escape', 'Tab']) {
+      expect(panelKey(press(key), true)).toBe('pass')
+    }
+    // The next Esc, with focus back on New tag.
+    expect(panelKey(press('Escape'), false)).toBe('close')
+  })
 })
 
 describe('the width where the sidebar becomes a panel', () => {

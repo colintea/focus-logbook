@@ -1,11 +1,12 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useRowEditsSource } from '../storage/useRowEdits.ts'
 import { useSessionLogSource } from '../storage/useSessionLog.ts'
+import { useTagEdits } from '../storage/useTagEdits.ts'
 import { useTimer } from '../timer/useTimer.ts'
-import { type BroughtBack, type Message, type MessageEvent, messageFromRows, messageFromTags, messageFromTimer, messageStep, NO_MESSAGE, offersUndo, timeLeft, undoesDelete, undoMessage } from './message.ts'
+import { type BroughtBack, type Message, type MessageEvent, messageFromRows, messageFromTagEdits, messageFromTags, messageFromTimer, messageStep, NO_MESSAGE, offersUndo, timeLeft, undoesDelete, undoesTagDelete, undoMessage } from './message.ts'
 
-/** What Undo brought back, or null for nothing: a finished session by its ID, since it has a row of its own on Today (D-179). */
-export type CameBack = BroughtBack | { readonly session: string } | null
+/** What Undo brought back, or null for nothing: a finished session by its ID, since it has a row of its own (D-179), and a tag by its own, since it has a page (D-186). */
+export type CameBack = BroughtBack | { readonly session: string } | { readonly tag: string } | null
 
 export interface ShownMessage {
   readonly message: Message
@@ -15,9 +16,9 @@ export interface ShownMessage {
   readonly canUndo: () => boolean
   /**
    * Undo, by the button or Ctrl+Z: closes the message, and says what came
-   * back. At once, but for a finished session, which has to be saved first:
-   * until then the message stays, and pressing again does nothing. If it can't
-   * be saved, the next message says so, and nothing came back.
+   * back. At once, but for a finished session and a tag, which have to be
+   * saved first: until then the message stays, and pressing again does nothing.
+   * If it can't be saved, the next message says so, and nothing came back.
    */
   readonly undo: (onDone: (cameBack: CameBack) => void) => void
 }
@@ -34,6 +35,7 @@ export function useMessage(): ShownMessage {
   const { store } = useTimer()
   const { getSnapshot, subscribe } = useSessionLogSource()
   const rows = useRowEditsSource()
+  const tags = useTagEdits()
   const [message, setMessage] = useState<Message>(NO_MESSAGE)
   // The latest message, for a key or a change that comes before React re-renders.
   const latest = useRef<Message>(NO_MESSAGE)
@@ -78,6 +80,15 @@ export function useMessage(): ShownMessage {
       onStoreEvent(event)
     })
   }, [rows])
+  useEffect(() => {
+    let before = tags.getSnapshot()
+    return tags.subscribe(() => {
+      const after = tags.getSnapshot()
+      const event = messageFromTagEdits(before, after, clock())
+      before = after
+      onStoreEvent(event)
+    })
+  }, [tags])
 
   // The countdown, while nothing holds the message. The browser may wake up a moment early: then it waits out the rest.
   useEffect(() => {
@@ -105,21 +116,27 @@ export function useMessage(): ShownMessage {
     canUndo: () => offersUndo(latest.current),
     undo: (onDone) => {
       const { count } = latest.current
-      if (!undoesDelete(latest.current)) {
+      const isTag = undoesTagDelete(latest.current)
+      if (!isTag && !undoesDelete(latest.current)) {
         const cameBack = undoMessage(latest.current, store)
         onEvent({ type: 'used' })
         onDone(cameBack)
         return
       }
-      void rows.undoDelete().then((session) => {
-        if (session === null) {
+      const onSaved = (cameBack: CameBack): void => {
+        if (cameBack === null) {
           return
         }
-        onDone({ session })
+        onDone(cameBack)
         if (latest.current.count === count) {
           onEvent({ type: 'used' }) // Not one that came meanwhile.
         }
-      })
+      }
+      if (isTag) {
+        void tags.undoDelete().then((tag) => onSaved(tag === null ? null : { tag }))
+      } else {
+        void rows.undoDelete().then((session) => onSaved(session === null ? null : { session }))
+      }
     },
   }
 }

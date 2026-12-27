@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { nameLength } from './names.ts'
-import { partThatFits, takeNote, takeTaskName } from './typedText.ts'
+import { NAME_MAX_CHARACTERS, nameLength } from './names.ts'
+import { partThatFits, takeNote, takeTagName, takeTaskName } from './typedText.ts'
 import { NOTE_MAX_CHARACTERS, STORED_NOTE_MAX_CHARACTERS, TASK_NAME_MAX_CHARACTERS } from './validation.ts'
 
 // Spec 3.7 and 14 (D-178): what a full note or task name takes. The numbers
@@ -15,10 +15,11 @@ function putIn(field: string, text: string): readonly [string, string, number] {
 const LIMITS = [
   ['note', takeNote, NOTE_MAX_CHARACTERS],
   ['task name', takeTaskName, TASK_NAME_MAX_CHARACTERS],
+  ['tag name', takeTagName, NAME_MAX_CHARACTERS],
 ] as const
 
-it('the limits: 5,000 typed, 100,000 stored, and 120 for a name (V4)', () => {
-  expect([NOTE_MAX_CHARACTERS, STORED_NOTE_MAX_CHARACTERS, TASK_NAME_MAX_CHARACTERS]).toEqual([5000, 100_000, 120])
+it('the limits: 5,000 typed, 100,000 stored, 120 for a task’s name and 24 for a tag’s (V4, D-102)', () => {
+  expect([NOTE_MAX_CHARACTERS, STORED_NOTE_MAX_CHARACTERS, TASK_NAME_MAX_CHARACTERS, NAME_MAX_CHARACTERS]).toEqual([5000, 100_000, 120, 24])
 })
 
 describe.each(LIMITS)('a full %s (T1, T2, T4)', (_field, take, max) => {

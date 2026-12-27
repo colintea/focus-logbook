@@ -147,8 +147,8 @@ describe('who says what (W2, C6, H4)', () => {
     }
   })
 
-  it('Settings, the old Tags page, "Nothing here" and an address on its way have no line', () => {
-    for (const page of ['settings', 'tags', 'nothing_here', 'moved'] as const) {
+  it('Settings, "Nothing here" and an address on its way have no line', () => {
+    for (const page of ['settings', 'nothing_here', 'moved'] as const) {
       for (const log of [OUT_OF_DATE, WAITING_SESSION, NO_DATABASE, { sessions: null }, LOADING_SESSIONS]) {
         expect(say(log, page)).toBeNull()
       }

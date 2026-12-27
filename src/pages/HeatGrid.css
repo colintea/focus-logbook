@@ -1,8 +1,7 @@
 /*
- * What History's grid and the old one on a tag's page share (HeatGrid.tsx):
- * the days' shades, the focus ring and the tooltip. The size of the squares
- * and the space between them are each grid's own (HistoryPage.css,
- * StatsHeatMap.css). Colors come from tokens only.
+ * A grid of days (HeatGrid.tsx): the days' shades, the focus ring and the
+ * tooltip. The size of the squares and the space between them are the page's
+ * (HistoryPage.css). Colors come from tokens only.
  */
 
 /* The five shades (D-124). A blank day takes its place and draws nothing. */

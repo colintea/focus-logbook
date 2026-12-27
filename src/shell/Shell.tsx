@@ -1,32 +1,36 @@
 import { type ReactNode, type RefObject, useCallback, useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router'
-import { focusIsLost } from '../components/focus.ts'
+import { focusIsLost, focusPageTitle } from '../components/focus.ts'
 import { useShownAfter } from '../components/useShownAfter.ts'
 import { HistoryPage } from '../pages/HistoryPage.tsx'
 import { NothingHerePage } from '../pages/NothingHerePage.tsx'
 import { SettingsPage } from '../pages/SettingsPage.tsx'
-import { StatsPage } from '../pages/StatsPage.tsx'
-import { TagsPage } from '../pages/TagsPage.tsx'
-import { TimerPage } from '../pages/TimerPage.tsx'
+import { rowForFocus } from '../pages/openRow.ts'
+import { TagPage } from '../pages/TagPage.tsx'
+import { type Arriving, TimerPage } from '../pages/TimerPage.tsx'
 import { usePopOut } from '../popout/usePopOut.ts'
 import { statsPageLoading } from '../stats/statsPage.ts'
 import { type SessionLogSnapshot, type TimerPagePhase, timerPagePhase } from '../storage/sessionLog.ts'
 import { useSessionLog } from '../storage/useSessionLog.ts'
+import { useTagEdits } from '../storage/useTagEdits.ts'
 import { useFollowDeviceTheme } from '../theme/useTheme.ts'
 import { isUndoElsewhere, isUndoKey } from '../timer/shortcuts.ts'
+import type { TaskTaken } from '../timer/timerStore.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { isQuiet } from './aroundCard.ts'
 import { cardMessage, spokenCardMessage } from './cardMessage.ts'
 import { followTooltips } from './followTooltips.ts'
 import { MessageBar } from './MessageBar.tsx'
-import { addressOf, browserTitle, pageAt, type ShownPage, tagsAreLoading } from './pages.ts'
+import { addressOf, browserTitle, pageAt, pageShown, PATHS, type ShownPage, tagsAreLoading } from './pages.ts'
 import { NARROW_QUERY, type Panel, PANEL_AT_REST, type PanelEvent, panelKey, panelStep } from './panel.ts'
 import { Sidebar } from './Sidebar.tsx'
+import { sidebarPlace } from './sidebarPlace.ts'
 import { runningClock, SHELL_WORDS, sidebarView } from './sidebarView.ts'
 import { TopBar } from './TopBar.tsx'
 import { asksBeforeClosing, LOADING_LINE_AFTER_MS, type SlowLoading, type TroubleLine, troubleLine } from './troubleLine.ts'
 import { TroubleRow } from './TroubleRow.tsx'
 import { type CameBack, useMessage } from './useMessage.ts'
+import { useSidebarTags } from './useSidebarTags.ts'
 import './Shell.css'
 import './quiet.css'
 
@@ -37,24 +41,25 @@ interface PageContentProps {
   readonly trouble: TroubleLine | null
   /** Whether the notes are open under Today's card. Kept here, so they stay open while you visit another page (D-178). */
   readonly notes: { readonly open: boolean; readonly set: (open: boolean) => void }
-  /** Work on this again in History put a task on the card: Today shows it once it opens. */
-  readonly taskTaken: RefObject<boolean>
-  readonly onAgain: () => void
+  /** What was put on the card on another page: Today shows it once it opens. */
+  readonly arriving: RefObject<Arriving | null>
+  readonly onAgain: (taken: TaskTaken) => void
+  readonly onNaming: (isNaming: boolean) => void
+  readonly onStart: () => void
+  readonly onDelete: () => void
 }
 
 /** The page itself. While a tag's address waits for the tags, at most the line that says so; nothing while an old address moves on. */
-function PageContent({ page, slow, trouble, notes, taskTaken, onAgain }: PageContentProps): ReactNode {
+function PageContent({ page, slow, trouble, notes, arriving, onAgain, onNaming, onStart, onDelete }: PageContentProps): ReactNode {
   switch (page.kind) {
     case 'today':
-      return <TimerPage slow={slow} notes={notes} taskTaken={taskTaken} />
+      return <TimerPage slow={slow} notes={notes} arriving={arriving} />
     case 'history':
       return <HistoryPage trouble={trouble} onAgain={onAgain} />
     case 'tag':
-      return <StatsPage tag={page} trouble={trouble} />
+      return <TagPage page={page} trouble={trouble} onNaming={onNaming} onStart={onStart} onDelete={onDelete} onAgain={onAgain} />
     case 'settings':
       return <SettingsPage />
-    case 'tags':
-      return <TagsPage />
     case 'nothing_here':
       return <NothingHerePage />
     case 'waiting':
@@ -101,10 +106,19 @@ function isShown(element: Element): boolean {
   return element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible'
 }
 
-/** The sidebar's link to the page you're on, or its first link. */
+/** The sidebar's link to the page you're on, or its first link: also while that page's tag is out of sight, under "Show 8 more". */
 function currentLink(sidebar: HTMLElement | null): HTMLElement | null {
-  return sidebar?.querySelector<HTMLElement>('a[aria-current="page"]') ?? sidebar?.querySelector<HTMLElement>('a') ?? null
+  const current = sidebar?.querySelector<HTMLElement>('a[aria-current="page"]') ?? null
+  return current !== null && isShown(current) ? current : (sidebar?.querySelector<HTMLElement>('a') ?? null)
 }
+
+/**
+ * Where focus goes once a step with tags shows (D-186), whether it was lost or
+ * not: the title of a tag's page, or a tag's row in the sidebar, on the page
+ * given or on any. Without such a row, or in a narrow window, where the
+ * sidebar is tucked away, the title of the page takes it.
+ */
+type TagFocus = { readonly to: 'title'; readonly path: string } | { readonly to: 'row'; readonly path: string | null; readonly tagId: string | null }
 
 /**
  * The frame around every page (handoff 4.1, 4.11, 4.14, 4.17): the sidebar,
@@ -124,17 +138,25 @@ export function Shell() {
   const { pathname, key: visit } = useLocation()
   const navigate = useNavigate()
   const log = useSessionLog()
-  const { snapshot } = useTimer()
+  const { snapshot, store } = useTimer()
   const popOut = usePopOut()
   useFollowDeviceTheme()
 
-  const page = pageAt(addressOf(pathname), log)
+  // A tag's page that stays while its name is typed, or while it is being deleted (pageShown).
+  const [held, setHeld] = useState<{ readonly path: string; readonly page: ShownPage } | null>(null)
+  if (held !== null && held.path !== pathname) {
+    setHeld(null)
+  }
+  const page = pageShown(pageAt(addressOf(pathname), log), held?.path === pathname ? held.page : null)
   const phase = timerPagePhase(log, snapshot.loaded)
   const clock = runningClock(phase, snapshot.view)
   const slow = useSlowLoading(log, phase)
   const trouble = troubleLine(log, page.kind, phase, slow)
   const onCard = page.kind === 'today' ? cardMessage(phase, log.tab) : null
   useAskBeforeClosing(asksBeforeClosing(log, phase))
+
+  const { away, moreOpen, onMore } = useSidebarTags(log, snapshot.view.today, phase === 'ready' ? snapshot.state.tagId : null, page)
+  const sidebarNow = sidebarView(page, clock, log, away)
 
   const [notesOpen, setNotesOpen] = useState(false)
   const [panel, setPanel] = useState<Panel>(PANEL_AT_REST)
@@ -169,7 +191,8 @@ export function Shell() {
 
   // The message's Undo, or Ctrl+Z on any page. A session comes back on Today, so another page goes there first. A
   // preset comes back in the list only, so the page stays (D-177), and focus moves off Undo as when nothing came back.
-  // A finished session comes back on every page, and the page stays too (D-179): it answers once it is saved.
+  // A finished session comes back on every page, and the page stays too (D-179): it answers once it is saved. So does a
+  // tag, whose page opens again from Today, where deleting it led (D-186).
   const { message, onEvent: onMessageEvent, canUndo, undo } = useMessage()
   const undone = useRef<'came_back' | 'closed' | { readonly session: string } | null>(null)
   // The page that shows by the time an Undo has been saved.
@@ -178,10 +201,23 @@ export function Shell() {
     latestPage.current = page.kind
   })
   const [, renderForFocus] = useReducer((count: number) => count + 1, 0)
+  const tagFocus = useRef<TagFocus | null>(null)
   function onUndone(cameBack: CameBack): void {
+    if (cameBack !== null && typeof cameBack === 'object' && 'tag' in cameBack) {
+      const { tag } = cameBack
+      if (latestPage.current === 'today') {
+        tagFocus.current = { to: 'title', path: PATHS.tag(tag) }
+        dispatch({ type: 'undone' })
+        void navigate(PATHS.tag(tag))
+      } else {
+        tagFocus.current = { to: 'row', path: null, tagId: tag }
+        renderForFocus()
+      }
+      return
+    }
     if (cameBack !== null && typeof cameBack === 'object') {
       undone.current = cameBack
-      if (latestPage.current === 'today' || latestPage.current === 'history') {
+      if (latestPage.current === 'today' || latestPage.current === 'history' || latestPage.current === 'tag') {
         dispatch({ type: 'undone' }) // Its row is back there, and takes the focus.
       }
       renderForFocus()
@@ -199,12 +235,62 @@ export function Shell() {
   }
   const onUndo = (): void => undo(onUndone)
 
-  // Work on this again in History (D-179): Today opens, and its card shows the task as after a press there.
-  const taskTaken = useRef(false)
-  const onAgain = useCallback(() => {
-    taskTaken.current = true
+  // Work on this again in History or on a tag's page (D-179): Today opens, and its card shows the task as after a press there.
+  const arriving = useRef<Arriving | null>(null)
+  const onAgain = useCallback(({ tagSaid }: TaskTaken) => {
+    arriving.current = { what: 'task', tagSaid }
     void navigate('/')
   }, [navigate])
+
+  // --- Tags (D-186) ---
+
+  const tagEdits = useTagEdits()
+
+  /** The cursor came into the title of a tag's page, or left it: until then the page stays. */
+  function onNaming(isNaming: boolean): void {
+    setHeld(isNaming ? { path: pathname, page } : null)
+  }
+
+  /** Start a session: Today opens, with this tag on the card and the cursor in the task's name. */
+  function onStart(): void {
+    if (page.kind === 'tag' && store.startWithTag(page.tagId)) {
+      arriving.current = { what: 'name' }
+      void navigate('/')
+    }
+  }
+
+  /**
+   * Delete tag: at once, and Today takes the place of its page, so Back doesn't
+   * lead there. Focus goes to the next tag as the sidebar listed them. The page
+   * stays until the delete is saved, and if it can't be, it just stays.
+   */
+  async function onDelete(): Promise<void> {
+    if (page.kind !== 'tag') {
+      return
+    }
+    const { tagId } = page
+    const listed = [...sidebarNow.tags, ...(moreOpen ? sidebarNow.tucked : [])].map((tag) => tag.tagId)
+    const next = rowForFocus(listed, tagId, listed.filter((id) => id !== tagId))
+    setHeld({ path: pathname, page })
+    if (!(await tagEdits.remove(tagId))) {
+      setHeld(null)
+    } else if (latestPath.current === pathname) {
+      tagFocus.current = { to: 'row', path: PATHS.today, tagId: next }
+      void navigate(PATHS.today, { replace: true })
+    }
+  }
+  // Where you are by the time a delete is saved.
+  const latestPath = useRef(pathname)
+  useLayoutEffect(() => {
+    latestPath.current = pathname
+  })
+
+  /** Enter in the New tag field: the tag's page opens, with focus on its title, or, from the panel, on the button that opens it. */
+  function onOpenTag(tagId: string): void {
+    tagFocus.current = panel.open ? null : { to: 'title', path: PATHS.tag(tagId) }
+    dispatch({ type: 'close' })
+    void navigate(PATHS.tag(tagId))
+  }
   // Outside a text field Ctrl+Z is only ever this Undo. The browser's own would take back the last letters typed
   // anywhere on the page, so a second Ctrl+Z, or one held down, would empty the task's name out of sight.
   const onUndoKey = useEffectEvent((event: KeyboardEvent) => {
@@ -269,6 +355,21 @@ export function Shell() {
     }
   })
 
+  // Where focus goes after a step with tags, once the page it leads to shows. Before the rule below, too.
+  useLayoutEffect(() => {
+    const target = tagFocus.current
+    if (target === null || (target.path !== null && target.path !== pathname)) {
+      return
+    }
+    tagFocus.current = null
+    const row = target.to === 'row' && target.tagId !== null ? sidebarPlace(sidebar.current, target.tagId) : null
+    if (row !== null && isShown(row)) {
+      row.focus()
+    } else {
+      focusPageTitle()
+    }
+  })
+
   // What had focus may leave with the old page: Go to Today, the clock beside the button, or a tag deleted
   // while you're on its page. Then the new page's title takes it, so it is never lost (spec 6.8).
   const pageKey = page.kind === 'waiting' || page.kind === 'moved' ? null : `${pathname} ${page.kind}`
@@ -299,7 +400,7 @@ export function Shell() {
       return undefined
     }
     const onKeyDown = (event: KeyboardEvent): void => {
-      const meaning = panelKey(event)
+      const meaning = panelKey(event, event.target instanceof HTMLInputElement && sidebar.current?.contains(event.target) === true)
       if (meaning === 'pass') {
         return
       }
@@ -353,7 +454,7 @@ export function Shell() {
       </p>
       {/* The dimmed page behind the panel: a click on it closes the panel and does nothing else. Not a Tab stop; Esc is the keyboard's way. */}
       <button type="button" tabIndex={-1} className="sidebar-veil" aria-label={SHELL_WORDS.closeSidebar} data-open={panel.open} onClick={() => dispatch({ type: 'close' })} />
-      <Sidebar view={sidebarView(page, clock, log)} open={panel.open} root={sidebar} onPick={() => dispatch({ type: 'close' })} />
+      <Sidebar view={sidebarNow} open={panel.open} root={sidebar} moreOpen={moreOpen} onMore={onMore} onPick={() => dispatch({ type: 'close' })} onOpenTag={onOpenTag} />
       <div className="app-main" inert={panel.open}>
         <TopBar
           panelOpen={panel.open}
@@ -366,7 +467,17 @@ export function Shell() {
         <main ref={main} className="app-page-area">
           {/* Keyed by its address, so each page is new: it starts at rest and fades in. */}
           <div key={pathname} className="app-page">
-            <PageContent page={page} slow={slow} trouble={trouble} notes={{ open: notesOpen, set: setNotesOpen }} taskTaken={taskTaken} onAgain={onAgain} />
+            <PageContent
+              page={page}
+              slow={slow}
+              trouble={trouble}
+              notes={{ open: notesOpen, set: setNotesOpen }}
+              arriving={arriving}
+              onAgain={onAgain}
+              onNaming={onNaming}
+              onStart={onStart}
+              onDelete={() => void onDelete()}
+            />
           </div>
         </main>
       </div>

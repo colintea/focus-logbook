@@ -301,7 +301,7 @@ export const POP_OUT_SECTION_WORDS = {
   chimeOn: 'Chime on',
   chimeOff: 'Chime off',
   today: 'Today',
-  /** The Stats page's own label (D-133). The streak's words are TIMER_STREAK_WORDS. */
+  /** The words of History, too (D-133). The streak's are TIMER_STREAK_WORDS. */
   thisWeek: STATS_WORDS.thisWeek,
   sessionsToday: 'Sessions today',
   toLongBreak: 'To long break',

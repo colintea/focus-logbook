@@ -1,7 +1,7 @@
 /**
  * When a button's tooltip shows (spec 6.3, 14; D-126, D-180), for every
  * tooltip of the main window but those of the grid's days, which have their
- * own rules (heatMapView.ts). The old pop-out's are plain CSS until slice R11.
+ * own rules (stats/heatGrid.ts). The old pop-out's are plain CSS until slice R11.
  *
  * Pure functions, with the clock passed in, so the rules are tested here
  * (D-69); followTooltips.ts tells them what happens in the browser and shows

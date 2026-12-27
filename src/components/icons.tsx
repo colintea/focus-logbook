@@ -196,12 +196,31 @@ export function PopOutIcon() {
   )
 }
 
-const CHEVRON_PATHS = { down: 'M6 9l6 6 6-6', up: 'M6 15l6-6 6 6', left: 'M15 6l-6 6 6 6', right: 'M9 6l6 6-6 6' } as const
+/** The options of a tag's page: three dots, 20 px (handoff 3.5). */
+export function MoreIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <circle cx="4.5" cy="10" r="1.5" />
+      <circle cx="10" cy="10" r="1.5" />
+      <circle cx="15.5" cy="10" r="1.5" />
+    </svg>
+  )
+}
+
+/** "Show 8 more" in the sidebar (handoff 4.7): 16 px. It points down, and up while the tags under it show (Sidebar.css). */
+export function MoreTagsIcon() {
+  return (
+    <svg className="sidebar-more-chevron" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4.5 7l4.5 4.5L13.5 7" />
+    </svg>
+  )
+}
+
+const CHEVRON_PATHS = { down: 'M6 9l6 6 6-6', up: 'M6 15l6-6 6 6' } as const
 
 /**
  * The pop-out's Show more and Show less (D-118): a chevron pointing down
  * while the section is closed, up while it is open. 16 px, as in the mockup.
- * Left and right: the old heat map's year arrows (D-132).
  */
 export function ChevronIcon({ className, direction }: IconProps & { direction: keyof typeof CHEVRON_PATHS }) {
   return (
@@ -317,30 +336,6 @@ export function SkipIcon({ className }: IconProps) {
   )
 }
 
-/**
- * A line pencil, as in the mockups, a little heavier than the 18 px icons so
- * it holds up at the smaller size: 16 px on a Tags page row (D-110).
- */
-export function PencilIcon({ className, size = 14 }: IconProps & { size?: 14 | 16 }) {
-  return (
-    <svg
-      className={className}
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M4 20h4L19 9l-4-4L4 16v4z" />
-      <path d="M13.5 6.5l4 4" />
-    </svg>
-  )
-}
-
 /** A small icon drawn on the same 24-unit grid, at `size` px. */
 function SmallIcon({ className, size, strokeWidth, children }: IconProps & { size: number; strokeWidth: number; children: ReactNode }) {
   return (
@@ -408,18 +403,6 @@ export function SmallChevronIcon({ className }: IconProps) {
   return (
     <SmallIcon className={className} size={12} strokeWidth={2.2}>
       <path d="M6 9l6 6 6-6" />
-    </SmallIcon>
-  )
-}
-
-/** 16 px, the bin on a Tags page row (D-110), with the pencil's line weight. */
-export function BinIcon({ className }: IconProps) {
-  return (
-    <SmallIcon className={className} size={16} strokeWidth={1.8}>
-      <path d="M4 7h16" />
-      <path d="M9 7V4.5h6V7" />
-      <path d="M6.5 7l1 12.5h9l1-12.5" />
-      <path d="M10 11v5.5M14 11v5.5" />
     </SmallIcon>
   )
 }

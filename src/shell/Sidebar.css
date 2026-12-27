@@ -46,8 +46,10 @@
   scrollbar-width: thin;
 }
 
-/* A page's row: 37 px with a mouse (21 px of text and 8 px above and below), 44 px on a touchscreen (D-161). */
+/* A page's row: 37 px with a mouse (21 px of text and 8 px above and below), 44 px on a touchscreen (D-161). New tag, its field and "Show 8 more" look like one. */
 .sidebar-row,
+.sidebar-field,
+.sidebar-more-button,
 .sidebar-new-tag {
   display: flex;
   align-items: center;
@@ -60,14 +62,26 @@
 
 /* Inside the row, where the list that scrolls can't cut it off. */
 .sidebar-row:focus-visible,
+.sidebar-more-button:focus-visible,
 .sidebar-new-tag:focus-visible,
 .sidebar-settings:focus-visible {
   outline-offset: -2px;
 }
 
 .sidebar-row > svg,
+.sidebar-field > svg,
+.sidebar-more-button > svg,
 .sidebar-new-tag > svg {
   flex: none;
+}
+
+/* A button is as wide as its words, in the middle of it, unless it is told otherwise. */
+.sidebar-more-button,
+.sidebar-new-tag {
+  border: none;
+  background-color: transparent;
+  text-align: left;
+  cursor: pointer;
 }
 
 /* The page you're on. */
@@ -92,6 +106,140 @@
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-regular);
 }
+
+/*
+ * A cut name's tooltip, under its row (D-180, D-186). The list that scrolls
+ * cuts off whatever reaches past its edge, so the tooltip is placed on the
+ * window itself, from the row's left edge and never wider than the row, or
+ * above it where there is no room below. Without anchor positioning it is in
+ * the list, as wide as the row.
+ */
+.sidebar-tooltip {
+  top: calc(100% + var(--space-2));
+  bottom: auto;
+  max-width: calc(var(--sidebar-width) - 24px);
+  overflow-wrap: anywhere;
+}
+
+.has-tooltip[data-tooltip-shown] > .sidebar-tooltip::before {
+  inset: auto 0 100%;
+}
+
+@supports not (anchor-scope: all) {
+  .sidebar-tags .sidebar-row {
+    position: relative;
+  }
+}
+
+@supports (anchor-scope: all) {
+  .sidebar-tags .sidebar-row {
+    anchor-name: --sidebar-row;
+    anchor-scope: --sidebar-row;
+  }
+
+  .sidebar-tooltip {
+    position: fixed;
+    inset: auto;
+    margin-block: var(--space-2);
+    position-anchor: --sidebar-row;
+    position-area: bottom span-right;
+    position-try-fallbacks: flip-block;
+  }
+}
+
+/* --- New tag's field (handoff 4.7) --------------------------------------------- */
+
+/* It slides out from above, over the tags in view, and moves down what is under it. Not with reduced motion (global.css). */
+.sidebar-new-field {
+  animation: sidebar-field-in 0.3s var(--ease);
+}
+
+@keyframes sidebar-field-in {
+  from {
+    margin-top: -38px;
+    opacity: 0;
+  }
+}
+
+.sidebar-field {
+  background-color: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
+  cursor: text;
+}
+
+.sidebar-field > .quiet-icon {
+  color: var(--color-accent);
+}
+
+.sidebar-field-name {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+}
+
+/* The ring around the row is its outline. */
+.sidebar-field-name:focus-visible {
+  outline: none;
+}
+
+.sidebar-field-name::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 1;
+}
+
+/* --- "Show 8 more" (handoff 4.7) ------------------------------------------------- */
+
+.sidebar-more {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar-more-button {
+  width: 100%;
+  color: var(--color-text-secondary);
+}
+
+/* 16 px, in the middle of the 18 an icon has. */
+.sidebar-more-chevron {
+  margin: 0 1px;
+  transition: transform 0.3s var(--ease);
+}
+
+.sidebar-more[data-open='true'] .sidebar-more-chevron {
+  transform: rotate(180deg);
+}
+
+/* The tucked tags slide out like a paper, from under the ones above them. Closed, nothing in there can be focused or read. */
+.sidebar-more-roll {
+  display: grid;
+  grid-template-rows: 0fr;
+  overflow: hidden;
+  visibility: hidden;
+  transition:
+    grid-template-rows 0.4s var(--ease),
+    visibility 0s 0.4s;
+}
+
+.sidebar-more[data-open='true'] > .sidebar-more-roll {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition:
+    grid-template-rows 0.4s var(--ease),
+    visibility 0s;
+}
+
+.sidebar-more-roll > .sidebar-list {
+  min-width: 0; /* A long name in it ends in "…" too, rather than make the rows wider. */
+  min-height: 0;
+}
+
+/* --- The bottom ------------------------------------------------------------------ */
 
 /* At the bottom: New tag, and the Settings icon at the right, alone when New tag is left out. */
 .sidebar-bottom {
@@ -126,6 +274,7 @@
 
 @media (hover: hover) {
   .sidebar-row:hover,
+  .sidebar-more-button:hover,
   .sidebar-new-tag:hover,
   .sidebar-settings:hover {
     background-color: var(--color-hover);
@@ -133,7 +282,9 @@
 }
 
 @media (pointer: coarse) {
-  .sidebar-row {
+  .sidebar-row,
+  .sidebar-field,
+  .sidebar-more-button {
     min-height: var(--size-hit);
   }
 }

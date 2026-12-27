@@ -6,7 +6,6 @@ import App from './App.tsx'
 import { PopOutBar, PopOutSection } from './popout/PopOutBar.tsx'
 import { type PopOutControls, PopOutContext } from './popout/usePopOut.ts'
 import { SettingsPage } from './pages/SettingsPage.tsx'
-import { TagsPage } from './pages/TagsPage.tsx'
 import { TimerPage } from './pages/TimerPage.tsx'
 import { addressOf, browserTitle, pageAt } from './shell/pages.ts'
 import { Shell } from './shell/Shell.tsx'
@@ -30,7 +29,6 @@ import type { NotificationState } from './timer/alerts.ts'
 import { NOTIFICATION_WORDS, SETTING_ROWS, SETTINGS_PAGE_AT_REST, type SettingsLog, type SettingsPage as SettingsPageState } from './timer/settingsPage.ts'
 import { runTagChoice } from './timer/tagPicker.ts'
 import { MAX_TAGS } from './timer/tags.ts'
-import { TAGS_PAGE_WORDS } from './timer/tagsPage.ts'
 import { createTimerStore, type TimerStore } from './timer/timerStore.ts'
 import { TimerStoreContext } from './timer/useTimer.ts'
 
@@ -238,6 +236,14 @@ function idleTitleAt(path: string): string {
   return browserTitle(pageAt(addressOf(path), { status: 'opening', tags: null, lastReadTags: [], tagsPending: false }), null)
 }
 
+/** On the tab fakes, with the lock held by another tab. */
+function secondTab() {
+  const locks = new FakeLocks()
+  void locks.forTab('other').request(TIMER_LOCK, {}, () => new Promise(() => undefined))
+  const timeouts = new FakeTimeouts()
+  return { timeouts, tabs: { locks: locks.forTab('this'), openChannel: () => undefined, after: timeouts.after, databaseVersion: DB_VERSION } }
+}
+
 /** A session log not started yet: the database still opening, as on the first render. */
 function openingLog(store: TimerStore): SessionLog {
   return createSessionLog({ timer: store, open: () => new Promise(() => undefined), storageManager: undefined, now: () => 0 })
@@ -281,17 +287,6 @@ function openingTag(html: string, name: string, needle: string): string | undefi
   return html.match(new RegExp(`<${name}\\b[^>]*>`, 'g'))?.find((tag) => tag.includes(needle))
 }
 
-/** Server-renders the Tags page alone, on the given timer store and session log. */
-function renderTagsPage(store: TimerStore, log: SessionLog): string {
-  return renderToString(
-    <TimerStoreContext value={store}>
-      <SessionLogContext value={log}>
-        <TagsPage />
-      </SessionLogContext>
-    </TimerStoreContext>,
-  )
-}
-
 /** Server-renders the Settings page alone, on the given session log, with the notification permission given (not asked yet by default). */
 function renderSettingsPage(log: SessionLog, permission: NotificationState = 'default'): string {
   return renderToString(
@@ -301,11 +296,6 @@ function renderSettingsPage(log: SessionLog, permission: NotificationState = 'de
       </AlertsContext>
     </SessionLogContext>,
   )
-}
-
-/** The tag names in the Tags page's list, in order. */
-function tagNames(html: string): string[] {
-  return [...html.matchAll(/<span class="tags-name">([^<]*)<\/span>/g)].map((match) => match[1])
 }
 
 describe('App', () => {
@@ -679,84 +669,12 @@ describe('App', () => {
     expect(linkTo(html, '/')).not.toContain('aria-current')
   })
 
-  it('serves the Tags page at /tags, titled "Tags · Wellspent", with no row marked in the sidebar; only its heading shows until the tags are read', () => {
+  it('/tags, the old Tags page, has nothing of its own: it goes to Today, with no name in the browser tab on the way (D-186)', () => {
     const html = renderAt('/tags')
 
-    expect(html).toContain('<h1 class="page-title" tabindex="-1">Tags</h1>')
+    expect(html).toMatch(/<main class="app-page-area"><div class="app-page"><\/div><\/main>/)
     expect(html).not.toContain('aria-current')
-    expect(idleTitleAt('/tags')).toBe('Tags · Wellspent')
-    // Neither the field nor the "can't be changed" message flashes while the database opens.
-    expect(html).not.toContain('tags-count')
-    expect(html).not.toContain('tags-new')
-    expect(html).not.toContain(escaped(TAGS_PAGE_WORDS.unreadable))
-    expect(html).not.toContain('arrive in')
-  })
-
-  it('lists the tags A to Z under "2 of 30 tags", the New tag field and Add; each pencil and bin is named for its tag, with "Rename" and "Delete" tooltips (spec 6.6, D-110)', async () => {
-    const timer = storeWithClock()
-    const html = renderTagsPage(timer.store, await startedLog(timer, { tags: [WRITING, AZ_104] }))
-
-    expect(html).toContain('<p class="tags-count">2 of 30 tags</p>')
-    const field = openingTag(html, 'input', 'tags-new-field')
-    expect(field).toContain('aria-label="New tag"')
-    expect(field).toContain('placeholder="New tag"')
-    expect(field).not.toMatch(/readonly/i)
-    expect(field).not.toContain('aria-disabled')
-    expect(html).toContain('<button type="submit" class="tags-add">Add</button>')
-    expect(html).toContain('<ul class="tags-list" aria-label="Tags">')
-    expect(tagNames(html)).toEqual(['AZ-104 study', 'Writing'])
-    for (const name of ['AZ-104 study', 'Writing']) {
-      expect(html).toMatch(new RegExp(`aria-label="Rename ${name}"><svg.*?</svg><span class="tooltip" aria-hidden="true">Rename</span></button>`))
-      expect(html).toMatch(new RegExp(`aria-label="Delete ${name}"><svg.*?</svg><span class="tooltip tooltip-end" aria-hidden="true">Delete</span></button>`))
-    }
-    expect(html).not.toContain(TAGS_PAGE_WORDS.empty)
-    // The status regions are in the page before anything is read out.
-    expect(html).toContain('<p class="visually-hidden" role="status"></p><p class="visually-hidden" role="status"></p>')
-  })
-
-  it('with no tags, says so in one line under the field, with no list (D-110)', async () => {
-    const timer = storeWithClock()
-    const html = renderTagsPage(timer.store, await startedLog(timer))
-
-    expect(html).toContain('<p class="tags-count">0 of 30 tags</p>')
-    expect(html).toContain('tags-new-field')
-    expect(html).toContain('<p class="tags-empty">No tags yet. Add one here, or from the tag pill below the timer.</p>')
-    expect(html).not.toContain('tags-list')
-  })
-
-  it('at 30 tags, greys out the field and Add but keeps both focusable, with the limit under the field, once, and in no tooltip (D-102, D-110, D-180)', async () => {
-    const timer = storeWithClock()
-    const thirty = Array.from({ length: MAX_TAGS }, (_, index) => tagRecord(index + 10, `tag ${String(index + 1).padStart(2, '0')}`))
-    const html = renderTagsPage(timer.store, await startedLog(timer, { tags: thirty }))
-
-    expect(html).toContain('<p class="tags-count">30 of 30 tags</p>')
-    const field = openingTag(html, 'input', 'tags-new-field')
-    // React writes the attribute as readOnly; HTML attribute names ignore case.
-    expect(field).toMatch(/\breadonly=""/i)
-    expect(field).toContain('aria-disabled="true"')
-    expect(field).toContain('aria-describedby="tags-new-message"')
-    const add = openingTag(html, 'button', 'tags-add')
-    expect(add).toContain('aria-disabled="true"')
-    expect(add).toContain('aria-describedby="tags-new-message"')
-    expect(`${field}${add}`).not.toMatch(/\sdisabled=/)
-    expect(html).toContain('<p id="tags-new-message" class="tags-message" data-limit="true">You can have up to 30 tags.</p>')
-    expect(html.match(/You can have up to 30 tags\./g)).toHaveLength(1)
-    expect(tagNames(html)).toHaveLength(30)
-  })
-
-  it('in a tab that went out of date, shows the last list read under "Tags can’t be changed right now.", in words and in a status region, with no field and no buttons (D-106)', async () => {
-    const timer = storeWithClock()
-    const log = await startedLog(timer, { tags: [AZ_104, WRITING], closeWith: 'newer_version' })
-    expect(log.getSnapshot()).toMatchObject({ tags: null, lastReadTags: [AZ_104, WRITING] })
-    const html = renderTagsPage(timer.store, log)
-    const words = escaped(TAGS_PAGE_WORDS.unreadable)
-
-    expect(html).toContain(`<p class="page-notice" aria-hidden="true">${words}</p>`)
-    expect(html).toContain(`<p class="visually-hidden" role="status">${words}</p>`)
-    expect(html).toContain('<p class="tags-count">2 of 30 tags</p>')
-    expect(tagNames(html)).toEqual(['AZ-104 study', 'Writing'])
-    expect(html).not.toContain('tags-new')
-    expect(html).not.toContain('<button')
+    expect(idleTitleAt('/tags')).toBe('Wellspent')
   })
 
   it('leaves the key out of what the preset’s name says while keyboard shortcuts are off; the total stays (D-115, C6)', async () => {
@@ -1041,7 +959,7 @@ describe('around the card (slice R3b)', () => {
     expect(quiet('/')).toBe('false')
     store.act('start')
     expect(quiet('/')).toBe('true')
-    for (const path of ['/history', `/tag/${AZ_104.id}`, '/settings', '/tags', '/no-such-page']) {
+    for (const path of ['/history', `/tag/${AZ_104.id}`, '/settings', '/no-such-page']) {
       expect(quiet(path)).toBe('false')
     }
     store.act('pause')
@@ -1080,14 +998,6 @@ describe('tabs and trouble on the page (slice R4)', () => {
     const timer = storeWithClock({ loaded: false })
     const log = await startedLog(timer, { tags: [AZ_104], ...options })
     return { ...timer, log, html: renderShell('/', timer.store, log) }
-  }
-
-  /** On the tab fakes, with the lock held by another tab. */
-  function secondTab() {
-    const locks = new FakeLocks()
-    void locks.forTab('other').request(TIMER_LOCK, {}, () => new Promise(() => undefined))
-    const timeouts = new FakeTimeouts()
-    return { timeouts, tabs: { locks: locks.forTab('this'), openChannel: () => undefined, after: timeouts.after, databaseVersion: DB_VERSION } }
   }
 
   /** One 25-minute session run to its end, named "Unsaved". */
@@ -1163,7 +1073,7 @@ describe('tabs and trouble on the page (slice R4)', () => {
     // History has no list of its own: the line, and no numbers.
     const history = renderShell('/history', tab.store, tab.log)
     expect(shownLines(history)).toEqual([line])
-    expect(history).not.toContain('stats-totals')
+    expect(history).not.toMatch(/page-say|history-bars/)
   })
 
   it('while the database opens there is neither a card nor a line, on any page (W9, C7)', () => {
@@ -1188,18 +1098,18 @@ describe('tabs and trouble on the page (slice R4)', () => {
     expect(html).not.toMatch(/class="(card|timer-line|finished|timer-spinner)/)
   })
 
-  it('on History and a tag’s page the line is right under the title, above the numbers; Settings, the old Tags page and "Nothing here" have none (H1, H4)', async () => {
+  it('on History and a tag’s page the line is right under the title, above the numbers; Settings and "Nothing here" have none (H1, H4)', async () => {
     const tab = await tabWith({ sessions: TODAYS, failSaves: true })
     await finish(tab)
     for (const [path, under] of [
       ['/history', /<\/header><div class="trouble">(?:(?!<\/div>).)*<\/div><div><p class="page-say"><strong>/],
-      [`/tag/${AZ_104.id}`, /<\/header><div class="trouble">.*?<\/div><\/div><section class="stats-totals"/],
+      [`/tag/${AZ_104.id}`, /<\/header><div class="trouble">(?:(?!<\/div>).)*<\/div><p class="page-say"><strong>/],
     ] as const) {
       const html = renderShell(path, tab.store, tab.log)
       expect(shownLines(html)).toEqual([NOT_SAVED_YET])
       expect(html).toMatch(under)
     }
-    for (const path of ['/settings', '/tags', '/no-such-page']) {
+    for (const path of ['/settings', '/no-such-page']) {
       expect(shownLines(renderShell(path, tab.store, tab.log))).toEqual([])
     }
   })
@@ -1242,21 +1152,23 @@ describe('tabs and trouble on the page (slice R4)', () => {
   })
 
   it.each([
-    ['the name last read', false, '>AZ-104 study</h1>'],
-    ['"Tag" when none was', true, '>Tag</h1>'],
-  ])('while only the tags can’t be read, a tag’s page shows its numbers and no line, under %s (H2)', async (_name, neverRead, title) => {
+    ['the name last read', false, 'AZ-104 study'],
+    ['"Tag" when none was', true, 'Tag'],
+  ])('while only the tags can’t be read, a tag’s page keeps its numbers and its list, without a line, a field, the options and Start a session, under %s (H2, P10)', async (_name, neverRead, title) => {
     const timer = storeWithClock({ loaded: false })
     const others = sessionOn('2026-12-08', { start: '2026-12-08T12:00:00.000Z', focusedSeconds: 50 * 60 })
     const log = await startedLog(timer, { sessions: [...TODAYS, others], tags: [AZ_104] })
     // The log as it is when only its reads of the tags fail.
     const snapshot = { ...log.getSnapshot(), tags: null, lastReadTags: neverRead ? null : [AZ_104], tagsPending: false }
     const html = renderShell(`/tag/${AZ_104.id}`, timer.store, { ...log, getSnapshot: () => snapshot })
-    expect(html).toContain(title)
+    expect(html).toContain(`<h1 class="page-title tag-title has-tooltip" tabindex="-1"><span class="tag-title-name" data-may-be-cut="">${title}</span>`)
     expect(shownLines(html)).toEqual([])
     // The tag's own time, not every session's, which the sidebar has.
     const page = html.match(/<main .*<\/main>/)?.[0]
-    expect(page).toContain('<p class="stats-total-value"><span aria-hidden="true">25m</span>')
+    expect(page).toContain('<p class="page-say"><strong><span aria-hidden="true">25m</span>')
+    expect(page).toContain('<div class="history-list"')
     expect(page).not.toContain('1h 15m')
+    expect(page).not.toMatch(/<input|Tag options|Start a session/)
   })
 
   it('the words of the message and of the line are read from regions that are in the page before any page is (C3, S3)', () => {
@@ -1474,17 +1386,20 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
 
     expect(sidebar).toContain('<nav id="sidebar" class="sidebar" aria-label="Main" data-open="false"><p class="sidebar-brand">Wellspent</p>')
     const links = [...sidebar.matchAll(/<a\b[^>]*href="([^"]*)"/g)].map((match) => match[1])
-    expect(links).toEqual(['/', '/history', tagPath, `/tag/${WRITING.id}`, '/tags', '/settings'])
+    expect(links).toEqual(['/', '/history', tagPath, `/tag/${WRITING.id}`, '/settings'])
     expect(linkTo(sidebar, '/history')).toContain('aria-current="page"')
     expect(sidebar.match(/aria-current/g)).toHaveLength(1)
     // The times: for the eye, and in words after the name for screen readers.
     expect(sidebar).toContain('<span class="sidebar-name">Today</span><span class="sidebar-time tabular-nums"><span aria-hidden="true">1h 55m</span><span class="visually-hidden">, 1 hour 55 minutes</span></span></a>')
-    expect(sidebar).toContain('<span class="sidebar-name">AZ-104 study</span><span class="sidebar-time tabular-nums"><span aria-hidden="true">1h 15m</span><span class="visually-hidden">, 1 hour 15 minutes</span></span></a>')
-    expect(sidebar).toContain('<span class="sidebar-name">Writing</span></a>')
+    expect(sidebar).toContain('<span class="sidebar-name" data-may-be-cut="">AZ-104 study</span><span class="sidebar-time tabular-nums"><span aria-hidden="true">1h 15m</span><span class="visually-hidden">, 1 hour 15 minutes</span></span>')
+    expect(sidebar).toContain('<span class="sidebar-name" data-may-be-cut="">Writing</span><span class="tooltip sidebar-tooltip" aria-hidden="true">Writing</span></a>')
     expect(linkTo(sidebar, '/settings')).toContain('aria-label="Settings"')
     expect(sidebar).toContain('<span class="tooltip tooltip-end" aria-hidden="true">Settings</span>')
+    // New tag is its only button: it opens a field, and no page.
+    expect(sidebar.match(/<button\b/g)).toHaveLength(1)
+    expect(sidebar).toMatch(/<button type="button" class="sidebar-new-tag" data-place="new-tag"><svg.*?<\/svg>New tag<\/button>/)
     // Gone from it: the old status line and the theme button.
-    expect(sidebar).not.toMatch(/<button|On this device|theme/)
+    expect(sidebar).not.toMatch(/On this device|theme/)
   })
 
   it('while a session runs, the clock is beside Today and beside the button on another page, and in neither on Today', async () => {
@@ -1514,9 +1429,7 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
   it.each([
     ['/', 'Today', 'today-icon'],
     ['/history', 'History', 'history-icon'],
-    [tagPath, 'AZ-104 study', 'quiet-icon'],
     ['/settings', 'Settings', 'quiet-icon'],
-    ['/tags', 'Tags', null],
     ['/no-such-page', 'Nothing here', null],
   ])('%s starts with its title, %s, and its 26 px icon (%s)', async (path, title, icon) => {
     const { store, log } = await tabWithTags()
@@ -1532,10 +1445,137 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
     }
   })
 
+  it('a tag’s page starts with its 26 px icon, its name in a field inside the only h1, which takes focus itself, Start a session and the options (P1, P5, P9)', async () => {
+    const { store, log } = await tabWithTags()
+    const page = pageOf(renderShell(tagPath, store, log))
+    expect(page.match(/<h1\b/g)).toHaveLength(1)
+    const [, icon, heading, rest] = page.match(/<header class="page-header tag-header">(<svg.*?<\/svg>)(<h1.*?<\/h1>)(.*?)<\/header>/) ?? []
+    expect(icon).toMatch(/width="26" height="26"/)
+    expect(icon).toContain('quiet-icon')
+    expect(heading).toMatch(/^<h1 class="page-title tag-title has-tooltip" tabindex="-1"><input /)
+    const field = openingTag(heading, 'input', 'tag-title-name')
+    expect(field).toContain('aria-label="Tag name"')
+    expect(field).toContain('value="AZ-104 study"')
+    expect(field).toContain('data-may-be-cut=""')
+    expect(rest).toMatch(/^<div class="tag-start"><button type="button" class="tag-start-button">Start a session<\/button><\/div><div class="tag-options"><button /)
+    const options = openingTag(rest, 'button', 'tag-options-button')
+    expect(options).toContain('aria-label="Tag options"')
+    expect(options).toContain('aria-haspopup="menu" aria-expanded="false"')
+    expect(rest).toContain('<span class="tooltip tooltip-end" aria-hidden="true">Tag options</span>')
+    // The menu is made when it opens.
+    expect(page).not.toContain('role="menu"')
+  })
+
+  it('Start a session is hidden while a session is under way and in a tab without the timer, and shows on a break (P9)', async () => {
+    const { store, clock, log } = await tabWithTags()
+    const starts = (): boolean => pageOf(renderShell(tagPath, store, log)).includes('Start a session')
+    expect(starts()).toBe(true)
+    store.act('start')
+    expect(starts()).toBe(false)
+    store.act('pause')
+    expect(starts()).toBe(false)
+    store.act('resume')
+    clock.now += 25 * 60_000
+    store.tick()
+    expect(store.getSnapshot().view).toMatchObject({ mode: 'short_break', status: 'idle' })
+    expect(starts()).toBe(true)
+    store.act('start')
+    expect(starts()).toBe(true)
+
+    const other = await tabWithTags({ tabs: secondTab().tabs })
+    await vi.waitFor(() => expect(other.log.getSnapshot().tab).toBe('waiting'))
+    const page = pageOf(renderShell(tagPath, other.store, other.log))
+    expect(page).toContain('Tag options')
+    expect(page).not.toContain('Start a session')
+  })
+
+  it('a tag’s page before its first session: one line, no bars and no rows (N2)', async () => {
+    const { store, log } = await tabWithTags()
+    const page = pageOf(renderShell(`/tag/${WRITING.id}`, store, log))
+    expect(page).toContain('<p class="page-say">Nothing here yet. Sessions you tag with Writing show up on this page.</p>')
+    expect(page).not.toMatch(/history-bars|finished-row/)
+  })
+
+  it('only its own sessions count, for the streak too: other tags’ days make none (N1)', async () => {
+    const { store, log } = await tabWithTags({
+      sessions: [
+        sessionOn('2026-12-08', { start: '2026-12-08T10:00:00.000Z', focusedSeconds: 75 * 60, tagId: AZ_104.id }),
+        sessionOn('2026-12-07', { start: '2026-12-07T10:00:00.000Z', focusedSeconds: 30 * 60, tagId: WRITING.id }),
+        sessionOn('2026-12-06', { start: '2026-12-06T10:00:00.000Z', focusedSeconds: 30 * 60 }),
+      ],
+    })
+    const lineAt = (path: string): string => pageOf(renderShell(path, store, log)).match(/<p class="page-say">.*?<\/p>/)?.[0].replace(/<span class="visually-hidden">.*?<\/span>|<[^>]*>/g, '') ?? ''
+    expect(lineAt('/history')).toContain('3 days in a row')
+    expect(lineAt(tagPath)).toBe('1h 15m this week, 1h 15m in all.')
+    expect(lineAt(`/tag/${WRITING.id}`)).toBe('30m this week, 30m in all.')
+  })
+
+  it('that line goes for one about trouble (P10)', async () => {
+    const { store, log } = await tabWithTags({ failSaves: true })
+    store.act('start')
+    await log.settled()
+    const html = renderShell(`/tag/${WRITING.id}`, store, log)
+    expect(shownLines(html)).toHaveLength(1)
+    expect(html).not.toContain('Nothing here yet')
+  })
+
+  it('its rows say no tag: the page does (handoff 4.7)', async () => {
+    const { store, log } = await tabWithTags()
+    const page = pageOf(renderShell(tagPath, store, log))
+    expect(page.match(/AZ-104 study/g)).toHaveLength(2) // In the field, and its tooltip.
+    expect(pageOf(renderShell('/history', store, log)).match(/AZ-104 study/g)).not.toBeNull()
+  })
+
+  it('30 tags take New tag away, and with none it stays, without a list (B3)', async () => {
+    const thirty = Array.from({ length: MAX_TAGS }, (_, index) => tagRecord(index + 10, `tag ${String(index + 1).padStart(2, '0')}`))
+    const full = await tabWithTags({ tags: thirty })
+    const sidebar = sidebarOf(renderShell('/', full.store, full.log))
+    expect(sidebar.match(/href="\/tag\//g)).toHaveLength(30)
+    expect(sidebar).not.toContain('New tag')
+
+    const none = await tabWithTags({ tags: [] })
+    const empty = sidebarOf(renderShell('/', none.store, none.log))
+    expect(empty).toContain('New tag</button>')
+    expect(empty).not.toContain('aria-label="Tags"')
+  })
+
+  it('tags not used or changed for more than 30 days are under "Show 2 more", closed, A to Z; on the page of one of them it is open (B1, B2, K1)', async () => {
+    const old = (index: number, name: string) => ({ ...tagRecord(index, name), updatedAt: '2026-10-01T12:00:00.000Z' })
+    const fresh = { ...AZ_104, updatedAt: '2026-10-01T12:00:00.000Z' } // It has a session today.
+    const [piano, garden] = [old(20, 'Piano'), old(21, 'Garden')]
+    const { store, log } = await tabWithTags({ tags: [piano, fresh, garden] })
+    const names = (html: string): string[] => [...html.matchAll(/<span class="sidebar-name" data-may-be-cut="">([^<]*)<\/span>/g)].map(([, name]) => name)
+
+    const closed = sidebarOf(renderShell('/', store, log))
+    expect(names(closed)).toEqual(['AZ-104 study', 'Garden', 'Piano'])
+    const [inView, more] = closed.split('<li class="sidebar-more" data-open="false">')
+    expect(names(inView)).toEqual(['AZ-104 study'])
+    expect(more).toMatch(/<\/ul><\/div><button type="button" class="sidebar-more-button" data-place="more" aria-expanded="false" aria-controls="[^"]*"><svg.*?<\/svg>Show 2 more<\/button>/)
+
+    const open = sidebarOf(renderShell(`/tag/${piano.id}`, store, log))
+    expect(open).toContain('<li class="sidebar-more" data-open="true">')
+    expect(open).toMatch(/aria-expanded="true"[^>]*><svg.*?<\/svg>Show fewer<\/button>/)
+    // The tag on the card never tucks away (K2).
+    store.setTag(garden.id)
+    expect(sidebarOf(renderShell('/', store, log))).toContain('Show 1 more')
+  })
+
+  it('shows a tag called <b> as typed, in the sidebar, the title and the sentence, and never as markup', async () => {
+    const markup = '<b>bold</b>'
+    const tag = tagRecord(30, markup)
+    const { store, log } = await tabWithTags({ tags: [tag] })
+    const html = renderShell(`/tag/${tag.id}`, store, log)
+    const shown = '&lt;b&gt;bold&lt;/b&gt;'
+    expect(html).not.toContain('<b>')
+    expect(sidebarOf(html)).toContain(`<span class="sidebar-name" data-may-be-cut="">${shown}</span>`)
+    expect(pageOf(html)).toContain(`value="${shown}"`)
+    expect(pageOf(html)).toContain(`Sessions you tag with ${shown} show up on this page.`)
+  })
+
   it('a tag’s page has that tag’s numbers, and History those of every tag, with no filter on either', async () => {
     const { store, log } = await tabWithTags()
     const page = pageOf(renderShell(tagPath, store, log))
-    expect(page).toContain('<p class="stats-total-value"><span aria-hidden="true">1h 15m</span>')
+    expect(page).toContain('<p class="page-say"><strong><span aria-hidden="true">1h 15m</span>')
     expect(page).not.toContain('1h 55m')
     const history = pageOf(renderShell('/history', store, log))
     // Its numbers, above the list: a row there says how long that session was (R7b).
@@ -1561,13 +1601,12 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
     const { store, log } = await tabWithTags({ closeWith: 'newer_version' })
     const html = renderShell(tagPath, store, log)
     const page = pageOf(html)
-    expect(page).toContain('>AZ-104 study</h1></div></header><div class="trouble">')
+    expect(page).toMatch(/<span class="tag-title-name" data-may-be-cut="">AZ-104 study<\/span>.*?<\/h1><\/header><div class="trouble">/)
     expect(shownLines(html)).toEqual(['Wellspent was updated. Reload this tab and your timer carries on. [Reload tab]'])
-    expect(page).not.toContain('page-notice')
-    expect(page).not.toContain('stats-totals')
+    expect(page).not.toMatch(/page-say|history-bars|finished-row|<input|Tag options|Start a session/)
     // Never read here: "Tag".
     const never = await tabWithTags({ failOpen: true })
-    expect(pageOf(renderShell(tagPath, never.store, never.log))).toContain('>Tag</h1>')
+    expect(pageOf(renderShell(tagPath, never.store, never.log))).toContain('data-may-be-cut="">Tag</span>')
   })
 
   it('the theme button works on the Settings page while settings can’t be read (K1)', async () => {
@@ -1586,7 +1625,7 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
       await tabWithTags({ closeWith: 'closed_by_browser' }),
     ]
     for (const { store, log } of states) {
-      for (const path of ['/', '/history', tagPath, '/settings', '/tags', '/no-such-page']) {
+      for (const path of ['/', '/history', tagPath, '/settings', '/no-such-page']) {
         const html = renderShell(path, store, log, { buttonShown: true, open: true })
         expect(html).toContain('Wellspent')
         expect(html).not.toMatch(/logbook/i)
@@ -1597,7 +1636,7 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
 
 describe('the pop-out (spec 6.5; D-117, D-119)', () => {
   /** The pages with an address of their own; a tag's page needs the tags read. */
-  const PAGES = ['/', '/history', '/settings', '/tags', '/no-such-page']
+  const PAGES = ['/', '/history', '/settings', '/no-such-page']
 
   it('every page shows the pop-out button at the top right, named and with the tooltip "Pop out", outside the timer controls', () => {
     for (const path of PAGES) {

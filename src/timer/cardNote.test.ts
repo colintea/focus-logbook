@@ -544,7 +544,7 @@ describe('Work on this again (W1, W2, D-179)', () => {
     page.enter(name)
     page.write('Rooms')
     page.leave()
-    expect(page.store.workOnAgain(write, page.earlier().sessions ?? [])).toBe(true)
+    expect(page.store.workOnAgain(write, page.earlier().sessions ?? [])).toEqual({ tagSaid: true })
     expect(page.state()).toMatchObject({ taskName: 'Write', noteName: 'Write', tagId: AZ_104.id, waiting: null })
     expect(page.note()).toBe('Slides')
     expect(page.noteOf(name)).toBe('Rooms')
@@ -565,20 +565,51 @@ describe('Work on this again (W1, W2, D-179)', () => {
     expect(page.state().tagId).toBeNull()
   })
 
+  it('says whether the tag was read out: only another one than the card had, or none after one (R2, R3)', () => {
+    const [plan, write, read, none] = [at('Plan', { tagId: AZ_104.id }), at('Write', { tagId: AZ_104.id }), at('Read', { tagId: READING.id }), at('Call Sam')]
+    const page = card({ sessions: [plan, write, read, none] })
+    const press = (task: SessionRecord) => {
+      const before = page.store.getSnapshot().announcementCount
+      const taken = page.store.workOnAgain(task, [plan, write, read, none])
+      const { announcement, announcementCount } = page.store.getSnapshot()
+      return [taken, announcementCount - before, announcement]
+    }
+    expect(press(plan)).toEqual([{ tagSaid: true }, 1, 'AZ-104 study chosen'])
+    // The same tag: what was read out before is still there, and isn't this press's.
+    expect(press(write)).toEqual([{ tagSaid: false }, 0, 'AZ-104 study chosen'])
+    expect(press(read)).toEqual([{ tagSaid: true }, 1, 'Reading chosen'])
+    expect(press(none)).toEqual([{ tagSaid: true }, 1, 'No tag chosen'])
+    expect(press(none)).toEqual([{ tagSaid: false }, 0, 'No tag chosen'])
+  })
+
+  it('a break that ends with the press is read out, but it isn’t the tag (R3)', () => {
+    const write = at('Write', { tagId: AZ_104.id })
+    const page = card({ sessions: [write] })
+    page.store.workOnAgain(write, [write])
+    page.press('start')
+    page.passes(25)
+    page.press('start')
+    page.clock.now += 5 * MINUTE // Over by now, but no tick has noticed yet.
+    const before = page.store.getSnapshot().announcementCount
+    expect(page.store.workOnAgain(write, [write])).toEqual({ tagSaid: false })
+    expect(page.store.getSnapshot().announcementCount).toBe(before + 1)
+    expect(page.store.getSnapshot().announcement).not.toBe('AZ-104 study chosen')
+  })
+
   it('is refused while a session runs or is paused, and works on a break (W3)', () => {
     const write = at('Write', { tagId: AZ_104.id })
     const page = card({ sessions: [write] })
     page.enter('Plan')
     page.press('start')
     const running = page.state()
-    expect(page.store.workOnAgain(write, [write])).toBe(false)
+    expect(page.store.workOnAgain(write, [write])).toBeNull()
     page.press('pause')
-    expect(page.store.workOnAgain(write, [write])).toBe(false)
+    expect(page.store.workOnAgain(write, [write])).toBeNull()
     expect(page.state()).toMatchObject({ taskName: running.taskName, tagId: running.tagId })
     page.press('resume')
     page.passes(25)
     page.press('start')
-    expect(page.store.workOnAgain(write, [write])).toBe(true)
+    expect(page.store.workOnAgain(write, [write])).toEqual({ tagSaid: true })
     expect(page.state()).toMatchObject({ taskName: 'Write', tagId: AZ_104.id, timer: { mode: 'short_break', countdown: { status: 'running' } } })
   })
 

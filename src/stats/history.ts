@@ -4,8 +4,7 @@
  * year's line. Pure functions over the session log's checked sessions and
  * today's local date (D-69), so every rule is tested here and the page only
  * renders the result. The math is in dayTotals.ts, streaks.ts and heatMap.ts,
- * which the old page used too, so the numbers are the same. What the grid
- * shares with the old one on a tag's page is in heatGrid.ts.
+ * and what a grid of days does in heatGrid.ts.
  *
  * The numbers come in two steps: historyNumbers changes only with the
  * sessions and the date, historyHalf also with the half year shown, so a
@@ -61,9 +60,10 @@ export interface LinePart {
   readonly strong: boolean
 }
 
-const strong = (text: string, spoken = text): LinePart => ({ text, spoken, strong: true })
-const words = (text: string): LinePart => ({ text, spoken: text, strong: false })
-const time = (seconds: number): LinePart => strong(formatTotal(seconds), spokenTotal(seconds))
+// The three kinds of piece, for a tag's sentence too (tagPage.ts).
+export const strong = (text: string, spoken = text): LinePart => ({ text, spoken, strong: true })
+export const words = (text: string): LinePart => ({ text, spoken: text, strong: false })
+export const time = (seconds: number): LinePart => strong(formatTotal(seconds), spokenTotal(seconds))
 
 // --- The sentence and the last 7 days ---------------------------------------------
 

@@ -68,9 +68,14 @@ export interface PanelKeyPress {
  * - `hold`: a letter isn't passed on to the page. E, S and T open something
  *   behind the panel, where nothing can be reached.
  * - `pass`: anything else, Space included, which starts or pauses on Today
- *   with focus on a link as it does in a wide window.
+ *   with focus on a link as it does in a wide window. And every key with the
+ *   cursor in the New tag field (`inField`), whose Esc closes only the field
+ *   (D-186).
  */
-export function panelKey(press: PanelKeyPress): 'close' | 'hold' | 'pass' {
+export function panelKey(press: PanelKeyPress, inField = false): 'close' | 'hold' | 'pass' {
+  if (inField) {
+    return 'pass'
+  }
   if (press.key === 'Escape') {
     return 'close'
   }

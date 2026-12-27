@@ -13,7 +13,6 @@ import { APP_NAME, pageTitle } from '../appName.ts'
 import { STATS_WORDS } from '../stats/statsPage.ts'
 import type { SessionLogSnapshot } from '../storage/sessionLog.ts'
 import { SETTINGS_PAGE_WORDS } from '../timer/settingsPage.ts'
-import { TAGS_PAGE_WORDS } from '../timer/tagsPage.ts'
 
 /** The words of the pages that have no module of their own. */
 export const PAGE_WORDS = {
@@ -30,14 +29,12 @@ export const PATHS = {
   today: '/',
   history: '/history',
   settings: '/settings',
-  /** The old Tags page, until tags are managed in the sidebar (slice R8). */
-  tags: '/tags',
   tag: (tagId: string): string => `/tag/${encodeURIComponent(tagId)}`,
 } as const
 
 /** What an address names, before the tags are looked at. */
 export type Address =
-  | { readonly kind: 'today' | 'history' | 'settings' | 'tags' }
+  | { readonly kind: 'today' | 'history' | 'settings' }
   | { readonly kind: 'unknown' }
   | { readonly kind: 'tag'; readonly tagId: string }
   /** An old address, for bookmarks: it goes to `to` and leaves nothing behind in the browser's history. */
@@ -54,18 +51,18 @@ export function addressOf(pathname: string): Address {
   if (isAt('/stats')) {
     return { kind: 'moved', to: PATHS.history }
   }
+  if (isAt('/tags')) {
+    return { kind: 'moved', to: PATHS.today } // Tags are in the sidebar now (D-186).
+  }
   if (isAt(PATHS.settings)) {
     return { kind: 'settings' }
-  }
-  if (isAt(PATHS.tags)) {
-    return { kind: 'tags' }
   }
   const tagId = matchPath('/tag/:tagId', pathname)?.params.tagId
   return tagId === undefined ? { kind: 'unknown' } : { kind: 'tag', tagId }
 }
 
 export type ShownPage =
-  | { readonly kind: 'today' | 'history' | 'settings' | 'tags' | 'nothing_here' }
+  | { readonly kind: 'today' | 'history' | 'settings' | 'nothing_here' }
   /** A tag in use, or while the tags can't be read (`readable` false) the name last read, else "Tag". */
   | { readonly kind: 'tag'; readonly tagId: string; readonly name: string; readonly readable: boolean }
   /** A tag's address while the tags are still being read: only the frame shows, and after half a second the line that says so (spec 6.10). */
@@ -97,6 +94,16 @@ export function pageAt(address: Address, log: Pick<SessionLogSnapshot, 'status' 
   return { kind: 'tag', tagId, name: nameIn(log.lastReadTags) ?? PAGE_WORDS.unknownTag, readable: false }
 }
 
+/**
+ * The page that shows while one is held (D-186): `held` is a tag's page that
+ * stays while you type its name, or while its tag is being deleted. It stays
+ * only for as long as the address shows no such page any more: the tag is
+ * gone, or the tags can't be read. Null when nothing is held.
+ */
+export function pageShown(now: ShownPage, held: ShownPage | null): ShownPage {
+  return held === null || (now.kind === 'tag' && now.readable) ? now : held
+}
+
 /** The page's name, which is its title on the page too; null while there is no page to name yet. */
 export function pageName(page: ShownPage): string | null {
   switch (page.kind) {
@@ -108,8 +115,6 @@ export function pageName(page: ShownPage): string | null {
       return page.name
     case 'settings':
       return SETTINGS_PAGE_WORDS.title
-    case 'tags':
-      return TAGS_PAGE_WORDS.title
     case 'nothing_here':
       return PAGE_WORDS.nothingHere
     case 'waiting':
