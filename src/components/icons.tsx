@@ -7,44 +7,6 @@ import type { ReactNode } from 'react'
 
 type IconProps = { className?: string }
 
-function Icon({ className, children }: IconProps & { children: ReactNode }) {
-  return (
-    <svg
-      className={className}
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {children}
-    </svg>
-  )
-}
-
-/** The theme button in the dark theme: switch to light. */
-export function SunIcon({ className }: IconProps) {
-  return (
-    <Icon className={className}>
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
-    </Icon>
-  )
-}
-
-/** The theme button in the light theme: switch to dark. */
-export function MoonIcon({ className }: IconProps) {
-  return (
-    <Icon className={className}>
-      <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
-    </Icon>
-  )
-}
-
 /**
  * The icons of the shell (handoff 3.5): the pages', 18 px in the sidebar and
  * 26 px beside the page's title, drawn on an 18-unit grid. Each has the line
@@ -120,10 +82,10 @@ export function NewTagIcon() {
   )
 }
 
-/** The check on the tag list's current choice (handoff 4.7). */
-export function CurrentTagIcon() {
+/** A check: the tag list's current choice (handoff 4.7), and notifications that are on (4.8). */
+export function TickIcon({ className }: IconProps) {
   return (
-    <PageIcon className="tag-picker-check" strokeWidth={1.8}>
+    <PageIcon className={className} strokeWidth={1.8}>
       <path d="M4.2 9.6l3.2 3.2 6.4-7" />
     </PageIcon>
   )
@@ -312,6 +274,15 @@ export function PlayIcon({ className }: IconProps) {
   )
 }
 
+/** Play, in Settings (handoff 3.5): 13 px, on a 16-unit grid. */
+export function PlayChimeIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d="M4 2.6v10.8a.8.8 0 0 0 1.2.7l8.6-5.4a.8.8 0 0 0 0-1.4L5.2 1.9a.8.8 0 0 0-1.2.7z" />
+    </svg>
+  )
+}
+
 /** 16 px; two 14 px bars. */
 export function PauseIcon({ className }: IconProps) {
   return (
@@ -342,34 +313,5 @@ export function SkipIcon({ className }: IconProps) {
       <RoundedTriangle d="M2.5 2.5v11l7-5.5z" />
       <rect x="12.5" y="1" width="2.5" height="14" rx="1" />
     </SolidIcon>
-  )
-}
-
-/** A small icon drawn on the same 24-unit grid, at `size` px. */
-function SmallIcon({ className, size, strokeWidth, children }: IconProps & { size: number; strokeWidth: number; children: ReactNode }) {
-  return (
-    <svg
-      className={className}
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={strokeWidth}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {children}
-    </svg>
-  )
-}
-
-/** 14 px, the check on the chosen part of a control in Settings. */
-export function CheckIcon({ className }: IconProps) {
-  return (
-    <SmallIcon className={className} size={14} strokeWidth={2.2}>
-      <path d="M5 12.5l4.5 4.5L19 7.5" />
-    </SmallIcon>
   )
 }

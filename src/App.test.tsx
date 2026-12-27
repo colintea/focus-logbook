@@ -9,8 +9,9 @@ import { SettingsPage } from './pages/SettingsPage.tsx'
 import { TimerPage } from './pages/TimerPage.tsx'
 import { addressOf, browserTitle, pageAt } from './shell/pages.ts'
 import { Shell } from './shell/Shell.tsx'
+import { settingsLine, settingsWait, type TroubleLine } from './shell/troubleLine.ts'
 import { type ClosedReason, DB_VERSION, type LogbookStorage } from './storage/db.ts'
-import { createSessionLog, type SessionLog, STORAGE_WORDS } from './storage/sessionLog.ts'
+import { createSessionLog, type SessionLog, STORAGE_WORDS, timerPagePhase } from './storage/sessionLog.ts'
 import { SessionLogContext } from './storage/useSessionLog.ts'
 import { ANSWER_TIMEOUT_MS, TAB_WORDS, type TabDevice, TIMER_LOCK } from './tabs/tabCoordinator.ts'
 import { HISTORY_WORDS } from './stats/history.ts'
@@ -24,9 +25,9 @@ import { AZ_104, tagRecord, WRITING } from './testing/tags.ts'
 import { chimeToggleStep, chimeToggleView, popOutNumbers, presetSwitcherView } from './timer/popOut.ts'
 import { panelStep, PANEL_CLOSED, PANEL_WORDS, presetButton, runPanelCommands } from './timer/presetPanel.ts'
 import { clockTimeIn } from './timer/localTime.ts'
-import { SETTINGS_WORDS } from './timer/settings.ts'
+import { SETTINGS_LINE_WORDS, SETTINGS_WORDS } from './timer/settings.ts'
 import type { NotificationState } from './timer/alerts.ts'
-import { NOTIFICATION_WORDS, SETTING_ROWS, SETTINGS_PAGE_AT_REST, type SettingsLog, type SettingsPage as SettingsPageState } from './timer/settingsPage.ts'
+import { SETTINGS_PAGE_AT_REST, type SettingsLog, type SettingsPage as SettingsPageState } from './timer/settingsPage.ts'
 import { runTagChoice } from './timer/tagPicker.ts'
 import { MAX_TAGS } from './timer/tags.ts'
 import { createTimerStore, type TimerStore } from './timer/timerStore.ts'
@@ -188,7 +189,7 @@ const plain = (html: string): string => html.replaceAll('&#x27;', "'")
 
 /** The lines about trouble on a whole page (renderShell), each with its button's words in brackets; each must be in a status region too, once. */
 function shownLines(html: string): string[] {
-  return [...html.matchAll(/<div class="trouble"><p class="trouble-words" tabindex="-1">([^<]*)<\/p>(?:<button type="button" class="trouble-button">([^<]*)<\/button>)?<\/div>/g)].map(
+  return [...html.matchAll(/<div class="trouble"><p (?:id="settings-line" )?class="trouble-words" tabindex="-1">([^<]*)<\/p>(?:<button type="button" class="trouble-button">([^<]*)<\/button>)?<\/div>/g)].map(
     ([, words, button]) => {
       expect(html.split(`<p class="visually-hidden" role="status">${words}</p>`)).toHaveLength(2)
       return plain(button === undefined ? words : `${words} [${button}]`)
@@ -287,12 +288,13 @@ function openingTag(html: string, name: string, needle: string): string | undefi
   return html.match(new RegExp(`<${name}\\b[^>]*>`, 'g'))?.find((tag) => tag.includes(needle))
 }
 
-/** Server-renders the Settings page alone, on the given session log, with the notification permission given (not asked yet by default). */
+/** Server-renders the Settings page alone, on the given session log, as the shell shows it once the app has been open for a while, with the notification permission given (not asked yet by default). */
 function renderSettingsPage(log: SessionLog, permission: NotificationState = 'default'): string {
+  const snapshot = log.getSnapshot()
   return renderToString(
     <SessionLogContext value={log}>
       <AlertsContext value={{ player: new FakePlayer(), notifier: new FakeNotifier(permission) }}>
-        <SettingsPage />
+        <SettingsPage trouble={settingsLine(snapshot, timerPagePhase(snapshot, true), true)} waits={settingsWait(snapshot, true)} />
       </AlertsContext>
     </SessionLogContext>,
   )
@@ -697,11 +699,11 @@ describe('App', () => {
     expect(idleTitleAt('/settings')).toBe('Settings · Wellspent')
     // Neither the switches nor the "can't be changed" message flash while the database opens.
     expect(html).not.toContain('role="switch"')
-    expect(html).not.toContain(escaped(SETTINGS_WORDS.unreadable))
+    expect(html).not.toContain(escaped(SETTINGS_LINE_WORDS.cantRead))
     expect(html).not.toContain('Coming later')
   })
 
-  it('shows "Alerts" with Chime, "Appearance" with the theme, and "Keyboard" with Keyboard shortcuts: each setting a switch named by its label, described by its description, on by default (spec 6.7, D-116)', async () => {
+  it('shows Alerts, Appearance, Keyboard and Your data, in that order, with both settings on by default (spec 6.7, P1, P2)', async () => {
     const timer = storeWithClock()
     const html = renderSettingsPage(await startedLog(timer))
 
@@ -709,104 +711,90 @@ describe('App', () => {
       '<h2 id="settings-alerts-heading" class="settings-heading">Alerts</h2>',
       '<h2 id="settings-appearance-heading" class="settings-heading">Appearance</h2>',
       '<h2 id="settings-keyboard-heading" class="settings-heading">Keyboard</h2>',
+      '<h2 id="settings-data-heading" class="settings-heading">Your data</h2>',
     ])
     expect(html).toContain('<section class="settings-section" aria-labelledby="settings-alerts-heading">')
-    for (const name of ['chime', 'keyboardShortcuts'] as const) {
-      const { label, description } = SETTING_ROWS[name]
-      expect(html).toContain(`<span id="setting-${name}-label" class="settings-label">${label}</span>`)
-      expect(html).toContain(`<p id="setting-${name}-description" class="settings-description">${description}</p>`)
-      const button = openingTag(html, 'button', `aria-labelledby="setting-${name}-label"`)
-      expect(button).toBe(
-        `<button type="button" role="switch" class="settings-switch" aria-checked="true" aria-labelledby="setting-${name}-label" aria-describedby="setting-${name}-description" data-greyed="false">`,
-      )
-    }
-    expect(html).not.toContain('aria-disabled')
-    // No switch has a tooltip; the theme button, moved here from the sidebar, has its own.
-    expect(html.replace(/<section class="settings-section" aria-labelledby="settings-appearance-heading">.*?<\/section>/, '')).not.toContain('class="tooltip')
-    expect(html).not.toContain('settings-unreadable')
-    // The status regions are in the page before anything is read out.
-    expect(html).toContain('<p class="visually-hidden" role="status"></p><p class="visually-hidden" role="status"></p>')
+    expect([...html.matchAll(/class="settings-words">([^<]*)/g)].map(([, words]) => words)).toEqual(['Chime', 'Notifications', 'Theme', 'Shortcuts', 'Saved in this browser'])
+    // Every control, in Tab order, by its name.
+    expect([...html.matchAll(/<button [^>]*?(?:aria-label="([^"]*)"[^>]*)?>(?:<svg.*?<\/svg>)?([^<]*)<\/button>/g)].map(([, name, words]) => name ?? words)).toEqual([
+      'Play the chime',
+      'Chime',
+      'Turn on notifications',
+      'Light',
+      'Dark',
+      'Auto',
+      'Keyboard shortcuts',
+    ])
+    expect(html.match(/role="switch"[^>]*aria-checked="true"/g)).toHaveLength(2)
+    expect(html).not.toMatch(/aria-disabled|class="trouble"|has-tooltip/)
+    // Your data has no button yet (phase 3).
+    expect(html.slice(html.indexOf('settings-data-heading"'))).not.toContain('<button')
   })
 
-  it('shows Play the chime under the Chime description, as a text button whose name is its words; the right column has only the switch (D-116)', async () => {
-    const timer = storeWithClock()
-    const html = renderSettingsPage(await startedLog(timer))
-
-    const chimeRow = html.slice(html.indexOf('id="setting-chime-label"'), html.indexOf('role="switch"', html.indexOf('id="setting-chime-label"')))
-    expect(chimeRow).toMatch(
-      /<p id="setting-chime-description" class="settings-description">[^<]*<\/p><button type="button" class="settings-play"><svg [^>]*aria-hidden="true"[^>]*>.*?<\/svg>Play the chime<\/button>/,
+  it('the theme is three buttons in a group called "Theme", Auto pressed while nothing was picked (P7)', async () => {
+    const html = renderSettingsPage(await startedLog(storeWithClock()))
+    expect(html).toContain(
+      '<span id="settings-theme-label" class="settings-words">Theme</span><div class="settings-theme" role="group" aria-labelledby="settings-theme-label" data-choice="auto"><span class="settings-theme-chosen" aria-hidden="true"></span><button type="button" class="settings-theme-part" aria-pressed="false">Light</button><button type="button" class="settings-theme-part" aria-pressed="false">Dark</button><button type="button" class="settings-theme-part" aria-pressed="true">Auto</button></div>',
     )
-    expect(html.match(/class="settings-play"/g)).toHaveLength(1)
   })
 
-  it.each([
-    ['default', NOTIFICATION_WORDS.ask],
-    ['granted', NOTIFICATION_WORDS.on],
-    ['denied', NOTIFICATION_WORDS.blocked],
-    ['unsupported', NOTIFICATION_WORDS.unsupported],
-  ] as const)('shows the Desktop notifications row with no switch, permission %s (D-113)', async (permission, description) => {
-    const timer = storeWithClock()
-    const html = renderSettingsPage(await startedLog(timer), permission)
-    const row = html.slice(html.indexOf('id="setting-notifications-label"'), html.indexOf('</li>', html.indexOf('id="setting-notifications-label"')))
-
-    expect(row).toContain('class="settings-label">Desktop notifications</span>')
-    expect(row).toContain(`<p id="setting-notifications-description" class="settings-description">${escaped(description)}</p>`)
-    expect(row).not.toContain('role="switch"')
-    const turnOn = '<button type="button" class="settings-turn-on" aria-label="Turn on notifications" aria-describedby="setting-notifications-description">Turn on</button>'
-    expect(row.includes(turnOn)).toBe(permission === 'default')
-    expect(row.includes('<span class="settings-status" data-on="true"><svg')).toBe(permission === 'granted')
-    expect(row.includes('On</span>')).toBe(permission === 'granted')
-    expect(row.includes('<span class="settings-status" data-on="false">Blocked</span>')).toBe(permission === 'denied')
-  })
-
-  it('shows a switch off when its stored value is false', async () => {
-    const timer = storeWithClock()
+  it('a stored value that is off shows as off, and the keys that do nothing then fade, but not Esc and Undo (P6)', async () => {
     const off = { name: 'keyboardShortcuts', value: false, updatedAt: '2026-12-08T13:00:00.000Z' }
-    const html = renderSettingsPage(await startedLog(timer, { settings: [off] }))
-
-    expect(openingTag(html, 'button', 'setting-keyboardShortcuts-label')).toContain('aria-checked="false"')
-    expect(openingTag(html, 'button', 'setting-chime-label')).toContain('aria-checked="true"')
+    const fadedIn = async (settings: unknown[]) => {
+      const html = renderSettingsPage(await startedLog(storeWithClock(), { settings }))
+      const keys = [...html.matchAll(/<li data-faded="(true|false)"><kbd>([^<]*)<\/kbd>/g)].map(([, faded, key]) => [key, faded === 'true'])
+      return { shortcuts: openingTag(html, 'button', 'Keyboard shortcuts'), chime: openingTag(html, 'button', 'aria-label="Chime"'), keys }
+    }
+    const isOff = await fadedIn([off])
+    expect(isOff.shortcuts).toContain('aria-checked="false"')
+    expect(isOff.chime).toContain('aria-checked="true"')
+    expect(isOff.keys).toEqual([['Space', true], ['S', true], ['E', true], ['T', true], ['N', true], ['Esc', false], ['Ctrl+Z', false]])
+    expect((await fadedIn([])).keys.map(([, faded]) => faded)).not.toContain(true)
   })
 
-  it('in a tab that went out of date, shows "Settings can’t be changed in this tab right now." in words and in a status region, above greyed switches showing the last values read (D-114)', async () => {
+  it('in a tab that went out of date: the line, and both switches outlines with the last values read; the rest works (L1, L3, P5)', async () => {
     const timer = storeWithClock()
     const off = { name: 'keyboardShortcuts', value: false, updatedAt: '2026-12-08T13:00:00.000Z' }
     const log = await startedLog(timer, { settings: [off], closeWith: 'newer_version' })
     expect(log.getSnapshot()).toMatchObject({ settings: null, lastReadSettings: { chime: true, keyboardShortcuts: false } })
-    const html = renderSettingsPage(log)
-    const words = escaped(SETTINGS_WORDS.unreadable)
+    const html = renderShell('/settings', timer.store, log)
 
-    expect(html).toContain(`<p id="settings-unreadable-notice" class="settings-unreadable" aria-hidden="true">${words}</p>`)
-    expect(html).toContain(`<p class="visually-hidden" role="status">${words}</p>`)
-    const shortcuts = openingTag(html, 'button', 'setting-keyboardShortcuts-label')
-    // Described by its description and the notice, so a switch focused later says why it is greyed (D-116).
-    expect(shortcuts).toContain('aria-describedby="setting-keyboardShortcuts-description settings-unreadable-notice"')
-    expect(openingTag(html, 'button', 'setting-chime-label')).toContain('aria-describedby="setting-chime-description settings-unreadable-notice"')
-    expect(html.match(/id="settings-unreadable-notice"/g)).toHaveLength(1)
-    expect(shortcuts).toContain('aria-checked="false"')
-    expect(shortcuts).toContain('aria-disabled="true"')
-    expect(shortcuts).toContain('data-greyed="true"')
-    // Still focusable: greyed with aria-disabled, never disabled.
-    expect(shortcuts).not.toMatch(/\sdisabled=/)
-    expect(openingTag(html, 'button', 'setting-chime-label')).toContain('aria-checked="true"')
-    // Their reason is in words above them, and only there (D-180).
-    expect(html.split(words)).toHaveLength(3)
-    // The notifications row doesn't depend on storage: as usual, with Turn on (D-113). Play the chime still works.
-    expect(html).toContain('class="settings-turn-on" aria-label="Turn on notifications"')
-    expect(html).toContain('class="settings-play"')
+    // The tab with the timer says the same as on Today.
+    expect(shownLines(html)).toEqual(['Wellspent was updated. Reload this tab and your timer carries on. [Reload tab]'])
+    expect(html).toContain('<p id="settings-line" class="trouble-words"')
+    expect(openingTag(html, 'button', 'Keyboard shortcuts')).toMatch(/aria-checked="false" aria-describedby="setting-keyboardShortcuts-hint settings-line" aria-disabled="true"/)
+    expect(openingTag(html, 'button', 'aria-label="Chime"')).toMatch(/aria-checked="true" aria-describedby="setting-chime-hint settings-line" aria-disabled="true"/)
+    expect(html.match(/aria-disabled/g)).toHaveLength(2)
+    expect(html).toContain('aria-label="Turn on notifications"')
+    // The old page's notice is the old pop-out's now.
+    expect(html).not.toContain(escaped(SETTINGS_WORDS.unreadable))
   })
 
-  it('with no database at all, shows the defaults, greyed out, under the same message (D-114)', async () => {
-    const timer = storeWithClock()
-    const html = renderSettingsPage(await startedLog(timer, { failOpen: true }))
+  it('both switches stay outlines while there is a line, also once the settings are back: they go together (L3, L5)', async () => {
+    const log = await startedLog(storeWithClock())
+    expect(log.getSnapshot().settings).not.toBeNull()
+    const pageWith = (trouble: TroubleLine | null): string =>
+      renderToString(
+        <SessionLogContext value={log}>
+          <AlertsContext value={{ player: new FakePlayer(), notifier: new FakeNotifier('default') }}>
+            <SettingsPage trouble={trouble} waits={false} />
+          </AlertsContext>
+        </SessionLogContext>,
+      )
+    expect(pageWith({ text: SETTINGS_LINE_WORDS.loading, action: null }).match(/aria-disabled="true"/g)).toHaveLength(2)
+    expect(pageWith(null)).not.toContain('aria-disabled')
+  })
 
-    expect(html).toContain(`<p id="settings-unreadable-notice" class="settings-unreadable" aria-hidden="true">${escaped(SETTINGS_WORDS.unreadable)}</p>`)
-    for (const name of ['chime', 'keyboardShortcuts']) {
-      const button = openingTag(html, 'button', `setting-${name}-label`)
-      expect(button).toContain('aria-checked="true"')
-      expect(button).toContain('aria-disabled="true"')
-      expect(button).toContain(`aria-describedby="setting-${name}-description settings-unreadable-notice"`)
-    }
+  it('with no database at all: only the title at first, then the line with Try again, over the defaults (L4)', async () => {
+    const timer = storeWithClock()
+    const log = await startedLog(timer, { failOpen: true })
+    const atFirst = renderShell('/settings', timer.store, log)
+    expect(shownLines(atFirst)).toEqual([])
+    expect(atFirst).not.toMatch(/settings-section|role="switch"/)
+
+    const html = renderSettingsPage(log)
+    expect(html).toContain(`>${escaped(SETTINGS_LINE_WORDS.cantRead)}</p><button type="button" class="trouble-button">Try again</button>`)
+    expect(html.match(/role="switch"[^>]*aria-checked="true"[^>]*aria-disabled="true"/g)).toHaveLength(2)
   })
 
   it('shows "Nothing here" with a link to Today for unknown paths', () => {
@@ -1098,7 +1086,7 @@ describe('tabs and trouble on the page (slice R4)', () => {
     expect(html).not.toMatch(/class="(card|timer-line|finished|timer-spinner)/)
   })
 
-  it('on History and a tag’s page the line is right under the title, above the numbers; Settings and "Nothing here" have none (H1, H4)', async () => {
+  it('on History and a tag’s page the line is right under the title, above the numbers; "Nothing here" has none, and Settings none about sessions (H1, H4, L2)', async () => {
     const tab = await tabWith({ sessions: TODAYS, failSaves: true })
     await finish(tab)
     for (const [path, under] of [
@@ -1609,12 +1597,13 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
     expect(pageOf(renderShell(tagPath, never.store, never.log))).toContain('data-may-be-cut="">Tag</span>')
   })
 
-  it('the theme button works on the Settings page while settings can’t be read (K1)', async () => {
-    const { store, log } = await tabWithTags({ failOpen: true })
-    const page = pageOf(renderShell('/settings', store, log))
-    expect(page).toMatch(
-      /<h2 id="settings-appearance-heading" class="settings-heading">Appearance<\/h2><ul class="settings-list"><li class="settings-row"><div class="settings-text"><span class="settings-label">Theme<\/span><\/div><button type="button" class="icon-button has-tooltip" aria-label="Switch to dark theme">/,
-    )
+  it('while the settings can’t be read the theme, Play and Turn on are as always (P5)', async () => {
+    const { log } = await tabWithTags({ failOpen: true })
+    const html = renderSettingsPage(log)
+    expect(html.match(/aria-disabled/g)).toHaveLength(2)
+    for (const name of ['Play the chime', 'Turn on notifications', 'settings-theme-part']) {
+      expect(openingTag(html, 'button', name)).not.toMatch(/disabled/)
+    }
   })
 
   it('no page says Logbook, whatever state the app is in', async () => {

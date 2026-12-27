@@ -5,7 +5,8 @@
  * all here.
  *
  * --quiet goes from 0 to 1, and the opacity and the color follow it. So it is
- * the only thing that takes time: a change of theme still shows at once.
+ * the only thing that takes time: a change of theme from the device still shows
+ * at once, and a pick in Settings fades as everything else does (global.css).
  * Where a browser can't animate it, the page goes quiet at once.
  *
  * The text inside a part has no color of its own, unless it is second-level

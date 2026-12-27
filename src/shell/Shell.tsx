@@ -30,7 +30,7 @@ import { sidebarPlace } from './sidebarPlace.ts'
 import { runningClock, SHELL_WORDS, sidebarView } from './sidebarView.ts'
 import { type TagsHere, TagsHereContext } from './tagsHere.ts'
 import { TopBar } from './TopBar.tsx'
-import { asksBeforeClosing, LOADING_LINE_AFTER_MS, type SlowLoading, type TroubleLine, troubleLine } from './troubleLine.ts'
+import { asksBeforeClosing, LOADING_LINE_AFTER_MS, settingsLine, settingsWait, type SlowLoading, type TroubleLine, troubleLine } from './troubleLine.ts'
 import { TroubleRow } from './TroubleRow.tsx'
 import { type CameBack, useMessage } from './useMessage.ts'
 import { useSidebarTags } from './useSidebarTags.ts'
@@ -40,6 +40,8 @@ import './quiet.css'
 interface PageContentProps {
   readonly page: ShownPage
   readonly slow: SlowLoading
+  /** Settings shows only its title for now (settingsWait). */
+  readonly settingsWaits: boolean
   /** The page's line about trouble, or null. Today works out its own, with what else is around the card (aroundCard.ts). */
   readonly trouble: TroubleLine | null
   /** Whether the notes are open under Today's card. Kept here, so they stay open while you visit another page (D-178). */
@@ -53,7 +55,7 @@ interface PageContentProps {
 }
 
 /** The page itself. While a tag's address waits for the tags, at most the line that says so; nothing while an old address moves on. */
-function PageContent({ page, slow, trouble, notes, arriving, onAgain, onNaming, onStart, onDelete }: PageContentProps): ReactNode {
+function PageContent({ page, slow, settingsWaits, trouble, notes, arriving, onAgain, onNaming, onStart, onDelete }: PageContentProps): ReactNode {
   switch (page.kind) {
     case 'today':
       return <TimerPage slow={slow} notes={notes} arriving={arriving} />
@@ -62,7 +64,7 @@ function PageContent({ page, slow, trouble, notes, arriving, onAgain, onNaming, 
     case 'tag':
       return <TagPage page={page} trouble={trouble} onNaming={onNaming} onStart={onStart} onDelete={onDelete} onAgain={onAgain} />
     case 'settings':
-      return <SettingsPage />
+      return <SettingsPage trouble={trouble} waits={settingsWaits} />
     case 'nothing_here':
       return <NothingHerePage />
     case 'waiting':
@@ -177,7 +179,9 @@ export function Shell() {
   const phase = timerPagePhase(log, snapshot.loaded)
   const clock = runningClock(phase, snapshot.view)
   const slow = useSlowLoading(log, phase)
-  const trouble = troubleLine(log, page.kind, phase, slow)
+  // Counted from when the app starts, whichever page opens, until the settings have been read once: a read that failed counts on (D-185).
+  const settingsAreLate = useShownAfter(log.lastReadSettings === null, LOADING_LINE_AFTER_MS)
+  const trouble = page.kind === 'settings' ? settingsLine(log, phase, settingsAreLate) : troubleLine(log, page.kind, phase, slow)
   const onCard = page.kind === 'today' ? cardMessage(phase, log.tab) : null
   useAskBeforeClosing(asksBeforeClosing(log, phase))
 
@@ -500,6 +504,7 @@ export function Shell() {
               <PageContent
                 page={page}
                 slow={slow}
+                settingsWaits={settingsWait(log, settingsAreLate)}
                 trouble={trouble}
                 notes={{ open: notesOpen, set: setNotesOpen }}
                 arriving={arriving}

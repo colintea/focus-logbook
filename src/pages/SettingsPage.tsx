@@ -1,241 +1,249 @@
-import { Fragment, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { useAlerts, useNotificationPermission } from '../alerts/useAlerts.ts'
-import { CheckIcon, PlayIcon, SettingsIcon } from '../components/icons.tsx'
+import { focusIsLost, focusPageTitle } from '../components/focus.ts'
+import { PlayChimeIcon, SettingsIcon, TickIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
-import { ThemeToggle } from '../components/ThemeToggle.tsx'
-import { useStatusRegion } from '../components/useStatusRegion.ts'
-import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
+import type { TroubleLine } from '../shell/troubleLine.ts'
+import { TroubleRow } from '../shell/TroubleRow.tsx'
+import { useSessionLog, useSessionLogActions } from '../storage/useSessionLog.ts'
+import { useSettingEdits } from '../storage/useSettingEdits.ts'
+import { useThemeChoice } from '../theme/useTheme.ts'
+import type { NotificationState } from '../timer/alerts.ts'
 import { chimeTones } from '../timer/chime.ts'
-import { SETTINGS_WORDS } from '../timer/settings.ts'
+import { type SettingName, settingsInEffect } from '../timer/settings.ts'
 import {
-  type NotificationsRowView,
-  runSettingsPageCommand,
+  isAppleDevice,
+  keyRows,
+  NOTIFICATION_HINTS,
+  NOTIFICATION_WORDS,
+  notificationsControl,
+  PLAY_WORDS,
+  SETTING_ROWS,
   SETTINGS_IDS,
-  SETTINGS_PAGE_AT_REST,
   SETTINGS_PAGE_WORDS,
-  type SettingRowView,
-  type SettingsPage as SettingsPageState,
-  type SettingsPageEvent,
-  settingsPageContext,
-  settingsPageStep,
-  settingsPageView,
+  type SwitchView,
+  switchView,
+  THEME_PARTS,
 } from '../timer/settingsPage.ts'
 import './SettingsPage.css'
 
-/**
- * One setting's row (D-116): its name and description on the left, its
- * switch on the right. The switch is a real button with role="switch",
- * named by the row's label and described by its description, plus the
- * read-only notice while greyed or the row's failed-save message while it
- * shows (row.describedBy); screen readers read out its state, so a change
- * needs no announcement of its own. While settings can't be read, it is
- * greyed out but stays focusable, and a press does nothing (D-114).
- */
-export function SettingRow({ row, dispatch }: { readonly row: SettingRowView; readonly dispatch: (event: SettingsPageEvent) => void }) {
+function Section({ id, heading, children }: { readonly id: string; readonly heading: string; readonly children: ReactNode }) {
   return (
-    <li className="settings-row">
-      <div className="settings-text">
-        <span id={row.labelId} className="settings-label">
-          {row.label}
-        </span>
-        <p id={row.descriptionId} className="settings-description">
-          {row.description}
-        </p>
-        {/* Under the description, its own control (D-116): the ▶ is an icon, so the name is the words. */}
-        {row.play !== null && (
-          <button type="button" className="settings-play" onClick={() => dispatch({ type: 'play_chime' })}>
-            <PlayIcon />
-            {row.play}
-          </button>
-        )}
-        {/* Read out from the page's status region when it appears, again if it repeats (D-109), and part of the switch's description while it shows (D-116). */}
-        {row.problem !== null && (
-          <p id={row.problemId ?? undefined} className="settings-message" aria-hidden="true">
-            {row.problem}
-          </p>
-        )}
-      </div>
-      <button
-        type="button"
-        role="switch"
-        className="settings-switch"
-        aria-checked={row.checked}
-        aria-labelledby={row.labelId}
-        aria-describedby={row.describedBy}
-        aria-disabled={row.greyed ? true : undefined}
-        data-greyed={row.greyed}
-        onClick={() => dispatch({ type: 'toggle', name: row.name })}
-      >
-        <span className="settings-track" aria-hidden="true">
-          <span className="settings-knob" />
-        </span>
-      </button>
-    </li>
-  )
-}
-
-/**
- * The Desktop notifications row (D-113): no switch, since the browser holds
- * the permission. On the right, Turn on while the browser hasn't been asked
- * (or the prompt was dismissed), else the state in words ("On" with a check,
- * "Blocked"), or nothing where notifications aren't available. The
- * description says what each state means.
- */
-export function NotificationsRow({
-  row,
-  dispatch,
-}: {
-  readonly row: NotificationsRowView
-  readonly dispatch: (event: SettingsPageEvent) => void
-}) {
-  return (
-    <li className="settings-row">
-      <div className="settings-text">
-        <span id={row.labelId} className="settings-label">
-          {row.label}
-        </span>
-        <p id={row.descriptionId} className="settings-description">
-          {row.description}
-        </p>
-      </div>
-      {row.turnOn !== null && (
-        <button
-          type="button"
-          className="settings-turn-on"
-          aria-label={row.turnOn.name}
-          aria-describedby={row.descriptionId}
-          onClick={() => dispatch({ type: 'turn_on_notifications' })}
-        >
-          {row.turnOn.label}
-        </button>
-      )}
-      {row.status !== null && (
-        <span className="settings-status" data-on={row.status.on}>
-          {row.status.on && <CheckIcon />}
-          {row.status.text}
-        </span>
-      )}
-    </li>
-  )
-}
-
-/**
- * Appearance, between Alerts and Keyboard: the theme, with the button that was
- * at the bottom of the sidebar, until the Light, Dark, Auto control takes its
- * place (slice R9). The choice is saved in this browser's own storage, not
- * with the settings, so it works while those can't be read.
- */
-function AppearanceSection() {
-  return (
-    <section className="settings-section" aria-labelledby="settings-appearance-heading">
-      <h2 id="settings-appearance-heading" className="settings-heading">
-        {SETTINGS_PAGE_WORDS.appearance}
+    <section className="settings-section" aria-labelledby={`settings-${id}-heading`}>
+      <h2 id={`settings-${id}-heading`} className="settings-heading">
+        {heading}
       </h2>
-      <ul className="settings-list">
-        <li className="settings-row">
-          <div className="settings-text">
-            <span className="settings-label">{SETTINGS_PAGE_WORDS.theme}</span>
-          </div>
-          <ThemeToggle />
-        </li>
-      </ul>
+      {children}
     </section>
   )
 }
 
+/** What a row is called, with a hint under it. */
+function RowWords({ label, hint, hintId }: { readonly label: string; readonly hint: string; readonly hintId?: string }) {
+  return (
+    <div className="settings-words">
+      {label}
+      <p id={hintId} className="settings-hint">
+        {hint}
+      </p>
+    </div>
+  )
+}
+
 /**
- * The Settings page (spec 6.7; D-114, D-116). Display only (D-69): what it
- * shows, what each press does and what is read out come from settingsPage.ts;
- * this component renders the view and runs each save through the session
- * log. Focus stays on the switch that was pressed.
- *
- * It works in every tab (D-81). The settings come from the session log,
- * which reads them again when any tab says they changed, so a change made in
- * another tab shows here without a reload.
+ * A switch (D-116, D-185). While it can't be changed it is an outline of the
+ * same element: Tab still reaches it, and it says why, but a press does
+ * nothing. It keeps Space then too (data-keeps-space), so that doesn't start
+ * the timer instead.
  */
-export function SettingsPage() {
+export function SettingSwitch({ name, view, onPress }: { readonly name: SettingName; readonly view: SwitchView; readonly onPress: (name: SettingName) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      className="settings-switch"
+      aria-label={SETTING_ROWS[name].name}
+      aria-checked={view.checked}
+      aria-describedby={view.describedBy}
+      aria-disabled={view.still ? true : undefined}
+      data-keeps-space=""
+      onClick={view.still ? undefined : () => onPress(name)}
+    />
+  )
+}
+
+/**
+ * The Notifications row (D-113): Turn on, or the state in a word, or nothing.
+ *
+ * The browser's answer takes the button away, or a change in its settings
+ * brings it back. If what went had keyboard focus, what came in its place
+ * gets it (D-187). The word is no Tab stop.
+ */
+export function NotificationsRow({ permission, onTurnOn }: { readonly permission: NotificationState; readonly onTurnOn: () => void }) {
+  const control = notificationsControl(permission)
+  const shown = useRef<HTMLElement | null>(null)
+  const hadFocus = useRef(false)
+
+  // Runs while the old one is still in the page, so it still has the focus it is about to lose.
+  const hold = useCallback((element: HTMLElement | null) => {
+    shown.current = element
+    return () => {
+      shown.current = null
+      hadFocus.current = document.activeElement === element
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    if (hadFocus.current && focusIsLost()) {
+      if (shown.current === null) {
+        focusPageTitle()
+      } else {
+        shown.current.focus({ preventScroll: true })
+      }
+    }
+    hadFocus.current = false
+  }, [control])
+
+  const hintId = SETTINGS_IDS.hint('notifications')
+  return (
+    <div className="settings-row">
+      <RowWords label={NOTIFICATION_WORDS.label} hint={NOTIFICATION_HINTS[permission]} hintId={hintId} />
+      {control === 'turn_on' && (
+        <button ref={hold} type="button" className="settings-button settings-turn-on" aria-label={NOTIFICATION_WORDS.turnOnName} aria-describedby={hintId} onClick={onTurnOn}>
+          {NOTIFICATION_WORDS.turnOn}
+        </button>
+      )}
+      {(control === 'on' || control === 'blocked') && (
+        <span ref={hold} className="settings-state" data-state={control} tabIndex={-1}>
+          {control === 'on' && <TickIcon />}
+          {NOTIFICATION_WORDS[control]}
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** Light, Dark or Auto (D-155). It has nothing to do with the settings in the database, so it always works. */
+function ThemeRow() {
+  const { choice, pick } = useThemeChoice()
+  return (
+    <div className="settings-row settings-theme-row">
+      <span id={SETTINGS_IDS.theme} className="settings-words">
+        {SETTINGS_PAGE_WORDS.theme}
+      </span>
+      <div className="settings-theme" role="group" aria-labelledby={SETTINGS_IDS.theme} data-choice={choice}>
+        {/* What slides to the chosen part, behind its word. */}
+        <span className="settings-theme-chosen" aria-hidden="true" />
+        {THEME_PARTS.map((part) => (
+          <button key={part.choice} type="button" className="settings-theme-part" aria-pressed={part.choice === choice} onClick={() => pick(part.choice)}>
+            {part.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+const neverChanges = (): (() => void) => () => undefined
+
+/** The keys and what they do (D-187). */
+function KeyList({ shortcutsOn }: { readonly shortcutsOn: boolean }) {
+  // Server rendering (the smoke tests) has no keyboard: Ctrl.
+  const isApple = useSyncExternalStore(neverChanges, () => isAppleDevice(navigator.platform), () => false)
+  return (
+    <ul className="settings-keys">
+      {keyRows(shortcutsOn, isApple).map(({ key, does, faded }) => (
+        <li key={does} data-faded={faded}>
+          <kbd>{key}</kbd> {does}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export interface SettingsPageProps {
+  /** Why the two switches can't be changed (troubleLine.ts), or null: they are outlines exactly while there is a line. */
+  readonly trouble: TroubleLine | null
+  /** Only the title for now: the settings haven't been read yet (settingsWait). */
+  readonly waits: boolean
+}
+
+/**
+ * Settings (spec 6.7; handoff 4.8; D-155, D-185, D-187): Alerts, Appearance,
+ * Keyboard and Your data. Display only (D-69): the words and what each part
+ * shows come from settingsPage.ts, the line from troubleLine.ts, and what a
+ * press on a switch does from settingEdits.ts, which belongs to the app, so a
+ * save goes on after you have left the page.
+ *
+ * It works in every tab (D-81), and a change made in another one shows here
+ * without a reload.
+ */
+export function SettingsPage({ trouble, waits }: SettingsPageProps) {
   const log = useSessionLog()
-  const { getSnapshot: logSnapshot } = useSessionLogSource()
-  const { changeSetting, markNotificationsAsked } = useSessionLogActions()
+  const { markNotificationsAsked } = useSessionLogActions()
+  const edits = useSettingEdits()
+  const { saving } = useSyncExternalStore(edits.subscribe, edits.getSnapshot, edits.getSnapshot)
   const { player, notifier } = useAlerts()
-  // Follows a change made in the browser's site settings, without a reload (D-113).
-  const notifications = useNotificationPermission(notifier)
+  // Follows a change made in the browser's own settings, without a reload (D-113).
+  const permission = useNotificationPermission(notifier)
 
-  const [storedPage, setStoredPage] = useState<SettingsPageState>(SETTINGS_PAGE_AT_REST)
-  // The latest page, for a result that comes before React re-renders.
-  const latestPage = useRef<SettingsPageState>(SETTINGS_PAGE_AT_REST)
-  const view = settingsPageView(storedPage, settingsPageContext(log, notifications))
-  // A save that fails again is read out again (D-109).
-  const spoken = useStatusRegion(view.spoken.text, view.spoken.count)
+  const header = <PageHeader title={SETTINGS_PAGE_WORDS.title} icon={<SettingsIcon className="quiet-icon" size={26} />} />
+  if (waits) {
+    return <div className="settings-page">{header}</div>
+  }
 
-  function dispatch(event: SettingsPageEvent): void {
-    const result = settingsPageStep(latestPage.current, event, settingsPageContext(logSnapshot(), notifier.permission()))
-    if (result.page !== latestPage.current) {
-      latestPage.current = result.page
-      setStoredPage(result.page)
-    }
-    if (result.command !== null) {
-      // Inside the press, so the browser lets the sound start and the permission prompt show (D-112, D-113).
-      runSettingsPageCommand(
-        {
-          changeSetting,
-          playChime: () => {
-            player.unlock()
-            player.play(chimeTones('focus_done'))
-          },
-          askNotifications: () => {
-            markNotificationsAsked()
-            void notifier.request()
-          },
-        },
-        result.command,
-        dispatch,
-      )
-    }
+  const inEffect = settingsInEffect(log)
+  const viewOf = (name: SettingName): SwitchView => switchView(name, inEffect, saving, trouble !== null)
+  const chime = viewOf('chime')
+  const shortcuts = viewOf('keyboardShortcuts')
+  const onPress = (name: SettingName): void => void edits.toggle(name)
+
+  function onPlay(): void {
+    // Inside the press, so the browser lets the sound start (D-112).
+    player.unlock()
+    player.play(chimeTones('focus_done'))
+  }
+
+  function onTurnOn(): void {
+    // Inside the press, so the browser shows its question (D-113).
+    markNotificationsAsked()
+    void notifier.request()
   }
 
   return (
     <div className="settings-page">
-      <PageHeader title={SETTINGS_PAGE_WORDS.title} icon={<SettingsIcon className="quiet-icon" size={26} />} />
+      {header}
+      <TroubleRow line={trouble} wordsId={SETTINGS_IDS.line} />
 
-      {!view.loading && (
-        <div className="settings-body">
-          {/* Read out from the status region below when it appears, and part of each greyed switch's description (D-116). */}
-          {view.readOnly && (
-            <p id={SETTINGS_IDS.unreadable} className="settings-unreadable" aria-hidden="true">
-              {SETTINGS_WORDS.unreadable}
-            </p>
-          )}
-          {view.sections.map((section) => (
-            <Fragment key={section.id}>
-              {section.id === 'keyboard' && <AppearanceSection />}
-              <section className="settings-section" aria-labelledby={`settings-${section.id}-heading`}>
-                <h2 id={`settings-${section.id}-heading`} className="settings-heading">
-                  {section.heading}
-                </h2>
-                <ul className="settings-list">
-                  {section.rows.map((row) =>
-                    // Keyed by row, so each control keeps its element, and keyboard focus, when it changes.
-                    row.kind === 'switch' ? (
-                      <SettingRow key={row.name} row={row} dispatch={dispatch} />
-                    ) : (
-                      <NotificationsRow key={row.name} row={row} dispatch={dispatch} />
-                    ),
-                  )}
-                </ul>
-              </section>
-            </Fragment>
-          ))}
+      <Section id="alerts" heading={SETTINGS_PAGE_WORDS.alerts}>
+        <div className="settings-row">
+          <RowWords label={SETTING_ROWS.chime.label} hint={SETTING_ROWS.chime.hint} hintId={SETTINGS_IDS.hint('chime')} />
+          <button type="button" className="settings-button" aria-label={PLAY_WORDS.name} onClick={onPlay}>
+            <PlayChimeIcon />
+            {PLAY_WORDS.label}
+          </button>
+          <SettingSwitch name="chime" view={chime} onPress={onPress} />
         </div>
-      )}
+        <NotificationsRow permission={permission} onTurnOn={onTurnOn} />
+      </Section>
 
-      {/* Always in the page, so each message is read out when it appears. */}
-      <p className="visually-hidden" role="status">
-        {spoken}
-      </p>
-      <p className="visually-hidden" role="status">
-        {view.readOnly ? SETTINGS_WORDS.unreadable : ''}
-      </p>
+      <Section id="appearance" heading={SETTINGS_PAGE_WORDS.appearance}>
+        <ThemeRow />
+      </Section>
+
+      <Section id="keyboard" heading={SETTINGS_PAGE_WORDS.keyboard}>
+        <div className="settings-row">
+          <RowWords label={SETTING_ROWS.keyboardShortcuts.label} hint={SETTING_ROWS.keyboardShortcuts.hint} hintId={SETTINGS_IDS.hint('keyboardShortcuts')} />
+          <SettingSwitch name="keyboardShortcuts" view={shortcuts} onPress={onPress} />
+        </div>
+        <KeyList shortcutsOn={shortcuts.checked} />
+      </Section>
+
+      <Section id="data" heading={SETTINGS_PAGE_WORDS.yourData}>
+        <div className="settings-row">
+          <RowWords label={SETTINGS_PAGE_WORDS.savedHere} hint={SETTINGS_PAGE_WORDS.savedHereHint} />
+        </div>
+      </Section>
     </div>
   )
 }

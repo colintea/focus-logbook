@@ -1,263 +1,330 @@
 /*
- * The Settings page (spec 6.7; D-116). Layout and sizes follow mockup option
- * A on the design canvas (row "Settings page options (slice 10)"): plain,
- * sections with 15 px headings, rows on the page divided by lines in the Lines
- * color, no card. Colors come from tokens only; the switch's pairs are in the contrast test (D-116).
+ * Settings (handoff 4.8; D-155, D-185, D-187): four sections with a heading and
+ * rows on the page, no cards. Sizes follow the prototype; colors come from
+ * tokens only. The line under the title is TroubleRow.css's.
  */
 
-.settings-page {
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
-}
-
-/* The sections, as wide as the page (D-116). */
-.settings-body {
-  display: flex;
-  flex-direction: column;
-  gap: 36px;
-}
-
-/* While settings can't be read (D-114): the message above the greyed switches. */
-.settings-unreadable {
-  padding: var(--space-3) 14px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  color: var(--color-text-secondary);
-  font-size: 0.875rem; /* 14 px */
-}
-
 .settings-section {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  margin-top: 34px;
 }
 
-/* 15 px semibold (D-116). */
 .settings-heading {
-  padding-left: 2px;
+  margin-bottom: 6px;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-line);
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-semibold);
 }
 
-.settings-list {
-  margin: 0;
-  padding: 0;
-  border-bottom: 1px solid var(--color-line);
-  list-style: none;
-}
-
-/* At least 64 px, a line above each row (D-116). */
 .settings-row {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  min-height: 4rem; /* 64 px */
-  padding: var(--space-3) 0 var(--space-3) 2px;
-  border-top: 1px solid var(--color-line);
+  gap: var(--space-1) var(--space-4);
+  min-height: 60px;
+  padding: 5px 0;
 }
 
-/* The name and description take what the switch leaves, and wrap in a narrow window. */
-.settings-text {
-  flex: 1 1 auto;
+/* What it is called takes what the control leaves, and wraps. */
+.settings-words {
+  flex: 1 1 0;
   min-width: 0;
 }
 
-.settings-label {
-  display: block;
-  font-size: var(--font-size-md);
-}
-
-.settings-description {
-  margin-top: 3px;
+.settings-hint {
   color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-sm); /* 13 px */
   line-height: 1.45;
 }
 
-/* A save that failed (D-114), under the description, in primary text. */
-.settings-message {
-  margin-top: 6px;
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
-}
+/* --- Play, and Turn on --------------------------------------------------------- */
 
-/*
- * The switch (D-116): a 52 × 44 px press area around a 40 × 24 px track with
- * a 1.5 px outline and a 15 px knob. Keyboard focus gets the ring from
- * global.css around the press area.
- */
-.settings-switch {
-  position: relative;
-  display: flex;
+.settings-button {
+  display: inline-flex;
   flex: none;
   align-items: center;
-  justify-content: center;
-  width: 3.25rem; /* 52 px */
-  height: var(--size-hit);
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-md);
-  background: transparent;
-  cursor: pointer;
-}
-
-.settings-track {
-  display: flex;
-  align-items: center;
-  width: 2.5rem; /* 40 px */
-  height: 1.5rem; /* 24 px */
-  padding: 0 3px;
-  border: 1.5px solid var(--color-text-secondary);
-  border-radius: var(--radius-full);
-  background-color: var(--color-surface);
-}
-
-.settings-knob {
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  background-color: var(--color-text-secondary);
-  transition: transform var(--duration-fast) ease-out;
-}
-
-/* On: the accent track and an on-accent knob, at the right end (40 − 3 border − 6 padding − 15 knob = 16 px). */
-.settings-switch[aria-checked='true'] .settings-track {
-  border-color: var(--color-accent);
-  background-color: var(--color-accent);
-}
-
-.settings-switch[aria-checked='true'] .settings-knob {
-  background-color: var(--color-on-accent);
-  transform: translateX(16px);
-}
-
-/* Greyed out while settings can't be read (D-114): text-inactive (D-96). */
-.settings-switch[data-greyed='true'] {
-  cursor: default;
-}
-
-.settings-switch[data-greyed='true'] .settings-track {
-  border-color: var(--color-text-inactive);
-  background-color: transparent;
-}
-
-.settings-switch[data-greyed='true'] .settings-knob {
-  background-color: var(--color-text-inactive);
-}
-
-.settings-switch[data-greyed='true'][aria-checked='true'] .settings-track {
-  background-color: var(--color-text-inactive);
-}
-
-.settings-switch[data-greyed='true'][aria-checked='true'] .settings-knob {
-  background-color: var(--color-surface);
-}
-
-/* High contrast (Windows): the system colors, so the track and the knob still show which way it is. */
-@media (forced-colors: active) {
-  .settings-track {
-    forced-color-adjust: none;
-    border-color: ButtonText;
-    background-color: Canvas;
-  }
-
-  .settings-knob {
-    background-color: ButtonText;
-  }
-
-  .settings-switch[aria-checked='true'] .settings-track {
-    border-color: Highlight;
-    background-color: Highlight;
-  }
-
-  .settings-switch[aria-checked='true'] .settings-knob {
-    background-color: HighlightText;
-  }
-
-  .settings-switch[data-greyed='true'] .settings-track {
-    border-color: GrayText;
-  }
-
-  .settings-switch[data-greyed='true'] .settings-knob {
-    background-color: GrayText;
-  }
-
-  .settings-switch[data-greyed='true'][aria-checked='true'] .settings-track {
-    background-color: GrayText;
-  }
-
-  .settings-switch[data-greyed='true'][aria-checked='true'] .settings-knob {
-    background-color: Canvas;
-  }
-}
-
-/*
- * Play the chime (D-116): a text button in the accent color under the Chime
- * description, with a 10 px play icon. The press area is 44 px tall; the
- * negative margins keep the row as compact as the mockup's "Play as a text
- * link" artboard, and line the icon up with the description's text.
- */
-.settings-play {
-  position: relative; /* over the last line of the text above, which it reaches into, so all 44 px take a press */
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  gap: 7px;
   min-height: var(--size-hit);
-  margin: -6px 0 -12px -8px;
-  padding: 0 8px;
+  padding: 0 12px;
   border: none;
   border-radius: var(--radius-md);
-  background: transparent;
+  background-color: transparent;
   color: var(--color-accent);
-  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   cursor: pointer;
 }
 
-.settings-play > svg {
-  width: 10px;
-  height: 10px;
+/* Its words end where the column does. */
+.settings-turn-on {
+  margin-right: -12px;
 }
 
 @media (hover: hover) {
-  .settings-play:hover {
-    text-decoration: underline;
+  .settings-button:hover {
+    background-color: var(--color-hover);
   }
 }
 
-/* Turn on (D-113, D-116): an outlined button with a 44 px press area. */
-.settings-turn-on {
+/* "On" with a check, or "Blocked". */
+.settings-state {
+  display: inline-flex;
   flex: none;
-  min-height: var(--size-hit);
-  padding: 0 16px;
-  border: 1px solid var(--color-border-strong);
+  align-items: center;
+  gap: 5px;
+}
+
+.settings-state[data-state='blocked'] {
+  color: var(--color-text-secondary);
+}
+
+.settings-state > svg {
+  flex: none;
+  color: var(--color-accent);
+}
+
+/* --- The two switches ------------------------------------------------------------ */
+
+/* The button is the track. Off, it is the outline color; the knob is the same both ways. */
+.settings-switch {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 13px;
+  background-color: var(--color-border-strong);
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+/* The press area: 62 by 44 px. */
+.settings-switch::before {
+  position: absolute;
+  inset: -9px;
+  content: '';
+}
+
+/* The knob. */
+.settings-switch::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: var(--color-on-accent);
+  transition: transform 0.25s var(--ease);
+  content: '';
+}
+
+.settings-switch[aria-checked='true'] {
+  background-color: var(--color-accent);
+}
+
+.settings-switch[aria-checked='true']::after {
+  transform: translateX(18px);
+}
+
+/* It can't be changed right now (D-185): a ring and a smaller knob, on the same side as before. */
+.settings-switch[aria-disabled='true'] {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1.8px var(--color-border-strong);
+  cursor: default;
+}
+
+.settings-switch[aria-disabled='true']::after {
+  top: 5px;
+  left: 5px;
+  width: 16px;
+  height: 16px;
+  background-color: var(--color-border-strong);
+  transition: none;
+}
+
+/* --- Light, Dark, Auto --------------------------------------------------------------- */
+
+.settings-theme-row {
+  min-height: 56px;
+}
+
+.settings-theme {
+  position: relative;
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, 76px);
+  padding: 3px;
+  border-radius: var(--radius-lg);
+  background-color: var(--color-segment);
+}
+
+.settings-theme-chosen {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: 76px;
   border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  color: var(--color-text);
+  background-color: var(--color-segment-on);
+  box-shadow: var(--shadow-segment);
+  transition: transform 0.3s var(--ease);
+}
+
+.settings-theme[data-choice='dark'] > .settings-theme-chosen {
+  transform: translateX(100%);
+}
+
+.settings-theme[data-choice='auto'] > .settings-theme-chosen {
+  transform: translateX(200%);
+}
+
+/* Over what slides behind it. */
+.settings-theme-part {
+  position: relative;
+  min-height: 38px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--color-text-secondary);
   font-size: 0.875rem; /* 14 px */
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
 }
 
-@media (hover: hover) {
-  .settings-turn-on:hover {
-    border-color: var(--color-text-secondary);
+.settings-theme-part[aria-pressed='true'] {
+  color: var(--color-text);
+}
+
+/* On a touchscreen a press on the control's own edge, 3 px above and below, counts too: 44 px. */
+@media (pointer: coarse) {
+  .settings-theme-part::before {
+    position: absolute;
+    inset: -3px 0;
+    content: '';
   }
 }
 
-/* The permission in words (D-113): "On" with a check in primary text, "Blocked" in secondary text. */
-.settings-status {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  min-height: var(--size-hit);
-  padding-right: 6px;
-  color: var(--color-text-secondary);
-  font-size: 0.875rem; /* 14 px */
+/* The chosen part is faint (D-187): with more contrast it has an outline. */
+@media (prefers-contrast: more) {
+  .settings-theme-chosen {
+    outline: 2px solid var(--color-text);
+    outline-offset: -2px;
+  }
 }
 
-.settings-status[data-on='true'] {
+/* No room for both beside each other: the control goes under its word. */
+@media (max-width: 400px) {
+  .settings-theme-row {
+    flex-wrap: wrap;
+    padding: var(--space-3) 0;
+  }
+
+  .settings-theme-row > .settings-words {
+    flex-basis: 100%;
+  }
+}
+
+/* --- The keys -------------------------------------------------------------------------- */
+
+.settings-keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 9px 24px;
+  margin: 6px 0 0;
+  padding: 0;
+  color: var(--color-text-secondary);
+  list-style: none;
+}
+
+.settings-keys > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: opacity 0.25s;
+}
+
+/* It does nothing while the shortcuts are off. With more contrast it stays as it is (tokens.css). */
+.settings-keys > li[data-faded='true'] {
+  opacity: var(--opacity-quiet);
+}
+
+.settings-keys kbd {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--color-line);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
   color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--font-size-xs); /* 12 px */
+  font-weight: var(--font-weight-medium);
+  line-height: 1;
+}
+
+/*
+ * The system's own high-contrast colors (D-187). The browser would paint every
+ * background and drop every shadow, and with them each state of a switch and
+ * the chosen theme. So these keep their shapes, in the system's colors.
+ */
+@media (forced-colors: active) {
+  .settings-switch,
+  .settings-theme-chosen,
+  .settings-theme-part[aria-pressed='true'] {
+    forced-color-adjust: none;
+  }
+
+  .settings-switch:focus-visible,
+  .settings-theme-part:focus-visible {
+    outline-color: CanvasText;
+  }
+
+  /* Off: an empty ring with a full-sized knob. */
+  .settings-switch {
+    background-color: Canvas;
+    box-shadow: inset 0 0 0 2px ButtonText;
+  }
+
+  .settings-switch::after {
+    background-color: ButtonText;
+  }
+
+  /* On: filled. */
+  .settings-switch[aria-checked='true'] {
+    background-color: Highlight;
+    box-shadow: none;
+  }
+
+  .settings-switch[aria-checked='true']::after {
+    background-color: HighlightText;
+  }
+
+  /* Can't be changed: gray, with the smaller knob on its side. */
+  .settings-switch[aria-disabled='true'] {
+    background-color: Canvas;
+    box-shadow: inset 0 0 0 1.8px GrayText;
+  }
+
+  .settings-switch[aria-disabled='true']::after {
+    background-color: GrayText;
+  }
+
+  /* The control's own edge. Drawn inside, so nothing moves. */
+  .settings-theme {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+
+  .settings-theme-chosen {
+    outline: none;
+    background-color: Highlight;
+  }
+
+  .settings-theme-part[aria-pressed='true'] {
+    color: HighlightText;
+  }
 }

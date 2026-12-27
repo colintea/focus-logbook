@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest'
 // must reach 3:1, the WCAG minimum for non-text graphics, and so must the
 // outlines and the strip in the presets' panel. D-96: greyed-out (inactive)
 // text must stay legible at 3:1: WCAG sets no minimum for inactive controls,
-// but the pop-out's switcher still says which preset is in use. D-116: each part of a Settings switch (track, outline, knob) at 3:1
-// (WCAG 1.4.11). D-124: the heat map's darkest shade at 3:1 on the
+// but the pop-out's switcher still says which preset is in use. D-116, D-185: each part of a Settings switch (track, outline, knob) at 3:1
+// (WCAG 1.4.11), and D-187: the outline of the chosen theme. D-124: the heat map's darkest shade at 3:1 on the
 // background. D-156: text gone quiet while a session runs at 3:1, the one
 // exception to the 4.5:1. The colors are read from tokens.css itself, so a
 // later color change can't quietly make any of them hard to see.
@@ -36,11 +36,11 @@ const COLOR_TOKENS = [
   'break-tint',
   'segment',
   'text-inactive',
-  // In no pair: listed so they are checked to be defined in both themes. The
-  // chosen part of the Light, Dark, Auto control (slice R9), the two icons'
+  // The chosen part of the Light, Dark, Auto control.
+  'segment-on',
+  // In no pair: listed so they are checked to be defined in both themes. The two icons'
   // own colors (each beside its page's name), the dimming behind the
   // sidebar's panel, and the Last 7 days bars (D-134).
-  'segment-on',
   'today',
   'history',
   'dim',
@@ -119,6 +119,8 @@ const TEXT_CHECKS: readonly Check[] = [
       ['on-break', 'break'],
       ['text', 'segment'],
       ['text-secondary', 'segment'],
+      // The theme picked in Settings. The other two are `text-secondary` on `segment`.
+      ['text', 'segment-on'],
       // The message at the bottom, the page's colors turned around (handoff 4.11): its words, Undo, and Undo's focus ring.
       ['bg', 'text'],
     ] as const
@@ -145,18 +147,19 @@ const INACTIVE_CHECKS: readonly Check[] = [
 ]
 
 /**
- * The Settings page's switches (D-116): each part of the control against
- * what is around it, at 3:1, the WCAG 1.4.11 minimum for the parts of a
- * control. Named by part, so a failure says which one.
+ * The two switches in Settings (D-116, D-185): each part against what is
+ * around it, at 3:1, the WCAG 1.4.11 minimum for the parts of a control. The
+ * ring and the knob of one that can't be changed, and an off track, are
+ * `border-strong` on `bg`, checked as an outline above.
  */
 const SWITCH_CHECKS: readonly Check[] = [
   check('switch on: track against the background', 'accent', 'bg', NON_TEXT_MIN_RATIO),
   check('switch on: knob on the track', 'on-accent', 'accent', NON_TEXT_MIN_RATIO),
-  check('switch off: outline against the background', 'text-secondary', 'bg', NON_TEXT_MIN_RATIO),
-  check('switch off: knob on the surface track', 'text-secondary', 'surface', NON_TEXT_MIN_RATIO),
-  check('switch greyed: track against the background', 'text-inactive', 'bg', NON_TEXT_MIN_RATIO),
-  check('switch greyed: knob on the track', 'surface', 'text-inactive', NON_TEXT_MIN_RATIO),
+  check('switch off: knob on the track', 'on-accent', 'border-strong', NON_TEXT_MIN_RATIO),
 ]
+
+/** The outline around the chosen theme when the system asks for more contrast (D-187): inside its edge, so on the part itself, and against the control around it. */
+const CHOSEN_THEME_CHECKS: readonly Check[] = (['segment-on', 'segment'] as const).map((bg) => check('chosen theme: outline', 'text', bg, NON_TEXT_MIN_RATIO))
 
 /**
  * The heat map (D-124, D-134): its darkest shade against the background, at
@@ -183,7 +186,13 @@ const QUIET_PLACES: readonly (readonly [place: string, on: Layers, ink?: ColorTo
   ["on an open row's paper, Work on this again", 'paper', 'accent'],
 ]
 
-const QUIET_CHECKS: readonly Check[] = QUIET_PLACES.map(([place, layers, ink = 'text-secondary']) => ({
+/** A key in Settings that does nothing while the shortcuts are off, and what it does (D-187): they fade to the same opacity. */
+const FADED_KEYS: typeof QUIET_PLACES = [
+  ['on a faded key', 'surface', 'text'],
+  ['beside a faded key', 'bg'],
+]
+
+const QUIET_CHECKS: readonly Check[] = [...QUIET_PLACES, ...FADED_KEYS].map(([place, layers, ink = 'text-secondary']) => ({
   name: `quiet text ${place}`,
   min: NON_TEXT_MIN_RATIO,
   tokens: [ink, 'bg', ...layersOf(layers)],
@@ -204,6 +213,7 @@ const CHECKS = [
   ...OUTLINE_CHECKS,
   ...INACTIVE_CHECKS,
   ...SWITCH_CHECKS,
+  ...CHOSEN_THEME_CHECKS,
   ...QUIET_CHECKS,
 ]
 

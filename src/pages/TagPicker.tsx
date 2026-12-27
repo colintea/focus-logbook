@@ -1,5 +1,5 @@
 import { type ChangeEvent, type KeyboardEvent, type PointerEvent, type Ref, type RefObject, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react'
-import { CurrentTagIcon, NewTagIcon, TagPageIcon } from '../components/icons.tsx'
+import { NewTagIcon, TagPageIcon, TickIcon } from '../components/icons.tsx'
 import { useTopLayerPopover } from '../components/useTopLayerPopover.ts'
 import { HIGHLIGHT_MOVED } from '../shell/followTooltips.ts'
 import type { PickerListEvent } from '../timer/pickerList.ts'
@@ -158,7 +158,7 @@ function TagList({ place, view, most, tag, root, field, onEvent, onOtherKey }: T
                     <span className="tag-picker-label" data-may-be-cut="">
                       {row.label}
                     </span>
-                    {row.current && <CurrentTagIcon />}
+                    {row.current && <TickIcon className="tag-picker-check" />}
                     <span className="tooltip tag-picker-tooltip" aria-hidden="true">
                       {row.label}
                     </span>

@@ -225,7 +225,6 @@ describe('the tooltips of the main window (W1, D-180)', () => {
   it('are exactly these', () => {
     const triggers = COMPONENTS.flatMap((file) => [...read(file).matchAll(HAS_TOOLTIP)].map(([, name]) => `${file}: ${name.trim()}`))
     expect(triggers).toEqual([
-      'components/ThemeToggle.tsx: icon-button', // Only an icon: the theme, in Settings.
       'pages/HistoryPage.tsx: history-arrow', // The grid's two arrows, with where they go, or why they can't.
       'pages/PresetPanel.tsx: presets-name presets-add', // Only an icon: a new preset.
       'pages/PresetPanel.tsx: presets-name', // A name, only while it is cut short.
@@ -242,7 +241,7 @@ describe('the tooltips of the main window (W1, D-180)', () => {
   it('have no other way in: a tooltip without its button, a class put together, or the browser’s own', () => {
     // One tooltip for each of those above, and the grid's days, which have their own (D-126).
     const tooltips = COMPONENTS.flatMap((file) => [...read(file).matchAll(/className="(tooltip|[\w-]+-tooltip)[ "]/g)].map(([, name]) => `${file}: ${name}`)).filter((found) => !found.endsWith('has-tooltip'))
-    expect(tooltips).toHaveLength(12)
+    expect(tooltips).toHaveLength(11)
     expect(tooltips.filter((found) => !found.endsWith(': tooltip'))).toEqual(['pages/HeatGrid.tsx: heat-tooltip'])
     for (const file of COMPONENTS) {
       const code = read(file)
