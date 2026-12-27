@@ -15,6 +15,7 @@ import { useSessionLog } from '../storage/useSessionLog.ts'
 import { useTagEdits } from '../storage/useTagEdits.ts'
 import { useFollowDeviceTheme } from '../theme/useTheme.ts'
 import { isUndoElsewhere, isUndoKey } from '../timer/shortcuts.ts'
+import type { TaskTaken } from '../timer/timerStore.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { isQuiet } from './aroundCard.ts'
 import { cardMessage, spokenCardMessage } from './cardMessage.ts'
@@ -42,7 +43,7 @@ interface PageContentProps {
   readonly notes: { readonly open: boolean; readonly set: (open: boolean) => void }
   /** What was put on the card on another page: Today shows it once it opens. */
   readonly arriving: RefObject<Arriving | null>
-  readonly onAgain: () => void
+  readonly onAgain: (taken: TaskTaken) => void
   readonly onNaming: (isNaming: boolean) => void
   readonly onStart: () => void
   readonly onDelete: () => void
@@ -236,8 +237,8 @@ export function Shell() {
 
   // Work on this again in History or on a tag's page (D-179): Today opens, and its card shows the task as after a press there.
   const arriving = useRef<Arriving | null>(null)
-  const onAgain = useCallback(() => {
-    arriving.current = 'task'
+  const onAgain = useCallback(({ tagSaid }: TaskTaken) => {
+    arriving.current = { what: 'task', tagSaid }
     void navigate('/')
   }, [navigate])
 
@@ -253,7 +254,7 @@ export function Shell() {
   /** Start a session: Today opens, with this tag on the card and the cursor in the task's name. */
   function onStart(): void {
     if (page.kind === 'tag' && store.startWithTag(page.tagId)) {
-      arriving.current = 'name'
+      arriving.current = { what: 'name' }
       void navigate('/')
     }
   }

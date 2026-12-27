@@ -54,7 +54,7 @@ function Row({ to, icon, name, current, time = null, onPress }: RowProps) {
   )
 }
 
-/** The ref of what can leave the tags with focus on it. */
+/** The ref of what can leave the tags with focus in it. */
 type HoldRow = (element: HTMLElement | null) => (() => void) | undefined
 
 interface TagRowsProps {
@@ -63,11 +63,16 @@ interface TagRowsProps {
   readonly onPress: (event: MouseEvent) => void
 }
 
-/** The tags' rows. A name cut short with "…" has a tooltip, which the list that scrolls doesn't cut off (Sidebar.css); a screen reader reads all of it anyway. */
+/**
+ * The tags' rows. A name cut short with "…" has a tooltip, which the list that
+ * scrolls doesn't cut off (Sidebar.css); a screen reader reads all of it
+ * anyway. The ref is on the item around the link, because useRowFocusHeld needs
+ * the clean-up it returns, and that doesn't survive Link (its mergeRefs).
+ */
 function TagRows({ tags, hold, onPress }: TagRowsProps) {
   return tags.map(({ tagId, name, current, time }) => (
-    <li key={tagId}>
-      <Link ref={hold} to={PATHS.tag(tagId)} className="sidebar-row has-tooltip" data-place={tagId} aria-current={current ? 'page' : undefined} onClick={onPress}>
+    <li ref={hold} key={tagId}>
+      <Link to={PATHS.tag(tagId)} className="sidebar-row has-tooltip" data-place={tagId} aria-current={current ? 'page' : undefined} onClick={onPress}>
         <TagPageIcon />
         <span className="sidebar-name" data-may-be-cut="">
           {name}
@@ -105,8 +110,9 @@ function useRowFocusHeld(sidebar: RefObject<HTMLElement | null>, places: readonl
       return undefined
     }
     return () => {
-      if (document.activeElement === element) {
-        wentAway.current = element.dataset.place ?? null
+      const focused = document.activeElement
+      if (element.contains(focused)) {
+        wentAway.current = focused?.closest<HTMLElement>('[data-place]')?.dataset.place ?? null
       }
     }
   }, [])

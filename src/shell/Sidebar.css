@@ -144,7 +144,6 @@
     position-anchor: --sidebar-row;
     position-area: bottom span-right;
     position-try-fallbacks: flip-block;
-    position-visibility: anchors-visible;
   }
 }
 

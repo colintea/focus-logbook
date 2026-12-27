@@ -256,17 +256,20 @@ describe.each(['here', 'in the other tab'] as const)('the tag on the card, delet
 
 describe('the tag stays off the card once something was picked since (C3)', () => {
   const READ: SessionRecord = { ...sessionOn(crypto.randomUUID(), TODAY), taskName: 'Practice scales', tagId: PIANO.id }
+  const UNTAGGED: SessionRecord = { ...sessionOn(crypto.randomUUID(), TODAY), taskName: 'Call Sam', tagId: null }
+  const NO_TAG = ['"No tag"', 'Work on this again, of a session without a tag']
 
   const picks: Readonly<Record<string, (tab: RowTab) => void | Promise<unknown>>> = {
     'another tag': ({ tab }) => void tab.timer.setTag(PIANO.id),
     '"No tag"': ({ tab }) => void tab.timer.setTag(null),
     'Start a session': ({ tab }) => void tab.timer.startWithTag(PIANO.id),
     'Work on this again': ({ rows, session }) => rows.workOnAgain(session('Practice scales').id),
+    'Work on this again, of a session without a tag': ({ rows, session }) => rows.workOnAgain(session('Call Sam').id),
     'a task name that brought its tag back': (tab) => tab.enter('Practice scales'),
   }
 
   it.each(Object.keys(picks))('%s', async (pick) => {
-    await seed([READING, PIANO], [READ])
+    await seed([READING, PIANO], [READ, UNTAGGED])
     const { card, other } = await twoTabs()
     card.tab.timer.setTag(READING.id)
     await tabs.settle()
@@ -274,7 +277,7 @@ describe('the tag stays off the card once something was picked since (C3)', () =
     await picks[pick](card)
     await tabs.settle()
     const picked = onCard(card)
-    expect(picked).toBe(pick === '"No tag"' ? null : PIANO.id)
+    expect(picked).toBe(NO_TAG.includes(pick) ? null : PIANO.id)
     await undo(other)
     expect(names(card)).toEqual(['Piano', 'Reading'])
     expect(onCard(card)).toBe(picked)

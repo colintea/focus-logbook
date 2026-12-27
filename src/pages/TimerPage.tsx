@@ -53,6 +53,7 @@ import {
   type ScreenEvent,
   screenStep,
 } from '../timer/timerScreen.ts'
+import type { TaskTaken } from '../timer/timerStore.ts'
 import { takeTaskName } from '../timer/typedText.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { keepToLimit } from './fieldTyping.ts'
@@ -93,10 +94,11 @@ interface NotesOpen {
 
 /**
  * What was put on the card on another page, which this one shows as it opens:
- * a finished session's task, by Work on this again (D-179), or only a tag, by
- * Start a session on its page, so the task's name is next (D-186).
+ * a finished session's task, by Work on this again (D-179), with whether its
+ * tag was read out; or only a tag, by Start a session on its page, so the
+ * task's name is next (D-186).
  */
-export type Arriving = 'task' | 'name'
+export type Arriving = ({ readonly what: 'task' } & TaskTaken) | { readonly what: 'name' }
 
 /** Work on this again put a finished session's task on the card (D-179). */
 interface CardHandle {
@@ -294,24 +296,36 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arriving }: Time
   useImperativeHandle(handle, () => ({ showTask }))
   /**
    * A tag's page started a session (D-186): the cursor goes in the task's name,
-   * and notes that were open close, as in the prototype. The tag is said again
-   * here: the region that reads it out has only just come with the page, and
-   * what it holds from the start isn't read.
+   * and notes that were open close, as in the prototype.
    */
   function askForName(): void {
     dispatchNotes({ type: 'task_taken' })
     nameField.current?.focus({ preventScroll: true })
+  }
+  /**
+   * The tag that came onto the card on another page is said again here: the
+   * region that reads it out has only just come with this page, and what it
+   * holds from the start isn't read.
+   */
+  function sayTagAgain(): void {
     runCommand(() => store.announce(store.getSnapshot().announcement))
   }
   // Both when it comes from another page: this one has just opened, and what takes focus is there. Before the shell
   // looks where focus went with the old page.
   const onArriving = useEffectEvent(() => {
-    const what = arriving.current
+    const arrived = arriving.current
     arriving.current = null
-    if (what === 'task') {
+    if (arrived === null) {
+      return
+    }
+    if (arrived.what === 'task') {
       showTask()
-    } else if (what === 'name') {
+    } else {
       askForName()
+    }
+    // With the tag that was on the card already nothing was said, and what was said before that isn't repeated.
+    if (arrived.what === 'name' || arrived.tagSaid) {
+      sayTagAgain()
     }
   })
   useLayoutEffect(() => onArriving(), [])
