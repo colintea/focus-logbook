@@ -18,6 +18,7 @@ import { type DotState, dotStates, formatClock, lengthName, modeName, progressLa
 import { type NotesEvent, notesStep, paperShows } from '../timer/notesPaper.ts'
 import {
   currentPanel,
+  menuView,
   PANEL_CLOSED,
   type PanelContext,
   type PanelEvent,
@@ -55,6 +56,7 @@ import {
 import type { TaskTaken } from '../timer/timerStore.ts'
 import { takeTaskName } from '../timer/typedText.ts'
 import { useTimer } from '../timer/useTimer.ts'
+import { BARE_MENU_ID, BareMenu } from './BareMenu.tsx'
 import { keepToLimit } from './fieldTyping.ts'
 import { FinishedList } from './FinishedList.tsx'
 import { JUST_ONCE_ID, JustOnce } from './JustOnce.tsx'
@@ -162,7 +164,7 @@ interface TimerScreenProps {
  * while another page is open. What a start or a pick in it closes here follows
  * from the timer (currentPanel).
  */
-export function TimerScreen({ layout, notes, onDistractionFree, focusOnShowRef, handle, finished, arrivingRef }: TimerScreenProps) {
+export function TimerScreen({ layout, notes, onDistractionFree, onPresets, focusOnShowRef, handle, finished, arrivingRef }: TimerScreenProps) {
   const isBare = layout === 'bare'
   const { snapshot, store } = useTimer()
   const { state, view } = snapshot
@@ -456,6 +458,12 @@ export function TimerScreen({ layout, notes, onDistractionFree, focusOnShowRef, 
     }
   }
 
+  /** A press beside the menu closed it. That press puts focus on what it is on; if that is nothing, it goes back too. */
+  function leaveMenuByPress(): void {
+    dispatchPanel({ type: 'once_leave' })
+    window.addEventListener('pointerup', () => window.setTimeout(() => isHere.current && focusIsLost() && leaveMenu()), { once: true })
+  }
+
   // Another page opens, or another tab takes the timer: what is being typed finishes, and an untouched preset goes (D-177).
   const onLeavingPanel = useEffectEvent(() => {
     const result = panelStep(latestPanel.current, { type: 'leave_page' }, panelContextNow())
@@ -695,7 +703,7 @@ export function TimerScreen({ layout, notes, onDistractionFree, focusOnShowRef, 
         className={isBare ? 'bare-clock tabular-nums' : 'card-clock card-clock-button tabular-nums'}
         aria-haspopup="dialog"
         aria-expanded={once !== null}
-        aria-controls={once === null ? undefined : JUST_ONCE_ID}
+        aria-controls={once === null ? undefined : isBare ? BARE_MENU_ID : JUST_ONCE_ID}
         data-long={isLong}
         data-flies="clock"
         data-timer-control=""
@@ -814,6 +822,19 @@ export function TimerScreen({ layout, notes, onDistractionFree, focusOnShowRef, 
           {timeElement}
           {bar}
         </div>
+        {once !== null && (
+          <BareMenu
+            once={once}
+            view={view.mode === 'focus' ? menuView({ state, unread: storage.presetsUnread }) : null}
+            isUnread={view.mode === 'focus' && storage.presetsUnread}
+            field={onceField}
+            presetInUse={menuPreset}
+            clock={clockButton}
+            onEvent={dispatchPanel}
+            onPressBeside={leaveMenuByPress}
+            onPresets={(add) => onPresets?.(add)}
+          />
+        )}
         <div className="card-dots bare-dots" role="img" aria-label={sessionLabel(view)} data-flies="dots">
           {dots}
         </div>

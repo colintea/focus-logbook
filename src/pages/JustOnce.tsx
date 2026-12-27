@@ -1,4 +1,4 @@
-import { type MouseEvent, type Ref, type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
+import { type FocusEvent, type MouseEvent, type Ref, type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { onceLimits, PANEL_WORDS, type PanelEvent } from '../timer/presetPanel.ts'
 import type { TimerMode } from '../timer/validation.ts'
 import { NumberField } from './NumberField.tsx'
@@ -7,6 +7,43 @@ import './JustOnce.css'
 /** The box's id, for the clock's aria-controls. */
 export const JUST_ONCE_ID = 'just-once'
 const LIMITS_ID = 'just-once-limits'
+
+export interface OnceRowProps {
+  readonly mode: TimerMode
+  readonly text: string
+  readonly field: Ref<HTMLInputElement>
+  readonly onEvent: (event: PanelEvent) => void
+  readonly onLeave: (event: FocusEvent<HTMLInputElement>) => void
+}
+
+/** The words, the limits and the number: alone in the box, or among the presets in distraction-free's menu (BareMenu.tsx). */
+export function OnceRow({ mode, text, field, onEvent, onLeave }: OnceRowProps) {
+  return (
+    <label className="just-once-row">
+      <span className="just-once-words">
+        {PANEL_WORDS.justOnce}
+        <span id={LIMITS_ID} className="just-once-limits">
+          {onceLimits(mode)}
+        </span>
+      </span>
+      <NumberField
+        ref={field}
+        className="just-once-field tabular-nums"
+        name={PANEL_WORDS.justOnceField}
+        describedBy={LIMITS_ID}
+        text={text}
+        onFocus={({ target }) => target.select()}
+        onText={(typed) => onEvent({ type: 'once_type', text: typed })}
+        onStep={(by) => onEvent({ type: 'once_step', by })}
+        onDone={(how) => onEvent({ type: how })}
+        onLeave={onLeave}
+      />
+      <span className="just-once-unit" aria-hidden="true">
+        {PANEL_WORDS.minutes}
+      </span>
+    </label>
+  )
+}
 
 export interface JustOnceProps {
   readonly mode: TimerMode
@@ -67,30 +104,14 @@ export function JustOnce({ mode, text, field, clock, onEvent }: JustOnceProps) {
       data-preset-control=""
       onMouseDown={keepFocus}
     >
-      <label className="just-once-row">
-        <span className="just-once-words">
-          {PANEL_WORDS.justOnce}
-          <span id={LIMITS_ID} className="just-once-limits">
-            {onceLimits(mode)}
-          </span>
-        </span>
-        <NumberField
-          ref={field}
-          className="just-once-field tabular-nums"
-          name={PANEL_WORDS.justOnceField}
-          describedBy={LIMITS_ID}
-          text={text}
-          onFocus={({ target }) => target.select()}
-          onText={(typed) => onEvent({ type: 'once_type', text: typed })}
-          onStep={(by) => onEvent({ type: 'once_step', by })}
-          onDone={(how) => onEvent({ type: how })}
-          // Still the page's active element when another window comes to the front: the length counts, and the box stays.
-          onLeave={({ currentTarget }) => onEvent({ type: document.activeElement === currentTarget ? 'finish' : 'once_leave' })}
-        />
-        <span className="just-once-unit" aria-hidden="true">
-          {PANEL_WORDS.minutes}
-        </span>
-      </label>
+      <OnceRow
+        mode={mode}
+        text={text}
+        field={field}
+        onEvent={onEvent}
+        // Still the page's active element when another window comes to the front: the length counts, and the box stays.
+        onLeave={({ currentTarget }) => onEvent({ type: document.activeElement === currentTarget ? 'finish' : 'once_leave' })}
+      />
     </div>
   )
 }

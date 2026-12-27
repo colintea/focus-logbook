@@ -1,0 +1,145 @@
+/*
+ * The menu under the clock in distraction-free (handoff 4.9; D-188). In the
+ * middle of the window; how far down, and how high, is worked out in
+ * menuPlace.ts. Sizes follow the prototype; colors come from tokens only.
+ */
+.bare-menu {
+  inset: 0 auto auto max(var(--space-4), 50vw - 146px);
+  width: min(292px, 100% - var(--space-7));
+  margin: 0;
+  padding: 6px;
+  overflow: hidden auto;
+  border: none;
+  border-radius: 12px;
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-menu);
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-normal);
+}
+
+.bare-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  border: none;
+  border-radius: 7px;
+  background-color: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Inside the row, where the edge of the menu can't cut it off. */
+.bare-menu-item:focus-visible {
+  outline-offset: -2px;
+}
+
+.bare-menu-preset {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px 0 10px;
+}
+
+/* The check has its place in every row, so the names are in line. */
+.bare-menu-check {
+  display: inline-flex;
+  flex: none;
+  width: 18px;
+  color: var(--color-accent);
+}
+
+.bare-menu-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bare-menu-preset[aria-pressed='true'] > .bare-menu-name {
+  font-weight: var(--font-weight-semibold);
+}
+
+.bare-menu-lengths {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm); /* 13 px */
+}
+
+/* On the window itself, since the menu scrolls: under the row, from its left edge. */
+@supports (anchor-scope: all) {
+  .bare-menu-preset {
+    anchor-name: --bare-menu-preset;
+    anchor-scope: --bare-menu-preset;
+  }
+
+  .bare-menu-tooltip {
+    position: fixed;
+    inset: auto;
+    max-width: 260px;
+    margin-block: var(--space-2);
+    overflow-wrap: anywhere;
+    position-anchor: --bare-menu-preset;
+    position-area: bottom span-right;
+    position-try-fallbacks: flip-block;
+  }
+}
+
+@supports not (anchor-scope: all) {
+  .bare-menu-preset {
+    position: relative;
+  }
+}
+
+.bare-menu-unread {
+  padding: 10px 12px;
+  color: var(--color-text-secondary);
+}
+
+/* "Just this once" between two hairlines, its words in line with the names. On a break it is alone. */
+.bare-menu-once {
+  margin: 6px 0;
+  border: solid var(--color-line);
+  border-width: 1px 0;
+}
+
+.bare-menu-once > .just-once-row {
+  padding-left: 36px;
+}
+
+.bare-menu-once[data-alone='true'] {
+  margin: 0;
+  border: none;
+}
+
+.bare-menu-once[data-alone='true'] > .just-once-row {
+  padding-left: 12px;
+}
+
+.bare-menu-last {
+  display: flex;
+  color: var(--color-accent);
+  font-weight: var(--font-weight-medium);
+}
+
+.bare-menu-add {
+  flex: 1;
+  padding: 0 10px;
+}
+
+.bare-menu-edit {
+  padding: 0 12px;
+}
+
+@media (hover: hover) {
+  .bare-menu-item:hover {
+    background-color: var(--color-hover);
+  }
+}
+
+@media (pointer: coarse) {
+  .bare-menu-item {
+    min-height: var(--size-hit);
+  }
+}
