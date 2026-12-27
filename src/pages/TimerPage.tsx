@@ -516,7 +516,7 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: T
       presetNameField.current?.focus()
       presetNameField.current?.select()
     } else {
-      const element = { primary: primaryButton, once: onceField, clock: clockButton, preset_name: presetName }[target]
+      const element = { primary: primaryButton, once: onceField, menu_preset: onceField, clock: clockButton, preset_name: presetName }[target]
       element.current?.focus()
     }
   }
@@ -591,7 +591,7 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: T
       dispatchNotes({ type: 'close' })
     } else if (result.event?.type === 'close_row') {
       finished.current?.close()
-    } else if (result.event !== null) {
+    } else if (result.event?.type === 'act') {
       dispatch(result.event)
     }
   })

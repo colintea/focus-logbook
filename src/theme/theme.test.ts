@@ -61,7 +61,9 @@ function browser({ stored = new Map<string, string>(), dark = false, blocked = f
   let reads = 0
   const log: string[] = []
   const watchers = new Set<() => void>()
-  const timeouts = new Map<() => void, number>()
+  // Each by itself, as a browser keeps them: one that isn't called off still ends, whatever comes after it.
+  const timeouts = new Set<{ readonly run: () => void; readonly at: number }>()
+  let now = 0
   const storage = (): Map<string, string> => {
     if (blocked) {
       throw new Error('SecurityError: storage is blocked')
@@ -94,8 +96,9 @@ function browser({ stored = new Map<string, string>(), dark = false, blocked = f
       fades = next
     },
     after: (ms, run) => {
-      timeouts.set(run, ms)
-      return () => timeouts.delete(run)
+      const timeout = { run, at: now + ms }
+      timeouts.add(timeout)
+      return () => timeouts.delete(timeout)
     },
   }
   return {
@@ -105,17 +108,21 @@ function browser({ stored = new Map<string, string>(), dark = false, blocked = f
     shown: () => shown,
     fades: () => fades,
     reads: () => reads,
-    waiting: () => [...timeouts.values()],
+    waiting: () => [...timeouts].map(({ at }) => at - now),
     deviceIs: (next: Theme) => {
       prefersDark = next === 'dark'
       for (const onChange of watchers) {
         onChange()
       }
     },
-    timePasses: () => {
-      for (const run of [...timeouts.keys()]) {
-        timeouts.delete(run)
-        run()
+    /** So many milliseconds, or as long as it takes. */
+    timePasses: (ms = Infinity) => {
+      now += ms === Infinity ? Math.max(0, ...[...timeouts].map(({ at }) => at - now)) : ms
+      for (const timeout of [...timeouts]) {
+        if (timeout.at <= now) {
+          timeouts.delete(timeout)
+          timeout.run()
+        }
       }
     },
   }
@@ -227,6 +234,19 @@ describe('the fade (T4, T5)', () => {
     expect(tab.log).toEqual(['fades to dark', 'fades to light', 'fades to dark'])
     expect(tab.waiting()).toHaveLength(1)
     tab.timePasses()
+    expect(tab.fades()).toBe(false)
+  })
+
+  it('a second pick 300 ms into the first fade has all of its own 0.4 seconds: the first one’s end is called off (slice R10: T1)', () => {
+    const tab = browser()
+    const theme = createThemeStore(tab.device)
+    theme.pick('dark')
+    tab.timePasses(300)
+    theme.pick('light')
+    expect(tab.waiting()).toEqual([400])
+    tab.timePasses(399)
+    expect(tab.fades()).toBe(true)
+    tab.timePasses(1)
     expect(tab.fades()).toBe(false)
   })
 

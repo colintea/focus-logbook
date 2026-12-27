@@ -118,13 +118,14 @@ export interface KeyRow {
   readonly faded: boolean
 }
 
-/** What the switch turns off. D, distraction-free, comes in slice R10, after N. */
+/** What the switch turns off. */
 const SHORTCUT_KEYS = [
   ['Space', 'Start or pause'],
   ['S', 'Stop, or skip a break'],
   ['E', 'Pick a preset'],
   ['T', 'Pick a tag'],
   ['N', 'Open the notes'],
+  ['D', 'Distraction-free'],
 ] as const
 
 /** The list under Shortcuts, row by row. Esc and Undo work with the shortcuts off too, so they never fade. */

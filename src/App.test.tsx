@@ -748,7 +748,7 @@ describe('App', () => {
     const isOff = await fadedIn([off])
     expect(isOff.shortcuts).toContain('aria-checked="false"')
     expect(isOff.chime).toContain('aria-checked="true"')
-    expect(isOff.keys).toEqual([['Space', true], ['S', true], ['E', true], ['T', true], ['N', true], ['Esc', false], ['Ctrl+Z', false]])
+    expect(isOff.keys).toEqual([['Space', true], ['S', true], ['E', true], ['T', true], ['N', true], ['D', true], ['Esc', false], ['Ctrl+Z', false]])
     expect((await fadedIn([])).keys.map(([, faded]) => faded)).not.toContain(true)
   })
 
