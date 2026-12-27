@@ -6,7 +6,8 @@ import App from './App.tsx'
 import { PopOutBar, PopOutSection } from './popout/PopOutBar.tsx'
 import { type PopOutControls, PopOutContext } from './popout/usePopOut.ts'
 import { SettingsPage } from './pages/SettingsPage.tsx'
-import { TimerPage } from './pages/TimerPage.tsx'
+import { TimerPage, TimerScreen } from './pages/TimerPage.tsx'
+import { BehindContext } from './shell/behind.ts'
 import { addressOf, browserTitle, pageAt } from './shell/pages.ts'
 import { Shell } from './shell/Shell.tsx'
 import { settingsLine, settingsWait, type TroubleLine } from './shell/troubleLine.ts'
@@ -1174,7 +1175,7 @@ describe('the card, in every timer state', () => {
     const html = renderTimerPage(store)
     return {
       tone: html.match(/<section class="timer" data-mode="([a-z_]+)"/)?.[1],
-      name: html.match(/<p class="card-break">([^<]*)<\/p>/)?.[1] ?? html.match(/<input class="card-name"[^>]*value="([^"]*)"/)?.[1],
+      name: html.match(/<p class="card-break"[^>]*>([^<]*)<\/p>/)?.[1] ?? html.match(/<input class="card-name"[^>]*value="([^"]*)"/)?.[1],
       under: upNextLine(html) ?? html.match(/<span class="card-tag-text">([^<]*)<\/span>/)?.[1],
       time: html.match(/>(\d+:\d\d)</)?.[1],
       dots: `${dotsOf(html).join(' ')} | ${html.match(/<p class="card-sessions-label">([^<]*)<\/p>/)?.[1]}`,
@@ -1634,8 +1635,8 @@ describe('the pop-out (spec 6.5; D-117, D-119)', () => {
       expect(button).toBe('<button type="button" class="top-button has-tooltip" aria-label="Pop out" data-open="false">')
       // Not one of the timer's controls (D-77): pressing it leaves focus where it was.
       expect(button).not.toContain('data-timer-control')
-      // The last thing in the row at the top, before the page.
-      expect(html).toMatch(/aria-label="Pop out"[^>]*><svg[^>]*aria-hidden="true"[^]*?<\/svg><span class="tooltip tooltip-end tooltip-below" aria-hidden="true">Pop out<\/span><\/button><\/div><main/)
+      // At the right in the row at the top, before the button for distraction-free, which is the last thing before the page (P1).
+      expect(html).toMatch(/aria-label="Pop out"[^>]*><svg[^>]*aria-hidden="true"[^]*?<\/svg><span class="tooltip tooltip-end tooltip-below" aria-hidden="true">Pop out<\/span><\/button><button [^>]*aria-label="Distraction-free"[^]*?<\/button><\/div><main/)
     }
   })
 
@@ -1653,7 +1654,7 @@ describe('the pop-out (spec 6.5; D-117, D-119)', () => {
       renderShell('/', storeWithClock().store),
     ]) {
       expect(html).not.toMatch(/pop-out|Pop out/)
-      expect(html).toMatch(/<div class="top-bar"><div class="top-menu">.*?<\/div><\/div><main/)
+      expect(html).toMatch(/<div class="top-bar"><div class="top-menu">.*?<\/div><button [^>]*aria-label="Distraction-free"[^]*?<\/button><\/div><main/)
     }
   })
 
@@ -1846,5 +1847,89 @@ describe('the pop-out’s expanded section (spec 6.5; D-118, D-121)', () => {
       '<button type="button" class="popout-chime has-tooltip" aria-label="Chime" aria-pressed="true" aria-disabled="true" aria-describedby="popout-chime-reason" data-greyed="true">',
     )
     expect(html).toContain(`<span id="popout-chime-reason" class="tooltip tooltip-end" aria-hidden="true">${escaped(SETTINGS_WORDS.unreadable)}</span>`)
+  })
+})
+
+describe('distraction-free (D-188)', () => {
+  /** The timer alone, as the shell draws it once it is on. */
+  function renderBare(store: TimerStore, log: SessionLog): string {
+    return renderToString(
+      <TimerStoreContext value={store}>
+        <SessionLogContext value={log}>
+          <TimerScreen layout="bare" notes={{ open: false, set: () => undefined }} onDistractionFree={() => undefined} />
+        </SessionLogContext>
+      </TimerStoreContext>,
+    )
+  }
+  const buttons = (html: string): string[] => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(([, inside]) => inside.replace(/<[^>]+>/g, ''))
+
+  it.each(['/', '/history', '/settings', '/nowhere'])('the icon is on every page with the timer: %s (P1)', async (address) => {
+    const timer = storeWithClock()
+    const html = renderShell(address, timer.store, await startedLog(timer))
+    expect(html.match(/aria-label="Distraction-free"/g)).toHaveLength(1)
+    expect(html).toContain('aria-hidden="true">Distraction-free (D)</span>')
+    expect(html).not.toContain('class="bare"')
+  })
+
+  it('without the key in its tooltip while shortcuts are off', async () => {
+    const timer = storeWithClock()
+    const off = { name: 'keyboardShortcuts', value: false, updatedAt: '2026-12-08T13:00:00.000Z' }
+    const html = renderShell('/', timer.store, await startedLog(timer, { settings: [off] }))
+    expect(html).toContain('aria-hidden="true">Distraction-free</span>')
+  })
+
+  it('there is no icon before the saved timer has been read (I1)', () => {
+    expect(renderShell('/', storeWithClock({ loaded: false }).store)).not.toContain('Distraction-free')
+  })
+
+  it('the same timer in a section of its own: no tag, no preset, no presets, and the dots as one image (P3, P12)', async () => {
+    const timer = storeWithClock()
+    const html = renderBare(timer.store, await startedLog(timer))
+    expect(html).toMatch(/^<section class="bare" data-mode="focus" aria-label="Current session" tabindex="-1">/)
+    expect(html).toContain('role="img" aria-label="Session 1 of 4"')
+    expect(html).not.toMatch(/tag-pill|card-preset|class="presets"|card-sessions-label/)
+    expect(buttons(html)).toEqual(['Focus length 25:00', 'Notes', 'Start focus'])
+  })
+
+  it('Notes, the main button, then Stop or Skip break; a break says its name and what is done', async () => {
+    const timer = storeWithClock()
+    const log = await startedLog(timer)
+    timer.store.act('start')
+    expect(buttons(renderBare(timer.store, log))).toEqual(['Notes', 'Pause', 'Stop'])
+    timer.clock.now += 26 * 60_000
+    timer.store.tick()
+    const html = renderBare(timer.store, log)
+    expect(buttons(html)).toEqual(['Short break length 05:00', 'Notes', 'Start break', 'Skip break'])
+    expect(html).toContain('role="img" aria-label="1 of 4 done"')
+    expect(html).toMatch(/<p class="card-break bare-name"[^>]*>Short break<\/p>/)
+  })
+
+  it('from 100 minutes up the clock is marked as long, so it fits (S2)', async () => {
+    const timer = storeWithClock()
+    const log = await startedLog(timer)
+    expect(renderBare(timer.store, log)).toContain('data-long="false"')
+    timer.store.editLength(120)
+    const html = renderBare(timer.store, log)
+    expect(html).toContain('120:00')
+    expect(html).toContain('data-long="true"')
+  })
+
+  it('Today has no timer of its own behind it, so there is only ever one', async () => {
+    const timer = storeWithClock()
+    const log = await startedLog(timer)
+    const today = (isBehind: boolean): string =>
+      renderToString(
+        <StaticRouter location="/">
+          <TimerStoreContext value={timer.store}>
+            <SessionLogContext value={log}>
+              <BehindContext value={isBehind}>
+                <TimerPage />
+              </BehindContext>
+            </SessionLogContext>
+          </TimerStoreContext>
+        </StaticRouter>,
+      )
+    expect(today(false)).toContain('class="card"')
+    expect(today(true)).not.toMatch(/class="card"|id="notes"/)
   })
 })

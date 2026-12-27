@@ -234,6 +234,7 @@ describe('the tooltips of the main window (W1, D-180)', () => {
       'shell/Sidebar.tsx: sidebar-row', // A tag's name, only while it is cut short.
       'shell/Sidebar.tsx: sidebar-settings', // Only an icon: Settings.
       'shell/TopBar.tsx: top-button', // Only an icon: Pop out, or Close the pop-out.
+      'shell/TopBar.tsx: top-button', // Only an icon: Distraction-free, or Show everything.
       'shell/TopBar.tsx: top-button', // Only an icon: opens the sidebar.
     ])
   })
@@ -241,7 +242,7 @@ describe('the tooltips of the main window (W1, D-180)', () => {
   it('have no other way in: a tooltip without its button, a class put together, or the browser’s own', () => {
     // One tooltip for each of those above, and the grid's days, which have their own (D-126).
     const tooltips = COMPONENTS.flatMap((file) => [...read(file).matchAll(/className="(tooltip|[\w-]+-tooltip)[ "]/g)].map(([, name]) => `${file}: ${name}`)).filter((found) => !found.endsWith('has-tooltip'))
-    expect(tooltips).toHaveLength(11)
+    expect(tooltips).toHaveLength(12)
     expect(tooltips.filter((found) => !found.endsWith(': tooltip'))).toEqual(['pages/HeatGrid.tsx: heat-tooltip'])
     for (const file of COMPONENTS) {
       const code = read(file)

@@ -1,0 +1,257 @@
+/*
+ * Distraction-free (handoff 4.9, spec 6.11; D-156, D-188): the frame without
+ * the sidebar, the timer alone in the middle, and the page behind it. The parts
+ * of the timer are the card's (TimerPage.css, NotesPaper.css) in other sizes.
+ * How it all moves is in flight.ts. Sizes follow the prototype; colors come
+ * from tokens only.
+ */
+
+/* --- The frame ----------------------------------------------------------------- */
+
+/* The whole window. Each part has its own space at the sides, since the timer's is another than the buttons'. */
+.app[data-distraction-free='true'] .app-main {
+  margin-left: 0;
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.app[data-distraction-free='true'] .top-bar {
+  padding: 0 max(0px, var(--edge) - (100vw - 100%)) 0 var(--edge);
+}
+
+.app[data-distraction-free='true'] .app-page-area {
+  max-width: none;
+  padding: 0;
+}
+
+.app[data-distraction-free='true'] :is(.sidebar, .top-menu) {
+  visibility: hidden;
+}
+
+/* In the middle of the window: there is no sidebar beside it. */
+.app[data-distraction-free='true'] .message {
+  left: 50%;
+}
+
+/* --- The page behind it ---------------------------------------------------------- */
+
+/*
+ * Still laid out, so it is the same when you come back: the months it loaded,
+ * the open row, and no animation that starts over, as they would after
+ * display: none. But it takes no room, nothing of it shows, and it is inert.
+ */
+.app-page[data-behind='true'] {
+  position: absolute;
+  flex: none;
+  width: min(600px, 100%);
+  height: 0;
+  overflow: clip;
+  visibility: hidden;
+}
+
+/* A session that finishes meanwhile is in the list by the time you see it (FinishedList.css). */
+.app-page[data-behind='true'] .finished-row {
+  animation-duration: 0s;
+}
+
+/* Today as it was, for the moment it takes to fade: a copy, where it stood. */
+.app-page[data-goes] {
+  position: fixed;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.app-page[data-goes],
+.app-page[data-goes] * {
+  animation: none;
+  transition: none;
+}
+
+/* --- The timer ------------------------------------------------------------------- */
+
+/*
+ * In the middle of what is left under the buttons at the top. At its sides are
+ * 12 px, and as much again as the window's scrollbar takes, at the left too:
+ * so what is in the middle stays there when that appears, and the clock never
+ * reaches under it.
+ */
+.bare {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 0 12px 0 calc(12px + 100vw - 100%);
+  container-type: inline-size;
+}
+
+/* It takes focus as a whole, so Space starts and Tab goes on to the name. Nothing in it is chosen, so no ring. */
+.bare:focus-visible {
+  outline: none;
+}
+
+/* Over the clock, whose digits reach higher than its line: a press on the name's last pixels is one on the name. */
+.bare-name {
+  position: relative;
+  z-index: 1;
+  width: min(560px, 100cqw - 16px);
+  font-size: 1.375rem; /* 22 px */
+  line-height: 1.4;
+  text-align: center;
+}
+
+.bare-time {
+  display: flex;
+  flex-direction: column;
+  margin-top: 6px;
+}
+
+/*
+ * As large as the window allows. Five characters are 2.64 em wide and six,
+ * from 100 minutes up, 3.24: they get smaller where that is too much.
+ */
+.bare-clock {
+  --clock-ems: 2.64;
+
+  padding: 0;
+  border: none;
+  border-radius: 24px;
+  background-color: transparent;
+  color: var(--clock-color);
+  font-size: min(clamp(112px, 15.5vw, 200px), 100cqw / var(--clock-ems));
+  font-weight: var(--font-weight-medium);
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.bare-clock[data-long='true'] {
+  --clock-ems: 3.24;
+}
+
+button.bare-clock {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  button.bare-clock:hover {
+    background-color: var(--color-hover);
+  }
+}
+
+.bare .card-bar {
+  height: 8px;
+  margin: 14px 0 0;
+  border-radius: 4px;
+}
+
+.bare .card-bar-fill {
+  border-radius: 4px;
+}
+
+.bare-dots {
+  margin-top: 22px;
+}
+
+/* The two beside it take the same room, so the main button is in the middle with or without Stop. */
+.bare-buttons {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+  min-width: min-content;
+  max-width: calc(100cqw - 16px);
+  margin-top: 34px;
+}
+
+.bare .card-notes {
+  justify-self: end;
+}
+
+.bare .card-primary {
+  min-width: 136px;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 24px;
+  border-radius: 10px;
+  font-size: 1rem; /* 16 px */
+}
+
+.bare-secondary {
+  justify-self: start;
+  padding: 0 16px;
+}
+
+/*
+ * In a narrow window they don't all fit around the middle, so the row is in
+ * the middle as a whole, of what the scrollbar leaves: 100vw - 100% is that
+ * bar twice, and the 24 px at the sides.
+ */
+@container (max-width: 335px) {
+  .bare-buttons {
+    margin-left: calc((24px + 100% - 100vw) / 2);
+  }
+}
+
+/* Only at 320 px with a scrollbar beside it. */
+@container (max-width: 295px) {
+  .bare-buttons {
+    gap: 6px;
+  }
+
+  .bare .card-notes {
+    padding: 0 8px;
+  }
+}
+
+/* 44 px for a finger. The space above and below the name moves nothing. */
+@media (pointer: coarse) {
+  .card-name.bare-name {
+    margin: -9px 0 -5px;
+    padding: 9px 0 5px;
+  }
+}
+
+/* --- The note ---------------------------------------------------------------------- */
+
+/* A paper of its own under the buttons, not one from under the card. It slides out the same way. */
+.bare > .notes {
+  width: min(580px, 100cqw - 16px);
+  margin: 0;
+  padding: 0;
+  background-color: transparent;
+  box-shadow: none;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+.bare > .notes[data-shows='open'] {
+  opacity: 1;
+}
+
+.bare .notes-content {
+  --note-height: 104px;
+  --note-padding: 16px 18px;
+}
+
+/* Its margins are in what slides, so closed it takes no room at all. */
+.bare .notes-text {
+  margin: 26px clamp(8px, 3vw, 32px) 42px;
+  border-radius: 12px;
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+/* --- The buttons fade (fading.ts) ------------------------------------------------------ */
+
+.app[data-distraction-free='true'] [data-fades] {
+  transition: opacity 0.5s;
+}
+
+/* Not a group in which something shows keyboard focus. A press with the mouse or a finger shows none. */
+.app[data-faded='true'] [data-fades]:not(:focus-visible, :has(:focus-visible)) {
+  opacity: 0;
+}

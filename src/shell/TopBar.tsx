@@ -1,8 +1,9 @@
 import type { RefObject } from 'react'
 import { Link } from 'react-router'
-import { PopOutIcon, SidebarIcon } from '../components/icons.tsx'
+import { FocusCornersIcon, PopOutIcon, SidebarIcon } from '../components/icons.tsx'
 import type { PopOutControls } from '../popout/usePopOut.ts'
 import { popOutButtonLabel } from '../timer/popOut.ts'
+import { iconWords, type SwitchedBy } from './distractionFree.ts'
 import { PAGE_WORDS, PATHS } from './pages.ts'
 import { SIDEBAR_ID } from './Sidebar.tsx'
 import { type RunningClock, SHELL_WORDS } from './sidebarView.ts'
@@ -25,6 +26,42 @@ function PopOutButton({ popOut }: { readonly popOut: PopOutControls }) {
   )
 }
 
+/** The icon that goes into distraction-free and out of it (D-188). */
+export interface DistractionFreeIcon {
+  readonly on: boolean
+  /** The key is in its tooltip only while it works. */
+  readonly shortcutsOn: boolean
+  readonly button: RefObject<HTMLButtonElement | null>
+  readonly onPressStart: () => void
+  readonly onSwitch: (by: SwitchedBy) => void
+}
+
+/**
+ * At the right of every page, in distraction-free too, where it is the same
+ * button with another picture and name: so it keeps focus when a key pressed
+ * it. Its name says what it does next, so it isn't a button that is "pressed".
+ */
+function DistractionFreeButton({ icon: { on, shortcutsOn, button, onPressStart, onSwitch } }: { readonly icon: DistractionFreeIcon }) {
+  const { name, tooltip } = iconWords(on, shortcutsOn)
+  return (
+    <button
+      ref={button}
+      type="button"
+      className="top-button has-tooltip"
+      aria-label={name}
+      data-fades=""
+      onPointerDown={onPressStart}
+      // A key's click counts no presses.
+      onClick={({ detail }) => onSwitch(detail === 0 ? 'icon_key' : 'pointer')}
+    >
+      {on ? <SidebarIcon /> : <FocusCornersIcon />}
+      <span className="tooltip tooltip-end tooltip-below" aria-hidden="true">
+        {tooltip}
+      </span>
+    </button>
+  )
+}
+
 export interface TopBarProps {
   /** The sidebar is open as a panel. */
   readonly panelOpen: boolean
@@ -32,6 +69,8 @@ export interface TopBarProps {
   /** The clock to show beside the button, or null: nothing under way here, or you're on Today. */
   readonly clock: RunningClock | null
   readonly popOut: PopOutControls | null
+  /** Null in a tab without the timer. */
+  readonly distractionFree: DistractionFreeIcon | null
   /** The buttons at the left, and the one that opens the sidebar. */
   readonly menu: RefObject<HTMLDivElement | null>
   readonly sidebarButton: RefObject<HTMLButtonElement | null>
@@ -40,9 +79,11 @@ export interface TopBarProps {
 /**
  * The buttons at the top of every page (handoff 4.1, 4.14). At the left, only
  * in a narrow window (Shell.css): the one that opens the sidebar, and beside
- * it the running clock, which goes to Today. At the right: Pop out.
+ * it the running clock, which goes to Today. At the right: Pop out, and
+ * Distraction-free, which is alone there once it is on (P2).
  */
-export function TopBar({ panelOpen, onOpenSidebar, clock, popOut, menu, sidebarButton }: TopBarProps) {
+export function TopBar({ panelOpen, onOpenSidebar, clock, popOut, distractionFree, menu, sidebarButton }: TopBarProps) {
+  const alone = distractionFree?.on === true
   return (
     <div className="top-bar">
       <div ref={menu} className="top-menu">
@@ -71,7 +112,8 @@ export function TopBar({ panelOpen, onOpenSidebar, clock, popOut, menu, sidebarB
           </Link>
         )}
       </div>
-      {popOut?.buttonShown === true && <PopOutButton popOut={popOut} />}
+      {popOut?.buttonShown === true && !alone && <PopOutButton popOut={popOut} />}
+      {distractionFree !== null && <DistractionFreeButton icon={distractionFree} />}
     </div>
   )
 }

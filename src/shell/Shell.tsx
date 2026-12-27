@@ -1,13 +1,14 @@
 import { type ReactNode, type RefObject, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router'
 import { focusIsLost, focusPageTitle } from '../components/focus.ts'
+import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { useShownAfter } from '../components/useShownAfter.ts'
 import { HistoryPage } from '../pages/HistoryPage.tsx'
 import { NothingHerePage } from '../pages/NothingHerePage.tsx'
 import { SettingsPage } from '../pages/SettingsPage.tsx'
 import { rowForFocus } from '../pages/openRow.ts'
 import { TagPage } from '../pages/TagPage.tsx'
-import { type Arriving, TimerPage } from '../pages/TimerPage.tsx'
+import { type Arriving, TimerPage, TimerScreen } from '../pages/TimerPage.tsx'
 import { usePopOut } from '../popout/usePopOut.ts'
 import { statsPageLoading } from '../stats/statsPage.ts'
 import { type SessionLogSnapshot, type TimerPagePhase, timerPagePhase } from '../storage/sessionLog.ts'
@@ -15,11 +16,14 @@ import { useRowEditsSource } from '../storage/useRowEdits.ts'
 import { useSessionLog } from '../storage/useSessionLog.ts'
 import { useTagEdits } from '../storage/useTagEdits.ts'
 import { useFollowDeviceTheme } from '../theme/useTheme.ts'
-import { isUndoElsewhere, isUndoKey } from '../timer/shortcuts.ts'
+import { settingsInEffect } from '../timer/settings.ts'
+import { isDistractionFreeKey, isUndoElsewhere, isUndoKey, keyTargetOf } from '../timer/shortcuts.ts'
 import type { TaskTaken } from '../timer/timerStore.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { isQuiet } from './aroundCard.ts'
+import { BehindContext } from './behind.ts'
 import { cardMessage, spokenCardMessage } from './cardMessage.ts'
+import { hasDistractionFree, pageAfterUndo } from './distractionFree.ts'
 import { followTooltips } from './followTooltips.ts'
 import { MessageBar } from './MessageBar.tsx'
 import { addressOf, browserTitle, isSameTagPage, pageAt, pageShown, pageWithRow, PATHS, type ShownPage, type ShownTagPage, tagsAreLoading } from './pages.ts'
@@ -32,10 +36,13 @@ import { type TagsHere, TagsHereContext } from './tagsHere.ts'
 import { TopBar } from './TopBar.tsx'
 import { asksBeforeClosing, LOADING_LINE_AFTER_MS, settingsLine, settingsWait, type SlowLoading, type TroubleLine, troubleLine } from './troubleLine.ts'
 import { TroubleRow } from './TroubleRow.tsx'
+import { useDistractionFree } from './useDistractionFree.ts'
+import { useFading } from './useFading.ts'
 import { type CameBack, useMessage } from './useMessage.ts'
 import { useSidebarTags } from './useSidebarTags.ts'
 import './Shell.css'
 import './quiet.css'
+import './bare.css'
 
 interface PageContentProps {
   readonly page: ShownPage
@@ -46,6 +53,8 @@ interface PageContentProps {
   readonly trouble: TroubleLine | null
   /** Whether the notes are open under Today's card. Kept here, so they stay open while you visit another page (D-178). */
   readonly notes: { readonly open: boolean; readonly set: (open: boolean) => void }
+  /** D on Today, whose card hears the keys there. */
+  readonly onDistractionFree: () => void
   /** What was put on the card on another page: Today shows it once it opens. */
   readonly arriving: RefObject<Arriving | null>
   readonly onAgain: (taken: TaskTaken) => void
@@ -55,10 +64,10 @@ interface PageContentProps {
 }
 
 /** The page itself. While a tag's address waits for the tags, at most the line that says so; nothing while an old address moves on. */
-function PageContent({ page, slow, settingsWaits, trouble, notes, arriving, onAgain, onNaming, onStart, onDelete }: PageContentProps): ReactNode {
+function PageContent({ page, slow, settingsWaits, trouble, notes, onDistractionFree, arriving, onAgain, onNaming, onStart, onDelete }: PageContentProps): ReactNode {
   switch (page.kind) {
     case 'today':
-      return <TimerPage slow={slow} notes={notes} arriving={arriving} />
+      return <TimerPage slow={slow} notes={notes} arriving={arriving} onDistractionFree={onDistractionFree} />
     case 'history':
       return <HistoryPage trouble={trouble} onAgain={onAgain} />
     case 'tag':
@@ -160,6 +169,11 @@ type TagFocus = { readonly to: 'title'; readonly path: string } | { readonly to:
  * In a narrow window the sidebar is a panel over the page. While it is open,
  * the page is inert: nothing in it can be clicked, focused or read. The
  * message isn't part of the page, so its Undo still can.
+ *
+ * In distraction-free (D-188) the page stays where it is, out of sight and out
+ * of reach (bare.css), and the timer takes its place: the same one as on the
+ * card, in its other layout. useDistractionFree.ts takes focus, the scroll
+ * position and the movement across.
  */
 export function Shell() {
   const { pathname, key: visit } = useLocation()
@@ -191,6 +205,7 @@ export function Shell() {
   const tagsHere = useMemo<TagsHere>(() => ({ away, pageTag }), [away, pageTag])
 
   const [notesOpen, setNotesOpen] = useState(false)
+  const notes = { open: notesOpen, set: setNotesOpen }
   const [panel, setPanel] = useState<Panel>(PANEL_AT_REST)
   const dispatch = (event: PanelEvent): void => setPanel((last) => panelStep(last, event))
   // Any change of page closes the panel, Back too: worked out while rendering, so the new page never shows behind it.
@@ -203,6 +218,7 @@ export function Shell() {
   const menu = useRef<HTMLDivElement>(null)
   const sidebarButton = useRef<HTMLButtonElement>(null)
   const main = useRef<HTMLElement>(null)
+  const icon = useRef<HTMLButtonElement>(null)
 
   // Every tooltip in this window but the grid's days (tooltips.ts). The clock only goes forward.
   useEffect(() => followTooltips(() => performance.now()), [])
@@ -226,18 +242,24 @@ export function Shell() {
   // A finished session comes back on every page, and the page stays too (D-179): it answers once it is saved. So does a
   // tag, whose page opens again from Today, where deleting it led (D-186).
   const { message, onEvent: onMessageEvent, canUndo, undo } = useMessage()
+  // In distraction-free nothing goes anywhere, and only focus on Undo itself moves: to the main button.
   const undone = useRef<'came_back' | 'closed' | { readonly session: string } | null>(null)
   // The page that shows by the time an Undo has been saved.
   const latestPage = useRef(page.kind)
-  useLayoutEffect(() => {
-    latestPage.current = page.kind
-  })
+  const latestOn = useRef(false)
   const [, renderForFocus] = useReducer((count: number) => count + 1, 0)
   const tagFocus = useRef<TagFocus | null>(null)
   function onUndone(cameBack: CameBack): void {
+    const goesTo = pageAfterUndo(cameBack, latestPage.current, latestOn.current)
+    if (latestOn.current) {
+      if (document.activeElement?.closest('.message') !== null) {
+        main.current?.querySelector<HTMLElement>('.bare [data-timer-primary]')?.focus({ preventScroll: true })
+      }
+      return
+    }
     if (cameBack !== null && typeof cameBack === 'object' && 'tag' in cameBack) {
       const { tag } = cameBack
-      if (latestPage.current === 'today') {
+      if (goesTo === 'tag') {
         tagFocus.current = { to: 'title', path: PATHS.tag(tag) }
         dispatch({ type: 'undone' })
         void navigate(PATHS.tag(tag))
@@ -261,7 +283,7 @@ export function Shell() {
     }
     undone.current = 'came_back'
     dispatch({ type: 'undone' })
-    if (page.kind !== 'today') {
+    if (goesTo === 'today') {
       void navigate('/')
     }
   }
@@ -273,6 +295,37 @@ export function Shell() {
     arriving.current = { what: 'task', tagSaid }
     void navigate('/')
   }, [navigate])
+
+  // --- Distraction-free (D-188) ---
+
+  const distractionFree = useDistractionFree({ page: page.kind, phase, main, icon })
+  const { on } = distractionFree
+  useLayoutEffect(() => {
+    latestPage.current = page.kind
+    latestOn.current = on
+  })
+  const saidThere = useStatusRegion(distractionFree.said.text, distractionFree.said.count)
+  const faded = useFading(on, snapshot.view.status === 'running')
+
+  // On Today, and once it is on, the timer hears D among its other keys.
+  const onKeyElsewhere = useEffectEvent((event: KeyboardEvent) => {
+    const target = keyTargetOf(event.target instanceof HTMLElement ? event.target : null)
+    const isMeant = isDistractionFreeKey(event, { target, shortcutsOn: settingsInEffect(log).keyboardShortcuts })
+    if (isMeant && !on && page.kind !== 'today' && hasDistractionFree(phase) && !event.defaultPrevented) {
+      event.preventDefault()
+      distractionFree.onSwitch('key')
+    }
+  })
+  useEffect(() => {
+    window.addEventListener('keydown', onKeyElsewhere)
+    return () => window.removeEventListener('keydown', onKeyElsewhere)
+  }, [])
+
+  /** New preset and Edit in its menu: Today opens with the presets out, and so distraction-free ends. */
+  function onPresets(add: boolean): void {
+    arriving.current = { what: 'presets', add }
+    void navigate(PATHS.today, { replace: page.kind === 'today' })
+  }
 
   // --- Tags (D-186) ---
 
@@ -476,7 +529,7 @@ export function Shell() {
 
   return (
     // While the clock runs on Today, everything but the card goes quiet (quiet.css).
-    <div className="app" data-quiet={isQuiet(page, phase, snapshot.view)}>
+    <div className="app" data-quiet={isQuiet(page, phase, snapshot.view)} data-distraction-free={on || undefined} data-faded={faded || undefined}>
       {/* First, and outside the page, which is inert behind the open panel. Each message is read out when it appears and when it changes. */}
       <p className="visually-hidden" role="status">
         {onCard === null ? '' : spokenCardMessage(onCard)}
@@ -485,36 +538,49 @@ export function Shell() {
         {trouble?.text ?? ''}
       </p>
       <PickSaid />
+      {/* Distraction-free on or off, and what the timer says there. */}
+      <p className="visually-hidden" role="status">
+        {saidThere}
+      </p>
       {/* The dimmed page behind the panel: a click on it closes the panel and does nothing else. Not a Tab stop; Esc is the keyboard's way. */}
       <button type="button" tabIndex={-1} className="sidebar-veil" aria-label={SHELL_WORDS.closeSidebar} data-open={panel.open} onClick={() => dispatch({ type: 'close' })} />
-      <Sidebar view={sidebarNow} open={panel.open} root={sidebar} moreOpen={moreOpen} onMore={onMore} onPick={() => dispatch({ type: 'close' })} onOpenTag={onOpenTag} />
+      <Sidebar view={sidebarNow} open={panel.open} away={on} root={sidebar} moreOpen={moreOpen} onMore={onMore} onPick={() => dispatch({ type: 'close' })} onOpenTag={onOpenTag} />
       <div className="app-main" inert={panel.open}>
         <TopBar
           panelOpen={panel.open}
           onOpenSidebar={() => dispatch({ type: 'open' })}
           clock={page.kind === 'today' ? null : clock}
           popOut={popOut}
+          distractionFree={
+            hasDistractionFree(phase)
+              ? { on, shortcutsOn: settingsInEffect(log).keyboardShortcuts, button: icon, onPressStart: distractionFree.onPressStart, onSwitch: distractionFree.onSwitch }
+              : null
+          }
           menu={menu}
           sidebarButton={sidebarButton}
         />
         <main ref={main} className="app-page-area">
-          {/* Keyed by its address, so each page is new: it starts at rest and fades in. */}
-          <div key={pathname} className="app-page">
-            <TagsHereContext value={tagsHere}>
-              <PageContent
-                page={page}
-                slow={slow}
-                settingsWaits={settingsWait(log, settingsAreLate)}
-                trouble={trouble}
-                notes={{ open: notesOpen, set: setNotesOpen }}
-                arriving={arriving}
-                onAgain={onAgain}
-                onNaming={onNaming}
-                onStart={onStart}
-                onDelete={() => void onDelete()}
-              />
-            </TagsHereContext>
-          </div>
+          <TagsHereContext value={tagsHere}>
+            {/* Keyed by its address, so each page is new: it starts at rest and fades in. In distraction-free it stays, behind that. */}
+            <div key={pathname} className="app-page" data-behind={on || undefined} inert={on}>
+              <BehindContext value={on}>
+                <PageContent
+                  page={page}
+                  slow={slow}
+                  settingsWaits={settingsWait(log, settingsAreLate)}
+                  trouble={trouble}
+                  notes={notes}
+                  onDistractionFree={() => distractionFree.onSwitch('key')}
+                  arriving={arriving}
+                  onAgain={onAgain}
+                  onNaming={onNaming}
+                  onStart={onStart}
+                  onDelete={() => void onDelete()}
+                />
+              </BehindContext>
+            </div>
+            {on && <TimerScreen layout="bare" notes={notes} onDistractionFree={() => distractionFree.onSwitch('key')} onPresets={onPresets} />}
+          </TagsHereContext>
         </main>
       </div>
       <MessageBar message={message} onEvent={onMessageEvent} onUndo={onUndo} />

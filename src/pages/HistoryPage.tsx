@@ -4,8 +4,8 @@ import { focusIsLost } from '../components/focus.ts'
 import { HalfYearIcon, HistoryIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { type HoldFocus, useFocusHeld } from '../components/useFocusHeld.ts'
-import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { shownSessions } from '../shell/aroundCard.ts'
+import { usePageStatusRegion } from '../shell/behind.ts'
 import type { TroubleLine } from '../shell/troubleLine.ts'
 import { TroubleRow } from '../shell/TroubleRow.tsx'
 import { HEAT_TOOLTIP_START, heatMapCell } from '../stats/heatGrid.ts'
@@ -241,7 +241,7 @@ export function HistoryPage({ trouble, onAgain }: HistoryPageProps) {
 
   // Each press on an arrow is read out, also when it repeats the last one. A heading that changes by itself isn't.
   const [announced, setAnnounced] = useState({ text: '', count: 0 })
-  const spoken = useStatusRegion(announced.text, announced.count)
+  const spoken = usePageStatusRegion(announced.text, announced.count)
   const onStep = useCallback(
     (to: HistoryStep) => {
       setPlace((last) => ({ visit, back: to.back, presses: historyPlace(last, visit).presses + 1 }))

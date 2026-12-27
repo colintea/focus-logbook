@@ -2,9 +2,10 @@ import { type ChangeEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardE
 import { focusIsLost, pageTitleElement } from '../components/focus.ts'
 import { TodayIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
-import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { AROUND_CARD_WORDS, aroundCard, type CardLine } from '../shell/aroundCard.ts'
+import { useIsBehind, usePageStatusRegion } from '../shell/behind.ts'
 import { cardMessage } from '../shell/cardMessage.ts'
+import { DISTRACTION_FREE_WORDS } from '../shell/distractionFree.ts'
 import { PAGE_WORDS } from '../shell/pages.ts'
 import { useTagsHere } from '../shell/tagsHere.ts'
 import { NOTHING_SLOW, type SlowLoading } from '../shell/troubleLine.ts'
@@ -71,9 +72,9 @@ import './TimerPage.css'
  * A session's dot (handoff 4.2): filled with a check when it is done, an
  * outline in the accent for the session at hand, a grey one for the rest.
  */
-function SessionDot({ state }: { readonly state: DotState }) {
+function SessionDot({ state, size }: { readonly state: DotState; readonly size: 16 | 18 }) {
   return (
-    <svg className="card-dot" data-state={state} width="18" height="18" viewBox="0 0 18 18" fill="none">
+    <svg className="card-dot" data-state={state} width={size} height={size} viewBox="0 0 18 18" fill="none">
       <circle cx="9" cy="9" r="7.6" strokeWidth="1.6" />
       {state === 'done' && <path d="M5.6 9.3l2.3 2.3 4.5-4.9" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />}
     </svg>
@@ -95,9 +96,10 @@ interface NotesOpen {
  * What was put on the card on another page, which this one shows as it opens:
  * a finished session's task, by Work on this again (D-179), with whether its
  * tag was read out; or only a tag, by Start a session on its page, so the
- * task's name is next (D-186).
+ * task's name is next (D-186). Or nothing, but the presets have to open, with a
+ * new one or without: New preset and Edit in distraction-free's menu (D-188).
  */
-export type Arriving = ({ readonly what: 'task' } & TaskTaken) | { readonly what: 'name' }
+export type Arriving = ({ readonly what: 'task' } & TaskTaken) | { readonly what: 'name' } | { readonly what: 'presets'; readonly add: boolean }
 
 /** Work on this again put a finished session's task on the card (D-179). */
 interface CardHandle {
@@ -107,18 +109,34 @@ interface CardHandle {
 /** The note slides out this long after the page started to scroll up to it, as in the prototype. */
 const NOTE_AFTER_MS = 280
 
+const NOTHING_ARRIVING: RefObject<Arriving | null> = { current: null }
+
 interface TimerScreenProps {
-  readonly focusOnShowRef: RefObject<boolean>
+  /** On its card on Today, or alone in the window, in distraction-free (D-188). */
+  readonly layout: 'card' | 'bare'
   readonly notes: NotesOpen
-  readonly handle: Ref<CardHandle>
+  /** D, or Esc with nothing else open: into distraction-free, or back. Left out where there is none. */
+  readonly onDistractionFree?: () => void
+  /** New preset (`add`) or Edit in distraction-free's menu: to the presets on Today. */
+  readonly onPresets?: (add: boolean) => void
+  // Only on Today:
+  readonly focusOnShowRef?: RefObject<boolean>
+  readonly handle?: Ref<CardHandle>
   /** The finished sessions under it, whose open row Esc closes first. */
-  readonly finished: RefObject<FinishedHandle | null>
-  readonly arrivingRef: RefObject<Arriving | null>
+  readonly finished?: RefObject<FinishedHandle | null>
+  readonly arrivingRef?: RefObject<Arriving | null>
 }
 
 /**
- * The card with the session on it, and the presets and the notes under it
- * (handoff 4.2 to 4.4). Display only (D-69): every rule and every word shown
+ * The session: on its card, with the presets and the notes under it (handoff
+ * 4.2 to 4.4), or alone in the window (4.9; D-188). It is one timer in two
+ * layouts. Only what is drawn differs; every rule here is for both, and it is
+ * in the page once: when the layout changes this one goes, which finishes what
+ * was being typed, and another one comes in the other place. What has to
+ * outlive that is kept above it: whether the notes are open by the shell, and
+ * the rest by the timer store.
+ *
+ * Display only (D-69): every rule and every word shown
  * comes from src/timer. The task name's field follows taskName.ts, the presets
  * and "Just this once" presetPanel.ts, the notes notesPaper.ts, the timer's buttons and where focus goes after a
  * step timerScreen.ts, the tag and its list tagPicker.ts (useTagPicker.ts keeps
@@ -128,6 +146,8 @@ interface TimerScreenProps {
  * Stop works at once. The message that offers Undo after an early stop
  * belongs to the shell (src/shell/message.ts), since it stays when another
  * page opens.
+ *
+ * What flies between the two layouts is marked data-flies (shell/flight.ts).
  *
  * It is in the page only while this tab runs a loaded timer (D-81, D-88).
  * Whenever it leaves, its state goes with it: an open tag picker closes
@@ -142,7 +162,8 @@ interface TimerScreenProps {
  * while another page is open. What a start or a pick in it closes here follows
  * from the timer (currentPanel).
  */
-function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: TimerScreenProps) {
+export function TimerScreen({ layout, notes, onDistractionFree, focusOnShowRef, handle, finished, arrivingRef }: TimerScreenProps) {
+  const isBare = layout === 'bare'
   const { snapshot, store } = useTimer()
   const { state, view } = snapshot
 
@@ -160,6 +181,9 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: T
   const presetName = useRef<HTMLButtonElement>(null)
   const presetNameField = useRef<HTMLInputElement>(null)
   const onceField = useRef<HTMLInputElement>(null)
+  // In distraction-free: the preset in use in the menu, and what had focus before that opened.
+  const menuPreset = useRef<HTMLButtonElement>(null)
+  const beforeMenu = useRef<Element | null>(null)
   const pendingPanelFocus = useRef<Exclude<PanelFocus, 'preset_name_from_panel'> | null>(null)
   const notesButtonElement = useRef<HTMLButtonElement>(null)
   const noteField = useRef<HTMLTextAreaElement>(null)
@@ -220,7 +244,7 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: T
   // It is nowhere, or on the page's title since the other tab didn't answer
   // (D-176). Focus the user has moved elsewhere since is left alone.
   useEffect(() => {
-    if (!focusOnShowRef.current) {
+    if (focusOnShowRef === undefined || !focusOnShowRef.current) {
       return
     }
     focusOnShowRef.current = false
@@ -324,10 +348,34 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: T
   function sayTagAgain(): void {
     runCommand(() => store.announce(store.getSnapshot().announcement))
   }
+  /**
+   * New preset or Edit in distraction-free's menu brought you here (D-188):
+   * the presets are out, with the cursor in the new one's name, or focus on
+   * the preset's name on the card.
+   */
+  function showPresets(add: boolean): void {
+    // On something from the start, so it is never on the page's title meanwhile.
+    presetName.current?.focus({ preventScroll: true })
+    dispatchPanel({ type: 'toggle', by: 'press' })
+    if (add) {
+      dispatchPanel({ type: 'add' })
+    }
+  }
   // Both when it comes from another page: this one has just opened, and what takes focus is there. Before the shell
   // looks where focus went with the old page.
   const onArriving = useEffectEvent(() => {
+    if (arrivingRef === undefined) {
+      return
+    }
     const arrived = arrivingRef.current
+    if (arrived?.what === 'presets') {
+      // In development React runs this twice, and in between everything closes as when the page goes.
+      window.setTimeout(() => {
+        arrivingRef.current = arrivingRef.current === arrived ? null : arrivingRef.current
+      })
+      showPresets(arrived.add)
+      return
+    }
     arrivingRef.current = null
     if (arrived === null) {
       return
@@ -373,7 +421,11 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: T
    */
   function dispatchPanel(event: PanelEvent): void {
     store.tick()
+    const wasOpen = latestPanel.current.once !== null
     const result = panelStep(latestPanel.current, event, panelContextNow())
+    if (!wasOpen && result.panel.once !== null) {
+      beforeMenu.current = document.activeElement
+    }
     setPanel(result.panel)
     if (result.panel.open) {
       window.clearTimeout(noteTimeout.current)
@@ -393,14 +445,27 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: T
     runCommand(() => runPanelCommands(store, result.commands))
   }
 
+  /** Back to what had focus before the menu opened (D-188), or the clock if that is gone. */
+  function leaveMenu(): void {
+    const before = beforeMenu.current
+    if (before instanceof HTMLElement && before !== document.body) {
+      before.focus({ preventScroll: true })
+    }
+    if (before === document.body || document.activeElement !== before) {
+      clockButton.current?.focus({ preventScroll: true })
+    }
+  }
+
   // Another page opens, or another tab takes the timer: what is being typed finishes, and an untouched preset goes (D-177).
   const onLeavingPanel = useEffectEvent(() => {
     const result = panelStep(latestPanel.current, { type: 'leave_page' }, panelContextNow())
     latestPanel.current = result.panel
+    setStoredPanel(result.panel)
     store.holdField(null)
     runPanelCommands(store, result.commands)
   })
-  useEffect(() => () => onLeavingPanel(), [])
+  // Before what comes in its place is set up: that can be the same presets, opened on Today from distraction-free.
+  useLayoutEffect(() => () => onLeavingPanel(), [])
 
   function setNameEdit(next: NameEdit | null): void {
     if (next !== latestNameEdit.current) {
@@ -515,8 +580,10 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: T
       // A new preset: its name is selected, so what you type takes its place.
       presetNameField.current?.focus()
       presetNameField.current?.select()
+    } else if (target === 'clock' && isBare) {
+      leaveMenu()
     } else {
-      const element = { primary: primaryButton, once: onceField, menu_preset: onceField, clock: clockButton, preset_name: presetName }[target]
+      const element = { primary: primaryButton, once: onceField, menu_preset: menuPreset, clock: clockButton, preset_name: presetName }[target]
       element.current?.focus()
     }
   }
@@ -524,8 +591,11 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: T
   useEffect(() => {
     const target = pendingFocus.current
     pendingFocus.current = null
-    const panelTarget = pendingPanelFocus.current
-    pendingPanelFocus.current = null
+    // Presets that were opened as this came into the page show only from the next render on, and what takes focus with them.
+    const panelTarget = latestPanel.current === storedPanel ? pendingPanelFocus.current : null
+    if (panelTarget !== null) {
+      pendingPanelFocus.current = null
+    }
     const lost = mayLoseFocus.current && focusIsLost()
     mayLoseFocus.current = false
     if (target !== null || (lost && panelTarget === null)) {
@@ -566,7 +636,9 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: T
       promptOpen: false,
       presetsOpen: currentPanel(latestPanel.current, stateNow).open,
       notesOpen: latestNotesOpen.current,
-      rowOpen: finished.current?.isOpen(),
+      rowOpen: finished?.current?.isOpen(),
+      distractionFree: onDistractionFree === undefined ? undefined : isBare,
+      menuOpen: isBare && currentPanel(latestPanel.current, stateNow).once !== null,
       tagPickerOpen: tagPicker.now() === null ? false : storageSnapshot().tags === null ? 'one_line' : true,
       // As the session log has it now: another tab's change applies at once, with no reload (D-114, D-115).
       shortcutsOn: settingsInEffect(storageSnapshot()).keyboardShortcuts,
@@ -590,7 +662,13 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: T
     } else if (result.event?.type === 'close_notes') {
       dispatchNotes({ type: 'close' })
     } else if (result.event?.type === 'close_row') {
-      finished.current?.close()
+      finished?.current?.close()
+    } else if (result.event?.type === 'toggle_menu') {
+      dispatchPanel({ type: 'menu' })
+    } else if (result.event?.type === 'close_menu') {
+      dispatchPanel({ type: 'escape' })
+    } else if (result.event?.type === 'toggle_distraction_free' || result.event?.type === 'leave_distraction_free') {
+      onDistractionFree?.()
     } else if (result.event?.type === 'act') {
       dispatch(result.event)
     }
@@ -604,6 +682,8 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: T
   const { keyboardShortcuts } = settingsInEffect(storage)
   const written = hasNote(state)
   const time = formatClock(view.remainingSeconds)
+  // From 100 minutes up. Only distraction-free's clock can be too wide for its window (bare.css).
+  const isLong = isBare ? time.length > 5 : undefined
 
   let timeElement: ReactNode
   if (view.status === 'idle') {
@@ -612,10 +692,12 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: T
       <button
         ref={clockButton}
         type="button"
-        className="card-clock card-clock-button tabular-nums"
+        className={isBare ? 'bare-clock tabular-nums' : 'card-clock card-clock-button tabular-nums'}
         aria-haspopup="dialog"
         aria-expanded={once !== null}
-        aria-controls={once !== null ? JUST_ONCE_ID : undefined}
+        aria-controls={once === null ? undefined : JUST_ONCE_ID}
+        data-long={isLong}
+        data-flies="clock"
         data-timer-control=""
         data-preset-control=""
         onMouseDown={(event) => {
@@ -624,7 +706,7 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: T
             event.preventDefault()
           }
         }}
-        onClick={() => dispatchPanel({ type: 'clock' })}
+        onClick={() => dispatchPanel({ type: isBare ? 'menu' : 'clock' })}
       >
         <span className="visually-hidden">{`${lengthName(view.mode)} `}</span>
         {time}
@@ -633,9 +715,115 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: T
   } else {
     // role="timer" is not a live region: screen readers aren't told every second.
     timeElement = (
-      <p className="card-clock tabular-nums" role="timer">
+      <p className={isBare ? 'bare-clock tabular-nums' : 'card-clock tabular-nums'} role="timer" data-long={isLong} data-flies="clock">
         {time}
       </p>
+    )
+  }
+
+  // What both layouts have, once.
+  const taskName = nameFieldShown(nameEdit, view.mode) ? (
+    // Keyed, so it stays the same element, cursor and all, when the session ends while you type (D-174).
+    // It isn't a timer control (data-timer-control): a step never takes focus from it (D-77).
+    <input
+      key="name"
+      ref={attachNameField}
+      className={isBare ? 'card-name bare-name' : 'card-name'}
+      type="text"
+      aria-label={TASK_NAME_WORDS.hint}
+      placeholder={TASK_NAME_WORDS.hint}
+      autoComplete="off"
+      enterKeyHint="done"
+      data-flies="name"
+      value={nameEdit?.text ?? state.taskName}
+      onFocus={() => dispatchName({ type: 'focus' })}
+      onChange={onNameChange}
+      onKeyDown={onNameKey}
+      onBlur={onNameBlur}
+    />
+  ) : (
+    <p key="break" className={isBare ? 'card-break bare-name' : 'card-break'} data-flies="name">
+      {modeName(view.mode)}
+    </p>
+  )
+
+  const bar = (
+    <div
+      className="card-bar"
+      role="progressbar"
+      aria-label={progressLabel(view.mode)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(view.progress * 100)}
+      data-flies="bar"
+    >
+      <div className="card-bar-fill" style={{ width: `${view.progress * 100}%` }} />
+    </div>
+  )
+
+  const dots = dotStates(view).map((dot, index) => (
+    // The dots never reorder, so their position is their identity.
+    <SessionDot key={index} state={dot} size={isBare ? 16 : 18} />
+  ))
+
+  // Notes isn't one of the timer's own controls (data-timer-control, D-77). The other two are.
+  const notesButton = (
+    <NotesButton key="notes" ref={notesButtonElement} open={notes.open} written={written} onPress={() => dispatchNotes({ type: 'toggle', by: 'press' })} />
+  )
+  // Only while there is something to stop or skip.
+  const secondaryButton = secondary.enabled && (
+    <button
+      key="secondary"
+      type="button"
+      className={isBare ? 'card-button card-secondary bare-secondary' : 'card-button card-secondary'}
+      data-timer-control=""
+      onClick={() => dispatch({ type: 'act', action: secondary.action })}
+    >
+      {secondary.label}
+    </button>
+  )
+  // data-timer-primary: the shell finds it after Undo.
+  const primaryButtonElement = (
+    <button
+      key="primary"
+      ref={primaryButton}
+      type="button"
+      className="card-button card-primary"
+      data-flies="primary"
+      data-timer-control=""
+      data-timer-primary=""
+      onKeyDown={(event) => {
+        // An Enter still held down from the name's field, or from starting, presses nothing (D-174).
+        if (event.key === 'Enter' && event.repeat) {
+          event.preventDefault()
+        }
+      }}
+      onClick={() => dispatch({ type: 'act', action: primary.action })}
+    >
+      {primary.label}
+    </button>
+  )
+
+  const notesPaper = <NotesPaper shows={paperShows({ open: notes.open, written: written && !isBare, presetsOpen: panel.open })} field={noteField} onEscape={() => dispatchNotes({ type: 'escape' })} />
+
+  if (isBare) {
+    return (
+      <section className="bare" data-mode={view.mode} aria-label={DISTRACTION_FREE_WORDS.section} tabIndex={-1}>
+        {taskName}
+        <div className="bare-time">
+          {timeElement}
+          {bar}
+        </div>
+        <div className="card-dots bare-dots" role="img" aria-label={sessionLabel(view)} data-flies="dots">
+          {dots}
+        </div>
+        <div className="bare-buttons" data-fades="">
+          {notesButton}
+          {primaryButtonElement}
+          {secondaryButton}
+        </div>
+        {notesPaper}
+      </section>
     )
   }
 
@@ -645,29 +833,7 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: T
         <div className="card-top">
           {/* The name, the tag and the preset; on a break, which break it is and what comes next, in the same places. */}
           <div className="card-side">
-            {nameFieldShown(nameEdit, view.mode) ? (
-              // Keyed, so it stays the same element, cursor and all, when the session ends while you type (D-174).
-              // It isn't a timer control (data-timer-control): a step never takes focus from it (D-77).
-              <input
-                key="name"
-                ref={attachNameField}
-                className="card-name"
-                type="text"
-                aria-label={TASK_NAME_WORDS.hint}
-                placeholder={TASK_NAME_WORDS.hint}
-                autoComplete="off"
-                enterKeyHint="done"
-                value={nameEdit?.text ?? state.taskName}
-                onFocus={() => dispatchName({ type: 'focus' })}
-                onChange={onNameChange}
-                onKeyDown={onNameKey}
-                onBlur={onNameBlur}
-              />
-            ) : (
-              <p key="break" className="card-break">
-                {modeName(view.mode)}
-              </p>
-            )}
+            {taskName}
             {next === null ? (
               <div key="tag" className="card-choices">
                 <TagPicker
@@ -698,61 +864,21 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: T
 
         {once !== null && <JustOnce mode={once.mode} text={once.text} field={onceField} clock={clockButton} onEvent={dispatchPanel} />}
 
-        <div
-          className="card-bar"
-          role="progressbar"
-          aria-label={progressLabel(view.mode)}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(view.progress * 100)}
-        >
-          <div className="card-bar-fill" style={{ width: `${view.progress * 100}%` }} />
-        </div>
+        {bar}
 
         <div className="card-foot">
           <div className="card-sessions">
             {/* The words beside them say the same, so screen readers skip the dots. */}
-            <div className="card-dots" aria-hidden="true">
-              {dotStates(view).map((dot, index) => (
-                // The dots never reorder, so their position is their identity.
-                <SessionDot key={index} state={dot} />
-              ))}
+            <div className="card-dots" aria-hidden="true" data-flies="dots">
+              {dots}
             </div>
             <p className="card-sessions-label">{sessionLabel(view)}</p>
           </div>
-          {/* The two at the right are the timer's own controls (data-timer-control, D-77). Notes isn't. */}
+          {/* The main button last, which so keeps its place and its element. */}
           <div className="card-buttons">
-            <NotesButton
-              key="notes"
-              ref={notesButtonElement}
-              open={notes.open}
-              written={written}
-              onPress={() => dispatchNotes({ type: 'toggle', by: 'press' })}
-            />
-            {/* Only while there is something to stop or skip. Before the main button, which so keeps its place and its element. */}
-            {secondary.enabled && (
-              <button key="secondary" type="button" className="card-button card-secondary" data-timer-control="" onClick={() => dispatch({ type: 'act', action: secondary.action })}>
-                {secondary.label}
-              </button>
-            )}
-            {/* data-timer-primary: the shell finds it after Undo. */}
-            <button
-              key="primary"
-              ref={primaryButton}
-              type="button"
-              className="card-button card-primary"
-              data-timer-control=""
-              data-timer-primary=""
-              onKeyDown={(event) => {
-                // An Enter still held down from the name's field, or from starting, presses nothing (D-174).
-                if (event.key === 'Enter' && event.repeat) {
-                  event.preventDefault()
-                }
-              }}
-              onClick={() => dispatch({ type: 'act', action: primary.action })}
-            >
-              {primary.label}
-            </button>
+            {notesButton}
+            {secondaryButton}
+            {primaryButtonElement}
           </div>
         </div>
       </div>
@@ -762,7 +888,7 @@ function TimerScreen({ focusOnShowRef, notes, handle, finished, arrivingRef }: T
         nameField={presetNameField}
         onEvent={dispatchPanel}
       />
-      <NotesPaper shows={paperShows({ open: notes.open, written, presetsOpen: panel.open })} field={noteField} onEscape={() => dispatchNotes({ type: 'escape' })} />
+      {notesPaper}
     </>
   )
 }
@@ -790,10 +916,11 @@ export interface TimerPageProps {
   readonly notes?: NotesOpen
   /** What was put on the card before this page opened (Shell.tsx). The card shows it, once. */
   readonly arriving?: RefObject<Arriving | null>
+  /** D (Shell.tsx). */
+  readonly onDistractionFree?: () => void
 }
 
 const NOTES_CLOSED: NotesOpen = { open: false, set: () => undefined }
-const NOTHING_ARRIVING: RefObject<Arriving | null> = { current: null }
 
 /**
  * The Today page (spec 3.2, 6.2; handoff 4.2, 4.5, 4.13, 4.15): the day's
@@ -806,7 +933,7 @@ const NOTHING_ARRIVING: RefObject<Arriving | null> = { current: null }
  * and what waits for the card from aroundCard.ts, and the list from
  * finished.ts. The shell reads the message and the line out.
  */
-export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED, arriving = NOTHING_ARRIVING }: TimerPageProps) {
+export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED, arriving = NOTHING_ARRIVING, onDistractionFree }: TimerPageProps) {
   const { snapshot } = useTimer()
   const { view, announcement, announcementCount, loaded } = snapshot
   const storage = useSessionLog()
@@ -814,8 +941,9 @@ export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED, arriving 
   const { askForTimer } = useSessionLogActions()
   const phase = timerPagePhase(storage, loaded)
   const ready = phase === 'ready'
+  const isBehind = useIsBehind()
   // Each announcement once, even in the same words as the last (D-107).
-  const spoken = useStatusRegion(ready ? announcement : '', announcementCount)
+  const spoken = usePageStatusRegion(ready ? announcement : '', announcementCount)
   // Use here was pressed, or left the page with focus on it, so focus follows into the timer when it arrives.
   const focusOnShowRef = useRef(false)
 
@@ -831,7 +959,7 @@ export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED, arriving 
     askForTimer()
   }
 
-  useEscClosesRow(finished, !ready)
+  useEscClosesRow(finished, !ready && !isBehind)
 
   return (
     <section className="timer" data-mode={ready ? view.mode : 'focus'} aria-labelledby="timer-heading">
@@ -845,7 +973,10 @@ export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED, arriving 
         )}
       </PageHeader>
 
-      {ready && <TimerScreen focusOnShowRef={focusOnShowRef} notes={notes} handle={card} finished={finished} arrivingRef={arriving} />}
+      {/* Not behind distraction-free: the timer is there then. */}
+      {ready && !isBehind && (
+        <TimerScreen layout="card" notes={notes} onDistractionFree={onDistractionFree} focusOnShowRef={focusOnShowRef} handle={card} finished={finished} arrivingRef={arriving} />
+      )}
       {message !== null && <MessageCard message={message} onUseHere={onUseHere} focusOnShowRef={focusOnShowRef} />}
 
       <TroubleRow line={trouble} />

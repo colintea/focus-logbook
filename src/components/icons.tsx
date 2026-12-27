@@ -167,6 +167,16 @@ export function PopOutIcon() {
   )
 }
 
+/** Distraction-free (handoff 4.9): the four corners of a frame around the timer, a dot. */
+export function FocusCornersIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3.5 7V5A1.5 1.5 0 0 1 5 3.5h2M13 3.5h2A1.5 1.5 0 0 1 16.5 5v2M16.5 13v2a1.5 1.5 0 0 1-1.5 1.5h-2M7 16.5H5A1.5 1.5 0 0 1 3.5 15v-2" />
+      <circle cx="10" cy="10" r="2.6" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
 /** The options of a tag's page: three dots, 20 px (handoff 3.5). */
 export function MoreIcon() {
   return (

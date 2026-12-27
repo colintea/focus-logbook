@@ -237,7 +237,8 @@ export function useOpenRow({ ref, edits, listed, known, onAgain }: RowsInList): 
 /**
  * Esc closes the open row where nothing else on the page listens for keys: in
  * History, and on Today in a tab without the timer (D-179). With the timer the
- * card on Today does it, among its own keys.
+ * card on Today does it, among its own keys. Behind distraction-free it is
+ * off: Esc goes back there, and the row stays open (D-188).
  */
 export function useEscClosesRow(list: RefObject<FinishedHandle | null>, isOn = true): void {
   useEffect(() => {

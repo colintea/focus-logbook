@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { isNearEnd, type SessionDay, type SessionDays, sessionDays, type SessionDaysFrom, withNextMonth } from '../stats/sessionDays.ts'
+import { useIsBehind } from '../shell/behind.ts'
 import type { RowEditsSnapshot } from '../storage/rowEdits.ts'
 import { useRowEdits } from '../storage/useRowEdits.ts'
 import type { TaskTaken } from '../timer/timerStore.ts'
@@ -86,7 +87,7 @@ export const HistoryList = memo(function HistoryList({ from, card, fades, onAgai
   const listed = useMemo(() => rows.map(({ id }) => id), [rows])
   const handle = useRef<FinishedHandle>(null)
   const { open, actions, root, look } = useOpenRow({ ref: handle, edits, listed, known: from.sessions === null ? null : listed, onAgain })
-  useEscClosesRow(handle)
+  useEscClosesRow(handle, !useIsBehind())
 
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => {
