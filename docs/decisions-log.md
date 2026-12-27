@@ -14,7 +14,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** B, Stage: a centered clock with the room changing around it. C, Day: sessions land on a timeline of the day, colored by tag.
 - **Not drawn yet** (to be designed before the slice that needs it): the tab running the timer goes out of date (D-85, D-95); the tag pill and its list while tags can't be read (D-106); Settings while settings can't be read (D-114); a tag's streak at risk (D-131); a session dated after today (D-127); entering a new address for Change email (D-05, phase 3).
 - **Drawn since:** all but the last one. The tab running the timer going out of date, and the tag and its list while tags can't be read (D-170); a session dated after today (D-181); a tag's streak at risk (D-184); Settings while settings can't be read (D-185).
-- **Also changes the handoff:** when "Start a session" and "Work on this again" are hidden (D-172), what the task name's field does on Enter, on Esc and when a session ends (D-174), and what happens to a preset change that can't be saved (D-177).
+- **Also changes the handoff:** when "Start a session" and "Work on this again" are hidden (D-172), what the task name's field does on Enter, on Esc and when a session ends (D-174), what happens to a preset change that can't be saved (D-177), and what Enter does in the tag list before you type (D-186).
 
 ### D-146 The name becomes Wellspent
 - **What:** Wellspent, as in time well spent. Only words on screen change. The repo (`focus-logbook`), the database (`logbook`) and the names of storage keys, locks and channels stay, because a renamed database would leave everyone's sessions behind. The name is kept in one place in the code. The sign-in tenant's name and domain count as words on screen (D-141).
@@ -67,6 +67,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Ask first, with the safe answer focused; a fixed 7 seconds, as first designed.
 - **Extended by D-177:** what Undo brings back for a preset after other changes.
 - **Extended by D-179:** Undo of a deleted session on every page, and when it can't be saved.
+- **Extended by D-186:** where Undo of a deleted tag takes you, and what it brings back.
 
 ### D-153 History replaces Stats
 - **What:** A sentence (this week, the streak), the last 7 days, a grid of half a year with arrows that also move the list below, one line with this year's time, its sessions and the longest streak, then every session by day. Gone from the page on purpose: This month, All time, the completion rate, the full-year view, the legend and the weekday labels. How each session ended is still stored, so a completion rate can come back. [4.6]
@@ -82,6 +83,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Keep the Tags page; keep a tag filter on History. With the filter go the "No tag" view and a tag's month, year, longest streak and grid.
 - **Extended by D-169 and D-171:** when a tag counts as unused for a month.
 - **Extended by D-184:** a tag's streak while today isn't in it yet, and a tag with a session dated after today.
+- **Extended by D-186:** adding, renaming and deleting in detail, Start a session, and the tag's list.
 
 ### D-155 Settings is one short page, and the theme moves there
 - **What:** Alerts, Appearance, Keyboard and Your data on one page, behind an icon at the bottom of the sidebar. The theme is Light, Dark or Auto. Auto follows the device and is the default. It's still saved per device and applied before the page draws (D-53). What Your data shows before accounts is in D-168. [4.8]
@@ -205,6 +207,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Side effect:** renaming a tag, or undoing its deletion, keeps it in view for another 30 days.
 - **Found by:** Claude Code, PR #25.
 - **Extended by D-184:** a session dated after today counts as a recent one.
+- **Extended by D-186:** the tag on the card never tucks away, and 30 days ago still counts.
 
 ### D-172 What a tab hands over, and what it can't know while it can't read
 - **What:** The answers to three questions from PR #26.
@@ -223,6 +226,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Built in:** the hand-over fix in R1; the line and the buttons in R4 and R8; the notes in R6.
 - **Extended by D-173:** what the card shows afterwards, and the stand-in Pomodoro.
 - **Extended by D-176:** the same care for a tab that can save but couldn't read the saved timer, and Try again leaves the card alone in every other case.
+- **Extended by D-186:** Start a session on a break.
 - **As built (PR #27 review, 2026-12-22):** three cases the text above didn't name.
   - **The saved timer couldn't be read, though the database opened, and nothing could be saved there since:** the tab counts as one that never read it. The saved timer is ended, not lost.
   - **The browser had closed the database before the tab had the timer:** the same. "The timer counts as unsaved" is for a tab that had it before the database closed.
@@ -446,6 +450,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Checked against D-127, D-159, D-181, D-182 and the code (2026-12-26):** all of it can work. D-182's rule that the reminder goes when a line about trouble shows has nothing to do here, and its two-line times above the bars hold for a tag's bars too.
 - **Designed** as `tag-morning`, one of the four screens the redesign still needed.
 - **Built in:** R8.
+- **From the PR #42 review (my choice, 2026-12-26):** "last used" has the year when it isn't this year, like "2h 5m in all, last used December 14, 2026." The same rule as for day headings (D-181). From January 1, a tag last used in December is already in that case. Alternative: never the year (shorter, but "December 14" could be more than a year ago). Reaches the repo with R8's docs commit.
 
 ### D-185 Settings while settings can't be read
 - **What:** Two switches can't be changed then, Chime and Shortcuts. Play, Notifications, the theme and the list of keys work as usual. [4.8]
@@ -470,3 +475,35 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Checked against D-114, D-116, D-155, D-170, D-176 and the code (2026-12-26):** all of it can work. The outline is 3.3:1 in light and 4.2:1 in dark on the page, and the rule is 3:1 (D-58).
 - **Designed** as `settings-not-loading` and `settings-old-tab`. Of the four screens the redesign still needed, only Change email is left, for phase 3.
 - **Built in:** R9. Reaches the repo, like D-184, with its own docs change.
+- **From the PR #42 review (my choice, 2026-12-26):** a change that was saved but can't be read back right after counts anyway. The switch stays where you put it, the setting is in effect in that tab, and the line and the outlines show. As built since slice 10a, the switch jumps back as if nothing was saved, so shortcuts you had just turned off keep working.
+  - **Why:** the app knows what it saved. It's the last value it's sure of.
+  - **Alternative:** accept the jump back; the saved value returns with the next read that works, or a reload.
+  - **Found by:** Claude Code. Reaches the repo with R8's docs commit.
+
+### D-186 Tags: a break and Start a session, Undo after a delete, and Enter in the list
+- **What:** The rules slice R8 needed where the documents disagreed or said nothing.
+  - **Start a session on a tag's page, during a break or with one on offer,** skips the break, like Skip break. The card is then ready, with the tag set and the cursor in the task name, as the handoff says (4.7).
+  - **Undo after deleting a tag:** deleting takes you to Today. If you're still there, Undo opens the tag's page again. From any other page you stay where you are.
+  - **T, then Enter with nothing typed,** changes nothing. After you type or press an arrow key, Enter takes the highlighted row. This changes the handoff, where Enter takes the first in the list.
+- **Stated defaults in the R8 plan:**
+  - **New tag:** Esc adds nothing. Another window coming to the front leaves the field open.
+  - **Renaming:** the name counts when you finish it. Esc puts the old one back. In the prototype the sidebar follows at every letter.
+  - **Start a session** empties the task name, as in the prototype. The old task keeps its note.
+  - **Tucked-away tags:** the tag on the card never tucks away, and a list always shows its current tag.
+  - **"No tag"** is in the list only when there's a tag to take off, as in the pictures.
+  - **Undo when the name was taken meanwhile:** the tag comes back as "Reading 2", like a preset. With 30 others the message says the limit, and it stays deleted.
+  - **Focus:** after a delete it goes to the next tag in the sidebar, or to the page's title in a narrow window. After a pick in a finished row it goes back to that row's tag.
+  - **You're typing a tag's name, or have a row's tag list open,** and that tag or session is deleted in another tab: the page or the row stays until you leave.
+  - **A long tag name** ends in "…" in the title, with a tooltip.
+- **From the rough build (2026-12-26):**
+  - **In a window up to 560 px,** Start a session always has a row of its own. In the prototype that only happens on phones. From about 430 to 560 px it sits to the right of the options button and cuts off a name like "Wellspent app".
+  - **"Show 8 more"** opens by itself when you go to the page of a tag in it. Otherwise no row in the sidebar would say where you are.
+  - **After Undo** focus goes to the title of the tag's page. Without a rule it stayed on another tag in the sidebar.
+  - **The tag goes back on the card** also when both the delete and the Undo were done in a tab without the timer. The tab with the timer remembers which tag it lost.
+  - **After a delete, Back** doesn't lead to "Nothing here".
+  - **Pressing the tag you're on in the sidebar** starts its list over at the top, as History does (D-183).
+- **Why:** On a break the card has no task name and no tag, so in the prototype Start a session seemed to do nothing, and focus was lost. For Undo: from Today it takes back all of what the delete did, but it shouldn't pull you off a page you went to yourself. For Enter: one key too many would change your tag to the first one A to Z, and you might not see it.
+- **Alternatives:** For Start a session: leave the break alone and set the tag for the next session (nothing on screen says so), or hide the button on a break (one can be on offer for hours). For Undo: always open the tag's page, as in the prototype, or never. For Enter: take the first in the list, as in the handoff.
+- **Known limitations:** A long break is gone after one press, as with Skip break. The task name that Start a session empties can't be undone. A session that ends between the delete and the Undo keeps no tag. A tab without the timer doesn't know the tag on the card, so there it can tuck away.
+- **Found by:** slice R8 planning, by running the prototype, and with a rough build of R8a in Chrome.
+- **Built in:** R8a (tag pages and the sidebar) and R8b (the tag's list). Reaches the repo with R8a's docs commit.
