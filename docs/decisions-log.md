@@ -14,7 +14,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** B, Stage: a centered clock with the room changing around it. C, Day: sessions land on a timeline of the day, colored by tag.
 - **Not drawn yet** (to be designed before the slice that needs it): the tab running the timer goes out of date (D-85, D-95); the tag pill and its list while tags can't be read (D-106); Settings while settings can't be read (D-114); a tag's streak at risk (D-131); a session dated after today (D-127); entering a new address for Change email (D-05, phase 3).
 - **Drawn since:** all but the last one. The tab running the timer going out of date, and the tag and its list while tags can't be read (D-170); a session dated after today (D-181); a tag's streak at risk (D-184); Settings while settings can't be read (D-185).
-- **Also changes the handoff:** when "Start a session" and "Work on this again" are hidden (D-172), what the task name's field does on Enter, on Esc and when a session ends (D-174), what happens to a preset change that can't be saved (D-177), what Enter does in the tag list before you type (D-186), and which keys Settings lists (D-187).
+- **Also changes the handoff:** when "Start a session" and "Work on this again" are hidden (D-172), what the task name's field does on Enter, on Esc and when a session ends (D-174), what happens to a preset change that can't be saved (D-177), what Enter does in the tag list before you type (D-186), which keys Settings lists (D-187), and touch, a wide clock and a long menu in distraction-free (D-188).
 
 ### D-146 The name becomes Wellspent
 - **What:** Wellspent, as in time well spent. Only words on screen change. The repo (`focus-logbook`), the database (`logbook`) and the names of storage keys, locks and channels stay, because a renamed database would leave everyone's sessions behind. The name is kept in one place in the code. The sign-in tenant's name and domain count as words on screen (D-141).
@@ -68,6 +68,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Extended by D-177:** what Undo brings back for a preset after other changes.
 - **Extended by D-179:** Undo of a deleted session on every page, and when it can't be saved.
 - **Extended by D-186:** where Undo of a deleted tag takes you, and what it brings back.
+- **Extended by D-188:** Undo in distraction-free stays there.
 
 ### D-153 History replaces Stats
 - **What:** A sentence (this week, the streak), the last 7 days, a grid of half a year with arrows that also move the list below, one line with this year's time, its sessions and the longest streak, then every session by day. Gone from the page on purpose: This month, All time, the completion rate, the full-year view, the legend and the weekday labels. How each session ended is still stored, so a completion rate can come back. [4.6]
@@ -97,6 +98,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** Focus without hiding the rest.
 - **Alternatives:** Distraction-free that keeps the card; fading nothing.
 - **Clarified by D-175:** which parts fade, only on Today, and what happens with more contrast.
+- **Extended by D-188:** distraction-free in detail.
 
 ### D-157 The pop-out is the card on its own
 - **What:** 380 by 110 px: task name, clock, dots, buttons and bar. Notes and preset names slide out from under it. Dragged taller it becomes the distraction-free layout; dragged smaller it drops the least useful things first. No Chime button and no numbers, for now. [4.12]
@@ -108,6 +110,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **What:** Space, S, E, T, N (notes) and D (distraction-free) work everywhere; E, T and N go to Today first. E now opens presets instead of editing the time. Esc closes what's on top, one thing at a time. The guards in D-75 stay, and the switch in Settings turns off all six (D-76). Keys are listed in Settings and in tooltips. [4.10]
 - **Why:** The timer runs whatever page you're on.
 - **Alternatives:** The Timer page only (D-75).
+- **Extended by D-188:** D works on every page from R10 on, the others from R12.
 
 ### D-159 No footer; the streak is in History, with a reminder until the day's first session
 - **What:** Today's total is in the page's header and beside Today in the sidebar. The streak is in History, from 2 days up. Until a session dated today is saved, Today and History say "3 days in a row. Focus today to keep it going." [4.6, 4.13]
@@ -132,6 +135,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** "Not saving" in the sidebar (D-85); boxed notices (D-134); a message beside each control (D-105).
 - **Changed by D-170:** in the tab running the timer, once it's out of date, one line takes the place of every other, and changes to names, notes and presets are kept for Use here instead of going back.
 - **Extended by D-176:** which line shows when several apply, what each one means, and what Try again does.
+- **Extended by D-188:** no line shows in distraction-free.
 - **Changed by D-177:** a preset change that can't be saved doesn't go back. It waits with the timer.
 
 ### D-163 When this tab doesn't have the timer, the card says so
@@ -546,3 +550,28 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Until R12** the keys in the list only work on Today.
 - **Found by:** slice R9 planning, by measuring the design's colors, and with a rough build in Chrome.
 - **Built in:** R9. Reaches the repo with R9's docs commit.
+- **As built (PR #45):** a tab that Use here turned away because it is out of date shows the reload line and the outlines, also while its settings could still be read. A change that can't be saved does end an Undo that is waiting, because its message takes the place of the other one (D-152). Only a change that is saved leaves it alone.
+
+### D-188 Distraction-free: trouble, touch, a long menu, and the way in and out
+- **What:** The rules slice R10 needed where the design left something out or the documents disagreed. [3.4, 4.9]
+  - **Trouble doesn't show there.** The lines of D-162 and D-170 wait until you leave, as drawn. Screen readers hear them when they appear. Messages at the bottom do show.
+  - **On a touchscreen the buttons fade too.** A tap anywhere brings them back, and a tap on a faded button presses nothing. This changes the handoff, which only has the mouse.
+  - **A long preset menu** stays under the bar and scrolls inside, 16 px from the bottom of the window. In the prototype it runs off the window from 8 presets on.
+  - **A clock that is too wide** gets smaller until it fits. That only happens from 100 minutes up, in a window under about 387 px. This changes the handoff's least size (112 px), because of our rule that nothing scrolls sideways at 320 px (D-109).
+- **Stated defaults in the R10 plan:**
+  - **D works on every page now,** and so do Space, S, E, N and Esc once you're in. The other keys on the other pages come with R12.
+  - **What ends it:** D, the icon, Esc with nothing else to close, going to another page (Back, say), a reload, and another tab taking the timer. In the tab with the timer it works also when that tab is out of date (D-170).
+  - **The page behind comes back as you left it:** scrolled to the same place, with the same half year, months and open row. Presets, menus and the tag list close on the way in. Notes stay as they are, open or closed, in both. A session that finished meanwhile is just in the list, and doesn't drop in.
+  - **Keyboard focus** goes to the timer as a whole, without a ring. So Space starts, Tab goes on to the name, and the buttons can fade. Pressing the icon from the keyboard leaves focus on it. On the way back focus goes to what had it before.
+  - **The buttons fade only while the clock runs.** Pausing, stopping and the end of a session bring them back. They fade while you type a name or a note too. With more contrast they don't fade (D-156).
+  - **Undo stays there,** and the page behind doesn't change, also after deleting a tag (D-186).
+  - **The menu:** focus goes to the preset in use, or to the number while one is set for just this once. Up and Down move between the presets. Picking one ends "Just this once", also the one in use. Esc puts the length back, and E or a press beside it keeps it. With presets that can't be read it has their one line (D-177) and "Just this once".
+  - **New preset and Edit** go to Today with the panel open, the cursor in the new name or focus on the preset's name.
+  - **Read out:** "Distraction-free on" and "Distraction-free off" after D or Esc. The icon says it by its own name, "Distraction-free" or "Show everything".
+  - **The icon's tooltip has its key,** "Distraction-free (D)", as in the prototype, and without it while shortcuts are off.
+- **Why:** You go there to see only the timer, so nothing else should come in. For touch: in the trial, a tap where Stop had been ended the session, and from 15 minutes on that can't be undone. For focus: on the main button it shows a ring, and a button with a ring never fades (spec 6.11).
+- **Alternatives:** For trouble: one line under the buttons for what you could lose (I turned it down), or every line Today has. For touch: never fade there. For the menu: let it move up over the clock, which shows more presets at once. For focus: the main button.
+- **Known limitation, accepted:** if a session can't be saved, nothing on screen says so there. Closing the tab from there can lose it, because "Keep this tab open" shows only once you leave. Only an out-of-date tab asks first (D-170).
+- **Known limitation:** after Enter in the name, or a pick in the menu, focus is on the main button and shows. Until you click somewhere or tab on, the buttons don't fade.
+- **Found by:** slice R10 planning, by running the prototype and with a rough build in Chrome.
+- **Built in:** R10. Reaches the repo with R10's docs commit.
