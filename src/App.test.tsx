@@ -1496,6 +1496,20 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
     expect(page).not.toMatch(/history-bars|finished-row/)
   })
 
+  it('only its own sessions count, for the streak too: other tags’ days make none (N1)', async () => {
+    const { store, log } = await tabWithTags({
+      sessions: [
+        sessionOn('2026-12-08', { start: '2026-12-08T10:00:00.000Z', focusedSeconds: 75 * 60, tagId: AZ_104.id }),
+        sessionOn('2026-12-07', { start: '2026-12-07T10:00:00.000Z', focusedSeconds: 30 * 60, tagId: WRITING.id }),
+        sessionOn('2026-12-06', { start: '2026-12-06T10:00:00.000Z', focusedSeconds: 30 * 60 }),
+      ],
+    })
+    const lineAt = (path: string): string => pageOf(renderShell(path, store, log)).match(/<p class="page-say">.*?<\/p>/)?.[0].replace(/<span class="visually-hidden">.*?<\/span>|<[^>]*>/g, '') ?? ''
+    expect(lineAt('/history')).toContain('3 days in a row')
+    expect(lineAt(tagPath)).toBe('1h 15m this week, 1h 15m in all.')
+    expect(lineAt(`/tag/${WRITING.id}`)).toBe('30m this week, 30m in all.')
+  })
+
   it('that line goes for one about trouble (P10)', async () => {
     const { store, log } = await tabWithTags({ failSaves: true })
     store.act('start')
