@@ -967,10 +967,9 @@ describe('around the card (slice R3b)', () => {
     const rows = list.match(/<li .*?<\/li>/g) ?? []
     expect(rows).toHaveLength(2)
     rows.forEach((row, index) => {
-      // The row itself, and what is under it, which is inert: neither focused nor heard.
-      const [, top, under] = /^<li class="finished-row" data-joined="false" data-open="false">(<div class="finished-top">.*?)(<div id="[^"]+" class="finished-paper" inert="">.*)<\/li>$/.exec(row) ?? []
-      expect(under).toBeDefined()
-      expect(top).toMatch(new RegExp(`^<div class="finished-top"><button type="button" class="finished-hit" data-session="[^"]+" aria-expanded="false" aria-controls="[^"]+" aria-label="${ROWS[index]}"></button><svg [^>]*aria-hidden="true">`))
+      // The row itself. There is nothing under it to focus or to hear: its paper comes with opening it (R7b).
+      const [, top = ''] = /^<li class="finished-row" data-joined="false" data-open="false">(<div class="finished-top">(?:(?!<\/?div).)*<\/div>)<\/li>$/.exec(row) ?? []
+      expect(top).toMatch(new RegExp(`^<div class="finished-top"><button type="button" class="finished-hit" data-session="[^"]+" aria-expanded="false" aria-label="${ROWS[index]}"></button><svg [^>]*aria-hidden="true">`))
       expect(top.match(/<button|<textarea|<input|<a\b|tabindex/gi)).toEqual(['<button'])
       // Apart from the button, all of it is for the eye only.
       expect(top.match(/<span class="finished-(?:words|start|length)[^"]*" aria-hidden="true"/g)).toHaveLength(3)
@@ -1539,8 +1538,11 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
     expect(page).toContain('<p class="stats-total-value"><span aria-hidden="true">1h 15m</span>')
     expect(page).not.toContain('1h 55m')
     const history = pageOf(renderShell('/history', store, log))
-    expect(history).toContain('<strong><span aria-hidden="true">1h 55m</span>')
-    expect(history).not.toContain('1h 15m')
+    // Its numbers, above the list: a row there says how long that session was (R7b).
+    const [numbers, list] = history.split('<div class="history-list"')
+    expect(numbers).toContain('<strong><span aria-hidden="true">1h 55m</span>')
+    expect(numbers).not.toContain('1h 15m')
+    expect(list).toContain('1h 15m')
     expect(page + history).not.toMatch(/All tags|Filter by tag/)
   })
 

@@ -1,0 +1,38 @@
+/*
+ * The sessions in History by day (handoff 4.6; D-182, D-183). Sizes follow the
+ * prototype; colors come from tokens only. The rows, and what a day's heading
+ * has in common with the one on Today, are in FinishedList.css.
+ */
+
+/* After a press on an arrow. Not with reduced motion (global.css). */
+.history-list[data-fades='true'] {
+  animation: history-list-in 0.4s ease;
+}
+
+@keyframes history-list-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.history-day {
+  margin-top: 32px;
+}
+
+/* Positioned, so the words for screen readers stay with their day. A name that doesn't fit wraps beside its total. */
+.history-day-heading {
+  position: relative;
+  display: flex;
+  gap: 12px;
+}
+
+.history-day-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-day-total {
+  flex: none;
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}

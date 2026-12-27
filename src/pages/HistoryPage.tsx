@@ -17,16 +17,22 @@ import {
   historyHalf,
   type HistoryNumbers,
   historyNumbers,
+  type HistoryPlace,
+  historyPlace,
   historySentence,
   historySquare,
   type HistoryStep,
   type LinePart,
+  sessionsToCount,
 } from '../stats/history.ts'
 import { STATS_WORDS } from '../stats/statsPage.ts'
 import { useSessionLog } from '../storage/useSessionLog.ts'
+import type { SessionRecord } from '../timer/session.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { heatDayElement } from './heatDayElement.ts'
 import { HeatGrid } from './HeatGrid.tsx'
+import { HistoryList } from './HistoryList.tsx'
+import { useCardForRows } from './useCardForRows.ts'
 import './HistoryPage.css'
 
 // --- The sentence, the bars and the year's line -------------------------------------
@@ -217,12 +223,14 @@ export interface HistoryContentProps {
   readonly shown: { readonly numbers: HistoryNumbers; readonly half: HistoryHalf } | null
   readonly onStep: (to: HistoryStep) => void
   readonly holdFocus?: HoldFocus
+  /** The sessions by day (HistoryList). It says itself when it has none. */
+  readonly list?: ReactNode
   /** What the page's status region reads out: the half year an arrow went to. */
   readonly spoken: string
 }
 
-/** What the page shows in each state (handoff 4.6, 4.13; D-182): the title and the line about trouble always, then the page's one line, or its numbers. */
-export function HistoryContent({ trouble, hasTrouble = false, isEmpty, shown, onStep, holdFocus, spoken }: HistoryContentProps) {
+/** What the page shows in each state (handoff 4.6, 4.13; D-182): the title and the line about trouble always, then the page's one line, or its numbers and the sessions by day. */
+export function HistoryContent({ trouble, hasTrouble = false, isEmpty, shown, onStep, holdFocus, list, spoken }: HistoryContentProps) {
   return (
     <div className="history">
       <PageHeader title={STATS_WORDS.title} icon={<HistoryIcon size={26} />} />
@@ -235,6 +243,7 @@ export function HistoryContent({ trouble, hasTrouble = false, isEmpty, shown, on
           <HalfYear half={shown.half} onStep={onStep} holdFocus={holdFocus} />
         </div>
       )}
+      {list}
 
       {/* Always in the page, so each half year is read out when it appears. */}
       <p className="visually-hidden" role="status">
@@ -269,27 +278,45 @@ function useFocusHeld(): HoldFocus {
   )
 }
 
+/** The page's numbers, worked out again only when the date or a session's times change. */
+function useHistoryNumbers(sessions: readonly SessionRecord[] | null, today: string): HistoryNumbers | null {
+  const [last, setLast] = useState<readonly SessionRecord[] | null>(null)
+  const counted = sessionsToCount(last, sessions)
+  if (counted !== last) {
+    setLast(counted)
+  }
+  return useMemo(() => (counted === null ? null : historyNumbers(counted, today)), [counted, today])
+}
+
+export interface HistoryPageProps {
+  readonly trouble: TroubleLine | null
+  /** Work on this again put a task on the card: Today opens (Shell.tsx). */
+  readonly onAgain: () => void
+}
+
 /**
- * History (handoff 4.6; spec 5; D-153, D-159, D-181, D-182): this week in a
- * sentence, the last 7 days, half a year of days, and the year in a line. The
- * list of sessions comes under them in slice R7b. Display only (D-69): every
- * number and word comes from history.ts; this component renders them, keeps
- * the half year shown, and moves keyboard focus.
+ * History (handoff 4.6; spec 5; D-153, D-159, D-181 to D-183): this week in a
+ * sentence, the last 7 days, half a year of days, the year in a line, and every
+ * session by day. Display only (D-69): every number and word comes from
+ * history.ts and sessionDays.ts; this component renders them, keeps the half
+ * year shown, and moves keyboard focus.
  *
  * It stays current without a reload: the session log reads the sessions again
  * when any tab saves, changes or deletes one, and the timer's view gives
  * today's date. The numbers are worked out only when one of those changes, not
- * at each second of a running timer, and a press on an arrow works out only
- * the half year.
+ * at each second of a running timer nor for each letter in a note, and a press
+ * on an arrow works out only the half year.
  */
-export function HistoryPage({ trouble }: { readonly trouble: TroubleLine | null }) {
-  const sessions = shownSessions(useSessionLog())
+export function HistoryPage({ trouble, onAgain }: HistoryPageProps) {
+  const log = useSessionLog()
+  const { tags, lastReadTags } = log
+  const sessions = shownSessions(log)
   const today = useTimer().snapshot.view.today
   // Each visit starts at the latest half year, a press on History in the sidebar while it shows too.
   const visit = useLocation().key
-  const [step, setStep] = useState({ visit, back: 0 })
-  const back = step.visit === visit ? step.back : 0
-  const numbers = useMemo(() => (sessions === null ? null : historyNumbers(sessions, today)), [sessions, today])
+  const [lastPlace, setPlace] = useState<HistoryPlace | null>(null)
+  const { back, presses } = historyPlace(lastPlace, visit)
+  const numbers = useHistoryNumbers(sessions, today)
   const shown = useMemo(() => (numbers === null ? null : { numbers, half: historyHalf(numbers, today, back) }), [numbers, today, back])
 
   // Each press on an arrow is read out, also when it repeats the last one. A heading that changes by itself isn't.
@@ -297,12 +324,19 @@ export function HistoryPage({ trouble }: { readonly trouble: TroubleLine | null 
   const spoken = useStatusRegion(announced.text, announced.count)
   const onStep = useCallback(
     (to: HistoryStep) => {
-      setStep({ visit, back: to.back })
+      setPlace((last) => ({ visit, back: to.back, presses: historyPlace(last, visit).presses + 1 }))
       setAnnounced((last) => ({ text: to.spoken, count: last.count + 1 }))
     },
     [visit],
   )
   const holdFocus = useFocusHeld()
+
+  const card = useCardForRows()
+  // Start times as the browser writes them (D-175).
+  const from = useMemo(
+    () => ({ sessions, today, tags, lastReadTags, locale: undefined, totals: numbers?.totals ?? null, place: shown?.half.back ?? null, newest: shown?.half.newest ?? null }),
+    [sessions, today, tags, lastReadTags, numbers, shown],
+  )
 
   return (
     <HistoryContent
@@ -312,6 +346,8 @@ export function HistoryPage({ trouble }: { readonly trouble: TroubleLine | null 
       shown={shown}
       onStep={onStep}
       holdFocus={holdFocus}
+      // Keyed, so it starts over with each press on an arrow or on History: one month, and no open row (D-183).
+      list={<HistoryList key={`${visit} ${presses}`} from={from} card={card} fades={presses > 0} onAgain={onAgain} />}
       spoken={spoken}
     />
   )

@@ -74,6 +74,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Keep the row of totals and the full-year heat map on an 826 px column.
 - **Extended by D-181:** a session dated after today, and the year in a day's heading.
 - **Extended by D-182:** the grid's heading, a year with nothing in it, and the times above the bars in a narrow window.
+- **Extended by D-183:** the list under an empty half year, and how it loads.
 
 ### D-154 Tags live in the sidebar, and each has its own page
 - **What:** The sidebar lists your tags with their time today, and New tag is at the bottom. Clicking one opens its page: this week, its streak, its total, the last 7 days and its sessions. You rename it in its title. Tags unused for a month tuck under "Show more". Tags stay in A to Z order (D-102): the pictures show them in the order they were added, but tags store nothing to sort that by. [4.7]
@@ -407,3 +408,21 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** For the times: smaller text (still runs together at 320 px), or only the hours (loses the minutes). For the empty year: keep the zeros, as the prototype would; or show only the longest streak.
 - **Found by:** slice R7 planning, with a rough build in Chrome.
 - **Built in:** R7a, and the list's rules in R7b. Reaches the repo with R7a's docs commit.
+- **As built (PR #40):** pressing History in the sidebar while you're on it counts as opening it, so it goes back to the latest half year. The prototype does the same.
+
+### D-183 History's list: an empty half year, a month at a time, and a press on the page you're on
+- **What:** The rules slice R7b needed that the design and the spec didn't have.
+  - **A half year with no sessions:** the list under its empty grid starts with the next older session. So the same session can head the list of several half years in a row.
+  - **Pressing the page you're on in the sidebar** goes to its top, on every page, as in the prototype. History also starts over: the latest half year, the first month, and no open row.
+- **Stated defaults in the R7b plan:**
+  - **A month** is 30 days, counted back from the newest day not shown yet. So gaps are skipped, and each load adds at least one day. The next one loads before you reach the end, by scrolling or with Tab. What has loaded stays until you press an arrow or leave the page.
+  - **A day whose only session was deleted in another tab** while you're typing in it keeps its heading, without a total.
+  - **One width for the lengths:** if any session ever was an hour or longer, the whole list has the wider column (D-175). So nothing shifts as you scroll.
+  - **The list fades in** only after a press on an arrow. When the page opens, it fades in with the page.
+  - **Undo of a session that isn't in the list shown** puts focus on the page's title.
+  - **A long day heading** wraps in a narrow window, and keeps 12 px to its total. Screen readers hear "Saturday, December 19, 30 minutes".
+- **Why:** With one rule for every half year, the list never ends before your first session. The page is long now, so a press on History that left you far down looked as if nothing had happened.
+- **Alternatives:** For the empty half year: a line, "Nothing in these months.", and then the older days (new words that aren't in the design); or no list (older sessions need another press). For the sidebar: only on History.
+- **Known limitation:** the browser's own search (Cmd+F or Ctrl+F) only finds the days that have loaded.
+- **Found by:** slice R7b planning, with a rough build in Chrome.
+- **Built in:** R7b. Reaches the repo with R7b's docs commit.

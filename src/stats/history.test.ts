@@ -3,7 +3,7 @@ import type { SessionRecord } from '../timer/session.ts'
 import { minutes, sessionOn } from '../testing/sessions.ts'
 import { addDays, dayOfMonth, monthOf, weekdayOf, weekEnd, weekStart, yearOf } from './dates.ts'
 import { heatMapCell, heatMapKey } from './heatGrid.ts'
-import { HALF_YEAR_DAYS, HISTORY_WORDS, type HistoryArrow, historyDay, type HistoryHalf, historyHalf, historyNumbers, type HistoryNumbers, historySentence, historySquare, type LinePart } from './history.ts'
+import { HALF_YEAR_DAYS, HISTORY_WORDS, type HistoryArrow, historyDay, type HistoryHalf, historyHalf, historyNumbers, type HistoryNumbers, historyPlace, historySentence, historySquare, type LinePart, sessionsToCount } from './history.ts'
 import { STATS_WORDS } from './statsPage.ts'
 
 // The top of History (slice R7a). Each rule is named with its number in the
@@ -364,6 +364,18 @@ describe('the arrows (D-153, D-182)', () => {
     expect(half.startDay).toBe(today)
   })
 
+  it('R7b G1: also when the sessions don’t come in order of date: storage gives them by ID', () => {
+    const sessions = [session('2026-03-01'), session('2025-02-10'), session(today), session('2025-09-01')]
+    for (const stored of [sessions, sessions.toReversed()]) {
+      let half = halfOf(stored, today)
+      for (let step = arrowsOf(half).earlier.goesTo; step !== null; step = arrowsOf(half).earlier.goesTo) {
+        half = halfOf(stored, today, step.back)
+      }
+      expect(half.back).toBe(3)
+      expect(heatMapCell(half, '2025-02-10')?.focusable).toBe(true)
+    }
+  })
+
   it('A1: one dated ahead gives no later half year', () => {
     const half = halfOf([session('2026-06-01'), session('2027-02-01')], today)
     expect(arrowsOf(half).later).toMatchObject({ goesTo: null, tooltip: 'This is the latest' })
@@ -417,6 +429,48 @@ describe('the arrows (D-153, D-182)', () => {
     expect(halfOf(after, today, 2)).toEqual(halfOf(after, today, 1))
     expect(arrowsOf(halfOf(after, today, 2)).earlier.goesTo).toBeNull()
     expect(halfOf(before.slice(2), today, 2)).toEqual(halfOf(before.slice(2), today, 0))
+  })
+})
+
+describe('which sessions the numbers are worked out from (P1)', () => {
+  const sessions = [...on(25, '2026-12-22', '2026-12-23'), session('2026-12-01', 90)]
+
+  it('R7b P1: the ones from before while only names, notes and tags changed, also after all were read again', () => {
+    expect(sessionsToCount(null, sessions)).toBe(sessions)
+    expect(sessionsToCount(sessions, [sessions[0], { ...sessions[1], note: 'a letter' }, sessions[2]])).toBe(sessions)
+    expect(sessionsToCount(sessions, structuredClone(sessions).map((one) => ({ ...one, taskName: 'Renamed', tagId: null })))).toBe(sessions)
+  })
+
+  it('R7b P1: the new ones when one was added, deleted, brought back or replaced, or can’t be read', () => {
+    const fewer = sessions.slice(1)
+    expect(sessionsToCount(sessions, fewer)).toBe(fewer)
+    expect(sessionsToCount(fewer, sessions)).toBe(sessions)
+    const replaced = [session('2026-12-22'), ...sessions.slice(1)]
+    expect(sessionsToCount(sessions, replaced)).toBe(replaced)
+    const [one] = sessions
+    const paused = [{ ...one, stretches: [{ start: one.stretches[0].start, end: one.stretches[0].start }, ...one.stretches] }, ...sessions.slice(1)]
+    expect(sessionsToCount(sessions, paused)).toBe(paused)
+    expect(sessionsToCount(sessions, null)).toBeNull()
+    expect(sessionsToCount(null, null)).toBeNull()
+  })
+})
+
+describe('where the page is (D-182, D-183)', () => {
+  it('R7b G2, A3: each visit starts at the latest half year, a press on History in the sidebar while it shows too', () => {
+    const opened = historyPlace(null, 'first')
+    expect(opened).toEqual({ visit: 'first', back: 0, presses: 0 })
+    const earlier = { ...opened, back: 2, presses: 2 }
+    // Nothing moves it while you stay.
+    expect(historyPlace(earlier, 'first')).toBe(earlier)
+    expect(historyPlace(earlier, 'pressed')).toEqual({ visit: 'pressed', back: 0, presses: 0 })
+  })
+
+  it('R7b H1: the list starts with the newest day at the latest, and with the last day of an earlier one', () => {
+    const sessions = [session('2026-12-24'), session('2026-12-23'), session('2025-09-01')]
+    expect(halfOf(sessions, '2026-12-23')).toMatchObject({ back: 0, newest: null })
+    expect(halfOf(sessions, '2026-12-23', 1)).toMatchObject({ back: 1, newest: '2026-06-27' })
+    // No session is that far back: the oldest there is.
+    expect(halfOf(sessions, '2026-12-23', 9)).toMatchObject({ back: 2, newest: '2025-12-27' })
   })
 })
 

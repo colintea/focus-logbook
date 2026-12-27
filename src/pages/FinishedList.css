@@ -1,8 +1,9 @@
 /*
- * The Finished list under the card on Today (handoff 3.3, 4.5). Sizes follow
- * the prototype; colors come from tokens only. The color of the heading, the
- * names and the lengths is the section's own (src/shell/quiet.css), so they
- * all turn with it while the clock runs.
+ * The Finished list under the card on Today (handoff 3.3, 4.5), and the rows
+ * and headings of the days in History (4.6). Sizes follow the prototype;
+ * colors come from tokens only. The color of the heading, the names and the
+ * lengths is the section's own (src/shell/quiet.css), so on Today they all
+ * turn with it while the clock runs.
  */
 
 .finished {
@@ -246,7 +247,7 @@
 
 /* --- What slides out from under an open row ---------------------------------- */
 
-/* 8 px in from the row, which covers its first 10 px. Closed it is 0 high, and nothing in it can be focused (inert). */
+/* 8 px in from the row, which covers its first 10 px. While it slides back in, nothing in it can be focused (inert); then it leaves the page. */
 .finished-paper {
   margin: -10px 8px 0;
   padding-top: 10px;
@@ -277,6 +278,13 @@
 
 .finished-row[data-open='true'] .finished-roll {
   grid-template-rows: 1fr;
+}
+
+/* The paper comes into the page as its row opens, and slides out from nothing. */
+@starting-style {
+  .finished-row[data-open='true'] .finished-roll {
+    grid-template-rows: 0fr;
+  }
 }
 
 /* The note's text starts under the row's name (NoteField.css). */

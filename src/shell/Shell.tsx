@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, useCallback, useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router'
 import { focusIsLost } from '../components/focus.ts'
 import { useShownAfter } from '../components/useShownAfter.ts'
@@ -37,15 +37,18 @@ interface PageContentProps {
   readonly trouble: TroubleLine | null
   /** Whether the notes are open under Today's card. Kept here, so they stay open while you visit another page (D-178). */
   readonly notes: { readonly open: boolean; readonly set: (open: boolean) => void }
+  /** Work on this again in History put a task on the card: Today shows it once it opens. */
+  readonly taskTaken: RefObject<boolean>
+  readonly onAgain: () => void
 }
 
 /** The page itself. While a tag's address waits for the tags, at most the line that says so; nothing while an old address moves on. */
-function PageContent({ page, slow, trouble, notes }: PageContentProps): ReactNode {
+function PageContent({ page, slow, trouble, notes, taskTaken, onAgain }: PageContentProps): ReactNode {
   switch (page.kind) {
     case 'today':
-      return <TimerPage slow={slow} notes={notes} />
+      return <TimerPage slow={slow} notes={notes} taskTaken={taskTaken} />
     case 'history':
-      return <HistoryPage trouble={trouble} />
+      return <HistoryPage trouble={trouble} onAgain={onAgain} />
     case 'tag':
       return <StatsPage tag={page} trouble={trouble} />
     case 'settings':
@@ -118,7 +121,7 @@ function currentLink(sidebar: HTMLElement | null): HTMLElement | null {
  * message isn't part of the page, so its Undo still can.
  */
 export function Shell() {
-  const { pathname } = useLocation()
+  const { pathname, key: visit } = useLocation()
   const navigate = useNavigate()
   const log = useSessionLog()
   const { snapshot } = useTimer()
@@ -156,12 +159,13 @@ export function Shell() {
   }, [title])
 
   // Every page starts at the top, with Back and Forward too, so the browser doesn't put the old scroll position back.
+  // Pressing the page you're on goes to its top as well (D-183): the path stays, and the visit is a new one.
   useEffect(() => {
     window.history.scrollRestoration = 'manual'
   }, [])
   useLayoutEffect(() => {
     window.scrollTo(0, 0)
-  }, [pathname])
+  }, [pathname, visit])
 
   // The message's Undo, or Ctrl+Z on any page. A session comes back on Today, so another page goes there first. A
   // preset comes back in the list only, so the page stays (D-177), and focus moves off Undo as when nothing came back.
@@ -177,8 +181,8 @@ export function Shell() {
   function onUndone(cameBack: CameBack): void {
     if (cameBack !== null && typeof cameBack === 'object') {
       undone.current = cameBack
-      if (latestPage.current === 'today') {
-        dispatch({ type: 'undone' })
+      if (latestPage.current === 'today' || latestPage.current === 'history') {
+        dispatch({ type: 'undone' }) // Its row is back there, and takes the focus.
       }
       renderForFocus()
       return
@@ -194,6 +198,13 @@ export function Shell() {
     }
   }
   const onUndo = (): void => undo(onUndone)
+
+  // Work on this again in History (D-179): Today opens, and its card shows the task as after a press there.
+  const taskTaken = useRef(false)
+  const onAgain = useCallback(() => {
+    taskTaken.current = true
+    void navigate('/')
+  }, [navigate])
   // Outside a text field Ctrl+Z is only ever this Undo. The browser's own would take back the last letters typed
   // anywhere on the page, so a second Ctrl+Z, or one held down, would empty the task's name out of sight.
   const onUndoKey = useEffectEvent((event: KeyboardEvent) => {
@@ -219,9 +230,9 @@ export function Shell() {
     return () => document.removeEventListener('beforeinput', onBeforeInput, true)
   }, [])
 
-  /** The row of the session that came back, on Today; or, if it isn't there (it is an older one, say), the page's title. */
+  /** The row of the session that came back, on Today or in History; or, if the list there doesn't have it, the page's title. */
   function focusWhatCameBack({ session }: { readonly session: string }): void {
-    const row = page.kind === 'today' ? main.current?.querySelector<HTMLElement>(`[data-session="${CSS.escape(session)}"]`) : null
+    const row = main.current?.querySelector<HTMLElement>(`[data-session="${CSS.escape(session)}"]`)
     if (row === null || row === undefined) {
       main.current?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true })
     } else {
@@ -355,7 +366,7 @@ export function Shell() {
         <main ref={main} className="app-page-area">
           {/* Keyed by its address, so each page is new: it starts at rest and fades in. */}
           <div key={pathname} className="app-page">
-            <PageContent page={page} slow={slow} trouble={trouble} notes={{ open: notesOpen, set: setNotesOpen }} />
+            <PageContent page={page} slow={slow} trouble={trouble} notes={{ open: notesOpen, set: setNotesOpen }} taskTaken={taskTaken} onAgain={onAgain} />
           </div>
         </main>
       </div>
