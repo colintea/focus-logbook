@@ -230,6 +230,7 @@ describe('the tooltips of the main window (W1, D-180)', () => {
       'pages/PresetPanel.tsx: presets-name presets-add', // Only an icon: a new preset.
       'pages/PresetPanel.tsx: presets-name', // A name, only while it is cut short.
       'pages/TagOptions.tsx: tag-options-button', // Only an icon: the three dots.
+      'pages/TagPicker.tsx: tag-picker-option', // A tag's name in the tag list, only while it is cut short (D-186).
       'pages/TagTitle.tsx: page-title tag-title', // A name, only while it is cut short, and not with the cursor in it (B9).
       'shell/Sidebar.tsx: sidebar-row', // A tag's name, only while it is cut short.
       'shell/Sidebar.tsx: sidebar-settings', // Only an icon: Settings.
@@ -241,7 +242,7 @@ describe('the tooltips of the main window (W1, D-180)', () => {
   it('have no other way in: a tooltip without its button, a class put together, or the browser’s own', () => {
     // One tooltip for each of those above, and the grid's days, which have their own (D-126).
     const tooltips = COMPONENTS.flatMap((file) => [...read(file).matchAll(/className="(tooltip|[\w-]+-tooltip)[ "]/g)].map(([, name]) => `${file}: ${name}`)).filter((found) => !found.endsWith('has-tooltip'))
-    expect(tooltips).toHaveLength(11)
+    expect(tooltips).toHaveLength(12)
     expect(tooltips.filter((found) => !found.endsWith(': tooltip'))).toEqual(['pages/HeatGrid.tsx: heat-tooltip'])
     for (const file of COMPONENTS) {
       const code = read(file)
@@ -253,7 +254,7 @@ describe('the tooltips of the main window (W1, D-180)', () => {
 
   it('a name has one only while it is cut short: what followTooltips.ts looks for is on the name in its row', () => {
     expect(read('shell/followTooltips.ts')).toContain("querySelector('[data-may-be-cut]')")
-    expect(COMPONENTS.filter((file) => read(file).includes('data-may-be-cut'))).toEqual(['components/TagNameField.tsx', 'pages/PresetPanel.tsx', 'pages/TagTitle.tsx', 'shell/Sidebar.tsx'])
+    expect(COMPONENTS.filter((file) => read(file).includes('data-may-be-cut'))).toEqual(['components/TagNameField.tsx', 'pages/PresetPanel.tsx', 'pages/TagPicker.tsx', 'pages/TagTitle.tsx', 'shell/Sidebar.tsx'])
     // The field a name is typed in has it only where it is told to: in the title, and not in New tag's.
     expect(COMPONENTS.filter((file) => /\bmayBeCut$/m.test(read(file)))).toEqual(['pages/TagTitle.tsx'])
   })

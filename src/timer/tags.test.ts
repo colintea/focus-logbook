@@ -37,7 +37,6 @@ describe('the words about tags (spec 6.6, D-102, D-105)', () => {
       nameTaken: 'You already have a tag with this name',
       tooMany: 'You can have up to 30 tags.',
       unknownTag: "That tag doesn't exist.",
-      saveFailed: "Couldn't save the tag. Try again.",
     })
     expect(MAX_TAGS).toBe(30)
   })

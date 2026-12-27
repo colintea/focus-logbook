@@ -90,7 +90,7 @@ export function HistoryIcon({ size }: PageIconProps) {
   )
 }
 
-/** A tag's row and page. */
+/** A tag's row in the sidebar and in the tag list, and its page. */
 export function TagPageIcon({ size }: PageIconProps) {
   return (
     <PageIcon className="quiet-icon" size={size} strokeWidth={1.5}>
@@ -111,11 +111,20 @@ export function SettingsIcon({ className, size }: PageIconProps & IconProps) {
   )
 }
 
-/** The sidebar's New tag. */
+/** The sidebar's New tag, and the row that adds one in the tag list. */
 export function NewTagIcon() {
   return (
     <PageIcon strokeWidth={1.6}>
       <path d="M9 4v10M4 9h10" />
+    </PageIcon>
+  )
+}
+
+/** The check on the tag list's current choice (handoff 4.7). */
+export function CurrentTagIcon() {
+  return (
+    <PageIcon className="tag-picker-check" strokeWidth={1.8}>
+      <path d="M4.2 9.6l3.2 3.2 6.4-7" />
     </PageIcon>
   )
 }
@@ -356,53 +365,11 @@ function SmallIcon({ className, size, strokeWidth, children }: IconProps & { siz
   )
 }
 
-/**
- * The tag on the tag pill (D-101):
- * 12 px in the chosen pill, 14 px beside "Add tag", as in the mockup, with
- * heavier lines so it holds up at that size.
- */
-export function TagIcon({ className, size }: IconProps & { size: 12 | 14 }) {
-  return (
-    <SmallIcon className={className} size={size} strokeWidth={size === 12 ? 2 : 1.8}>
-      <path d="M3 12V4h8l10 10-8 8L3 12z" />
-      <circle cx="7.5" cy="7.5" r="1.2" />
-    </SmallIcon>
-  )
-}
-
-/** 14 px, beside the tag picker's field. */
-export function SearchIcon({ className }: IconProps) {
-  return (
-    <SmallIcon className={className} size={14} strokeWidth={2}>
-      <circle cx="11" cy="11" r="6.5" />
-      <path d="M16 16l4 4" />
-    </SmallIcon>
-  )
-}
-
-/** 14 px, before Create tag “…” in the tag picker. */
-export function PlusIcon({ className }: IconProps) {
-  return (
-    <SmallIcon className={className} size={14} strokeWidth={2}>
-      <path d="M12 5v14M5 12h14" />
-    </SmallIcon>
-  )
-}
-
-/** 14 px, the check on the tag picker's current choice. */
+/** 14 px, the check on the chosen part of a control in Settings. */
 export function CheckIcon({ className }: IconProps) {
   return (
     <SmallIcon className={className} size={14} strokeWidth={2.2}>
       <path d="M5 12.5l4.5 4.5L19 7.5" />
-    </SmallIcon>
-  )
-}
-
-/** 12 px, pointing down after a name on a pill (TagPicker.tsx), with the tag icon's line weight. */
-export function SmallChevronIcon({ className }: IconProps) {
-  return (
-    <SmallIcon className={className} size={12} strokeWidth={2.2}>
-      <path d="M6 9l6 6 6-6" />
     </SmallIcon>
   )
 }

@@ -400,6 +400,37 @@ describe('what the finished rows say (D-179)', () => {
   })
 })
 
+describe('a session that left a tag’s page (S4, D-186)', () => {
+  const news = (count: number, kind: 'session_moved' | 'tag_removed' | 'undo_failed', name = '') => ({ changes: 1, news: { count, kind, name } })
+  const hears = (after_: ReturnType<typeof news>): Message => messageStep(NO_MESSAGE, messageFromRows({ changes: 1, news: null }, after_, 0) ?? CHANGED)
+
+  it.each([
+    ['session_moved', 'Reading', 'Moved to Reading.'],
+    ['session_moved', '<b>', 'Moved to <b>.'],
+    ['tag_removed', '', 'Tag removed.'],
+  ] as const)('%s "%s": %s With an Undo that has to be saved, shown or gone', (kind, name, text) => {
+    const message = hears(news(1, kind, name))
+    expect(messageText(message)).toBe(text)
+    for (const one of [message, timeUp(message, MESSAGE_MS)]) {
+      expect([canUndo(one), undoesDelete(one), undoesTagDelete(one)]).toEqual([true, true, false])
+    }
+    expect(messageStep(timeUp(message, MESSAGE_MS), CHANGED)).toMatchObject({ kind: null })
+  })
+
+  it('a tag’s name is shown as it was typed', () => {
+    const markup = renderToStaticMarkup(createElement(MessageBar, { message: hears(news(1, 'session_moved', '<b>')), onEvent: () => undefined, onUndo: () => undefined }))
+    expect(markup.split('Moved to &lt;b&gt;.')).toHaveLength(3) // Shown, and read out.
+    expect(markup).not.toContain('<b>')
+  })
+
+  it('the timer’s own Undo never moves one back', () => {
+    const store = createTimerStore(() => ({ now: 0, timeZone: 'America/Toronto', newId: () => crypto.randomUUID() }))
+    store.load(null, POMODORO_AND_DEEP_WORK)
+    expect(undoMessage({ kind: 'session_moved' }, store)).toBeNull()
+    expect(undoMessage({ kind: 'tag_removed' }, store)).toBeNull()
+  })
+})
+
 describe('tags (D-186)', () => {
   const said = (kind: 'tag_deleted' | 'tag_undo_failed' | 'tag_name_taken' | 'tags_full' | 'save_failed', name = ''): Message => {
     const event = messageFromTagEdits({ news: null }, { news: { count: 1, kind, name } }, 0)
@@ -470,7 +501,7 @@ describe('where it sits', () => {
     expect(css.split('-webkit-line-clamp')).toHaveLength(2)
     expect(css).toMatch(/\.message-text-task \{[^}]*-webkit-line-clamp: 2;[^}]*overflow: hidden;/)
     expect(css.match(/\.message-text \{[^}]*\}/)?.[0]).not.toContain('overflow: hidden')
-    const kinds: Readonly<Record<MessageKind, boolean>> = { session_deleted: true, stopped_early: false, preset_deleted: false, name_taken: false, undo_failed: false, tag_deleted: false, tag_undo_failed: false, tag_name_taken: false, tags_full: false, save_failed: false }
+    const kinds: Readonly<Record<MessageKind, boolean>> = { session_deleted: true, session_moved: false, tag_removed: false, stopped_early: false, preset_deleted: false, name_taken: false, undo_failed: false, tag_deleted: false, tag_undo_failed: false, tag_name_taken: false, tags_full: false, save_failed: false }
     for (const [kind, isCut] of Object.entries(kinds) as [MessageKind, boolean][]) {
       const message = after({ type: 'say', kind, name: 'W'.repeat(24), at: 0 })
       expect(namesTask(message), kind).toBe(isCut)

@@ -4,6 +4,7 @@ import { openDB } from 'idb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeChannels, FakeLocks, FakeTimeouts } from '../testing/fakeTabs.ts'
 import { type Clock, HOUR, MINUTE, openTab, SECOND, type Tab, toronto } from '../testing/logHarness.ts'
+import { tagId } from '../testing/tags.ts'
 import { type TroubledStorage, troubledStorage } from '../testing/troubledStorage.ts'
 import { nameUnfinished, noteOnCard } from '../timer/cardNote.ts'
 import { nameKey, sameName } from '../timer/names.ts'
@@ -29,10 +30,16 @@ import { savingTrouble } from './sessionLog.ts'
 // tag, note and deleted flag may ever differ from it (C1). Deleting a task's
 // last session empties the task's note (L5), so words that were only in there
 // may go, and no others: "gone" keeps them, as they were at that moment.
+//
+// Slice R8b (spec 14, "Tags"; D-186) adds picks of a tag in those rows, on a
+// tag's page or not, and their Undo. "tags" keeps the last tag each session was
+// given, by a pick or an Undo that was saved: it has to end with that one.
 
 const RUNS = 300
-const STEPS = 70
+const STEPS = 78
 const NAMES = ['Write', 'Read', 'Plan', 'write ', '']
+/** What a pick in a row gives: a tag, or none. That there is a tag with the ID is for the list to say. */
+const TAGS = [tagId(1), tagId(2), tagId(3), null]
 
 /** Numbers from 0 up to 1, the same ones for the same seed. */
 function randomFrom(seed: number): () => number {
@@ -62,6 +69,10 @@ interface OpenTab {
   readonly called: string
   readonly rows: RowEdits
   name: NameEdit | null
+  /** The last change of a tag in a row: the session, and the tag its row said. */
+  tagged: { readonly id: string; readonly had: string | null } | null
+  /** What Undo gives back here: a tag, or a deleted session (null). */
+  moved: OpenTab['tagged']
 }
 
 /** What happened in a session: all of it but what can change (C1). */
@@ -85,9 +96,14 @@ interface Outcome {
   readonly gone: ReadonlySet<string>
   /** What each session was when it finished, by ID (C1). */
   readonly copies: ReadonlyMap<string, string>
+  /** The tag each session has to have, by ID: the one last given to it, or the one it finished with. */
+  readonly tags: ReadonlyMap<string, string | null>
   /** How often each thing in a row was done, and worked. */
-  readonly inRows: Readonly<Record<'renamed' | 'wrote' | 'deleted' | 'undone' | 'again', number>>
+  readonly inRows: Readonly<Record<InRows, number>>
 }
+
+type InRows = 'renamed' | 'wrote' | 'deleted' | 'undone' | 'again' | 'picked' | 'moved back'
+const NOTHING_DONE: Readonly<Record<InRows, number>> = { renamed: 0, wrote: 0, deleted: 0, undone: 0, again: 0, picked: 0, 'moved back': 0 }
 
 interface Kind {
   /** Do reads and saves fail in these runs? */
@@ -110,7 +126,14 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
   const copies = new Map<string, string>()
   /** Every name each session has had: one renamed while it waits can still take the old name's note along. */
   const hadNames = new Map<string, Set<string>>()
-  const inRows = { renamed: 0, wrote: 0, deleted: 0, undone: 0, again: 0 }
+  const inRows = { ...NOTHING_DONE }
+  const tags = new Map<string, string | null>()
+  /** The number of the pick or Undo that gave each session its tag: one that began later counts, whichever is saved first. */
+  const givenBy = new Map<string, number>()
+  let gives = 0
+  /** The last pick or Undo of one, until it is saved or couldn't be. */
+  let giving: Promise<unknown> = Promise.resolve()
+  let lastGiver: OpenTab | null = null
   let added = false
   const tabs: OpenTab[] = []
   let opened = 0
@@ -130,7 +153,22 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
       open: storage.open,
       tabs: { locks: locks.forTab(called), openChannel: channels.forTab(called), after: timeouts.after, databaseVersion: DB_VERSION },
     })
-    const one: OpenTab = { tab, storage, called, rows: createRowEdits(tab.log, tab.timer), name: null }
+    const log: Tab['log'] = {
+      ...tab.log,
+      changeSession: (id, change) => {
+        one.tagged = change.tagId === undefined ? one.tagged : { id, had: one.rows.tagOf(id) }
+        return tab.log.changeSession(id, change)
+      },
+    }
+    const one: OpenTab = { tab, storage, called, rows: createRowEdits(log, tab.timer), name: null, tagged: null, moved: null }
+    let heard = 0
+    one.rows.subscribe(() => {
+      const { news } = one.rows.getSnapshot()
+      if (news !== null && news.count > heard) {
+        heard = news.count
+        one.moved = news.kind === 'session_moved' || news.kind === 'tag_removed' ? one.tagged : news.kind === 'session_deleted' ? null : one.moved
+      }
+    })
     tabs.push(one)
     return one
   }
@@ -324,8 +362,11 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
     for (const { tab } of tabs) {
       const { sessions, finishedHere } = tab.log.getSnapshot()
       for (const session of [...tab.timer.getSnapshot().records, ...(sessions ?? []), ...(finishedHere ?? [])]) {
-        const { id, taskName } = session
-        copies.set(id, copies.get(id) ?? happened(session))
+        const { id, taskName, tagId } = session
+        if (!copies.has(id)) {
+          copies.set(id, happened(session))
+          tags.set(id, tags.has(id) ? (tags.get(id) ?? null) : tagId)
+        }
         hadNames.set(id, (hadNames.get(id) ?? new Set()).add(taskName))
       }
     }
@@ -393,11 +434,61 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
     }
   }
 
-  async function undoADelete(): Promise<void> {
-    const [{ rows }] = tabs.toSorted((a, b) => (b.rows.getSnapshot().news?.count ?? 0) - (a.rows.getSnapshot().news?.count ?? 0))
-    const undoing = rows.undoDelete().then((id) => {
-      inRows.undone += id === null ? 0 : 1
+  /** The session has this tag now, as far as you know: you gave it as number `by`, and it was saved. */
+  function given(id: string, tag: string | null, by: number): void {
+    if (by > (givenBy.get(id) ?? 0)) {
+      givenBy.set(id, by)
+      tags.set(id, tag)
+    }
+  }
+
+  /**
+   * One pick, or two right after each other, on the page of the tag it has or
+   * anywhere else. In another tab than the last one, that one is over by then.
+   */
+  async function pickInRow(one: OpenTab, { id }: SessionRecord): Promise<void> {
+    if (one !== lastGiver) {
+      await giving
+    }
+    lastGiver = one
+    for (let times = random() < 0.3 ? 2 : 1; times > 0; times--) {
+      const tag = pick(TAGS)
+      const by = ++gives
+      did.push(`tag ${tag?.at(-1) ?? 'none'}`)
+      const picked = one.rows.setTag(id, tag, random() < 0.6 ? (one.rows.tagOf(id) ?? 'another page') : null).then((isSaved) => {
+        if (isSaved) {
+          given(id, tag, by)
+          inRows.picked += 1
+        }
+      })
+      giving = Promise.all([giving, picked])
+    }
+    if (random() < 0.5) {
+      await giving
+    }
+  }
+
+  async function undoTheLast(): Promise<void> {
+    const [one] = tabs.toSorted((a, b) => (b.rows.getSnapshot().news?.count ?? 0) - (a.rows.getSnapshot().news?.count ?? 0))
+    if (one !== lastGiver) {
+      await giving
+    }
+    lastGiver = one
+    const { moved } = one
+    const by = ++gives
+    const undoing = one.rows.undoDelete().then((id) => {
+      if (id === null) {
+        return
+      }
+      if (moved === null) {
+        inRows.undone += 1
+        return
+      }
+      given(moved.id, moved.had, by)
+      inRows['moved back'] += 1
+      one.moved = one.moved === moved ? null : one.moved
     })
+    giving = Promise.all([giving, undoing])
     if (random() < 0.7) {
       await undoing
     }
@@ -515,7 +606,8 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
     ['write in a row', 5, inARow(writeInRow)],
     ['rename a row', 3, inARow(renameInRow)],
     ['delete a row', 3, inARow(deleteARow)],
-    ['Undo', 7, undoADelete],
+    ['pick a tag in a row', 6, inARow(pickInRow)],
+    ['Undo', 9, undoTheLast],
     ['Work on this again', 4, inARow(again)],
     ['a moment', 6, () => aMoment(1 + Math.floor(random() * 6))],
     ['everything settles', 3, settle],
@@ -584,7 +676,7 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
     }
   }
   try {
-    return { did, fixed, changed, added, gone, copies, inRows, written: written.filter((word) => word !== ''), ...(await stored()) }
+    return { did, fixed, changed, added, gone, copies, tags, inRows, written: written.filter((word) => word !== ''), ...(await stored()) }
   } finally {
     for (const { tab } of tabs) {
       tab.stop()
@@ -605,7 +697,7 @@ afterEach(() => {
 })
 
 /** What went wrong in a run, or nothing. */
-function wrongIn({ written, fixed, changed, added, gone, copies, notes, sessions }: Outcome): readonly string[] {
+function wrongIn({ written, fixed, changed, added, gone, copies, tags, notes, sessions }: Outcome): readonly string[] {
   const texts = [...notes.map(({ text }) => text), ...sessions.map(({ note }) => note)]
   const all = new Set(texts.flatMap(wordsIn))
   const wrong = written.filter((word) => !all.has(word) && !gone.has(word)).map((word) => `lost ${word}`)
@@ -613,6 +705,9 @@ function wrongIn({ written, fixed, changed, added, gone, copies, notes, sessions
   // What happened in a session never changes (C1).
   // One that no tab has had in a list yet, because it ended at the last hand-over, has nothing to compare it with.
   wrong.push(...sessions.filter((session) => (copies.get(session.id) ?? happened(session)) !== happened(session)).map(({ id }) => `session ${id} isn't what it was`))
+
+  // Every session has the tag last given to it (slice R8b).
+  wrong.push(...sessions.filter(({ id, tagId }) => (tags.has(id) ? tags.get(id) : tagId) !== tagId).map(({ id, tagId }) => `session ${id} has the tag ${tagId}, and not ${tags.get(id)}`))
 
   // A word stays with the task it was written for. After a rename or a delete, another task can have it (N3, N5).
   if (!changed.named && !changed.deleted) {
@@ -645,7 +740,7 @@ describe('words written at random', () => {
     let words = 0
     let sessions = 0
     let mayBeGone = 0
-    const inRows = { renamed: 0, wrote: 0, deleted: 0, undone: 0, again: 0 }
+    const inRows = { ...NOTHING_DONE }
     for (let seed = 1; seed <= RUNS; seed++) {
       const outcome = await run(seed, kind)
       const wrong = [...wrongIn(outcome), ...errors.mock.calls.map(String)]
@@ -653,7 +748,7 @@ describe('words written at random', () => {
       words += outcome.written.length
       sessions += outcome.sessions.length
       mayBeGone += outcome.written.filter((word) => outcome.gone.has(word)).length
-      for (const what of Object.keys(inRows) as (keyof typeof inRows)[]) {
+      for (const what of Object.keys(inRows) as InRows[]) {
         inRows[what] += outcome.inRows[what]
       }
       if (wrong.length > 0) {

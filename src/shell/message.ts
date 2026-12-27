@@ -14,9 +14,9 @@
  * couldn't be saved, has no Undo, and while it is the last one Ctrl+Z does
  * nothing: it took the place of the one before, whose Undo went with it (D-177).
  *
- * Undo of a deleted session or tag has to be saved, so it takes a moment
- * (D-179, D-186): until then the message stays, and pressing again does
- * nothing. If it can't be saved, the next message says so and has an Undo of
+ * Undo of a deleted or moved session, or of a deleted tag, has to be saved, so
+ * it takes a moment (D-179, D-186): until then the message stays, and pressing
+ * again does nothing. If it can't be saved, the next message says so and has an Undo of
  * its own.
  */
 
@@ -33,7 +33,11 @@ export type MessageKind =
   | 'name_taken'
   /** A finished session was deleted. */
   | 'session_deleted'
-  /** Bringing it back couldn't be saved. */
+  /** On a tag's page it was given another tag, called `name`, so it left the page. */
+  | 'session_moved'
+  /** There its tag was taken off, with the same result. */
+  | 'tag_removed'
+  /** Undo of one of these three couldn't be saved. */
   | 'undo_failed'
   /** A tag was deleted. */
   | 'tag_deleted'
@@ -54,6 +58,8 @@ const MESSAGE_TEXTS: { readonly [K in MessageKind]: (name: string) => string } =
   preset_deleted: (name) => `Deleted ${name}.`,
   name_taken: (name) => `You already have a preset called ${name}.`,
   session_deleted: (name) => `Deleted ${name}.`,
+  session_moved: (name) => `Moved to ${name}.`,
+  tag_removed: () => 'Tag removed.',
   undo_failed: () => COULD_NOT_SAVE,
   tag_deleted: (name) => `Deleted ${name}. Its sessions stay in History.`,
   tag_undo_failed: () => COULD_NOT_SAVE,
@@ -76,7 +82,7 @@ export type Holder = 'pointer' | 'focus'
 export interface Message {
   /** The last message, shown or gone, as long as it can still be undone; null for none. */
   readonly kind: MessageKind | null
-  /** The preset, the session or the tag it is about, as its name is written; empty for one that names nothing. */
+  /** The preset, the session or the tag it names, as that is written; empty for one that names nothing. */
   readonly name: string
   readonly shown: boolean
   /** What holds it now. */
@@ -127,9 +133,9 @@ export function offersUndo({ kind }: Pick<Message, 'kind'>): boolean {
   return kind !== null && !WITHOUT_UNDO.has(kind)
 }
 
-/** Its Undo brings back a finished session, which has to be saved first (D-179). */
+/** Its Undo brings back a finished session, deleted or moved away from a tag's page, which has to be saved first (D-179, D-186). */
 export function undoesDelete({ kind }: Pick<Message, 'kind'>): boolean {
-  return kind === 'session_deleted' || kind === 'undo_failed'
+  return kind === 'session_deleted' || kind === 'session_moved' || kind === 'tag_removed' || kind === 'undo_failed'
 }
 
 /** The same for a tag (D-186). */
@@ -218,9 +224,9 @@ export function messageFromTimer(
 }
 
 /**
- * What a change in the finished rows means for the message (D-179): a session
- * was deleted, something couldn't be saved, or a name or a note was changed,
- * which is your next change.
+ * What a change in the finished rows means for the message (D-179, D-186): a
+ * session was deleted or left a tag's page, something couldn't be saved, or a
+ * name, a tag or a note was changed, which is your next change.
  */
 export function messageFromRows(before: Pick<RowEditsSnapshot, 'news' | 'changes'>, after: Pick<RowEditsSnapshot, 'news' | 'changes'>, at: number): MessageEvent | null {
   if (after.news !== null && after.news.count !== before.news?.count) {

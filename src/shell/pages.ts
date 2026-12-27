@@ -104,6 +104,25 @@ export function pageShown(now: ShownPage, held: ShownPage | null): ShownPage {
   return held === null || (now.kind === 'tag' && now.readable) ? now : held
 }
 
+/** A tag's page. */
+export type ShownTagPage = Extract<ShownPage, { readonly kind: 'tag' }>
+
+/** The page would say the same of its tag. */
+export function isSameTagPage(a: ShownTagPage, b: ShownTagPage): boolean {
+  return a.tagId === b.tagId && a.name === b.name && a.readable === b.readable
+}
+
+/**
+ * The same while a finished session's row on a tag's page is in use: you type
+ * in it, or its tag list is open. With the tag deleted in another tab the
+ * address shows no such page any more, but this one stays, as it last was
+ * (`last`), until you leave the row. Otherwise the page shows as ever, also
+ * while the tags can't be read.
+ */
+export function pageWithRow(now: ShownPage, last: ShownTagPage | null, isRowInUse: boolean): ShownPage {
+  return isRowInUse && last !== null && now.kind === 'nothing_here' ? last : now
+}
+
 /** The page's name, which is its title on the page too; null while there is no page to name yet. */
 export function pageName(page: ShownPage): string | null {
   switch (page.kind) {

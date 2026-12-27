@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { SessionLogSnapshot } from '../storage/sessionLog.ts'
 import { deviceTimeZone } from '../timer/device.ts'
 import type { ShownPage } from './pages.ts'
@@ -27,7 +27,8 @@ export function useSidebarTags({ sessions, tags }: Pick<SessionLogSnapshot, 'ses
     tucked = tuckedTags(tucked, { sessions, tags, today, timeZone: deviceTimeZone() })
     setLast({ from, tucked })
   }
-  const away: TuckedAway = { tucked, onCard }
+  // The same object until something in it changes: the tag lists on the page follow it too (tagsHere.ts).
+  const away = useMemo<TuckedAway>(() => ({ tucked, onCard }), [tucked, onCard])
 
   const [lastMore, setMore] = useState(MORE_CLOSED)
   const more = moreOnPage(lastMore, page.kind === 'tag' && isTucked(page.tagId, away) ? page.tagId : null)

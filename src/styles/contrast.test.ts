@@ -109,6 +109,9 @@ const TEXT_CHECKS: readonly Check[] = [
   // So is a finished row (D-179): its name `text` on `bg`, its tag, its start and its note's icon `text-secondary`, with
   // the hover color over it too; open, all of it on `surface`, the name's field with the hover color, and the icon
   // `accent`; and on the `paper` under it the note, Delete (`text-secondary`) and Work on this again (`accent`).
+  // And so is the tag list (D-186), all of it on `surface`, with the hover color over it on a row under the mouse or
+  // highlighted: names `text`, "No tag" and the limit `text-secondary`, Add and the check `accent`. The tag that opens
+  // it is `text-secondary` on the hover color, or `accent` on `accent-tint`, on the card and in an open row alike.
   ...(
     [
       ['accent', 'accent-tint'],
@@ -118,12 +121,6 @@ const TEXT_CHECKS: readonly Check[] = [
       ['text-secondary', 'segment'],
       // The message at the bottom, the page's colors turned around (handoff 4.11): its words, Undo, and Undo's focus ring.
       ['bg', 'text'],
-      // The History filter's pill with a tag chosen, and on hover and while its picker is open (D-101).
-      ['text', 'line'],
-      ['text', ['line', 'hover']],
-      // The tag picker's rows on the highlight (D-101): a tag, "No tag" and the Create row (accent, above).
-      ['text', 'accent-tint'],
-      ['text-secondary', 'accent-tint'],
     ] as const
   ).map(([fg, bg]) => check('text', fg, bg, TEXT_MIN_RATIO)),
 ]

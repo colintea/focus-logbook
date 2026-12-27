@@ -201,6 +201,8 @@ export type PanelEvent =
   | { readonly type: 'leave_page' }
   /** The notes slide out: the two are never open together (D-178). */
   | { readonly type: 'notes_opened' }
+  /** The tag list opens on the card: it closes the presets (D-186). */
+  | { readonly type: 'tag_list_opened' }
   | { readonly type: 'pick'; readonly presetId: string }
   | { readonly type: 'add' }
   | { readonly type: 'delete' }
@@ -338,6 +340,7 @@ export function panelStep(previous: PanelState, event: PanelEvent, { state, unre
     }
     case 'leave_page':
     case 'notes_opened':
+    case 'tag_list_opened':
       return step(PANEL_CLOSED, [...finish, { type: 'drop_untouched' }])
     case 'once_leave':
       return once === null ? step(panel) : step({ ...panel, once: null }, finishedOnce(once, state))

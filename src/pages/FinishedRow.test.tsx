@@ -11,7 +11,9 @@ import { FinishedRow } from './FinishedRow.tsx'
 // What a finished session's row says and shows, open and closed (slice R6b;
 // handoff 4.5; D-179, D-180), from a server render: the numbers are the brief's
 // checks. Its presses, its keys and where focus goes are checked in a headless
-// browser, and what typing in it saves in storage/finishedRows.test.ts.
+// browser, and what typing in it saves in storage/finishedRows.test.ts. The
+// tag in an open row has its own tests (RowTag.test.tsx): this tab doesn't know
+// the session, and so no tag of it.
 
 const ROW: FinishedRowView = {
   id: '6a9d2f4e-6a1c-4c3e-9f57-2d8e1a7b3c41',
@@ -101,19 +103,22 @@ describe('a closed row', () => {
 })
 
 describe('an open row', () => {
-  it('is its button, the name, the note, Delete and Work on this again, in that order (N1, T1, D1, W1)', () => {
+  it('is its button, the name, the tag, the note, Delete and Work on this again, in that order (N1, T1, D1, W1; D-186)', () => {
     const html = render()
-    expect(controls(html)).toEqual([ROW.spoken, 'Task name', 'Note for Reply to emails', 'Delete', 'Work on this again'])
+    expect(controls(html)).toEqual([ROW.spoken, 'Task name', 'Add a tag', 'Note for Reply to emails', 'Delete', 'Work on this again'])
     expect(html).toContain('aria-expanded="true"')
     expect(html).not.toContain('inert')
     expect(parts(html).paper).toContain('placeholder="Add a note"')
   })
 
-  it('shows its tag as quiet text, which can’t be pressed, and says neither the tag nor the icon a second time', () => {
+  it('has its tag as a button instead of the quiet text, and doesn’t say the note’s icon a second time (R1)', () => {
     const { top } = parts(render())
-    expect(top).toMatch(/<span class="finished-meta" aria-hidden="true"><span class="finished-tag">Admin<\/span><svg/)
-    // The name's field is heard, so what holds it isn't hidden.
+    expect(top).toMatch(/<span class="finished-meta"><button type="button" class="row-tag"[^>]*>.*<\/button><svg class="finished-note-icon"[^>]*aria-hidden="true"/)
+    expect(top).not.toMatch(/finished-tag|<span class="finished-meta" aria-hidden/)
+    // The name's field and the tag are heard, so what holds them isn't hidden.
     expect(top).toMatch(/<span class="finished-words" data-wraps="true">/)
+    // Without a tag or a note too, where a closed row has nothing there.
+    expect(render({ row: { tag: null, note: '' } })).toMatch(/<span class="finished-meta"><button type="button" class="row-tag"[^>]*><span class="row-tag-text">Add a tag<\/span><\/button><\/span>/)
   })
 
   it('a session without a name has "Focus" in its field, and there is no task to work on (N4, W3)', () => {
@@ -124,7 +129,7 @@ describe('an open row', () => {
 
   it('Work on this again is hidden for the task on the card, while a session runs, and without the timer (W3)', () => {
     for (const where of [{ onCard: 'reply to EMAILS' }, { running: true }, { hasTimer: false }]) {
-      expect(controls(render(where))).toEqual([ROW.spoken, 'Task name', 'Note for Reply to emails', 'Delete'])
+      expect(controls(render(where))).toEqual([ROW.spoken, 'Task name', 'Add a tag', 'Note for Reply to emails', 'Delete'])
     }
     // Also once another name is typed over it.
     expect(controls(render({ typed: { name: 'Write' } }))).not.toContain('Work on this again')
