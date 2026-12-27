@@ -528,6 +528,19 @@ body {
 }
 .ws .sw[aria-checked='true'] {
   background: var(--acc);
+} /* can't be changed right now: an outline, with the knob where it was */
+.ws .sw.still {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.8px var(--ring);
+  cursor: default;
+}
+.ws .sw.still::after {
+  background: var(--ring);
+  transition: none;
+  top: 5px;
+  left: 5px;
+  width: 16px;
+  height: 16px;
 }
 .ws .sw[aria-checked='true']::after {
   transform: translateX(18px);
@@ -1516,6 +1529,9 @@ html:has(.ws.alone.dark) {
 }
 /* fingers need more room than a mouse */
 @media (pointer: coarse) {
+  .ws input[aria-label='Tag name'] {
+    min-height: 44px;
+  }
   .ws .side button,
   .ws .side label {
     min-height: 44px !important;

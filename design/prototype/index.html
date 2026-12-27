@@ -1702,6 +1702,12 @@
                   </span>
                   <h1 style="margin: 0; font-size: 27px; font-weight: 700; letter-spacing: -0.02em">Settings</h1>
                 </header>
+                <x-if test="cantLoad">
+                  <div role="status" class="aside" style="padding: 8px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px">
+                    <span style="padding: 12px 0; margin-right: 6px">{{ notice }}</span>
+                    <x-if test="canTry"><button type="button" class="h link" onClick="{{ tryAgain }}" style="margin: 0 -6px 0 -12px">{{ tryLabel }}</button></x-if>
+                  </div>
+                </x-if>
 
                 <section class="group">
                   <h2 class="head">Alerts</h2>
@@ -1714,7 +1720,15 @@
                       <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><use href="#play"></use></svg>
                       Play
                     </button>
-                    <button type="button" class="sw" role="switch" aria-label="Chime" aria-checked="{{ chime }}" onClick="{{ toggleChime }}"></button>
+                    <button
+                      type="button"
+                      class="{{ swClass }}"
+                      role="switch"
+                      aria-disabled="{{ swShut }}"
+                      aria-label="Chime"
+                      aria-checked="{{ chime }}"
+                      onClick="{{ toggleChime }}"
+                    ></button>
                   </div>
                   <div class="line" style="min-height: 60px">
                     <span>
@@ -1763,7 +1777,15 @@
                       Shortcuts
                       <span class="hint">Turn these off if you use speech control, which can press them by accident.</span>
                     </span>
-                    <button type="button" class="sw" role="switch" aria-label="Keyboard shortcuts" aria-checked="{{ keys }}" onClick="{{ toggleKeys }}"></button>
+                    <button
+                      type="button"
+                      class="{{ swClass }}"
+                      role="switch"
+                      aria-disabled="{{ swShut }}"
+                      aria-label="Keyboard shortcuts"
+                      aria-checked="{{ keys }}"
+                      onClick="{{ toggleKeys }}"
+                    ></button>
                   </div>
                   <ul class="{{ keysClass }}">
                     <x-for each="shortcuts" as="k">
@@ -1857,11 +1879,7 @@
                     <div class="line wrap" style="min-height: 60px">
                       <span>
                         Saved in this browser
-                        <span class="hint">Clearing your browser's data erases it, so keep a copy.</span>
-                      </span>
-                      <span style="display: flex; margin-right: -12px">
-                        <button type="button" class="h link" onClick="{{ addCopy }}">Import</button>
-                        <button type="button" class="h link" onClick="{{ saveCopy }}">Export a copy</button>
+                        <span class="hint">Clearing your browser's data erases it.</span>
                       </span>
                     </div>
                   </section>

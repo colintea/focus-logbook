@@ -447,6 +447,7 @@ The first part of the [decisions log](decisions-log.md), from 2026-12-07 to 2026
 - **Known gap:** slices 6–9 have shortcuts without an off switch.
 - **Extended by D-114 and D-115 (slice 10 planning):** the setting is stored with Chime in the `settings` store (database version 5) and syncs in phase 3; off turns off Space on a greyed-out preset control too, and hides the footer list.
 - **Changed by D-158 (redesign):** the switch covers all six keys. Esc and Undo still work when it's off.
+- **Known limitation (D-185):** in a tab that has never been able to read the settings, the keys work and can't be turned off.
 
 ---
 
@@ -805,7 +806,8 @@ The first part of the [decisions log](decisions-log.md), from 2026-12-07 to 2026
 - **Why:** Two switches cover what phase 1 needs (D-41, D-76). One record per setting is what per-item sync needs. An accessibility need such as shortcuts off follows the person, and one rule for every setting is simpler to explain and test than a per-device exception. Reusing the tags pattern adds no new kind of behavior to test.
 - **Alternatives:** Mute per device, like the theme (D-53; the room you're in differs between a work laptop and home); both per device; one record holding every setting (simpler, but sync would let one setting's change overwrite another's); a mute button on the timer, or an M shortcut (quicker to reach, busier timer, one more single-key shortcut).
 - **Refined in the PR #15 review (2026-12-13):** the check covers the name and the time as well as the value, as presets and tags are checked; Claude Code added the two extra checks and flagged them. A setting added by a later version reads as unknown in an older tab, which ignores it with a console warning at each load: harmless, and presets and tags behave the same way.
-- **Changed by D-157 and D-162 (redesign):** the pop-out no longer has the Chime switch. The Settings page while settings can't be read isn't designed yet (D-145).
+- **Changed by D-157 and D-162 (redesign):** the pop-out no longer has the Chime switch, and a change that can't be saved is said at the bottom, not under its row.
+- **Extended by D-185:** the Settings page while settings can't be read. A quiet line under the title takes the place of the boxed notice.
 
 ### D-115 With keyboard shortcuts off, Logbook's single keys do nothing and the footer list hides
 - **What:** With the setting off, Space, E, S and T do nothing on the Timer page (nor Space and S in the pop-out, slice 11), including Space on a greyed-out chip, pencil or + Preset (D-99), which then does nothing, like the control itself. Keys that act only on the focused control keep working, because they are the browser's own or a standard part of the control: Space and Enter on a focused button; Tab, Enter and Esc in the popovers and the preset editor; Esc in the "Discard this session?" prompt, which keeps going (D-74); Up, Down and Enter in the tag picker. The footer's shortcut list is hidden (Today stays on the right). Turning the setting back on restores everything at once, in every tab. Built in slice 10a.
@@ -820,6 +822,7 @@ The first part of the [decisions log](decisions-log.md), from 2026-12-07 to 2026
 - **Alternatives:** Layout B, cards (each section in a white panel); layout C, two columns (section names on the left). For Play: a button beside the switch (as first drawn; two controls side by side in the right-hand column), a play icon beside the label (the most compact, but an icon with no words could read as a sound toggle or as starting the timer), a small outlined button under the description (the most clearly a button, but a second outlined control for something that changes nothing).
 - **Refined in the PR #15 review (2026-12-13):** a greyed switch is also described by the read-only notice, and a switch whose save failed by its row's message, through `aria-describedby`, as greyed preset chips (D-96) and the Tags page's greyed Add (D-102) are. As first built, both were only announced through the page's status region, and the visible notice and the tooltip were hidden from screen readers; a status region speaks only when its text changes, so someone who opened Settings in the read-only state heard "switch, unavailable" with no reason. The announcements stay (D-109). Alternative: keep announcements only (as first built).
 - **Changed by D-155 (redesign):** new layout. The rules for switches stay.
+- **Changed by D-185:** a switch that can't be changed is an outline instead of `text-inactive`, and the line under the title is its reason.
 
 ---
 
@@ -981,7 +984,7 @@ Mockups on the design canvas, rows "Stats page options (phase 2)" and "Streak at
 - **Clarified (slice 14b plan, 2026-12-20):** typed text that matches no tag shows one line, "No tags match", in place of the list, read out politely; Enter does nothing then (the timer's picker offers Create there). A chosen tag deleted in another tab puts the filter back to All tags without an announcement: nothing was picked, and the pill's words show it. The picker opens right-aligned under the pill and keeps 16 px from the window's edges (D-109). The timer's picker doesn't change. Stated defaults in the 14b plan.
 
 ### D-131 An at-risk streak says what to do
-- **Superseded by D-159.** For a tag's own page, the reminder isn't designed yet (D-145).
+- **Superseded by D-159.** A tag's own page has no reminder (D-184).
 - **What:** Mockup A. While the current streak is at risk (the last streak day was yesterday, D-12, D-127), the Stats page adds "Focus today to keep it going." under the streak, in 13 px secondary text, right-aligned; the timer footer adds "· focus today" after the streak (slice 16); and the pop-out's label reads "Streak · focus today" (slice 16, D-133). The number stays in the accent color, and nothing extra shows while the streak is going or is 0. Screen readers hear the same words with the number ("Current streak, 11 days, at risk. Focus today to keep it going."). The streak with a tag chosen (D-125) gets the same line on the Stats page.
 - **Why:** The words say what is happening and what to do about it, without a symbol to learn, and they reach screen readers as they are. Color stays a reinforcement, never the only signal (WCAG 1.4.1).
 - **Alternatives:** B, a small "at risk" tag beside the number (short, but it names the state and not the fix); C, a ring before the number, filled once today counts and hollow until then (the quietest, but its meaning has to be learned and it needs a tooltip and spoken text).
