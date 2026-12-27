@@ -4,9 +4,14 @@
  * list in HistoryList.css and FinishedList.css.
  */
 
-/* The icon, the name, Start a session and the options, on one line of 44 px. Positioned, so the name's tooltip stays inside it (global.css). Two classes, because App.css sets the same gap. */
-.page-header.tag-header {
+/* Positioned, so the name's tooltip stays inside the column (global.css), and never so short that it can't be under the name. */
+.tag-page {
   position: relative;
+  min-height: 100px;
+}
+
+/* The icon, the name, Start a session and the options, on one line of 44 px. Two classes, because App.css sets the same gap. */
+.page-header.tag-header {
   justify-content: flex-start;
   gap: 12px;
   min-height: var(--size-hit);

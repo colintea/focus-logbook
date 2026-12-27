@@ -236,6 +236,7 @@
 }
 
 .sidebar-more-roll > .sidebar-list {
+  min-width: 0; /* A long name in it ends in "…" too, rather than make the rows wider. */
   min-height: 0;
 }
 

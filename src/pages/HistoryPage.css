@@ -10,6 +10,7 @@
 
 :is(.history, .tag-page) :is(.page-say, .history-year) {
   text-wrap: pretty;
+  overflow-wrap: anywhere; /* A tag's name can be wider than the line. */
 }
 
 :is(.history, .tag-page) strong {

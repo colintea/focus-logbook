@@ -1493,7 +1493,7 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
     const { store, log } = await tabWithTags()
     const page = pageOf(renderShell(`/tag/${WRITING.id}`, store, log))
     expect(page).toContain('<p class="page-say">Nothing here yet. Sessions you tag with Writing show up on this page.</p>')
-    expect(page).not.toMatch(/history-bars|finished-item/)
+    expect(page).not.toMatch(/history-bars|finished-row/)
   })
 
   it('that line goes for one about trouble (P10)', async () => {
@@ -1589,7 +1589,7 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
     const page = pageOf(html)
     expect(page).toMatch(/<span class="tag-title-name" data-may-be-cut="">AZ-104 study<\/span>.*?<\/h1><\/header><div class="trouble">/)
     expect(shownLines(html)).toEqual(['Wellspent was updated. Reload this tab and your timer carries on. [Reload tab]'])
-    expect(page).not.toMatch(/page-say|history-bars|finished-item|<input|Tag options|Start a session/)
+    expect(page).not.toMatch(/page-say|history-bars|finished-row|<input|Tag options|Start a session/)
     // Never read here: "Tag".
     const never = await tabWithTags({ failOpen: true })
     expect(pageOf(renderShell(tagPath, never.store, never.log))).toContain('data-may-be-cut="">Tag</span>')
