@@ -64,3 +64,46 @@
   line-height: var(--line-height-normal);
   white-space: nowrap;
 }
+
+/*
+ * High-contrast colors (global.css). Every day has an edge, and fills up from
+ * the bottom: a quarter, half, three quarters or all of it for the four shades.
+ * The browser would drop the edge and the fill: hence forced-color-adjust. The
+ * ring reaches as far as the one above.
+ */
+@media (forced-colors: active) {
+  .heat-day[data-level] {
+    background: linear-gradient(CanvasText, CanvasText) bottom / 100% 0 no-repeat Canvas;
+    box-shadow: inset 0 0 0 1px CanvasText;
+    forced-color-adjust: none;
+  }
+
+  .heat-day[data-level='1'] {
+    background-size: 100% 25%;
+  }
+
+  .heat-day[data-level='2'] {
+    background-size: 100% 50%;
+  }
+
+  .heat-day[data-level='3'] {
+    background-size: 100% 75%;
+  }
+
+  .heat-day[data-level='4'] {
+    background-size: 100% 100%;
+  }
+
+  .heat-day:focus-visible {
+    outline: 3px solid CanvasText;
+    outline-offset: 1.5px;
+    box-shadow:
+      inset 0 0 0 1px CanvasText,
+      0 0 0 1.5px Canvas;
+  }
+
+  .heat-tooltip[popover] {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}

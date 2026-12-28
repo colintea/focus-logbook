@@ -100,3 +100,11 @@
   --note-height: 96px;
   --note-padding: 16px 12px;
 }
+
+/* High-contrast colors (global.css). In distraction-free the note has a card of its own (bare.css). */
+@media (forced-colors: active) {
+  .timer > .notes:is([data-shows='edge'], [data-shows='open']) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}

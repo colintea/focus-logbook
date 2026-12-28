@@ -95,3 +95,11 @@
     width: max-content;
   }
 }
+
+/* High-contrast colors (global.css). */
+@media (forced-colors: active) {
+  .message {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}

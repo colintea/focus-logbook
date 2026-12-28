@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { swallowNextClick } from '../components/swallowNextClick.ts'
 import { fadesIn, onlyBringsBack } from './fading.ts'
 
-const MORE_CONTRAST = '(prefers-contrast: more)'
+/** The system's own high-contrast colors count as more contrast (D-190). */
+const MORE_CONTRAST = '(prefers-contrast: more), (forced-colors: active)'
 
 /** Marks each of the two groups that fade: the icon at the top right, and the buttons under the dots. */
 const GROUP = '[data-fades]'

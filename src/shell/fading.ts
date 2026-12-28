@@ -12,7 +12,7 @@ export interface Fading {
   readonly distractionFree: boolean
   /** The clock runs. Anything that stops it brings the buttons back (F2). */
   readonly running: boolean
-  /** prefers-contrast: more (F4). */
+  /** prefers-contrast: more, or high-contrast colors of the system's own (F4, D-190). */
   readonly moreContrast: boolean
   /** The last of going in, a start or resume, a mouse movement, a press or a tap (F1). */
   readonly lastSign: number

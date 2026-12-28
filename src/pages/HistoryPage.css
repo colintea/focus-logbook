@@ -175,3 +175,15 @@
   margin-top: 14px;
   color: var(--color-text-secondary);
 }
+
+/* High-contrast colors (global.css). */
+@media (forced-colors: active) {
+  .history-bar,
+  .history-bar-day .history-bar[data-empty='true'] {
+    background-color: CanvasText;
+  }
+
+  .history-bar-day[data-today='true'] .history-bar:not([data-empty='true']) {
+    background-color: Highlight;
+  }
+}
