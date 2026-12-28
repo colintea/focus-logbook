@@ -390,7 +390,7 @@ describe('run ends, for the alert (D-111)', () => {
     expect(store.getSnapshot().lastEnd).toBe(lastEnd)
   })
 
-  it('counts a break’s end with its own end time, and a Skip, Stop or Discard too (the rule decides)', () => {
+  it('counts a break’s end with its own end time, and a Skip or Stop too (the rule decides)', () => {
     const { store, clock } = storeWithClock()
     store.act('start')
     clock.now = T0 + 25 * MINUTE

@@ -3,7 +3,7 @@ import { minutes, sessionOn } from '../testing/sessions.ts'
 import { AZ_104, READING_DELETED, WRITING } from '../testing/tags.ts'
 import { usableSessions } from './sessions.ts'
 import { sessionsWithTag, tagNumbers } from './tagPage.ts'
-import { formatTotal, headerTotal, spokenTotal, tagSecondsOn, todaySessionCount, todayTotalSeconds } from './today.ts'
+import { formatTotal, headerTotal, spokenTotal, tagSecondsOn, todayTotalSeconds } from './today.ts'
 
 /** A valid session on `localDate`, focused for `focusedSeconds` in one stretch from `start` (UTC). */
 const session = (localDate: string, focusedSeconds: number, start?: string) => sessionOn(localDate, { focusedSeconds, start })
@@ -44,8 +44,6 @@ describe("today's total (spec 6.2, D-82, D-135)", () => {
     const sessions = [session('2026-12-10', minutes(25), '2026-12-10T14:00:00.000Z'), session('2026-12-10', minutes(30), '2026-12-10T14:10:00.000Z')]
 
     expect(todayTotalSeconds(sessions, '2026-12-10')).toBe(minutes(40))
-    // Sessions today ignores overlap: both count (D-127).
-    expect(todaySessionCount(sessions, '2026-12-10')).toBe(2)
   })
 
   it("never merges today's time with another date's, even when the times overlap (D-127)", () => {
@@ -128,29 +126,6 @@ describe("each tag's time today, beside it in the sidebar (handoff 4.1)", () => 
     ]
     expect([...tagSecondsOn(sessions, TODAY)]).toEqual([[AZ_104.id, minutes(31)]])
     expect(tagSecondsOn(sessions, '2026-12-11').size).toBe(0)
-  })
-})
-
-describe('Sessions today in the pop-out (D-121)', () => {
-  it("counts only the sessions with today's local date, whatever their length", () => {
-    const sessions = [
-      session('2026-12-09', 25 * 60),
-      session('2026-12-10', 15 * 60),
-      session('2026-12-10', 50 * 60),
-      session('2026-12-10', 25 * 60),
-      session('2026-12-11', 25 * 60),
-    ]
-
-    expect(todaySessionCount(sessions, '2026-12-10')).toBe(3)
-    expect(todaySessionCount(sessions, '2026-12-12')).toBe(0)
-    expect(todaySessionCount([], '2026-12-10')).toBe(0)
-  })
-
-  it("never counts yesterday's sessions, not even one that ended after midnight (D-11)", () => {
-    const yesterday = [session('2026-12-09', 25 * 60), session('2026-12-09', 25 * 60)]
-
-    expect(todaySessionCount(yesterday, '2026-12-10')).toBe(0)
-    expect(todaySessionCount(yesterday, '2026-12-09')).toBe(2)
   })
 })
 

@@ -3,23 +3,24 @@
  * list only closes it: a click on Start doesn't start the timer, and a click on
  * a link doesn't follow it. Focus still moves where the press put it (D-77,
  * D-78). A press that ends without a click (a drag, a right click) leaves
- * nothing behind: the next press or key clears it.
+ * nothing behind: the next press or key clears it. `own` is the window the
+ * press is in.
  */
-export function swallowNextClick(): void {
+export function swallowNextClick(own: Window = window): void {
   const swallow = (event: Event): void => {
     event.preventDefault()
     event.stopPropagation()
     clear()
   }
   const clear = (): void => {
-    window.removeEventListener('click', swallow, true)
-    window.removeEventListener('auxclick', swallow, true)
-    window.removeEventListener('pointerdown', clear, true)
-    window.removeEventListener('keydown', clear, true)
+    own.removeEventListener('click', swallow, true)
+    own.removeEventListener('auxclick', swallow, true)
+    own.removeEventListener('pointerdown', clear, true)
+    own.removeEventListener('keydown', clear, true)
   }
   // Listeners added during this press's own pointerdown don't hear it.
-  window.addEventListener('click', swallow, true)
-  window.addEventListener('auxclick', swallow, true)
-  window.addEventListener('pointerdown', clear, true)
-  window.addEventListener('keydown', clear, true)
+  own.addEventListener('click', swallow, true)
+  own.addEventListener('auxclick', swallow, true)
+  own.addEventListener('pointerdown', clear, true)
+  own.addEventListener('keydown', clear, true)
 }

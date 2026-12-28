@@ -7,9 +7,8 @@ import { type RowTab, RowTabs } from '../testing/rowTabs.ts'
 import { heard } from '../testing/statusRegion.ts'
 import { troubledStorage } from '../testing/troubledStorage.ts'
 import { settingsLine } from '../shell/troubleLine.ts'
-import { SETTINGS_LINE_WORDS, SETTINGS_WORDS, settingsInEffect } from '../timer/settings.ts'
-import { chimeToggleStep } from '../timer/popOut.ts'
-import { runSettingsPageCommand, SETTINGS_PAGE_AT_REST, switchView } from '../timer/settingsPage.ts'
+import { SETTINGS_LINE_WORDS, settingsInEffect } from '../timer/settings.ts'
+import { switchView } from '../timer/settingsPage.ts'
 import { createSessionLog, timerPagePhase, TRY_SHOWN_MS } from './sessionLog.ts'
 
 // Spec 6.7 and 14, Settings (D-185, D-187): a switch never shows something
@@ -179,29 +178,6 @@ describe('a change that can’t be saved (C2)', () => {
     one.storage.trouble.settingReadsFail = false
     await one.tab.log.tryAgain()
     expect(inEffect(one).chime).toBe(true)
-  })
-})
-
-describe('the old pop-out’s Chime, until slice R11 (C3)', () => {
-  it('a save that fails says so there, in its own words, and nothing at the bottom', async () => {
-    const one = await tabs.open({ settingSavesFail: true })
-    const messages = followMessages(one)
-    const log = () => one.tab.log.getSnapshot()
-    let { page, command } = chimeToggleStep(SETTINGS_PAGE_AT_REST, { type: 'toggle' }, log())
-    await new Promise<void>((resolve) => {
-      if (command === null) {
-        throw new Error('Nothing to save.')
-      }
-      runSettingsPageCommand(one.tab.log.changeSetting, command, (event) => {
-        if (event.type === 'saved') {
-          page = chimeToggleStep(page, { type: 'saved', result: event.result }, log()).page
-        }
-        resolve()
-      })
-    })
-    expect(page).toMatchObject({ saving: {}, problems: { chime: SETTINGS_WORDS.saveFailed } })
-    expect(messages.now().shown).toBe(false)
-    expect(one.settings.getSnapshot().news).toBeNull()
   })
 })
 

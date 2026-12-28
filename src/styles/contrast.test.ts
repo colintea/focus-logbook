@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest'
 // in both themes, hover included. D-70: every progress bar fill/track pair
 // must reach 3:1, the WCAG minimum for non-text graphics, and so must the
 // outlines and the strip in the presets' panel. D-96: greyed-out (inactive)
-// text must stay legible at 3:1: WCAG sets no minimum for inactive controls,
-// but the pop-out's switcher still says which preset is in use. D-116, D-185: each part of a Settings switch (track, outline, knob) at 3:1
+// text must stay legible at 3:1, though WCAG sets no minimum for inactive
+// controls. D-116, D-185: each part of a Settings switch (track, outline, knob) at 3:1
 // (WCAG 1.4.11), and D-187: the outline of the chosen theme. D-124: the heat map's darkest shade at 3:1 on the
 // background. D-156: text gone quiet while a session runs at 3:1, the one
 // exception to the 4.5:1. The colors are read from tokens.css itself, so a
@@ -141,7 +141,7 @@ const OUTLINE_CHECKS: readonly Check[] = (['bg', 'sidebar', 'surface', 'paper'] 
   check('outline', 'border-strong', bg, NON_TEXT_MIN_RATIO),
 )
 
-/** Greyed-out text on the page (D-96): the pop-out's preset switcher while presets can't change, say. */
+/** What is greyed out on the page (D-96): the grid's arrows. */
 const INACTIVE_CHECKS: readonly Check[] = [
   check('inactive', 'text-inactive', 'bg', NON_TEXT_MIN_RATIO),
 ]

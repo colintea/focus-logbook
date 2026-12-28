@@ -355,7 +355,7 @@ describe('Try again (A1 to A3, A5 to A8)', () => {
       saveFailed: false,
       sessionsPending: false,
       todaySeconds: 50 * 60,
-      todaySessions: 2,
+      sessions: { length: 2 },
       tags: [AZ_104, WRITING],
       settings: tab.log.getSnapshot().lastReadSettings,
       notificationsAsked: false,
@@ -385,7 +385,7 @@ describe('Try again (A1 to A3, A5 to A8)', () => {
     expect(tab.log.getSnapshot()).toMatchObject({ status: 'ready', sessions: null, sessionsPending: false, tags: null, settings: null })
     storage.trouble.readsFail = false
     await tryAgain(tab)
-    expect(tab.log.getSnapshot()).toMatchObject({ todaySessions: 1, tags: [AZ_104, WRITING] })
+    expect(tab.log.getSnapshot()).toMatchObject({ sessions: { length: 1 }, tags: [AZ_104, WRITING] })
     expect(tab.log.getSnapshot().settings).not.toBeNull()
     expect(storage.tries.saves).toBe(0)
   })
@@ -651,13 +651,13 @@ describe('Try again (A1 to A3, A5 to A8)', () => {
     await trying
     await settle(tab, other)
 
-    expect(other.log.getSnapshot()).toMatchObject({ tab: 'in_charge', status: 'ready', todaySessions: 2 })
+    expect(other.log.getSnapshot()).toMatchObject({ tab: 'in_charge', status: 'ready', sessions: { length: 2 } })
     expect(await savedSessions()).toMatchObject([
       { taskName: 'Saved task', focusedSeconds: 20 * 60, outcome: 'stopped_early' },
       { taskName: '', focusedSeconds: 25 * 60, outcome: 'completed' },
     ])
     expect(viewOf(other)).toMatchObject({ mode: 'focus', status: 'running', remainingSeconds: 25 * 60 })
-    expect(tab.log.getSnapshot()).toMatchObject({ status: 'ready', tab: 'waiting', trying: null, unsaved: null, todaySessions: 2 })
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'ready', tab: 'waiting', trying: null, unsaved: null, sessions: { length: 2 } })
   })
 
   it('says that it tries for at least half a second, also when it fails at once (S5)', async () => {
@@ -1032,7 +1032,7 @@ describe('a saved timer that can’t be read, while saving works (U1 to U4)', ()
     expect(await savedSessions()).toHaveLength(ended.length)
     expect(await savedTimer()).toEqual(toSavedTimer(state, clock.now))
     expect(storage.saved.map((step) => step.sessions.length)).toEqual([ended.length])
-    expect(tab.log.getSnapshot()).toMatchObject({ restoreFailed: false, unsaved: null, todaySessions: ended.length })
+    expect(tab.log.getSnapshot()).toMatchObject({ restoreFailed: false, unsaved: null, sessions: { length: ended.length } })
     // Later steps, and a reload, don't end it again.
     clock.now += MINUTE
     tab.timer.act('pause')
@@ -1153,7 +1153,7 @@ describe('a saved timer that can’t be read, while saving works (U1 to U4)', ()
     const tab = await among('A', storage)
     tab.log.askForTimer()
     await settle(tab)
-    expect(tab.log.getSnapshot()).toMatchObject({ tab: 'in_charge', restoreFailed: true, unsaved: null, todaySessions: 1 })
+    expect(tab.log.getSnapshot()).toMatchObject({ tab: 'in_charge', restoreFailed: true, unsaved: null, sessions: { length: 1 } })
     expect(storage.sessionsAlone).toHaveLength(1)
     expect(await savedTimer()).toEqual(record)
   })

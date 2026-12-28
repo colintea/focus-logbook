@@ -1,8 +1,8 @@
 /** How the page scrolls by itself (handoff 4.5): in step with a row that opens, and to the top. */
 
 /** The system asks for less motion: then nothing slides (spec 6.3). */
-export function reducedMotion(): boolean {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+export function reducedMotion(own: Pick<Window, 'matchMedia'> = window): boolean {
+  return own.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 /** When something above the window gets shorter, the browser scrolls along, so what you see stays where it is (CSS scroll anchoring). Not every browser does. */

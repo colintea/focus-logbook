@@ -1,7 +1,7 @@
 /**
- * The browser side of the main window's tooltips (tooltips.ts has their rules;
- * D-180): one set of listeners for all of them, which marks the button whose
- * tooltip shows. global.css does the rest.
+ * The browser side of the tooltips (tooltips.ts has their rules; D-180): one
+ * set of listeners for all of them in a window, the main one or the pop-out,
+ * which marks the button whose tooltip shows. global.css does the rest.
  *
  * A button has a tooltip when it has the class has-tooltip and, in it, an
  * element with the class tooltip. If the tooltip is the whole of a name that
@@ -20,6 +20,7 @@
  */
 
 import { canHover } from '../components/canHover.ts'
+import { elementOf } from '../components/elementOf.ts'
 import { swallowNextClick } from '../components/swallowNextClick.ts'
 import { NO_TOOLTIPS, type TooltipEvent, type Tooltips, tooltipShown, tooltipStep, tooltipWait } from './tooltips.ts'
 
@@ -31,35 +32,47 @@ const SHOWN = 'data-tooltip-shown'
 
 /** The button with a tooltip that this is, or is in. */
 function buttonAt(target: EventTarget | null): Element | null {
-  const button = target instanceof Element ? target.closest('.has-tooltip') : null
+  const button = elementOf(target)?.closest('.has-tooltip') ?? null
   // Looked at when the mouse or focus comes, and not before: the font may still be loading when the name is drawn.
   const name = button?.querySelector('[data-may-be-cut]') ?? null
   return name !== null && name.scrollWidth <= name.clientWidth ? null : button
 }
 
 function isOnTooltip(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest('.tooltip') !== null
+  return (elementOf(target)?.closest('.tooltip') ?? null) !== null
 }
 
-/** Shows and hides the tooltips, until the function it returns is called. `clock` only goes forward, in ms. */
-export function followTooltips(clock: () => number): () => void {
+/**
+ * Shows and hides the tooltips in the window `own`, until the function it
+ * returns is called. `clock` only goes forward, in ms. `place` puts the one
+ * that shows in its place, where CSS alone can't (the pop-out), and again
+ * whenever the window has another size or something in it scrolls.
+ */
+export function followTooltips(clock: () => number, own: Window = window, place?: (button: Element) => void): () => void {
   let state: Tooltips<Element> = NO_TOOLTIPS
   let shown: Element | null = null
   let timeout: number | undefined
 
   function draw(): void {
-    window.clearTimeout(timeout)
+    own.clearTimeout(timeout)
     const at = clock()
     const next = tooltipShown(state, at)
     if (next !== shown) {
       shown?.removeAttribute(SHOWN)
       next?.setAttribute(SHOWN, '')
       shown = next
+      onMoved()
     }
     // The browser may wake up a moment early: then this waits out the rest.
     const wait = tooltipWait(state, at)
     if (wait !== null) {
-      timeout = window.setTimeout(draw, wait)
+      timeout = own.setTimeout(draw, wait)
+    }
+  }
+
+  function onMoved(): void {
+    if (shown !== null) {
+      place?.(shown)
     }
   }
 
@@ -80,15 +93,15 @@ export function followTooltips(clock: () => number): () => void {
 
   function onPointerOver(event: PointerEvent): void {
     // While something holds the pointer (a preset's name being dragged), the browser says it is on that, wherever it is.
-    const isHeld = event.target instanceof Element && event.target.hasPointerCapture(event.pointerId)
-    if (canHover(event) && !isHeld) {
+    const isHeld = elementOf(event.target)?.hasPointerCapture(event.pointerId) === true
+    if (canHover(event, own) && !isHeld) {
       step({ type: 'point', on: buttonAt(event.target), at: clock() })
     }
   }
 
   function onPointerOut(event: PointerEvent): void {
     // Out of the window. Anywhere else in it, pointerover says where to.
-    if (canHover(event) && event.relatedTarget === null) {
+    if (canHover(event, own) && event.relatedTarget === null) {
       step({ type: 'point', on: null, at: clock() })
     }
   }
@@ -99,7 +112,7 @@ export function followTooltips(clock: () => number): () => void {
     if (isOnTooltip(event.target)) {
       // The tooltip is in its button, but may lie over another one. A press on it hides it and presses neither.
       event.stopPropagation()
-      swallowNextClick()
+      swallowNextClick(own)
     }
   }
 
@@ -123,12 +136,12 @@ export function followTooltips(clock: () => number): () => void {
   }
 
   function onFocusIn({ target }: FocusEvent): void {
-    step({ type: 'focus', on: buttonAt(target), visible: target instanceof Element && target.matches(':focus-visible') })
+    step({ type: 'focus', on: buttonAt(target), visible: elementOf(target)?.matches(':focus-visible') === true })
   }
 
   function onFocusOut({ target }: FocusEvent): void {
     // Still the page's active element when another window comes to the front.
-    step(target === document.activeElement ? { type: 'window_left' } : { type: 'focus', on: null, visible: false })
+    step(target === own.document.activeElement ? { type: 'window_left' } : { type: 'focus', on: null, visible: false })
   }
 
   function onHighlight({ target }: Event): void {
@@ -137,19 +150,23 @@ export function followTooltips(clock: () => number): () => void {
 
   const listening = new AbortController()
   const options = { signal: listening.signal, capture: true }
-  window.addEventListener('pointerover', onPointerOver, options)
-  window.addEventListener('pointerout', onPointerOut, options)
-  window.addEventListener('pointerdown', onPointerDown, options)
-  window.addEventListener('mousedown', onMouseDown, options)
-  window.addEventListener('click', onClick, options)
-  window.addEventListener('keydown', onKeyDown, options)
-  window.addEventListener('focusin', onFocusIn, options)
-  window.addEventListener('focusout', onFocusOut, options)
-  window.addEventListener(HIGHLIGHT_MOVED, onHighlight, options)
+  own.addEventListener('pointerover', onPointerOver, options)
+  own.addEventListener('pointerout', onPointerOut, options)
+  own.addEventListener('pointerdown', onPointerDown, options)
+  own.addEventListener('mousedown', onMouseDown, options)
+  own.addEventListener('click', onClick, options)
+  own.addEventListener('keydown', onKeyDown, options)
+  own.addEventListener('focusin', onFocusIn, options)
+  own.addEventListener('focusout', onFocusOut, options)
+  own.addEventListener(HIGHLIGHT_MOVED, onHighlight, options)
+  if (place !== undefined) {
+    own.addEventListener('resize', onMoved, options)
+    own.addEventListener('scroll', onMoved, options)
+  }
 
   return () => {
     listening.abort()
-    window.clearTimeout(timeout)
+    own.clearTimeout(timeout)
     shown?.removeAttribute(SHOWN)
   }
 }

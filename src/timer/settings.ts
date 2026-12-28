@@ -54,14 +54,6 @@ export const SETTINGS_LINE_WORDS = {
   cantRead: "Some settings can't be changed right now.",
 } as const
 
-/** The words of the old pop-out's Chime (popOut.ts), until slice R11. The message of Settings itself is the one at the bottom (settingEdits.ts). */
-export const SETTINGS_WORDS = {
-  /** A change that couldn't be saved. */
-  saveFailed: "Couldn't save the setting. Try again.",
-  /** Its tooltip while settings can't be read. */
-  unreadable: "Settings can't be changed in this tab right now.",
-} as const
-
 // --- Settings read from storage (spec 9, D-114) ----------------------------
 
 /**

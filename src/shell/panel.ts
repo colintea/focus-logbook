@@ -63,8 +63,8 @@ export interface PanelKeyPress {
 
 /**
  * What a key press means while the panel is open:
- * - `close`: Esc closes the panel and nothing else, so an open "Discard this
- *   session?" behind it stays open.
+ * - `close`: Esc closes the panel and nothing else, so what is open behind it
+ *   stays open.
  * - `hold`: a letter isn't passed on to the page. E, S and T open something
  *   behind the panel, where nothing can be reached.
  * - `pass`: anything else, Space included, which starts or pauses on Today

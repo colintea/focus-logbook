@@ -4,12 +4,14 @@
  * the Finished list have their own files (PresetPanel.css, JustOnce.css,
  * FinishedList.css). Sizes follow the prototype. Colors come from tokens only: focus uses the accent,
  * breaks the break green (D-33), each through the --tone variables below.
- * Distraction-free draws the same parts (src/shell/bare.css), so what isn't
- * about the card's own layout is for both.
+ * Distraction-free and the pop-out draw the same parts (src/shell/bare.css,
+ * src/popout/PopOut.css), so what isn't about the card's own layout is for all
+ * three.
  */
 
 .timer,
-.bare {
+.bare,
+.popout {
   --tone: var(--color-accent);
   --on-tone: var(--color-on-accent);
   --tone-tint: var(--color-accent-tint);
@@ -23,8 +25,8 @@
 }
 
 /* A break (D-33, D-80): its name, the clock, the main button and the bar turn green. */
-:is(.timer, .bare)[data-mode='short_break'],
-:is(.timer, .bare)[data-mode='long_break'] {
+:is(.timer, .bare, .popout)[data-mode='short_break'],
+:is(.timer, .bare, .popout)[data-mode='long_break'] {
   --tone: var(--color-break);
   --on-tone: var(--color-on-break);
   --tone-tint: var(--color-break-tint);

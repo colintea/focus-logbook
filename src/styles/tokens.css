@@ -40,7 +40,7 @@
   --color-today: #D99000; /* the Today icon only */
   --color-history: #0F8F86; /* the History icon only */
   --color-dim: rgba(10, 14, 26, 0.36); /* over the page while the sidebar is a panel on top of it (handoff 3.3) */
-  --color-text-inactive: #868D9C; /* what is greyed out: the grid's arrows, and in the pop-out its switcher and its Chime (D-96) */
+  --color-text-inactive: #868D9C; /* what is greyed out: the grid's arrows (D-96) */
   /*
    * The Last 7 days bars other than today's (D-134). Not text, so it has no
    * contrast pair: each bar's time is printed above it, so the bar isn't
@@ -99,7 +99,6 @@
   --font-size-lg: 1.125rem; /* 18 px */
   --font-size-xl: 1.25rem; /* 20 px */
   --font-size-2xl: 1.6875rem; /* 27 px: page titles (D-165) */
-  --font-weight-light: 300; /* the pop-out's time (D-117) */
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;

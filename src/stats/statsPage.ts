@@ -6,17 +6,14 @@
  */
 
 import type { SessionRecord } from '../timer/session.ts'
-import type { StreakState } from './streaks.ts'
 
 export const STATS_WORDS = {
   title: 'History',
   /** The title of a tag's page while the tag's name was never read (D-106), as the timer's pill says it. */
   unknownTag: 'Tag',
   today: 'Today',
-  thisWeek: 'This week',
   shortDays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
   days: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
-  atRisk: 'at risk',
   /** While a streak is at risk (D-131). */
   keepItGoing: 'Focus today to keep it going.',
   /** A streak's length: "1 day", "12 days", "0 days". */
@@ -53,15 +50,4 @@ export function statsPageLoading(log: StatsLog): boolean {
 /** "1 day", "12 days", "0 days". */
 export function daysText(days: number): string {
   return `${days} ${days === 1 ? STATS_WORDS.day : STATS_WORDS.daysUnit}`
-}
-
-/**
- * A streak as screen readers hear it, after `label`: "Current streak, 12
- * days", or while it is at risk "Current streak, 11 days, at risk. Focus today
- * to keep it going." (D-131). The pop-out says the same with the label
- * "Streak" (timerNumbers.ts, D-137).
- */
-export function spokenStreak(label: string, days: number, state: StreakState): string {
-  const spoken = `${label}, ${daysText(days)}`
-  return state === 'at_risk' ? `${spoken}, ${STATS_WORDS.atRisk}. ${STATS_WORDS.keepItGoing}` : spoken
 }

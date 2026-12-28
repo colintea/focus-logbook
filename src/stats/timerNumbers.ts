@@ -1,26 +1,20 @@
 /**
- * The numbers beside the timer: the total at the top of the Today page, and
- * the pop-out's Today, This week, Streak and Sessions today (spec 6.2, 6.5; D-82,
- * D-121, D-131, D-133, D-137). One pure function works them out from the
- * checked sessions History uses too (D-135), with the same code as that page,
- * so the two always match; the session log calls it after each read of the
- * sessions and when the local date changes, never at a tick. They always count
- * all tags, a deleted or unknown one like any other (D-125).
+ * The numbers around the timer: today's total at the top of the Today page
+ * and in the sidebar, and the streak under the card (spec 6.2, 3.5; D-82,
+ * D-131, D-137). One pure function works them out from the checked sessions
+ * History uses too (D-135), with the same code as that page, so the two
+ * always match; the session log calls it after each read of the sessions and
+ * when the local date changes, never at a tick. They always count all tags, a
+ * deleted or unknown one like any other (D-125).
  */
 
 import type { SessionRecord } from '../timer/session.ts'
-import { dayTotals, periodTotals } from './dayTotals.ts'
-import { daysText, spokenStreak } from './statsPage.ts'
 import { type CurrentStreak, currentStreak } from './streaks.ts'
-import { todaySessionCount, todayTotalSeconds } from './today.ts'
+import { todayTotalSeconds } from './today.ts'
 
 export interface TimerNumbers {
   /** Today's total in seconds, overlap counted once (D-82, D-135). */
   readonly todaySeconds: number
-  /** How many sessions have today's local date (D-121). */
-  readonly todaySessions: number
-  /** This week's seconds, Sunday to Saturday, as in History. */
-  readonly weekSeconds: number
   /** The current streak, as in History. */
   readonly streak: CurrentStreak
 }
@@ -34,45 +28,9 @@ export interface TimerNumbers {
 export function timerNumbers(sessions: readonly Pick<SessionRecord, 'localDate' | 'stretches'>[], today: string): TimerNumbers {
   return {
     todaySeconds: todayTotalSeconds(sessions, today),
-    todaySessions: todaySessionCount(sessions, today),
-    weekSeconds: periodTotals(dayTotals(sessions), today).week,
     streak: currentStreak(
       sessions.map((session) => session.localDate),
       today,
     ),
-  }
-}
-
-/** The streak's words beside the timer (D-131, D-137). */
-export const TIMER_STREAK_WORDS = {
-  /** Its label in the pop-out, and the start of what screen readers hear. */
-  streak: 'Streak',
-  /** Only while the streak is at risk, after its label. */
-  focusToday: 'focus today',
-  /** Before "focus today". Never read out. */
-  separator: '·',
-} as const
-
-/** The streak beside the timer, for the pop-out. */
-export interface TimerStreakView {
-  /** "Streak". */
-  readonly label: string
-  /** "12 days", "1 day", "0 days". */
-  readonly value: string
-  /** The value is in the accent, going or at risk; in primary text at 0 (D-137). */
-  readonly accent: boolean
-  /** "· focus today", only while the streak is at risk; otherwise null (D-131). */
-  readonly atRiskWords: string | null
-  /** "Streak, 12 days", or "Streak, 11 days, at risk. Focus today to keep it going." */
-  readonly spoken: string
-}
-
-export function timerStreakView({ days, state }: CurrentStreak): TimerStreakView {
-  return {
-    label: TIMER_STREAK_WORDS.streak,
-    value: daysText(days),
-    accent: state !== 'none',
-    atRiskWords: state === 'at_risk' ? `${TIMER_STREAK_WORDS.separator} ${TIMER_STREAK_WORDS.focusToday}` : null,
-    spoken: spokenStreak(TIMER_STREAK_WORDS.streak, days, state),
   }
 }

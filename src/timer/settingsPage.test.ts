@@ -1,6 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-import { heard } from '../testing/statusRegion.ts'
-import { DEFAULT_SETTINGS, type SettingName, type Settings, SETTINGS_WORDS } from './settings.ts'
+import { describe, expect, it } from 'vitest'
+import type { Settings } from './settings.ts'
 import {
   isAppleDevice,
   keyRows,
@@ -8,16 +7,9 @@ import {
   NOTIFICATION_WORDS,
   notificationsControl,
   PLAY_WORDS,
-  runSettingsPageCommand,
   SETTING_ROWS,
   SETTINGS_IDS,
-  SETTINGS_PAGE_AT_REST,
   SETTINGS_PAGE_WORDS,
-  type SettingsLog,
-  type SettingsPage,
-  type SettingsPageEvent,
-  settingsPageContext,
-  settingsPageStep,
   switchView,
   THEME_PARTS,
 } from './settingsPage.ts'
@@ -107,83 +99,5 @@ describe('the list of keys (P6)', () => {
     ['', false],
   ])('%s has a ⌘ key: %s', (platform, isApple) => {
     expect(isAppleDevice(platform)).toBe(isApple)
-  })
-})
-
-// --- The old pop-out's Chime, until slice R11 (C3) ---------------------------------
-//
-// These rules were the old Settings page's too. How the pop-out draws them is
-// in popOut.test.ts.
-
-/** The session log as the toggle reads it: settings read and ready, unless given. */
-function log(more: Partial<SettingsLog> = {}): SettingsLog {
-  return { status: 'ready', settings: DEFAULT_SETTINGS, lastReadSettings: DEFAULT_SETTINGS, settingsPending: false, ...more }
-}
-
-/** The state after these events, each against `from`, and every command. */
-function run(events: readonly SettingsPageEvent[], from: SettingsLog = log(), page: SettingsPage = SETTINGS_PAGE_AT_REST) {
-  const context = settingsPageContext(from)
-  const commands = []
-  let current = page
-  for (const event of events) {
-    const result = settingsPageStep(current, event, context)
-    current = result.page
-    if (result.command !== null) {
-      commands.push(result.command)
-    }
-  }
-  return { page: current, commands }
-}
-
-const toggle = (name: SettingName): SettingsPageEvent => ({ type: 'toggle', name })
-const failed = (name: SettingName): SettingsPageEvent => ({ type: 'saved', name, result: { type: 'failed' } })
-const applied = (name: SettingName): SettingsPageEvent => ({ type: 'saved', name, result: { type: 'applied' } })
-
-describe('a change in the old pop-out (D-114)', () => {
-  it('a press saves the other value, and shows it meanwhile', () => {
-    expect(run([toggle('chime')])).toEqual({
-      page: { ...SETTINGS_PAGE_AT_REST, saving: { chime: false } },
-      commands: [{ type: 'save', name: 'chime', value: false }],
-    })
-    expect(run([toggle('chime')], log({ settings: { ...DEFAULT_SETTINGS, chime: false } })).commands).toEqual([{ type: 'save', name: 'chime', value: true }])
-  })
-
-  it('once saved, the session log has the value', () => {
-    expect(run([toggle('chime'), applied('chime')]).page).toEqual(SETTINGS_PAGE_AT_REST)
-  })
-
-  it('a second press while it saves does nothing', () => {
-    expect(run([toggle('chime'), toggle('chime')]).commands).toHaveLength(1)
-  })
-
-  it('a press while the settings load or can’t be read does nothing', () => {
-    for (const from of [log({ status: 'opening', settings: null, lastReadSettings: null, settingsPending: true }), log({ status: 'stepped_aside', settings: null })]) {
-      expect(run([toggle('chime')], from)).toEqual({ page: SETTINGS_PAGE_AT_REST, commands: [] })
-    }
-  })
-
-  it('one that fails goes back and says so, in its own words, until the next press', () => {
-    const { page } = run([toggle('chime'), failed('chime')])
-    expect(page).toEqual({ saving: {}, problems: { chime: "Couldn't save the setting. Try again." }, spoken: { text: SETTINGS_WORDS.saveFailed, count: 1 } })
-    expect(run([toggle('chime')], log(), page).page.problems).toEqual({})
-  })
-
-  it('a second failure is read out again', () => {
-    const { page } = run([toggle('chime'), failed('chime')])
-    const again = run([toggle('chime'), failed('chime')], log(), page).page
-    expect(heard([{ text: '', count: 0 }, page.spoken, again.spoken])).toEqual([SETTINGS_WORDS.saveFailed, SETTINGS_WORDS.saveFailed])
-  })
-
-  it('a result for a change that isn’t being saved changes nothing', () => {
-    expect(run([failed('chime'), applied('keyboardShortcuts')]).page).toEqual(SETTINGS_PAGE_AT_REST)
-  })
-
-  it('saves through the session log and sends the result back as an event', async () => {
-    const changeSetting = vi.fn(async () => ({ type: 'failed' }) as const)
-    const dispatch = vi.fn()
-    runSettingsPageCommand(changeSetting, { type: 'save', name: 'chime', value: false }, dispatch)
-    await vi.waitFor(() => expect(dispatch).toHaveBeenCalledOnce())
-    expect(changeSetting).toHaveBeenCalledExactlyOnceWith('chime', false)
-    expect(dispatch).toHaveBeenCalledWith(failed('chime'))
   })
 })

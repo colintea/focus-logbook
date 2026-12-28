@@ -60,7 +60,7 @@ describe('the paper', () => {
 
 describe('its keys (F1, F2, handoff 4.10)', () => {
   const press = (key: string, more: object = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, repeat: false, ...more })
-  const context: ShortcutContext = { target: 'other', promptOpen: false, presetsOpen: false, notesOpen: false, tagPickerOpen: false, shortcutsOn: true, view: { mode: 'focus', status: 'idle' } }
+  const context: ShortcutContext = { target: 'other', presetsOpen: false, notesOpen: false, tagPickerOpen: false, shortcutsOn: true, view: { mode: 'focus', status: 'idle' } }
   const NOTHING = { event: null, preventDefault: false }
 
   it('N opens and closes the notes, in every state the card can be in, and isn’t typed into the note', () => {
@@ -84,12 +84,6 @@ describe('its keys (F1, F2, handoff 4.10)', () => {
     expect(shortcutFor(press('n'), { ...context, tagPickerOpen: true })).toEqual(NOTHING)
     expect(shortcutFor(press('n'), { ...context, tagPickerOpen: 'one_line' })).toEqual(NOTHING)
     expect(shortcutFor(press('n'), { ...context, shortcutsOn: false })).toEqual(NOTHING)
-  })
-
-  it('nor where there are no notes: the old pop-out', () => {
-    const { notesOpen: _notesOpen, ...withoutNotes } = context
-    expect(shortcutFor(press('n'), withoutNotes)).toEqual(NOTHING)
-    expect(shortcutFor(press('Escape'), withoutNotes)).toEqual(NOTHING)
   })
 
   it('Esc closes the notes, with keys off too, but not in a field, from a held key, or before a list that is open', () => {
@@ -117,7 +111,7 @@ describe('a session that ends (F4, F5)', () => {
   const inside = (...attributes: string[]) => ({ closest: (selector: string) => (attributes.includes(selector.slice(1, -1)) ? {} : null) })
 
   it('takes focus to the main button only from a timer control: not from the note or the Notes button', () => {
-    const target = focusOnTimerChange({ askingStop: false }, running, over)
+    const target = focusOnTimerChange(running, over)
     expect(target).toBe('primary')
     expect(focusToMove(target, isFocusOnTimer(inside('data-timer-control')))).toBe('primary')
     // Neither has the mark (checked on the rendered card in App.test.tsx).

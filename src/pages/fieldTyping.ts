@@ -6,7 +6,9 @@
  *
  * Every change made here goes through the browser as if it was typed
  * (execCommand), so the field's own Undo takes it back like the rest. Setting
- * the value would lose what Undo knows.
+ * the value would lose what Undo knows. It is the field's own page that is
+ * asked for that, and for what has focus: the pop-out's fields are in another
+ * one, and this one would type into the field you were in here (D-189).
  */
 
 import { bulletAfter } from '../timer/bullets.ts'
@@ -17,10 +19,12 @@ type TextField = HTMLInputElement | HTMLTextAreaElement
 
 /** Puts `text` in place of what is between `start` and `end`, as if you typed it. */
 function putIn(field: TextField, start: number, end: number, text: string): void {
+  const page = field.ownerDocument
   field.setSelectionRange(start, end)
-  const done = text === '' ? document.execCommand('delete') : document.execCommand('insertText', false, text)
+  const done = text === '' ? page.execCommand('delete') : page.execCommand('insertText', false, text)
   if (!done) {
     // A browser that can't: the change is made all the same, only Undo doesn't know it.
+    const { InputEvent } = page.defaultView ?? window
     field.setRangeText(text, start, end, 'end')
     field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText', data: text }))
   }
@@ -108,7 +112,7 @@ export function noteTyping(field: HTMLTextAreaElement, source: NoteSource): Note
     const { selectionStart, selectionEnd } = field
     field.value = now
     known = now
-    if (field === document.activeElement) {
+    if (field === field.ownerDocument.activeElement) {
       const cursor = movedCursor(before, apart?.at === selectionStart ? apart : { at: selectionStart, front: '', behind: '' }, now)
       apart = selectionStart === selectionEnd ? cursor : null
       field.setSelectionRange(cursor.at, movedCaret(before, now, selectionEnd))

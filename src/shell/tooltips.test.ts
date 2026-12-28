@@ -214,24 +214,27 @@ const filesOf = (pattern: string): string[] =>
     .map((file) => file.replaceAll('\\', '/'))
     .sort()
 
-/** The main window's components. The old pop-out keeps its tooltips until it goes (W4, slice R11). */
-const COMPONENTS = filesOf('**/*.tsx').filter((file) => !file.startsWith('popout/') && !file.includes('.test.'))
+/** The components of both windows. */
+const COMPONENTS = filesOf('**/*.tsx').filter((file) => !file.includes('.test.'))
 
 /** What has a tooltip: its class written out whole, or chosen between two such, as the title's is. */
 const HAS_TOOLTIP = /className=(?:"|\{\w+ \? '[^']*' : ')([^"']*)\s*\bhas-tooltip(?:"|'\})/g
 
-describe('the tooltips of the main window (W1, D-180)', () => {
+describe('the tooltips of both windows (W1, D-180, D-189)', () => {
   // A new one, for what you can't see: one of the four kinds of D-180. Anything with words on it has none, whatever the prototype shows.
   it('are exactly these', () => {
     const triggers = COMPONENTS.flatMap((file) => [...read(file).matchAll(HAS_TOOLTIP)].map(([, name]) => `${file}: ${name.trim()}`))
     expect(triggers).toEqual([
       'pages/BareMenu.tsx: bare-menu-item bare-menu-preset', // A preset's name in distraction-free's menu, only while it is cut short (D-188).
       'pages/HistoryPage.tsx: history-arrow', // The grid's two arrows, with where they go, or why they can't.
+      'pages/NotesPaper.tsx: card-button card-notes', // Only an icon, and only in the pop-out: Notes (D-189).
       'pages/PresetPanel.tsx: presets-name presets-add', // Only an icon: a new preset.
       'pages/PresetPanel.tsx: presets-name', // A name, only while it is cut short.
       'pages/TagOptions.tsx: tag-options-button', // Only an icon: the three dots.
       'pages/TagPicker.tsx: tag-picker-option', // A tag's name in the tag list, only while it is cut short (D-186).
       'pages/TagTitle.tsx: page-title tag-title', // A name, only while it is cut short, and not with the cursor in it (B9).
+      'popout/PopOutCard.tsx: popout-preset', // The preset's name in the pop-out, only while it is cut short (D-189).
+      'popout/PopOutPapers.tsx: popout-pick', // A preset's name among those that slide out, only while it is cut short (D-189).
       'shell/Sidebar.tsx: sidebar-row', // A tag's name, only while it is cut short.
       'shell/Sidebar.tsx: sidebar-settings', // Only an icon: Settings.
       'shell/TopBar.tsx: top-button', // Only an icon: Pop out, or Close the pop-out.
@@ -243,7 +246,7 @@ describe('the tooltips of the main window (W1, D-180)', () => {
   it('have no other way in: a tooltip without its button, a class put together, or the browser’s own', () => {
     // One tooltip for each of those above, and the grid's days, which have their own (D-126).
     const tooltips = COMPONENTS.flatMap((file) => [...read(file).matchAll(/className="(tooltip|[\w-]+-tooltip)[ "]/g)].map(([, name]) => `${file}: ${name}`)).filter((found) => !found.endsWith('has-tooltip'))
-    expect(tooltips).toHaveLength(13)
+    expect(tooltips).toHaveLength(16)
     expect(tooltips.filter((found) => !found.endsWith(': tooltip'))).toEqual(['pages/HeatGrid.tsx: heat-tooltip'])
     for (const file of COMPONENTS) {
       const code = read(file)
@@ -255,21 +258,18 @@ describe('the tooltips of the main window (W1, D-180)', () => {
 
   it('a name has one only while it is cut short: what followTooltips.ts looks for is on the name in its row', () => {
     expect(read('shell/followTooltips.ts')).toContain("querySelector('[data-may-be-cut]')")
-    expect(COMPONENTS.filter((file) => read(file).includes('data-may-be-cut'))).toEqual(['components/TagNameField.tsx', 'pages/BareMenu.tsx', 'pages/PresetPanel.tsx', 'pages/TagPicker.tsx', 'pages/TagTitle.tsx', 'shell/Sidebar.tsx'])
+    expect(COMPONENTS.filter((file) => read(file).includes('data-may-be-cut'))).toEqual(['components/TagNameField.tsx', 'pages/BareMenu.tsx', 'pages/PresetPanel.tsx', 'pages/TagPicker.tsx', 'pages/TagTitle.tsx', 'popout/PopOutCard.tsx', 'popout/PopOutPapers.tsx', 'shell/Sidebar.tsx'])
     // The field a name is typed in has it only where it is told to: in the title, and not in New tag's.
     expect(COMPONENTS.filter((file) => /\bmayBeCut$/m.test(read(file)))).toEqual(['pages/TagTitle.tsx'])
   })
 
-  it('show by these rules alone: only the old pop-out’s styles show one on hover or focus (T1, W4)', () => {
+  it('show by these rules alone: no style shows one on hover or focus (T1)', () => {
     const rules = filesOf('**/*.css').flatMap((file) =>
       [...read(file).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{[^{}]*\}/g)]
         .map(([, selector]) => selector.trim().replace(/\s+/g, ' '))
         .filter((selector) => /:(?:hover|focus)/.test(selector) && selector.includes('tooltip'))
         .map((selector) => `${file}: ${selector}`),
     )
-    expect(rules).toHaveLength(2)
-    for (const rule of rules) {
-      expect(rule).toMatch(/^popout\/PopOutBar\.css: \.popout-section /)
-    }
+    expect(rules).toEqual([])
   })
 })

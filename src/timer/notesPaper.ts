@@ -23,6 +23,11 @@ export function notesButtonName(written: boolean): string {
   return written ? NOTES_WORDS.written : NOTES_WORDS.notes
 }
 
+/** The button's tooltip in the pop-out, where it is only an icon: with its key, unless the shortcuts are off (D-189). */
+export function notesTooltip(shortcutsOn: boolean): string {
+  return shortcutsOn ? `${NOTES_WORDS.notes} (N)` : NOTES_WORDS.notes
+}
+
 /**
  * How much of the paper shows: all of it, its edge because there is a note, or
  * nothing. Never while the presets are out from under the card: the two are

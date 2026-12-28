@@ -10,8 +10,8 @@
  *   when the tab in charge closes or crashes, the browser frees the lock and
  *   a waiting tab takes over by itself.
  * - Use here asks the tab in charge, by a channel message, to hand over. It
- *   stops its timer (the session log saves it and closes any popover or
- *   prompt without applying it), answers with a hand-over message, releases
+ *   stops its timer (the session log saves it and closes anything open
+ *   without applying it), answers with a hand-over message, releases
  *   the lock and waits like the others. The lock is never taken by force (no
  *   `steal`): if the tab in charge doesn't answer within about 3 seconds, the
  *   page asks you to close it.

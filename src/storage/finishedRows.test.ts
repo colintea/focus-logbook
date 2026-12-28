@@ -407,20 +407,20 @@ describe('a delete, and Undo (L5, L6, L7, M2, C7)', () => {
     expect(pair.card.note()).toBe('New')
   })
 
-  it('the dots on the card don’t change; the total, the week and the streak do, and come back (R2)', async () => {
+  it('the dots on the card don’t change; the total and the streak do, and come back (R2)', async () => {
     await seed({ sessions: [session('Before', {}, YESTERDAY)] })
     const one = await tabs.open()
     one.enter('Write')
     await tabs.finish(one)
     const numbers = () => {
-      const { todaySeconds, todaySessions, weekSeconds, streak } = one.tab.log.getSnapshot()
-      return { todaySeconds, todaySessions, weekSeconds, days: streak?.days, dots: one.tab.timer.getSnapshot().view.dots }
+      const { todaySeconds, streak } = one.tab.log.getSnapshot()
+      return { todaySeconds, days: streak?.days, dots: one.tab.timer.getSnapshot().view.dots }
     }
     const with2 = numbers()
-    expect(with2).toMatchObject({ todaySeconds: 1500, todaySessions: 1, days: 2, dots: 1 })
+    expect(with2).toMatchObject({ todaySeconds: 1500, days: 2, dots: 1 })
     await one.rows.remove(one.session('Write').id)
     await tabs.settle()
-    expect(numbers()).toMatchObject({ todaySeconds: 0, todaySessions: 0, weekSeconds: 1500, days: 1, dots: 1 })
+    expect(numbers()).toMatchObject({ todaySeconds: 0, days: 1, dots: 1 })
     await one.rows.undoDelete()
     await tabs.settle()
     expect(numbers()).toEqual(with2)

@@ -57,11 +57,12 @@ export function NoteField({ note, text, label, hint, rows, field: outer, onEnter
     const unsubscribe = note.subscribe(typing.follow)
     // Another page opens, or this one is closed or reloaded, with the cursor still in the note: you have left it (D-178).
     const leave = (): void => leaving.current()
-    window.addEventListener('pagehide', leave)
+    const own = field.current.ownerDocument.defaultView ?? window
+    own.addEventListener('pagehide', leave)
     return () => {
       unsubscribe()
       typing.stop()
-      window.removeEventListener('pagehide', leave)
+      own.removeEventListener('pagehide', leave)
       leave()
     }
   }, [note, field])

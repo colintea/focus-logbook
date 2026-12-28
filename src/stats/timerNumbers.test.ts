@@ -2,12 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { minutes, sessionOn } from '../testing/sessions.ts'
 import { AZ_104, READING_DELETED, tagId, WRITING } from '../testing/tags.ts'
 import type { SessionRecord } from '../timer/session.ts'
-import { periodTotals } from './dayTotals.ts'
 import { historyNumbers } from './history.ts'
-import { daysText } from './statsPage.ts'
-import type { CurrentStreak } from './streaks.ts'
-import { TIMER_STREAK_WORDS, timerNumbers, timerStreakView } from './timerNumbers.ts'
-import { todaySessionCount, todayTotalSeconds } from './today.ts'
+import { timerNumbers } from './timerNumbers.ts'
+import { todayTotalSeconds } from './today.ts'
 
 // Slice 16 (D-137). The numbers must never read the machine's time zone
 // (D-127), so this file runs under America/Toronto, where new Date(date) is
@@ -60,7 +57,7 @@ describe('the streak (spec 4; D-12, D-127, D-137)', () => {
   })
 
   it('with no sessions, every number is zero', () => {
-    expect(timerNumbers([], WEDNESDAY)).toEqual({ todaySeconds: 0, todaySessions: 0, weekSeconds: 0, streak: { days: 0, state: 'none' } })
+    expect(timerNumbers([], WEDNESDAY)).toEqual({ todaySeconds: 0, streak: { days: 0, state: 'none' } })
   })
 
   it('a session started at 23:50 yesterday and saved at 00:20 leaves today without a streak day: at risk, and Today is 0 (D-11)', () => {
@@ -70,15 +67,13 @@ describe('the streak (spec 4; D-12, D-127, D-137)', () => {
 
     expect(timerNumbers([sessionOn('2026-12-14'), lateNight], WEDNESDAY)).toEqual({
       todaySeconds: 0,
-      todaySessions: 0,
-      weekSeconds: minutes(55),
       streak: { days: 2, state: 'at_risk' },
     })
   })
 })
 
 describe('all tags, always (D-125, D-137)', () => {
-  it("sessions with a deleted tag, an unknown one or no tag make streak days and count in This week", () => {
+  it("sessions with a deleted tag, an unknown one or no tag make streak days", () => {
     const sessions = [
       sessionOn('2026-12-13', { tagId: READING_DELETED.id }),
       sessionOn('2026-12-14', { tagId: tagId(99) }),
@@ -86,48 +81,7 @@ describe('all tags, always (D-125, D-137)', () => {
       sessionOn(WEDNESDAY, { tagId: AZ_104.id }),
     ]
 
-    expect(timerNumbers(sessions, WEDNESDAY)).toMatchObject({ weekSeconds: minutes(100), streak: { days: 4, state: 'going' } })
-  })
-})
-
-describe('This week, Sunday to Saturday (D-31, D-133)', () => {
-  it('a session started on Saturday at 23:55 counts in that week; Sunday starts a new one', () => {
-    // 23:55 on Saturday, December 19 in Toronto: 04:55 UTC on Sunday.
-    const saturdayNight = sessionOn('2026-12-19', { start: '2026-12-20T04:55:00.000Z', focusedSeconds: minutes(25) })
-    const sunday = sessionOn('2026-12-20', { focusedSeconds: minutes(40) })
-    const firstSunday = sessionOn('2026-12-13', { focusedSeconds: minutes(15) })
-    const sessions = [firstSunday, saturdayNight]
-
-    expect(timerNumbers(sessions, '2026-12-19').weekSeconds).toBe(minutes(40))
-    expect(timerNumbers(sessions, '2026-12-20').weekSeconds).toBe(0)
-    expect(timerNumbers([...sessions, sunday], '2026-12-20').weekSeconds).toBe(minutes(40))
-    expect(timerNumbers([...sessions, sunday], '2026-12-26').weekSeconds).toBe(minutes(40))
-  })
-
-  it.each([
-    // The clocks change on the first day of each of these weeks: 23 hours, then 25.
-    ['spring', '2026-03-07', '2026-03-08', '2026-03-14', '2026-03-15'],
-    ['autumn', '2026-10-31', '2026-11-01', '2026-11-07', '2026-11-08'],
-  ])('a DST week (%s) has the same seven days', (_, before, sunday, saturday, after) => {
-    const sessions = [
-      sessionOn(before, { focusedSeconds: minutes(15) }),
-      sessionOn(sunday, { focusedSeconds: minutes(20) }),
-      sessionOn(saturday, { focusedSeconds: minutes(30) }),
-      sessionOn(after, { focusedSeconds: minutes(45) }),
-    ]
-
-    expect(timerNumbers(sessions, sunday).weekSeconds).toBe(minutes(50))
-    expect(timerNumbers(sessions, saturday).weekSeconds).toBe(minutes(50))
-  })
-
-  it('counts overlapping time once (D-15, D-127)', () => {
-    // Two devices at once: 15:00–15:50 and 15:30–16:20 cover 80 minutes, not 100.
-    const sessions = [
-      sessionOn('2026-12-14', { start: '2026-12-14T15:00:00.000Z', focusedSeconds: minutes(50) }),
-      sessionOn('2026-12-14', { start: '2026-12-14T15:30:00.000Z', focusedSeconds: minutes(50) }),
-    ]
-
-    expect(timerNumbers(sessions, WEDNESDAY).weekSeconds).toBe(minutes(80))
+    expect(timerNumbers(sessions, WEDNESDAY)).toMatchObject({ streak: { days: 4, state: 'going' } })
   })
 })
 
@@ -146,60 +100,22 @@ describe('agreement with History (D-135, D-137)', () => {
   const threeAhead = sessionOn('2026-12-19', { focusedSeconds: minutes(35) })
 
   it.each([
-    // Dated 2 days ahead, it counts as today for the streak; 3 days ahead, it doesn't (D-127). Both are in this week.
-    ['with days 2 and 3 days ahead', [...weeks, twoAhead, threeAhead], WEDNESDAY, { days: 5, state: 'going' }, minutes(245, 30)],
-    ['with only the day 3 days ahead', [...weeks, threeAhead], WEDNESDAY, { days: 4, state: 'at_risk' }, minutes(225, 30)],
+    // Dated 2 days ahead, it counts as today for the streak; 3 days ahead, it doesn't (D-127).
+    ['with days 2 and 3 days ahead', [...weeks, twoAhead, threeAhead], WEDNESDAY, { days: 5, state: 'going' }],
+    ['with only the day 3 days ahead', [...weeks, threeAhead], WEDNESDAY, { days: 4, state: 'at_risk' }],
     // The 13th and 14th are 1 and 2 days ahead, so they count as today; the 11th is missing.
-    ['on the Saturday before', weeks, '2026-12-12', { days: 1, state: 'going' }, minutes(75)],
-    ['long after', weeks, '2027-02-01', { days: 0, state: 'none' }, 0],
-  ] as const)('This week and the streak equal its week and streak: %s', (_, sessions, today, streak, weekSeconds) => {
+    ['on the Saturday before', weeks, '2026-12-12', { days: 1, state: 'going' }],
+    ['long after', weeks, '2027-02-01', { days: 0, state: 'none' }],
+  ] as const)('the streak equals its streak: %s', (_, sessions, today, streak) => {
     const numbers = timerNumbers(sessions, today)
     const history = historyOn(sessions, today)
 
-    // To the second. The words come from the same functions, and are checked in this file and in history.test.ts.
-    expect(numbers).toMatchObject({ streak, weekSeconds })
-    expect(periodTotals(history.totals, today).week).toBe(numbers.weekSeconds)
-    expect(history.weekSeconds).toBe(numbers.weekSeconds)
+    expect(numbers).toMatchObject({ streak })
     expect(history.streak).toEqual(numbers.streak)
-    expect(timerStreakView(numbers.streak).value).toBe(daysText(history.streak.days))
   })
 
-  it('Today and Sessions today keep their own rules (D-82, D-121): overlap counted once in the time, both sessions counted', () => {
-    expect(timerNumbers(weeks, '2026-12-15')).toMatchObject({ todaySeconds: minutes(80), todaySessions: 2 })
+  it('Today keeps its own rule (D-82): overlap counted once in the time', () => {
+    expect(timerNumbers(weeks, '2026-12-15')).toMatchObject({ todaySeconds: minutes(80) })
     expect(todayTotalSeconds(weeks, '2026-12-15')).toBe(minutes(80))
-    expect(todaySessionCount(weeks, '2026-12-15')).toBe(2)
-  })
-})
-
-describe('the streak’s words beside the timer (D-131, D-137)', () => {
-  const view = (days: number, state: CurrentStreak['state']) => timerStreakView({ days, state })
-
-  it('going: the accent, no "focus today"', () => {
-    expect(view(12, 'going')).toEqual({ label: 'Streak', value: '12 days', accent: true, atRiskWords: null, spoken: 'Streak, 12 days' })
-  })
-
-  it('one day is "1 day", shown and spoken', () => {
-    expect(view(1, 'going')).toMatchObject({ value: '1 day', spoken: 'Streak, 1 day' })
-    expect(view(1, 'at_risk')).toMatchObject({ value: '1 day', spoken: 'Streak, 1 day, at risk. Focus today to keep it going.' })
-  })
-
-  it('at risk: still the accent, "· focus today", and the sentence for screen readers with the label "Streak"', () => {
-    expect(view(11, 'at_risk')).toEqual({
-      label: 'Streak',
-      value: '11 days',
-      accent: true,
-      atRiskWords: '· focus today',
-      spoken: 'Streak, 11 days, at risk. Focus today to keep it going.',
-    })
-  })
-
-  it('0: primary text, not the accent, and no "focus today"', () => {
-    expect(view(0, 'none')).toEqual({ label: 'Streak', value: '0 days', accent: false, atRiskWords: null, spoken: 'Streak, 0 days' })
-  })
-
-  it('no "·" is ever spoken', () => {
-    for (const streak of [view(12, 'going'), view(11, 'at_risk'), view(0, 'none')]) {
-      expect(streak.spoken).not.toContain(TIMER_STREAK_WORDS.separator)
-    }
   })
 })

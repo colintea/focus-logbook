@@ -2,18 +2,21 @@ import { type Ref, type RefObject, useMemo } from 'react'
 import { NotesIcon } from '../components/icons.tsx'
 import { noteOnCard } from '../timer/cardNote.ts'
 import { NOTES_WORDS, notesButtonName, type PaperShows } from '../timer/notesPaper.ts'
+import type { NoteHolder } from '../timer/timerStore.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { type FieldNote, NoteField } from './NoteField.tsx'
 import './NotesPaper.css'
 
-/** The paper's id, for the aria-controls of the Notes button. */
-const PAPER_ID = 'notes'
+/** The paper's id, for the aria-controls of the Notes button. The pop-out's has the same one, in a page of its own. */
+export const PAPER_ID = 'notes'
 
 export interface NotesButtonProps {
   readonly ref: Ref<HTMLButtonElement>
   readonly open: boolean
   /** There is a note: the icon is blue. */
   readonly written: boolean
+  /** In the pop-out it is only the icon, and this is its tooltip (D-189). */
+  readonly tooltip?: string
   readonly onPress: () => void
 }
 
@@ -22,12 +25,13 @@ export interface NotesButtonProps {
  * timer's own controls (no data-timer-control): a session that ends leaves
  * focus on it (D-77).
  */
-export function NotesButton({ ref, open, written, onPress }: NotesButtonProps) {
+export function NotesButton({ ref, open, written, tooltip, onPress }: NotesButtonProps) {
+  const hasWord = tooltip === undefined
   return (
     <button
       ref={ref}
       type="button"
-      className="card-button card-notes"
+      className={hasWord ? 'card-button card-notes' : 'card-button card-notes has-tooltip'}
       data-written={written}
       aria-label={notesButtonName(written)}
       aria-expanded={open}
@@ -36,8 +40,48 @@ export function NotesButton({ ref, open, written, onPress }: NotesButtonProps) {
       onClick={onPress}
     >
       <NotesIcon className="card-notes-icon" />
-      {NOTES_WORDS.notes}
+      {hasWord ? (
+        NOTES_WORDS.notes
+      ) : (
+        <span className="tooltip" aria-hidden="true">
+          {tooltip}
+        </span>
+      )}
     </button>
+  )
+}
+
+export interface CardNoteFieldProps {
+  readonly field: RefObject<HTMLTextAreaElement | null>
+  /** Which of the two windows it is in: each is left by itself (TimerStore.holdNote). */
+  readonly holder: NoteHolder
+  /** Esc in the note. */
+  readonly onEscape: () => void
+}
+
+/** The field of the note on the card, under it here and in the pop-out: the same note, in two fields (D-189). */
+export function CardNoteField({ field, holder, onEscape }: CardNoteFieldProps) {
+  const { snapshot, store } = useTimer()
+  const note = useMemo<FieldNote>(
+    () => ({
+      now: () => noteOnCard(store.getSnapshot().state),
+      write: (typed) => store.setNote(typed),
+      subscribe: store.subscribe,
+    }),
+    [store],
+  )
+  return (
+    <NoteField
+      note={note}
+      text={noteOnCard(snapshot.state)}
+      label={NOTES_WORDS.notes}
+      hint={NOTES_WORDS.hint}
+      rows={3}
+      field={field}
+      onEnter={() => store.holdNote(true, holder)}
+      onLeave={() => store.holdNote(false, holder)}
+      onEscape={onEscape}
+    />
   )
 }
 
@@ -57,32 +101,11 @@ export interface NotesPaperProps {
  * edge can show; closed, nothing in it can be focused or read out (inert).
  */
 export function NotesPaper({ shows, field, onEscape }: NotesPaperProps) {
-  const { snapshot, store } = useTimer()
-  const note = useMemo<FieldNote>(
-    () => ({
-      now: () => noteOnCard(store.getSnapshot().state),
-      write: (typed) => store.setNote(typed),
-      subscribe: store.subscribe,
-    }),
-    [store],
-  )
-  const open = shows === 'open'
-
   return (
     <div id={PAPER_ID} className="notes" data-shows={shows}>
-      <div className="notes-roll" inert={!open}>
+      <div className="notes-roll" inert={shows !== 'open'}>
         <div className="notes-content">
-          <NoteField
-            note={note}
-            text={noteOnCard(snapshot.state)}
-            label={NOTES_WORDS.notes}
-            hint={NOTES_WORDS.hint}
-            rows={3}
-            field={field}
-            onEnter={() => store.holdNote(true)}
-            onLeave={() => store.holdNote(false)}
-            onEscape={onEscape}
-          />
+          <CardNoteField field={field} holder="card" onEscape={onEscape} />
         </div>
       </div>
     </div>

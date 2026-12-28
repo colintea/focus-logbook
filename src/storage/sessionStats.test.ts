@@ -153,7 +153,7 @@ describe('one checked read of all sessions (D-135)', () => {
     expect(b.log.getSnapshot().tab).toBe('waiting')
     expect(storage.readSessions).toHaveBeenCalledTimes(1)
     expect(idsOf(b)).toEqual(sorted(yesterday, today, lastYear))
-    expect(b.log.getSnapshot()).toMatchObject({ status: 'ready', todaySeconds: 25 * 60, todaySessions: 1 })
+    expect(b.log.getSnapshot()).toMatchObject({ status: 'ready', todaySeconds: 25 * 60 })
   })
 
   it('in the tab that takes the timer, reads them again as it takes over, as Today always has (D-82)', async () => {
@@ -179,7 +179,7 @@ describe('one checked read of all sessions (D-135)', () => {
 
     expect(storage.readSessions.mock.calls.length).toBe(reads + 1)
     expect(tab.log.getSnapshot().sessions).toEqual(tab.timer.getSnapshot().records)
-    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 25 * 60, todaySessions: 1 })
+    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 25 * 60 })
   })
 
   it("reads them again when another tab's session_saved arrives, in a tab that doesn't run the timer (D-81, D-82)", async () => {
@@ -196,7 +196,7 @@ describe('one checked read of all sessions (D-135)', () => {
 
     expect(storage.readSessions.mock.calls.length).toBe(reads + 1)
     expect(b.log.getSnapshot().sessions).toEqual(a.timer.getSnapshot().records)
-    expect(b.log.getSnapshot()).toMatchObject({ tab: 'waiting', todaySeconds: 25 * 60, todaySessions: 1 })
+    expect(b.log.getSnapshot()).toMatchObject({ tab: 'waiting', todaySeconds: 25 * 60 })
   })
 
   it('the message alone is enough: a session_saved with no data makes a tab read what is stored now', async () => {
@@ -222,18 +222,18 @@ describe('one checked read of all sessions (D-135)', () => {
     await settle(tab)
 
     expect(idsOf(tab)).toEqual(sorted(good))
-    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 25 * 60, todaySessions: 1 })
+    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 25 * 60 })
     expect(await withDatabase((db) => db.count('sessions'))).toBe(2)
   })
 
-  it('counts overlapping time once in Today, and both sessions in Sessions today (D-15, D-127)', async () => {
+  it('counts overlapping time once in Today (D-15, D-127)', async () => {
     // Two devices at once: 07:00–07:25 and 07:10–07:40 cover 40 minutes, not 55.
     await preload(sessionAt('2026-12-10', '07:00', 25 * 60), sessionAt('2026-12-10', '07:10', 30 * 60))
 
     const tab = tabNamed('A')
     await settle(tab)
 
-    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 40 * 60, todaySessions: 2 })
+    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 40 * 60 })
     expect(formatTotal(tab.log.getSnapshot().todaySeconds ?? -1)).toBe('40m')
   })
 
@@ -246,7 +246,7 @@ describe('one checked read of all sessions (D-135)', () => {
     const storage = countedStorage()
     const tab = tabNamed('A', { open: storage.open })
     await settle(tab)
-    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 25 * 60, todaySessions: 1 })
+    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 25 * 60 })
     const reads = storage.readSessions.mock.calls.length
 
     // The timer store ticks at least once a minute in every tab (TimerProvider).
@@ -255,7 +255,7 @@ describe('one checked read of all sessions (D-135)', () => {
 
     // At once, before any storage work runs: nothing is read.
     expect(tab.timer.getSnapshot().view.today).toBe('2026-12-11')
-    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 45 * 60, todaySessions: 1 })
+    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 45 * 60 })
     await settle(tab)
     expect(storage.readSessions.mock.calls.length).toBe(reads)
   })
@@ -272,7 +272,7 @@ describe('one checked read of all sessions (D-135)', () => {
     clock.now = toronto('2026-12-11', '00:00') + 30 * SECOND
     b.timer.tick()
 
-    expect(b.log.getSnapshot()).toMatchObject({ todaySeconds: 0, todaySessions: 0 })
+    expect(b.log.getSnapshot()).toMatchObject({ todaySeconds: 0 })
     expect(b.log.getSnapshot().sessions).toHaveLength(1)
   })
 })
@@ -281,7 +281,7 @@ describe("null while the sessions can't be read (D-82, D-135)", () => {
   it('while the database is opening', () => {
     const tab = tabNamed('A', { open: () => new Promise(() => undefined) })
 
-    expect(tab.log.getSnapshot()).toMatchObject({ status: 'opening', sessions: null, todaySeconds: null, todaySessions: null })
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'opening', sessions: null, todaySeconds: null })
   })
 
   it("when the database can't be opened", async () => {
@@ -292,7 +292,7 @@ describe("null while the sessions can't be read (D-82, D-135)", () => {
     })
     await settle(tab)
 
-    expect(tab.log.getSnapshot()).toMatchObject({ status: 'unavailable', sessions: null, todaySeconds: null, todaySessions: null })
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'unavailable', sessions: null, todaySeconds: null })
   })
 
   it('once the tab steps aside for a newer version, and a session_saved after that reads nothing', async () => {
@@ -303,7 +303,7 @@ describe("null while the sessions can't be read (D-82, D-135)", () => {
     expect(tab.log.getSnapshot().sessions).toHaveLength(1)
 
     storage.stepAside()
-    expect(tab.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', sessions: null, todaySeconds: null, todaySessions: null })
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', sessions: null, todaySeconds: null })
 
     const reads = storage.readSessions.mock.calls.length
     channels.forTab('X')().postMessage({ type: 'session_saved' })
@@ -311,7 +311,7 @@ describe("null while the sessions can't be read (D-82, D-135)", () => {
     tab.timer.tick()
     await settle(tab)
     expect(storage.readSessions.mock.calls.length).toBe(reads)
-    expect(tab.log.getSnapshot()).toMatchObject({ sessions: null, todaySeconds: null, todaySessions: null })
+    expect(tab.log.getSnapshot()).toMatchObject({ sessions: null, todaySeconds: null })
   })
 
   it('in a tab that is out of date: the database is already newer than it can open (D-95)', async () => {
@@ -320,12 +320,12 @@ describe("null while the sessions can't be read (D-82, D-135)", () => {
     const tab = tabNamed('A')
     await settle(tab)
 
-    expect(tab.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', tab: 'out_of_date', sessions: null, todaySeconds: null, todaySessions: null })
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', tab: 'out_of_date', sessions: null, todaySeconds: null })
   })
 })
 
-describe("the timer's This week and Streak in the snapshot (D-137, slice 16)", () => {
-  it("come from the same checked read as Today, whatever the sessions' tags: a deleted tag, an unknown one, none", async () => {
+describe("the timer's Streak in the snapshot (D-137, slice 16)", () => {
+  it("comes from the same checked read as Today, whatever the sessions' tags: a deleted tag, an unknown one, none", async () => {
     const deleted = { id: crypto.randomUUID(), name: 'Reading', deleted: true, updatedAt: iso(toronto('2026-12-01', '09:00')) }
     await withDatabase((db) => db.put('tags', deleted))
     await preload(
@@ -341,24 +341,24 @@ describe("the timer's This week and Streak in the snapshot (D-137, slice 16)", (
     await settle(tab)
 
     expect(tab.log.getSnapshot().tags).toEqual([])
-    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 25 * 60, weekSeconds: 75 * 60, streak: { days: 3, state: 'going' } })
+    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 25 * 60, streak: { days: 3, state: 'going' } })
   })
 
-  it('at a date change, a streak that was going turns at risk and a new week starts from the list in memory, with no new read', async () => {
+  it('at a date change, a streak that was going turns at risk from the list in memory, with no new read', async () => {
     // December 12, 2026 is a Saturday.
     await preload(sessionAt('2026-12-11', '08:00', 50 * 60), sessionAt('2026-12-12', '08:00', 25 * 60))
     clock.now = toronto('2026-12-12', '23:59')
     const storage = countedStorage()
     const tab = tabNamed('A', { open: storage.open })
     await settle(tab)
-    expect(tab.log.getSnapshot()).toMatchObject({ weekSeconds: 75 * 60, streak: { days: 2, state: 'going' } })
+    expect(tab.log.getSnapshot()).toMatchObject({ streak: { days: 2, state: 'going' } })
     const reads = storage.readSessions.mock.calls.length
 
     clock.now = toronto('2026-12-13', '00:00') + 30 * SECOND
     tab.timer.tick()
 
     // At once, before any storage work runs: nothing is read.
-    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 0, weekSeconds: 0, streak: { days: 2, state: 'at_risk' } })
+    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 0, streak: { days: 2, state: 'at_risk' } })
     await settle(tab)
     expect(storage.readSessions.mock.calls.length).toBe(reads)
   })
@@ -382,25 +382,25 @@ describe("the timer's This week and Streak in the snapshot (D-137, slice 16)", (
     clock.now += 24 * 60 * SECOND
     a.timer.tick()
     await settle(a, b)
-    expect(a.log.getSnapshot()).toMatchObject({ weekSeconds: 50 * 60, streak: { days: 2, state: 'going' } })
-    expect(b.log.getSnapshot()).toMatchObject({ weekSeconds: 50 * 60, streak: { days: 2, state: 'going' } })
+    expect(a.log.getSnapshot()).toMatchObject({ streak: { days: 2, state: 'going' } })
+    expect(b.log.getSnapshot()).toMatchObject({ streak: { days: 2, state: 'going' } })
   })
 
-  /** Which of the timer's four numbers are null, for every snapshot from the first one on. */
+  /** Which of the timer's two numbers, and the list, are null, for every snapshot from the first one on. */
   function nullsSeen(tab: Tab): () => string[] {
     const seen = new Set<string>()
     const look = (): void => {
-      const { sessions, todaySeconds, todaySessions, weekSeconds, streak } = tab.log.getSnapshot()
-      seen.add([sessions, todaySeconds, todaySessions, weekSeconds, streak].map((value) => (value === null ? 'null' : 'read')).join(' '))
+      const { sessions, todaySeconds, streak } = tab.log.getSnapshot()
+      seen.add([sessions, todaySeconds, streak].map((value) => (value === null ? 'null' : 'read')).join(' '))
     }
     look()
     tab.log.subscribe(look)
     return () => [...seen]
   }
-  const ALL_NULL = 'null null null null null'
-  const ALL_READ = 'read read read read read'
+  const ALL_NULL = 'null null null'
+  const ALL_READ = 'read read read'
 
-  it('are null exactly when Today is: while the database opens, and once the tab steps aside or the browser closes it', async () => {
+  it('is null exactly when Today is: while the database opens, and once the tab steps aside or the browser closes it', async () => {
     await preload(sessionAt('2026-12-10', '08:00', 25 * 60))
     const storage = countedStorage()
     const tab = tabNamed('A', { open: storage.open })
@@ -411,11 +411,11 @@ describe("the timer's This week and Streak in the snapshot (D-137, slice 16)", (
 
     storage.stepAside()
 
-    expect(tab.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', weekSeconds: null, streak: null })
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'stepped_aside', streak: null })
     expect(seen()).toEqual([ALL_NULL, ALL_READ])
   })
 
-  it("are null when the database can't be opened, or is newer than this tab can open", async () => {
+  it("is null when the database can't be opened, or is newer than this tab can open", async () => {
     const unavailable = tabNamed('A', {
       open: async () => {
         throw new DOMException('IndexedDB is not available.', 'InvalidStateError')
@@ -534,7 +534,7 @@ describe('a read of the sessions that fails (D-135, refined in the PR #21 review
     await preload(saved)
     const tab = tabNamed('A', { open: storage.open })
     await settle(tab)
-    expect(tab.log.getSnapshot()).toMatchObject({ status: 'ready', todaySeconds: 25 * 60, todaySessions: 1 })
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'ready', todaySeconds: 25 * 60 })
     return { tab, saved }
   }
 
@@ -560,8 +560,6 @@ describe('a read of the sessions that fails (D-135, refined in the PR #21 review
       sessions: null,
       sessionsPending: false,
       todaySeconds: null,
-      todaySessions: null,
-      weekSeconds: null,
       streak: null,
       tagSecondsToday: null,
     })
@@ -570,7 +568,7 @@ describe('a read of the sessions that fails (D-135, refined in the PR #21 review
     await readAgain(tab)
     expect(idsOf(tab)).toHaveLength(2)
     expect(idsOf(tab)).toEqual(expect.arrayContaining([saved.id]))
-    expect(tab.log.getSnapshot()).toMatchObject({ status: 'ready', todaySeconds: 55 * 60, todaySessions: 2 })
+    expect(tab.log.getSnapshot()).toMatchObject({ status: 'ready', todaySeconds: 55 * 60 })
   })
 
   it('warns once for two failed reads in a row: "Couldn\'t read the saved sessions."', async () => {
@@ -601,7 +599,7 @@ describe('a read of the sessions that fails (D-135, refined in the PR #21 review
     await preload(sessionAt('2026-12-10', '08:00', 30 * 60))
     await readAgain(tab)
     expect(warn).toHaveBeenCalledTimes(1)
-    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 55 * 60, todaySessions: 2 })
+    expect(tab.log.getSnapshot()).toMatchObject({ todaySeconds: 55 * 60 })
 
     storage.failing = failure
     await readAgain(tab)

@@ -6,7 +6,7 @@ import { POMODORO_AND_DEEP_WORK } from '../testing/presets.ts'
 import { heard } from '../testing/statusRegion.ts'
 import { AZ_104, WRITING } from '../testing/tags.ts'
 import { createTimerStore } from '../timer/timerStore.ts'
-import { type Holder, type Message, MESSAGE_MS, type MessageEvent, type MessageKind, messageFromRows, messageFromSettings, messageFromTagEdits, messageFromTags, messageFromTimer, messageStep, messageText, namesTask, NO_MESSAGE, offersUndo, timeLeft, undoesDelete, undoesTagDelete, undoMessage, UNDO_WORD } from './message.ts'
+import { type Holder, type Message, MESSAGE_MS, type MessageEvent, type MessageKind, messageFromRows, messageFromSettings, messageFromTagEdits, messageFromTags, messageFromTimer, messageStep, messageText, namesTask, NO_MESSAGE, offersUndo, showsInPopOut, timeLeft, undoesDelete, undoesTagDelete, undoMessage, UNDO_WORD } from './message.ts'
 import { MessageBar } from './MessageBar.tsx'
 
 // The message at the bottom and its Undo (spec 3.8, handoff 4.11; D-149,
@@ -86,6 +86,13 @@ describe('holding it stops the countdown, which then goes on with what was left 
     }
   })
 
+  it('in both windows at once (U2, D-189): letting go in one never lets go for the other', () => {
+    const both = after(say(0), hold('pointer', 1_000), hold('popout_pointer', 2_000), hold('popout_focus', 2_500))
+    const one = [letGo('pointer', 5_000), letGo('popout_focus', 6_000)].reduce(messageStep, both)
+    expect(goesAt(one)).toBeNull()
+    expect(goesAt(messageStep(one, letGo('popout_pointer', 9_000)))).toBe(15_000)
+  })
+
   it('the same hold twice, or a let go that nothing held, changes nothing', () => {
     const held = after(say(0), hold('focus', 1_000))
     expect(messageStep(held, hold('focus', 2_000))).toBe(held)
@@ -98,6 +105,21 @@ describe('holding it stops the countdown, which then goes on with what was left 
     expect(timeLeft(late, 9_000)).toBe(0)
     const free = messageStep(late, letGo('pointer', 10_000))
     expect(timeUp(free, 10_000).shown).toBe(false)
+  })
+})
+
+describe('in the pop-out (U1, D-149, D-189)', () => {
+  it('an early stop shows there too, as long as the message does; every other message shows only at the bottom', () => {
+    const stopped = after(say(0))
+    expect(showsInPopOut(stopped)).toBe(true)
+    expect(showsInPopOut(timeUp(stopped, 7_000))).toBe(false)
+    expect(showsInPopOut(NO_MESSAGE)).toBe(false)
+    const others = ['preset_deleted', 'name_taken', 'session_deleted', 'session_moved', 'tag_removed', 'undo_failed', 'tag_deleted', 'tag_undo_failed', 'tag_name_taken', 'tags_full', 'save_failed'] as const
+    for (const kind of others) {
+      const message = after({ type: 'say', kind, name: 'X', at: 0 })
+      expect(message.shown, kind).toBe(true)
+      expect(showsInPopOut(message), kind).toBe(false)
+    }
   })
 })
 
@@ -213,7 +235,7 @@ describe('what the timer and the tags say', () => {
     expect(app.message()).toMatchObject({ shown: false, count: 1 })
   })
 
-  it('Discard in the pop-out, Skip break and an hour on pause say nothing, and leave nothing to undo (U5, U7)', () => {
+  it('a plain stop, Skip break and an hour on pause say nothing, and leave nothing to undo (U5, U7)', () => {
     const app = listening()
     app.stopAfter(5 * MINUTE)
     app.store.act('start')

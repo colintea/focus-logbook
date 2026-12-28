@@ -78,7 +78,7 @@ describe('endingKind: how a run ended, as the alert sees it', () => {
     const cases: [TimerEnd, EndingKind][] = [
       [endOf(focusCompleted()), 'focus_completed'],
       [endOf(breakCompleted()), 'break_completed'],
-      // Stop at 15+ minutes saves the session; under 15 it is the Discard prompt's Discard (D-74).
+      // Stop at 15+ minutes saves the session; under 15 it throws it away (D-149).
       [endOf(stopFocus(running, ctx(at(15)))), 'stopped'],
       [endOf(stopFocus(running, ctx(at(14, 59)))), 'discarded'],
       [endOf(skipBreak(breakRunning, ctx(at(27)))), 'skipped'],
@@ -156,7 +156,7 @@ describe('alertFor: the alert rule (D-111)', () => {
     }
   })
 
-  it('never alerts for Stop, Skip break, Discard or an auto-end, even noticed at once with everything allowed', () => {
+  it('never alerts for Stop, at 15 minutes or before, Skip break or an auto-end, even noticed at once with everything allowed', () => {
     for (const kind of ['stopped', 'skipped', 'discarded', 'auto_ended'] as const) {
       expect(alertFor({ kind, endedAt: ENDED_AT, noticedAt: ENDED_AT, replayed: false, chimeOn: true, permission: 'granted', tabFocused: false, popOutOpen: false })).toEqual(
         NO_ALERT,

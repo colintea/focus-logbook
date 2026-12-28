@@ -241,6 +241,7 @@ export function Shell() {
   // preset comes back in the list only, so the page stays (D-177), and focus moves off Undo as when nothing came back.
   // A finished session comes back on every page, and the page stays too (D-179): it answers once it is saved. So does a
   // tag, whose page opens again from Today, where deleting it led (D-186).
+  // The pop-out shows an early stop too, and its Undo leaves this window on its page (D-189).
   const { message, onEvent: onMessageEvent, canUndo, undo } = useMessage()
   // In distraction-free nothing goes anywhere, and only focus on Undo itself moves: to the main button.
   const undone = useRef<'came_back' | 'closed' | { readonly session: string } | null>(null)
@@ -410,6 +411,15 @@ export function Shell() {
       row.focus()
     }
   }
+
+  // Undo in the pop-out took the message away while focus was on the one here: as when an Undo here only closed it.
+  const lastMessage = useRef(message)
+  useLayoutEffect(() => {
+    if (lastMessage.current.held.includes('focus') && !message.shown && undone.current === null) {
+      undone.current = 'closed'
+    }
+    lastMessage.current = message
+  }, [message])
 
   // After Undo, focus goes to the main button, once Today shows it (spec 6.8). An Undo that only closed the message,
   // or brought a preset back from another page, moves focus only if it was on it. Before the rule below, which would give a new page's title the focus.

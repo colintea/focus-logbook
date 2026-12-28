@@ -4,12 +4,10 @@
  * the page stays thin (D-69). Its one line about trouble comes from
  * src/shell/troubleLine.ts, and a press on a switch goes through
  * src/storage/settingEdits.ts.
- *
- * At the end is what the old pop-out's Chime still needs, until slice R11.
  */
 
 import type { NotificationState } from './alerts.ts'
-import { type SettingName, type Settings, SETTINGS_WORDS, settingsInEffect } from './settings.ts'
+import type { SettingName, Settings } from './settings.ts'
 import type { ThemeChoice } from '../theme/theme.ts'
 
 /** The words of the page that belong to no row below. */
@@ -140,111 +138,4 @@ export function keyRows(shortcutsOn: boolean, isApple: boolean): readonly KeyRow
 /** A Mac, an iPhone or an iPad, whose keyboards have ⌘ (an iPad can say it is a Mac). From navigator.platform. */
 export function isAppleDevice(platform: string): boolean {
   return /^(?:Mac|iPhone|iPad|iPod)/.test(platform)
-}
-
-// --- The old pop-out's Chime, until slice R11 (D-121) ----------------------------
-
-/** The session log's snapshot as the toggle reads it. */
-export interface SettingsLog {
-  /** The storage status ('opening', 'ready', …). */
-  readonly status: string
-  readonly settings: Settings | null
-  readonly lastReadSettings: Settings | null
-  readonly settingsPending: boolean
-}
-
-export interface SettingsPageContext {
-  /** The settings from a fresh read, or null while they can't be read (D-114). */
-  readonly settings: Settings | null
-  /** What applies: settingsInEffect. */
-  readonly inEffect: Settings
-  /** The database is opening, or the first read is under way. Not to be mistaken for settings that can't be read. */
-  readonly loading: boolean
-}
-
-export function settingsPageContext(log: SettingsLog): SettingsPageContext {
-  const loading = log.settings === null && (log.status === 'opening' || (log.status === 'ready' && log.settingsPending))
-  return { settings: log.settings, inEffect: settingsInEffect(log), loading }
-}
-
-/** What its status region reads out: the latest words, and how many announcements so far (D-109). */
-export interface Spoken {
-  readonly text: string
-  readonly count: number
-}
-
-export interface SettingsPage {
-  /** The value a setting is being saved with, while its save is under way. */
-  readonly saving: { readonly [Name in SettingName]?: boolean }
-  /** Why its last change didn't happen, until its next press (D-114). */
-  readonly problems: { readonly [Name in SettingName]?: string }
-  readonly spoken: Spoken
-}
-
-/** As the pop-out opens: nothing saving, no message, nothing said. */
-export const SETTINGS_PAGE_AT_REST: SettingsPage = { saving: {}, problems: {}, spoken: { text: '', count: 0 } }
-
-/** What became of a change, as the session log reports it (its SettingChangeResult). */
-export type SettingChangeOutcome = { readonly type: 'applied' } | { readonly type: 'failed' }
-
-export type SettingsPageEvent =
-  /** A press: Space, Enter, a click or a tap. */
-  | { readonly type: 'toggle'; readonly name: SettingName }
-  /** A save has settled. */
-  | { readonly type: 'saved'; readonly name: SettingName; readonly result: SettingChangeOutcome }
-
-/** Save this setting with this value (the session log saves it in one transaction, D-114). */
-export type SettingsPageCommand = { readonly type: 'save'; readonly name: SettingName; readonly value: boolean }
-
-export interface SettingsPageStep {
-  readonly page: SettingsPage
-  readonly command: SettingsPageCommand | null
-}
-
-function without<T>(record: { readonly [Name in SettingName]?: T }, name: SettingName): { readonly [Name in SettingName]?: T } {
-  const { [name]: _dropped, ...rest } = record
-  return rest
-}
-
-/**
- * The next state after an event, and the change to save (D-114). A press
- * flips the setting and saves the new value, its message going away; a press
- * while settings can't be read, or while that setting's save is under way,
- * does nothing. A failed save puts it back and shows the message, read out
- * again even if it repeats (D-109).
- */
-export function settingsPageStep(page: SettingsPage, event: SettingsPageEvent, context: SettingsPageContext): SettingsPageStep {
-  const { name } = event
-  if (event.type === 'saved') {
-    if (page.saving[name] === undefined) {
-      return { page, command: null }
-    }
-    const saving = without(page.saving, name)
-    if (event.result.type === 'applied') {
-      // The session log has the saved value by now, so it shows from there.
-      return { page: { ...page, saving }, command: null }
-    }
-    const problem = SETTINGS_WORDS.saveFailed
-    return {
-      page: { saving, problems: { ...page.problems, [name]: problem }, spoken: { text: problem, count: page.spoken.count + 1 } },
-      command: null,
-    }
-  }
-  if (context.loading || context.settings === null || page.saving[name] !== undefined) {
-    return { page, command: null }
-  }
-  const value = !context.inEffect[name]
-  return {
-    page: { ...page, saving: { ...page.saving, [name]: value }, problems: without(page.problems, name) },
-    command: { type: 'save', name, value },
-  }
-}
-
-/** Runs a save, and sends its result back as an event. */
-export function runSettingsPageCommand(
-  changeSetting: (name: SettingName, value: boolean) => Promise<SettingChangeOutcome>,
-  { name, value }: SettingsPageCommand,
-  dispatch: (event: SettingsPageEvent) => void,
-): void {
-  void changeSetting(name, value).then((result) => dispatch({ type: 'saved', name, result }))
 }

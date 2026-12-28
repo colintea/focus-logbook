@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { closesRow, isDistractionFreeKey, isUndoElsewhere, isUndoKey, type KeyPress, type KeyTarget, keyTargetOf, rowListKey, type ShortcutEvent, shortcutFor, type UndoKeyPress } from './shortcuts.ts'
 import { panelKey } from '../shell/panel.ts'
-import { popOutShortcutFor } from './popOut.ts'
 import type { ScreenEvent } from './timerScreen.ts'
 import type { TimerView } from './timer.ts'
 
 // Spec 14 (D-75, D-99, D-101): each key does the right thing in each
 // timer state and nothing where it doesn't apply; ignored in text fields,
-// with Ctrl/Cmd/Alt held, on auto-repeat and while the tag picker or the
-// discard prompt is open; Space never acts twice; Space on the pop-out's
-// greyed-out switcher starts or pauses, but on a preset's minus or plus at its
-// limit it does nothing (D-177); T opens the tag picker during focus (ready,
+// with Ctrl/Cmd/Alt held, on auto-repeat and while the tag picker is open;
+// Space never acts twice; on a greyed-out control it starts or pauses, but on
+// a preset's minus or plus at its limit it does nothing (D-177); T opens the tag picker during focus (ready,
 // running, paused), never during a break; E opens and closes the presets only
 // before a focus session, and Esc closes them (D-150).
 // (On the other pages only D is listened for, by the shell: isDistractionFreeKey, D-188.)
@@ -39,7 +37,6 @@ const press = (key: string, more: Partial<KeyPress> = {}): KeyPress => ({
 
 interface Where {
   readonly target?: KeyTarget
-  readonly promptOpen?: boolean
   readonly presetsOpen?: boolean
   readonly notesOpen?: boolean
   readonly rowOpen?: boolean
@@ -48,13 +45,13 @@ interface Where {
   readonly shortcutsOn?: boolean
 }
 
-/** A key press on the Today page, with the presets, the picker and the prompt closed and focus on the page itself unless given. */
+/** A key press on the Today page, with the presets, the notes and the picker closed and focus on the page itself unless given. */
 function shortcut(
   state: string,
   key: KeyPress,
-  { target = 'other', promptOpen = false, presetsOpen = false, notesOpen, rowOpen, tagPickerOpen = false, shortcutsOn = true }: Where = {},
+  { target = 'other', presetsOpen = false, notesOpen = false, rowOpen, tagPickerOpen = false, shortcutsOn = true }: Where = {},
 ) {
-  return shortcutFor(key, { target, promptOpen, presetsOpen, notesOpen, rowOpen, tagPickerOpen, shortcutsOn, view: STATES[state] })
+  return shortcutFor(key, { target, presetsOpen, notesOpen, rowOpen, tagPickerOpen, shortcutsOn, view: STATES[state] })
 }
 
 /** The states during focus, where T opens the tag picker, and during a break, where it does nothing (D-101). */
@@ -112,7 +109,6 @@ describe('guards, in every timer state', () => {
   it.each(STATE_NAMES)('%s: ignored while typing in a field, Space included', (state) => {
     for (const key of [' ', 'e', 's', 't', 'T', 'Escape']) {
       expect(shortcut(state, press(key), { target: 'field' })).toEqual(IGNORED)
-      expect(shortcut(state, press(key), { target: 'field', promptOpen: true })).toEqual(IGNORED)
     }
   })
 
@@ -129,17 +125,6 @@ describe('guards, in every timer state', () => {
     for (const key of ['e', 's', 't']) {
       expect(shortcut(state, press(key, { repeat: true }))).toEqual(IGNORED)
     }
-  })
-
-  it.each(STATE_NAMES)('%s: ignored while the discard prompt is open, where Esc means Keep going', (state) => {
-    expect(shortcut(state, press(' '), { promptOpen: true })).toEqual(IGNORED_NO_SCROLL)
-    for (const key of ['e', 's', 'S', 't', 'T']) {
-      expect(shortcut(state, press(key), { promptOpen: true })).toEqual(IGNORED)
-    }
-    const keepGoing = { event: { type: 'keep_going' }, preventDefault: true }
-    expect(shortcut(state, press('Escape'), { promptOpen: true })).toEqual(keepGoing)
-    // With focus on Keep going or Discard, too.
-    expect(shortcut(state, press('Escape'), { promptOpen: true, target: 'space_control' })).toEqual(keepGoing)
   })
 
   // The picker opens only during focus (D-101).
@@ -172,7 +157,6 @@ describe('guards, in every timer state', () => {
   it.each(STATE_NAMES)('%s: Space on a focused button is left to that button, so it never acts twice', (state) => {
     expect(shortcut(state, press(' '), { target: 'space_control' })).toEqual(IGNORED)
     expect(shortcut(state, press(' ', { repeat: true }), { target: 'space_control' })).toEqual(IGNORED)
-    expect(shortcut(state, press(' '), { target: 'space_control', promptOpen: true })).toEqual(IGNORED)
   })
 
   it('E and S still work with a button focused, since buttons don’t use them', () => {
@@ -188,8 +172,7 @@ describe('guards, in every timer state', () => {
 // Spec 14, "Shortcuts setting" (D-76, D-115): with the setting off, Space, E,
 // S and T do nothing in every timer state, Space on a greyed-out control
 // included; keys that act on the focused control are left to the
-// browser (nothing is prevented); Esc still closes the presets, and keeps going
-// in the discard prompt.
+// browser (nothing is prevented); Esc still closes the presets.
 describe('with keyboard shortcuts off (D-115)', () => {
   const off = { shortcutsOn: false } as const
   const KEYS = [' ', 'e', 'E', 's', 'S', 't', 'T']
@@ -234,15 +217,6 @@ describe('with keyboard shortcuts off (D-115)', () => {
   it('Esc still closes the presets, and E doesn’t (P1)', () => {
     expect(shortcut('ready', press('Escape'), { ...off, presetsOpen: true })).toEqual({ event: { type: 'close_presets' }, preventDefault: true })
     expect(shortcut('ready', press('e'), { ...off, presetsOpen: true })).toEqual(IGNORED)
-  })
-
-  it.each(STATE_NAMES)('%s: in the discard prompt, Esc still keeps going (the prompt’s own key, not a character shortcut); Space and the letters do nothing', (state) => {
-    const keepGoing = { event: { type: 'keep_going' }, preventDefault: true }
-    expect(shortcut(state, press('Escape'), { ...off, promptOpen: true })).toEqual(keepGoing)
-    expect(shortcut(state, press('Escape'), { ...off, promptOpen: true, target: 'space_control' })).toEqual(keepGoing)
-    for (const key of KEYS) {
-      expect(shortcut(state, press(key), { ...off, promptOpen: true })).toEqual(IGNORED)
-    }
   })
 
   it('turned back on, every key works again at once (the setting is read at each press)', () => {
@@ -301,17 +275,6 @@ describe('keyTargetOf', () => {
 
   it('a greyed-out text field still takes typing', () => {
     expect(keyTargetOf({ tagName: 'INPUT', type: 'text', ariaDisabled: 'true' })).toBe('field')
-  })
-
-  it('a greyed-out select (the pop-out’s preset switcher) never opens or changes, so Space there is the shortcut (D-121)', () => {
-    const greyedSelect = keyTargetOf({ tagName: 'SELECT', ariaDisabled: 'true' })
-    expect(greyedSelect).toBe('other')
-    expect(shortcut('running', press(' '), { target: greyedSelect })).toEqual({ event: act('pause'), preventDefault: true })
-    expect(shortcut('ready', press(' '), { target: greyedSelect })).toEqual({ event: act('start'), preventDefault: true })
-    // aria-disabled="false", or none: a select that works keeps its keys.
-    expect(keyTargetOf({ tagName: 'SELECT', ariaDisabled: 'false' })).toBe('field')
-    expect(keyTargetOf({ tagName: 'select', ariaDisabled: null })).toBe('field')
-    expect(shortcut('running', press(' '), { target: keyTargetOf({ tagName: 'SELECT' }) })).toEqual({ event: null, preventDefault: false })
   })
 
   it.each([
@@ -525,12 +488,12 @@ describe('Esc and an open row', () => {
 // notes and a row open, and with the shortcuts on and off.
 describe('distraction-free', () => {
   interface Around extends Where {
-    /** Left out where there is none: the old pop-out. */
+    /** Left out where there is none: the pop-out. */
     readonly distractionFree?: boolean
     readonly menuOpen?: boolean
   }
-  const key = (state: string, name: string, { target = 'other', promptOpen = false, presetsOpen = false, tagPickerOpen = false, shortcutsOn = true, ...rest }: Around = {}, more: Partial<KeyPress> = {}) =>
-    shortcutFor(press(name, more), { target, promptOpen, presetsOpen, tagPickerOpen, shortcutsOn, view: STATES[state], ...rest })
+  const key = (state: string, name: string, { target = 'other', presetsOpen = false, notesOpen = false, tagPickerOpen = false, shortcutsOn = true, ...rest }: Around = {}, more: Partial<KeyPress> = {}) =>
+    shortcutFor(press(name, more), { target, presetsOpen, notesOpen, tagPickerOpen, shortcutsOn, view: STATES[state], ...rest })
   const does = (event: ShortcutEvent) => ({ event, preventDefault: true })
   const TOGGLE = does({ type: 'toggle_distraction_free' })
   const LEAVE = does({ type: 'leave_distraction_free' })
@@ -566,9 +529,8 @@ describe('distraction-free', () => {
     expect(key(state, 't', outside)).toEqual(FOCUS_STATES.includes(state) ? does(OPEN_TAG_PICKER) : IGNORED)
   })
 
-  it.each(states)('%s: where there is no distraction-free, in the old pop-out, D does nothing', (state) => {
+  it.each(states)('%s: where there is no distraction-free, in the pop-out, D does nothing', (state) => {
     expect(key(state, 'd', {})).toEqual(IGNORED)
-    expect(popOutShortcutFor(press('d'), { target: 'other', promptOpen: false, shortcutsOn: true, view: STATES[state] })).toEqual(IGNORED)
   })
 
   it.each(states)('%s, with the shortcuts off: only Esc still goes back, one thing at a time', (state) => {
@@ -634,5 +596,53 @@ describe('distraction-free', () => {
 
   it('while the sidebar is open as a panel, D stays there and Esc closes only that (I2)', () => {
     expect([panelKey(press('d')), panelKey(press('Escape'))]).toEqual(['hold', 'close'])
+  })
+})
+
+// Slice R11's K1 and K2 (spec 6.5 and 6.8, D-189): the pop-out's own window
+// has the same keys, less T and D, which it has nothing to do with.
+describe('the pop-out', () => {
+  /** What it gives shortcutFor: no tag picker and no distraction-free. */
+  const key = (state: string, name: string, { target = 'other', presetsOpen = false, notesOpen = false, shortcutsOn = true }: Where = {}, more: Partial<KeyPress> = {}) =>
+    shortcutFor(press(name, more), { target, presetsOpen, notesOpen, shortcutsOn, view: STATES[state] })
+  const does = (event: ShortcutEvent) => ({ event, preventDefault: true })
+  const primary = { ready: 'start', running: 'pause', paused: 'resume', 'break offered': 'start', 'break running': 'pause', 'break paused': 'resume', 'long break offered': 'start' } as const
+  const secondary = { ready: null, running: 'stop', paused: 'stop', 'break offered': 'skip', 'break running': 'skip', 'break paused': 'skip', 'long break offered': 'skip' } as const
+  const states = STATE_NAMES as (keyof typeof primary)[]
+
+  it.each(states)('%s: Space, S, E and N as on the card; T, D and Esc do nothing and are left to the browser (K1, K2)', (state) => {
+    const stop = secondary[state]
+    expect(key(state, ' ')).toEqual(does(act(primary[state])))
+    expect(key(state, 's')).toEqual(stop === null ? IGNORED : does(act(stop)))
+    expect(key(state, 'e')).toEqual(state === 'ready' ? does(TOGGLE_PRESETS) : IGNORED)
+    expect(key(state, 'n')).toEqual(does({ type: 'toggle_notes' }))
+    for (const name of ['t', 'T', 'd', 'D', 'Escape']) {
+      expect(key(state, name), name).toEqual(IGNORED)
+    }
+  })
+
+  it.each(states)('%s: Esc closes the notes, or the names (K2)', (state) => {
+    expect(key(state, 'Escape', { notesOpen: true })).toEqual(does({ type: 'close_notes' }))
+    expect(key('ready', 'Escape', { presetsOpen: true })).toEqual(does({ type: 'close_presets' }))
+    // In a field it is the field's own: that one is left first.
+    expect(key(state, 'Escape', { notesOpen: true, target: 'field' })).toEqual(IGNORED)
+  })
+
+  it.each(states)('%s, with the shortcuts off: only Esc (K1)', (state) => {
+    for (const name of [' ', 's', 'e', 't', 'n', 'd']) {
+      expect(key(state, name, { shortcutsOn: false }), name).toEqual(IGNORED)
+    }
+    expect(key(state, 'Escape', { shortcutsOn: false, notesOpen: true })).toEqual(does({ type: 'close_notes' }))
+  })
+
+  it.each(states)('%s: none in a field, none with Ctrl, Cmd or Alt, none held down, and Space on a button is that button’s (K1)', (state) => {
+    for (const name of [' ', 's', 'e', 'n', 't', 'd']) {
+      expect(key(state, name, { target: 'field' }), `${name} in a field`).toEqual(IGNORED)
+      expect(key(state, name, {}, { repeat: true }).event, `${name} held`).toBeNull()
+      for (const modifier of ['ctrlKey', 'metaKey', 'altKey'] as const) {
+        expect(key(state, name, {}, { [modifier]: true }), `${name} with ${modifier}`).toEqual(IGNORED)
+      }
+    }
+    expect(key(state, ' ', { target: 'space_control' }).event).toBeNull()
   })
 })

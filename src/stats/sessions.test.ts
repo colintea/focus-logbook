@@ -131,14 +131,14 @@ describe('deleted sessions (S5, D-148)', () => {
     const withDeleted = numbers([first, { ...middle, deleted: true }, last, { ...more, deleted: true }])
     expect(withDeleted).toEqual(numbers([first, last]))
     // The deleted session was the only one of its day: the streak is broken there.
-    expect(withDeleted.timer).toEqual({ todaySeconds: minutes(25), todaySessions: 1, weekSeconds: minutes(50), streak: { days: 1, state: 'going' } })
+    expect(withDeleted.timer).toEqual({ todaySeconds: minutes(25), streak: { days: 1, state: 'going' } })
     expect(withDeleted.history).toMatchObject({ streak: { days: 1 }, longest: 1, sessionsIn: new Map([[2026, 2]]) })
     expect(withDeleted.tag).toMatchObject({ streak: { days: 1 }, weekSeconds: minutes(50), allSeconds: minutes(50) })
 
     // Undo: with the flag back to false, everything is as it was.
     const undone = numbers([first, { ...middle, deleted: false }, last, more])
     expect(undone).toEqual(numbers([first, middle, last, more]))
-    expect(undone.timer).toEqual({ todaySeconds: minutes(45), todaySessions: 2, weekSeconds: minutes(110), streak: { days: 3, state: 'going' } })
+    expect(undone.timer).toEqual({ todaySeconds: minutes(45), streak: { days: 3, state: 'going' } })
     expect(undone.history).toMatchObject({ streak: { days: 3 }, longest: 3, sessionsIn: new Map([[2026, 4]]) })
     expect(undone.tag).toMatchObject({ streak: { days: 3 }, weekSeconds: minutes(90), allSeconds: minutes(90) })
   })

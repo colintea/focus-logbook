@@ -5,9 +5,11 @@ import { SAY_AGAIN_MS, statusRegionNext, statusRegionSaid, statusRegionStart } f
  * The text to put in a status region that is always in the page, for the
  * latest announcement and its count (statusRegion.ts): new words at once, and
  * words that repeat the last ones after the region has been empty for
- * SAY_AGAIN_MS, so they are read out again (D-107).
+ * SAY_AGAIN_MS, so they are read out again (D-107). `own` is the region's
+ * window, if it isn't this one: this one's timeouts run late while it is out
+ * of sight.
  */
-export function useStatusRegion(text: string, count: number): string {
+export function useStatusRegion(text: string, count: number, own?: Window): string {
   const [region, setRegion] = useState(() => statusRegionStart({ text, count }))
   // Follows each new announcement during the render, as React advises for state that follows props.
   const next = statusRegionNext(region, { text, count })
@@ -20,9 +22,10 @@ export function useStatusRegion(text: string, count: number): string {
       return undefined
     }
     // A newer announcement replaces this region, which clears the timeout and starts the wait again.
-    const timeout = window.setTimeout(() => setRegion(statusRegionSaid), SAY_AGAIN_MS)
-    return () => window.clearTimeout(timeout)
-  }, [region])
+    const its = own ?? window
+    const timeout = its.setTimeout(() => setRegion(statusRegionSaid), SAY_AGAIN_MS)
+    return () => its.clearTimeout(timeout)
+  }, [region, own])
 
   return next.text
 }

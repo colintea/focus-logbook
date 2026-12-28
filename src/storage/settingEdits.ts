@@ -6,9 +6,6 @@
  * like tagEdits.ts. It belongs to the app and not to the page, so a save that
  * fails after you have left Settings still says so: that goes in `news`, which
  * the message at the bottom follows.
- *
- * The old pop-out's Chime doesn't come through here. It has a message of its
- * own (popOut.ts), until slice R11.
  */
 
 import type { SettingName } from '../timer/settings.ts'
