@@ -15,10 +15,9 @@ import { useRowEditsSource } from '../storage/useRowEdits.ts'
 import { useSessionLog } from '../storage/useSessionLog.ts'
 import { useTagEdits } from '../storage/useTagEdits.ts'
 import { useFollowDeviceTheme } from '../theme/useTheme.ts'
-import { actAs } from '../timer/acting.ts'
+import { actElsewhere } from '../timer/acting.ts'
 import { settingsInEffect } from '../timer/settings.ts'
 import { isUndoElsewhere, isUndoKey, keyElsewhere, keyTargetOf } from '../timer/shortcuts.ts'
-import { runScreenCommand, screenStep } from '../timer/timerScreen.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { isQuiet } from './aroundCard.ts'
 import { BehindContext } from './behind.ts'
@@ -337,10 +336,7 @@ export function Shell() {
       event.preventDefault()
     }
     if (result.event?.type === 'act') {
-      // Catch up with the clock first, as on the card: a Stop that comes a moment after the end stops nothing.
-      store.tick()
-      const { command } = screenStep(result.event, store.getSnapshot().view)
-      actAs(store, keysHere, () => runScreenCommand(store, command))
+      actElsewhere(store, keysHere, result.event)
     } else if (result.event?.type === 'toggle_distraction_free') {
       distractionFree.onSwitch('key')
     } else if (result.event?.type === 'open_today') {

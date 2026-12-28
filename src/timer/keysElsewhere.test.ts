@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEEP_WORK, POMODORO_PRESET } from '../testing/presets.ts'
-import { actAs, actorNow } from './acting.ts'
+import { actAs, actElsewhere, actorNow } from './acting.ts'
 import { type KeyElsewhereEvent, keyElsewhere, type KeyPress, type KeyTarget, keyTargetOf, type ShortcutEvent, shortcutFor, staysInMenu } from './shortcuts.ts'
-import { runScreenCommand, screenStep } from './timerScreen.ts'
 import type { TimerView } from './timer.ts'
 import { createTimerStore } from './timerStore.ts'
 
@@ -164,15 +163,26 @@ describe('whose change it is (K10)', () => {
     return { clock, store, actors }
   }
 
-  it('each layout hears who made a change, as it is made; one that comes by itself is nobody’s', () => {
+  it('Space and S on another page: each layout hears that it was the page’s, as it is made', () => {
     const { clock, store, actors } = timer()
-    const { command } = screenStep({ type: 'act', action: 'start' }, store.getSnapshot().view)
-    actAs(store, page, () => runScreenCommand(store, command))
-    expect(actors).toEqual([page])
-    clock.now += 25 * 60_000
-    store.tick()
-    expect(actors).toEqual([page, undefined])
-    expect(actorNow(store)).toBeUndefined()
+    for (const action of ['start', 'pause', 'resume', 'stop'] as const) {
+      clock.now += 5000
+      actors.length = 0
+      actElsewhere(store, page, { type: 'act', action })
+      expect(actors.at(-1), action).toBe(page)
+      expect(actorNow(store), action).toBeUndefined()
+    }
+    expect(store.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'idle' })
+  })
+
+  it('S a moment after the end stops nothing: the end is the timer’s own, and the break is still on offer', () => {
+    const { clock, store, actors } = timer()
+    actElsewhere(store, page, { type: 'act', action: 'start' })
+    clock.now += 25 * 60_000 + 100
+    actors.length = 0
+    actElsewhere(store, page, { type: 'act', action: 'stop' })
+    expect(actors).toEqual([undefined])
+    expect(store.getSnapshot().view).toMatchObject({ mode: 'short_break', status: 'idle' })
   })
 
   it('one change inside another is still part of the first, and the first is over even when it fails', () => {
