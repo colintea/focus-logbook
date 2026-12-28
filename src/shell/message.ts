@@ -77,8 +77,13 @@ export const UNDO_WORD = 'Undo'
 /** How long a message shows, not counting the time it is held. */
 export const MESSAGE_MS = 7_000
 
-/** What can hold a message: the pointer on it, or keyboard focus on its Undo. */
-export type Holder = 'pointer' | 'focus'
+/**
+ * What can hold a message: the pointer on it, or keyboard focus on its Undo.
+ * The pop-out shows an early stop too, and is a window of its own, with a
+ * focus of its own: what holds it there is told apart, so letting go in one
+ * window never lets go for the other (D-189).
+ */
+export type Holder = 'pointer' | 'focus' | 'popout_pointer' | 'popout_focus'
 
 export interface Message {
   /** The last message, shown or gone, as long as it can still be undone; null for none. */
@@ -156,6 +161,15 @@ export function undoMessage({ kind }: Pick<Message, 'kind'>, store: Pick<TimerSt
     return store.undoDelete() ? 'preset' : null
   }
   return null
+}
+
+/**
+ * Does the pop-out show "Not saved" and Undo in place of its dots (D-149,
+ * D-189)? As long as the message about an early stop shows at the bottom of the
+ * main window: it is the same message. Every other one shows only there.
+ */
+export function showsInPopOut({ kind, shown }: Pick<Message, 'kind' | 'shown'>): boolean {
+  return shown && kind === 'stopped_early'
 }
 
 /** What is left of the countdown at `at`. */

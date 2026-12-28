@@ -636,3 +636,51 @@ describe('distraction-free', () => {
     expect([panelKey(press('d')), panelKey(press('Escape'))]).toEqual(['hold', 'close'])
   })
 })
+
+// Slice R11's K1 and K2 (spec 6.5 and 6.8, D-189): the pop-out's own window
+// has the same keys, less T and D, which it has nothing to do with.
+describe('the pop-out', () => {
+  /** What it gives shortcutFor: no tag picker and no distraction-free. */
+  const key = (state: string, name: string, { target = 'other', presetsOpen = false, notesOpen = false, shortcutsOn = true }: Where = {}, more: Partial<KeyPress> = {}) =>
+    shortcutFor(press(name, more), { target, promptOpen: false, presetsOpen, notesOpen, shortcutsOn, view: STATES[state] })
+  const does = (event: ShortcutEvent) => ({ event, preventDefault: true })
+  const primary = { ready: 'start', running: 'pause', paused: 'resume', 'break offered': 'start', 'break running': 'pause', 'break paused': 'resume', 'long break offered': 'start' } as const
+  const secondary = { ready: null, running: 'stop', paused: 'stop', 'break offered': 'skip', 'break running': 'skip', 'break paused': 'skip', 'long break offered': 'skip' } as const
+  const states = STATE_NAMES as (keyof typeof primary)[]
+
+  it.each(states)('%s: Space, S, E and N as on the card; T, D and Esc do nothing and are left to the browser (K1, K2)', (state) => {
+    const stop = secondary[state]
+    expect(key(state, ' ')).toEqual(does(act(primary[state])))
+    expect(key(state, 's')).toEqual(stop === null ? IGNORED : does(act(stop)))
+    expect(key(state, 'e')).toEqual(state === 'ready' ? does(TOGGLE_PRESETS) : IGNORED)
+    expect(key(state, 'n')).toEqual(does({ type: 'toggle_notes' }))
+    for (const name of ['t', 'T', 'd', 'D', 'Escape']) {
+      expect(key(state, name), name).toEqual(IGNORED)
+    }
+  })
+
+  it.each(states)('%s: Esc closes the notes, or the names (K2)', (state) => {
+    expect(key(state, 'Escape', { notesOpen: true })).toEqual(does({ type: 'close_notes' }))
+    expect(key('ready', 'Escape', { presetsOpen: true })).toEqual(does({ type: 'close_presets' }))
+    // In a field it is the field's own: that one is left first.
+    expect(key(state, 'Escape', { notesOpen: true, target: 'field' })).toEqual(IGNORED)
+  })
+
+  it.each(states)('%s, with the shortcuts off: only Esc (K1)', (state) => {
+    for (const name of [' ', 's', 'e', 't', 'n', 'd']) {
+      expect(key(state, name, { shortcutsOn: false }), name).toEqual(IGNORED)
+    }
+    expect(key(state, 'Escape', { shortcutsOn: false, notesOpen: true })).toEqual(does({ type: 'close_notes' }))
+  })
+
+  it.each(states)('%s: none in a field, none with Ctrl, Cmd or Alt, none held down, and Space on a button is that button’s (K1)', (state) => {
+    for (const name of [' ', 's', 'e', 'n', 't', 'd']) {
+      expect(key(state, name, { target: 'field' }), `${name} in a field`).toEqual(IGNORED)
+      expect(key(state, name, {}, { repeat: true }).event, `${name} held`).toBeNull()
+      for (const modifier of ['ctrlKey', 'metaKey', 'altKey'] as const) {
+        expect(key(state, name, {}, { [modifier]: true }), `${name} with ${modifier}`).toEqual(IGNORED)
+      }
+    }
+    expect(key(state, ' ', { target: 'space_control' }).event).toBeNull()
+  })
+})

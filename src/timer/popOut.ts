@@ -50,20 +50,20 @@ export const POP_OUT_WORDS = {
   windowTitle: APP_NAME,
   /** The bar's accessible name. */
   barLabel: 'Timer',
+  /** After an early stop, with Undo, where the dots were (D-149). */
+  notSaved: 'Not saved',
+  /** Skip break, where there is little room. Its spoken name stays "Skip break". */
+  skip: 'Skip',
 } as const
 
-/**
- * The size asked for when the pop-out opens (D-117): one line, about 320 px
- * wide, as tall as the bar (a 44 px ring with 8 px above and below). The
- * browser may give a bigger window; the bar stays at the top.
- */
-export const POP_OUT_SIZE = { width: 320, height: 60 } as const
+/** The size the pop-out opens at (D-157): its card's two rows, with nothing open. */
+export const POP_OUT_SIZE = { width: 380, height: 110 } as const
 
 /**
- * What the pop-out asks for when it opens (D-117, D-118): POP_OUT_SIZE, and
+ * What the pop-out asks for when it opens (D-122, D-157): POP_OUT_SIZE, and
  * that size every time. Chrome and Edge otherwise reopen the window at the
- * size and place it had when it last closed, so a pop-out closed with its
- * section open would come back that tall with the section closed.
+ * size and place it had when it last closed, so one closed with its notes open
+ * would come back that tall with nothing open.
  * `preferInitialWindowPlacement` (Chrome and Edge 130+) opens it at the
  * size asked for, in the browser's default place; other browsers ignore it.
  */
@@ -184,6 +184,23 @@ export function popOutButtonShown(tab: PopOutTab, support: PopOutSupport): boole
 /** The button's name and tooltip: "Pop out", or "Close the pop-out" while it is open (D-119, handoff 4.12). */
 export function popOutButtonLabel(open: boolean): string {
   return open ? POP_OUT_WORDS.close : POP_OUT_WORDS.open
+}
+
+// --- The card's dots (D-157) ---------------------------------------------------
+
+/** With more sessions than this before the long break, the dots are smaller, and go first in a narrow window. */
+const MANY_DOTS = 5
+
+export interface PopOutDots {
+  /** In px. */
+  readonly size: 10 | 14
+  /** They go under 340 px wide (PopOut.css). Fewer stay until 300. */
+  readonly many: boolean
+}
+
+export function popOutDots({ longBreakAfter }: Pick<TimerView, 'longBreakAfter'>): PopOutDots {
+  const many = longBreakAfter > MANY_DOTS
+  return { size: many ? 10 : 14, many }
 }
 
 // --- Keys in the pop-out (D-120) ---------------------------------------------

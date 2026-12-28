@@ -126,9 +126,10 @@ export interface ShortcutContext {
   /**
    * The tag picker is open (D-101). Its own keys (Up, Down, Enter, Esc, Tab)
    * are handled by the picker. 'one_line' while the tags can't be read: with
-   * no field to type in, T closes it again (D-176).
+   * no field to type in, T closes it again (D-176). Left out in the pop-out,
+   * which has none: T does nothing there, and is left to the browser (D-157).
    */
-  readonly tagPickerOpen: boolean | 'one_line'
+  readonly tagPickerOpen?: boolean | 'one_line'
   /**
    * The Keyboard shortcuts setting (D-76, D-115). Off, Space, E, S, T, N and D do
    * nothing, Space on a greyed-out control included, and none of them is
@@ -214,7 +215,7 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
   if (context.tagPickerOpen === 'one_line' && letter === 't' && context.shortcutsOn && !press.repeat) {
     return { event: { type: 'close_tag_picker' }, preventDefault: true }
   }
-  if (context.tagPickerOpen !== false) {
+  if (context.tagPickerOpen === true || context.tagPickerOpen === 'one_line') {
     return ignored
   }
   if (context.promptOpen) {
@@ -247,7 +248,7 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
     event = { type: context.distractionFree === true ? 'toggle_menu' : 'toggle_presets' }
   } else if (letter === 's' && secondary.enabled) {
     event = { type: 'act', action: secondary.action }
-  } else if (letter === 't' && context.view.mode === 'focus' && context.distractionFree !== true) {
+  } else if (letter === 't' && context.tagPickerOpen !== undefined && context.view.mode === 'focus' && context.distractionFree !== true) {
     // During focus, ready, running or paused; breaks have no tag (D-101). Nor does distraction-free show one (D-188).
     event = { type: 'open_tag_picker' }
   } else if (letter === 'n' && context.notesOpen !== undefined) {

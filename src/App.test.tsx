@@ -1882,6 +1882,22 @@ describe('distraction-free (D-188)', () => {
     expect(renderShell('/', storeWithClock({ loaded: false }).store)).not.toContain('Distraction-free')
   })
 
+  it.each(['/', '/history', '/settings', '/nowhere'])('nor in a tab without the timer, on any page: %s (I1)', async (address) => {
+    // Another tab has it; and this one is out of date besides.
+    const waiting = storeWithClock({ loaded: false })
+    const waitingLog = await startedLog(waiting, { tabs: secondTab().tabs })
+    const outOfDate = storeWithClock({ loaded: false })
+    const outOfDateLog = await startedLog(outOfDate, { tabs: secondTab().tabs, closeWith: 'newer_version' })
+    await vi.waitFor(() => expect(outOfDateLog.getSnapshot().tab).toBe('out_of_date'))
+    for (const [phase, store, log] of [
+      ['elsewhere', waiting.store, waitingLog],
+      ['out_of_date', outOfDate.store, outOfDateLog],
+    ] as const) {
+      expect(timerPagePhase(log.getSnapshot(), store.getSnapshot().loaded)).toBe(phase)
+      expect(renderShell(address, store, log), phase).not.toContain('aria-label="Distraction-free"')
+    }
+  })
+
   it('the same timer in a section of its own: no tag, no preset, no presets, and the dots as one image (P3, P12)', async () => {
     const timer = storeWithClock()
     const html = renderBare(timer.store, await startedLog(timer))

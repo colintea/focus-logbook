@@ -20,6 +20,7 @@ import {
   showMoreGrowth,
   showMoreTarget,
   popOutAllowed,
+  popOutDots,
   popOutButtonLabel,
   popOutButtonShown,
   type PopOutKeyContext,
@@ -252,12 +253,12 @@ describe('popOutView: the bar in every timer state (D-117)', () => {
     expect(popOutView(t.view(), asking).asking).toBe(false)
   })
 
-  it('asks for a window the size of the bar, about 320 px wide (D-117)', () => {
-    expect(POP_OUT_SIZE).toEqual({ width: 320, height: 60 })
+  it('asks for a window 380 by 110 px (S1, D-157)', () => {
+    expect(POP_OUT_SIZE).toEqual({ width: 380, height: 110 })
   })
 
-  it('opens at that size every time, not at the size the last window closed at (a section left open would come back that tall)', () => {
-    expect(POP_OUT_WINDOW_OPTIONS).toEqual({ width: 320, height: 60, preferInitialWindowPlacement: true })
+  it('opens at that size every time, in the browser’s place, not at the size the last window closed at (S1, D-122)', () => {
+    expect(POP_OUT_WINDOW_OPTIONS).toEqual({ width: 380, height: 110, preferInitialWindowPlacement: true })
   })
 })
 
@@ -935,5 +936,13 @@ describe('the numbers (D-82, D-121, D-133, D-137)', () => {
     // The next focus timer belongs to the new day.
     t.store.act('skip')
     expect(popOutNumbers({ ...today, view: t.view() }).at(-1)?.value).toBe('0 of 4')
+  })
+})
+
+describe('popOutDots: the card’s dots (D-157)', () => {
+  it('14 px, and 10 px with more than 5 sessions before the long break, which go first in a narrow window (Z1)', () => {
+    const sizes = [2, 3, 4, 5, 6, 7, 8].map((longBreakAfter) => popOutDots({ longBreakAfter }))
+    expect(sizes.map(({ size }) => size)).toEqual([14, 14, 14, 14, 10, 10, 10])
+    expect(sizes.map(({ many }) => many)).toEqual([false, false, false, false, true, true, true])
   })
 })
