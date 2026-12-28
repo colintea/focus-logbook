@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useRowEditsSource } from '../storage/useRowEdits.ts'
 import { useSessionLogSource } from '../storage/useSessionLog.ts'
 import { useSettingEdits } from '../storage/useSettingEdits.ts'
@@ -27,13 +27,47 @@ export interface ShownMessage {
 /** Milliseconds from a clock that only goes forward, whatever happens to the device's own time. */
 const clock = (): number => performance.now()
 
+const NOTHING_SAID: ShownMessage = { message: NO_MESSAGE, onEvent: () => undefined, canUndo: () => false, undo: () => undefined }
+
+/** The app's one message, from MessageProvider around both windows. Without one there is none, as in the tests' renders of a single page. */
+export const MessageContext = createContext<ShownMessage>(NOTHING_SAID)
+
+/** The message, as the main window and the pop-out both show it (D-189). What each does after an Undo is its own: `undo` takes that. */
+export function useMessage(): ShownMessage {
+  return useContext(MessageContext)
+}
+
+/**
+ * Runs the countdown of a message in a window, while nothing holds it, and
+ * says when it is over. Returns what ends it. Both windows run it, since a
+ * browser lets a page that is out of sight sleep: the first one to get there
+ * ends the message, and the other's word of it changes nothing.
+ */
+export function countDownIn(own: Pick<Window, 'setTimeout' | 'clearTimeout'>, message: Message, onOver: (event: MessageEvent) => void): () => void {
+  let timeout: number | undefined
+  const wait = (): void => {
+    timeout = own.setTimeout(() => {
+      const at = clock()
+      if (timeLeft(message, at) > 0) {
+        wait() // The browser may wake up a moment early: then it waits out the rest.
+      } else {
+        onOver({ type: 'time_up', count: message.count, at })
+      }
+    }, timeLeft(message, clock()))
+  }
+  if (message.shown && message.since !== null) {
+    wait()
+  }
+  return () => own.clearTimeout(timeout)
+}
+
 /**
  * The message at the bottom of the page, for the whole app (message.ts has
- * its rules). It listens to the timer, the finished rows, the tags and the
- * settings, whichever page is open, runs the countdown, and undoes what the
- * message is about.
+ * its rules), for MessageProvider alone. It listens to the timer, the finished
+ * rows, the tags and the settings, whichever page is open, runs the countdown,
+ * and undoes what the message is about.
  */
-export function useMessage(): ShownMessage {
+export function useNewMessage(): ShownMessage {
   const { store } = useTimer()
   const { getSnapshot, subscribe } = useSessionLogSource()
   const rows = useRowEditsSource()
@@ -43,13 +77,13 @@ export function useMessage(): ShownMessage {
   // The latest message, for a key or a change that comes before React re-renders.
   const latest = useRef<Message>(NO_MESSAGE)
 
-  function onEvent(event: MessageEvent): void {
+  const onEvent = useCallback((event: MessageEvent): void => {
     const next = messageStep(latest.current, event)
     if (next !== latest.current) {
       latest.current = next
       setMessage(next)
     }
-  }
+  }, [])
 
   const onStoreEvent = useEffectEvent((event: MessageEvent | null) => {
     if (event !== null) {
@@ -102,53 +136,33 @@ export function useMessage(): ShownMessage {
     })
   }, [settings])
 
-  // The countdown, while nothing holds the message. The browser may wake up a moment early: then it waits out the rest.
-  useEffect(() => {
-    if (!message.shown || message.since === null) {
-      return undefined
-    }
-    let timeout: number
-    const wait = (): void => {
-      timeout = window.setTimeout(() => {
-        const at = clock()
-        if (timeLeft(message, at) > 0) {
-          wait()
-        } else {
-          onStoreEvent({ type: 'time_up', count: message.count, at })
-        }
-      }, timeLeft(message, clock()))
-    }
-    wait()
-    return () => window.clearTimeout(timeout)
-  }, [message])
+  useEffect(() => countDownIn(window, message, onEvent), [message, onEvent])
 
-  return {
-    message,
-    onEvent,
-    canUndo: () => offersUndo(latest.current),
-    undo: (onDone) => {
-      const { count } = latest.current
-      const isTag = undoesTagDelete(latest.current)
-      if (!isTag && !undoesDelete(latest.current)) {
-        const cameBack = undoMessage(latest.current, store)
-        onEvent({ type: 'used' })
-        onDone(cameBack)
+  const undo = useCallback((onDone: (cameBack: CameBack) => void): void => {
+    const { count } = latest.current
+    const isTag = undoesTagDelete(latest.current)
+    if (!isTag && !undoesDelete(latest.current)) {
+      const cameBack = undoMessage(latest.current, store)
+      onEvent({ type: 'used' })
+      onDone(cameBack)
+      return
+    }
+    const onSaved = (cameBack: CameBack): void => {
+      if (cameBack === null) {
         return
       }
-      const onSaved = (cameBack: CameBack): void => {
-        if (cameBack === null) {
-          return
-        }
-        onDone(cameBack)
-        if (latest.current.count === count) {
-          onEvent({ type: 'used' }) // Not one that came meanwhile.
-        }
+      onDone(cameBack)
+      if (latest.current.count === count) {
+        onEvent({ type: 'used' }) // Not one that came meanwhile.
       }
-      if (isTag) {
-        void tags.undoDelete().then((tag) => onSaved(tag === null ? null : { tag }))
-      } else {
-        void rows.undoDelete().then((session) => onSaved(session === null ? null : { session }))
-      }
-    },
-  }
+    }
+    if (isTag) {
+      void tags.undoDelete().then((tag) => onSaved(tag === null ? null : { tag }))
+    } else {
+      void rows.undoDelete().then((session) => onSaved(session === null ? null : { session }))
+    }
+  }, [store, rows, tags, onEvent])
+
+  // The same one until the message changes, so the two windows render again only then.
+  return useMemo(() => ({ message, onEvent, canUndo: () => offersUndo(latest.current), undo }), [message, onEvent, undo])
 }

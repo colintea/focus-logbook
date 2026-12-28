@@ -281,9 +281,11 @@ export interface TimerStore {
   /**
    * The cursor is in the note on the card, or has left it. A note without a
    * name then stays when its break ends, until you leave it (D-178). Not a
-   * timer step, unless leaving it ends that.
+   * timer step, unless leaving it ends that. `by`: whose field, since the
+   * pop-out has one too, and leaving that one, or closing the window with the
+   * cursor in it, isn't leaving the other (D-189).
    */
-  readonly holdNote: (inNote: boolean) => void
+  readonly holdNote: (inNote: boolean, by?: NoteHolder) => void
   /**
    * The living notes as they are now that some were saved, read or handed
    * over: `change` is given the state and returns the one with them. Not
@@ -341,6 +343,9 @@ export interface TimerStore {
   readonly unload: () => TimerState
 }
 
+/** The note's field on the card, or distraction-free's, or the one in the pop-out. */
+export type NoteHolder = 'card' | 'popout'
+
 type Operation = (state: TimerState, context: TimerContext) => Step
 
 /** What a step leaves for Undo. */
@@ -393,6 +398,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
   let lostTag: string | null = null
   /** Finishes the field the cursor is in, or null while it is in none (holdField). */
   let finishField: (() => void) | null = null
+  const noteHolders = new Set<NoteHolder>()
 
   /** Finishes the field the cursor is in, before something that ends the edit. */
   function finishEdit(): void {
@@ -651,7 +657,13 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     setNote: (typed) => {
       apply((state, context) => setNote(state, typed, context))
     },
-    holdNote: (inNote) => {
+    holdNote: (isIn, by = 'card') => {
+      if (isIn) {
+        noteHolders.add(by)
+      } else {
+        noteHolders.delete(by)
+      }
+      const inNote = noteHolders.size > 0
       if (inNote === snapshot.inNote) {
         return
       }
@@ -727,6 +739,7 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
     unload: () => {
       finishEdit()
       // The note goes with the card, so you have left it.
+      noteHolders.clear()
       const kept = leaveNote(snapshot.kept)
       stopped = null
       deleted = null

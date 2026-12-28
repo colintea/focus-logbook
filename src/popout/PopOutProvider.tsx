@@ -4,7 +4,7 @@ import { popOutTabOf } from '../storage/sessionLog.ts'
 import { useSessionLog } from '../storage/useSessionLog.ts'
 import { POP_OUT_WINDOW_OPTIONS, popOutAllowed, popOutButtonShown } from '../timer/popOut.ts'
 import { useTimer } from '../timer/useTimer.ts'
-import { PopOutBar } from './PopOutBar.tsx'
+import { PopOut } from './PopOut.tsx'
 import { pictureInPicture, popOutSupport, preparePopOutDocument } from './popOutWindow.ts'
 import { type PopOutControls, PopOutContext } from './usePopOut.ts'
 
@@ -15,9 +15,9 @@ interface OpenPopOut {
 }
 
 /**
- * The pop-out mini timer for the whole app (spec 6.5; D-117 to D-121).
+ * The pop-out for the whole app (spec 6.5; D-119, D-120, D-189).
  * It sits above the pages, so the pop-out keeps working while another page
- * is open. It holds the Picture-in-Picture window and draws the bar into the
+ * is open. It holds the Picture-in-Picture window and draws the timer into the
  * window's document from this page, with a React portal: the pop-out reads
  * and acts on the same timer store as the main tab, so there are no messages
  * between windows and no second timer state (D-120).
@@ -111,7 +111,7 @@ export function PopOutProvider({ children }: { children: ReactNode }) {
   return (
     <PopOutContext value={controls}>
       {children}
-      {popOut !== null && allowed && createPortal(<PopOutBar window={popOut.window} />, popOut.window.document.body)}
+      {popOut !== null && allowed && createPortal(<PopOut own={popOut.window} />, popOut.window.document.body)}
     </PopOutContext>
   )
 }

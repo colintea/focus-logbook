@@ -1,0 +1,316 @@
+/*
+ * The pop-out (handoff 4.12, spec 6.5; D-157, D-189): the card on its own in a
+ * small window. The parts of the timer are the card's (TimerPage.css,
+ * NotesPaper.css) in other sizes. Sizes follow the prototype; colors come from
+ * tokens only.
+ *
+ * Every rule for one of the card's parts starts with .popout, so it wins by
+ * itself: which of the files comes first is up to the build. What there is room
+ * for goes by the size of the window, in px, and the two rows by its height
+ * first: nothing is ever cut off from 240 by 52 px up (Z4).
+ */
+
+.popout-body {
+  overflow: hidden;
+}
+
+/* The whole window, and what everything in it is measured by: cqw and cqh are a hundredth of it. */
+.popout {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  background-color: var(--color-surface);
+  container: popout / size;
+}
+
+/* It has focus only where there is no room for a button. Nothing in it is chosen, so no ring. */
+.popout:focus-visible {
+  outline: none;
+}
+
+/* What screen readers hear, always there. Fixed, so its 1 px doesn't make the page scroll. */
+.popout-status.visually-hidden {
+  position: fixed;
+}
+
+/* --- The two rows --------------------------------------------------------------- */
+
+.popout-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.popout-face {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  justify-content: center;
+  min-height: 0;
+  padding: 12px 14px;
+}
+
+.popout-top,
+.popout-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* The task's name, or which break it is, on one line. */
+.popout .popout-name {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  overflow: hidden;
+  font-size: clamp(15px, 4cqw, 20px);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * 9.5% of the width, from 36 to 64 px, but in a low window only as large as
+ * leaves the second row and the bar their 70 px, so neither is cut off (Z2).
+ */
+.popout-clock {
+  flex: none;
+  color: var(--clock-color);
+  font-size: min(clamp(36px, 9.5cqw, 64px), max(36px, (100cqh - 70px) / 1.1));
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.popout-sessions {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.popout .card-dots {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+
+.popout .card-dot > circle {
+  stroke-width: 1.8;
+}
+
+.popout .card-dot > path {
+  stroke-width: 2;
+}
+
+/* --- The preset's name ------------------------------------------------------------ */
+
+.popout-preset {
+  min-width: 0;
+  max-width: 170px;
+  padding: 0;
+  border: none;
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm); /* 13 px */
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  transition:
+    max-width 0.3s var(--ease),
+    opacity 0.2s,
+    visibility 0s;
+}
+
+/* A session has started: it makes way. */
+.popout-preset[data-shown='false'] {
+  max-width: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    max-width 0.3s var(--ease),
+    opacity 0.2s,
+    visibility 0s 0.3s;
+}
+
+/* What shows of it, which is cut off as it makes way. The button itself isn't, or neither would its press area and its tooltip show. */
+.popout-preset-face {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 1.75rem; /* 28 px */
+  padding: 0 5px 0 7px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+}
+
+@media (hover: hover) {
+  .popout-preset:hover > .popout-preset-face {
+    background-color: var(--color-hover);
+  }
+}
+
+/* The ring goes around what shows, not around the press area. */
+.popout-preset:focus-visible {
+  outline: none;
+}
+
+.popout-preset:focus-visible > .popout-preset-face {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 0;
+}
+
+.popout-preset-text {
+  min-width: 0;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popout-preset-chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* --- After an early stop ------------------------------------------------------------ */
+
+.popout-stopped {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.popout-not-saved {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+
+/* --- The buttons -------------------------------------------------------------------- */
+
+.popout-buttons {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.popout .card-button {
+  min-height: 2.25rem; /* 36 px */
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 0.875rem; /* 14 px */
+  white-space: nowrap;
+}
+
+/* Only its icon. */
+.popout .card-notes {
+  justify-content: center;
+  width: 36px;
+  padding: 0;
+}
+
+.popout .card-primary {
+  min-width: 82px;
+  margin-left: 4px;
+  padding: 0 14px;
+}
+
+.popout .popout-undo {
+  background-color: transparent;
+  color: var(--color-accent);
+  font-weight: var(--font-weight-medium);
+}
+
+@media (hover: hover) {
+  .popout .popout-undo:hover {
+    background-color: var(--color-hover);
+  }
+}
+
+/* --- The bar ------------------------------------------------------------------------- */
+
+/* From side to side, along the bottom edge of the card. */
+.popout .card-bar {
+  flex: none;
+  height: 4px;
+  margin: 0;
+  border-radius: 0;
+}
+
+.popout .card-bar-fill {
+  border-radius: 0;
+}
+
+/* --- Less room ------------------------------------------------------------------------- */
+
+/* The preset's name goes first, and more than 5 dots with it. E still opens the names. */
+@container popout (width < 340px) {
+  .popout-preset,
+  .popout .card-dots[data-many='true'] {
+    display: none;
+  }
+}
+
+/* Then all of the dots, and of what is there after an early stop only Undo stays. */
+@container popout (width < 300px) {
+  .popout .card-dots,
+  .popout-not-saved {
+    display: none;
+  }
+}
+
+/* The name, the clock and the bar. */
+@container popout (height < 100px) {
+  .popout-foot {
+    display: none;
+  }
+}
+
+@container popout (height < 76px) {
+  .popout-face {
+    padding-block: 2px;
+  }
+}
+
+/* --- On a touchscreen --------------------------------------------------------------------- */
+
+/*
+ * Every control takes a press as if it was 44 px high and wide, and nothing
+ * moves for it (T2, D-161). The areas lie behind what shows of the others: a
+ * press on a button you see is always one on that button.
+ */
+@media (pointer: coarse) {
+  .popout-foot {
+    isolation: isolate;
+  }
+
+  .popout-foot button {
+    position: relative;
+  }
+
+  .popout-foot button::after {
+    position: absolute;
+    z-index: -1;
+    inset: min(0px, (100% - var(--size-hit)) / 2);
+    content: '';
+  }
+
+  /* Stop is 2 px beside it, so its 8 px are all at the other side. */
+  .popout .card-notes::after {
+    inset-inline: -8px 0;
+  }
+
+  /* 22 px to each side of its middle. */
+  .popout .popout-name {
+    margin-block: -12px;
+    padding-block: 12px;
+  }
+}

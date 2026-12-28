@@ -227,6 +227,7 @@ describe('the tooltips of the main window (W1, D-180)', () => {
     expect(triggers).toEqual([
       'pages/BareMenu.tsx: bare-menu-item bare-menu-preset', // A preset's name in distraction-free's menu, only while it is cut short (D-188).
       'pages/HistoryPage.tsx: history-arrow', // The grid's two arrows, with where they go, or why they can't.
+      'pages/NotesPaper.tsx: card-button card-notes', // Only an icon, and only in the pop-out: Notes (D-189).
       'pages/PresetPanel.tsx: presets-name presets-add', // Only an icon: a new preset.
       'pages/PresetPanel.tsx: presets-name', // A name, only while it is cut short.
       'pages/TagOptions.tsx: tag-options-button', // Only an icon: the three dots.
@@ -243,7 +244,7 @@ describe('the tooltips of the main window (W1, D-180)', () => {
   it('have no other way in: a tooltip without its button, a class put together, or the browser’s own', () => {
     // One tooltip for each of those above, and the grid's days, which have their own (D-126).
     const tooltips = COMPONENTS.flatMap((file) => [...read(file).matchAll(/className="(tooltip|[\w-]+-tooltip)[ "]/g)].map(([, name]) => `${file}: ${name}`)).filter((found) => !found.endsWith('has-tooltip'))
-    expect(tooltips).toHaveLength(13)
+    expect(tooltips).toHaveLength(14)
     expect(tooltips.filter((found) => !found.endsWith(': tooltip'))).toEqual(['pages/HeatGrid.tsx: heat-tooltip'])
     for (const file of COMPONENTS) {
       const code = read(file)
