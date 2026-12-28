@@ -293,3 +293,29 @@
 .timer-line > strong {
   font-weight: var(--font-weight-semibold);
 }
+
+/*
+ * High-contrast colors (global.css). The bar's edge is around it, so its fill
+ * keeps its height. The main button, in every layout.
+ */
+@media (forced-colors: active) {
+  .card {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .card-bar {
+    outline: 1px solid CanvasText;
+  }
+
+  .card-bar-fill {
+    background-color: Highlight;
+  }
+
+  .card-primary {
+    background-color: ButtonFace;
+    box-shadow: inset 0 0 0 1px ButtonText;
+    color: ButtonText;
+    forced-color-adjust: none;
+  }
+}

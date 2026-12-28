@@ -490,3 +490,21 @@
     width: 86px;
   }
 }
+
+/* High-contrast colors (global.css). The one in use isn't what takes focus there, its field is, whose cursor shows that. */
+@media (forced-colors: active) {
+  .presets[data-open='true'] {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .presets-name-field {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .presets-strip > i,
+  .presets-strip > i[data-kind='break'] {
+    background-color: CanvasText;
+  }
+}

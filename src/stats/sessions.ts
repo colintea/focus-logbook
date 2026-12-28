@@ -6,7 +6,7 @@
  * field of one (D-135).
  *
  * A deleted session passes the checks and stays stored, but counts nowhere:
- * not in a total, a bar, the heat map, a streak or a tag (D-148). It is left
+ * not in a total, a bar, the grid, a streak or a tag (D-148). It is left
  * out here, so nothing that counts sessions ever sees one, and without a
  * warning, because nothing is wrong with it.
  */

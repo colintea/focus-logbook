@@ -15,11 +15,12 @@
  */
 
 import { formatTotal, spokenTotal } from '../stats/today.ts'
-import { cutName, NAME_MAX_CHARACTERS, trimName } from './names.ts'
+import { trimName } from './names.ts'
 import { lengthsOf, MAX_PRESETS, type Preset, type PresetDraft, presetInUse, presetNamed, presetsInUse } from './presets.ts'
 import { nameKey } from './taskName.ts'
 import { presetChangeRefusal, type TimerState } from './timer.ts'
 import type { TimerStore } from './timerStore.ts'
+import { takeTagName } from './typedText.ts'
 import { LIMITS, plannedLengthRange, type PresetField, type PresetLengths, type TimerMode } from './validation.ts'
 
 export const PANEL_WORDS = {
@@ -446,7 +447,7 @@ export function panelStep(previous: PanelState, event: PanelEvent, { state, unre
     case 'type': {
       const edit = field?.kind === event.field ? field : entered(event.field, inUse)
       if (edit.kind === 'name') {
-        const text = cutName(event.text, NAME_MAX_CHARACTERS)
+        const { text } = takeTagName(edit.text, event.text)
         const name = trimName(text)
         const waits = name === '' || presetNamed(state.presets, name, inUse.id) !== undefined
         return step({ ...panel, field: { ...edit, text } }, waits ? [] : edited(inUse, { name }))

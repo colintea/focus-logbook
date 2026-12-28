@@ -255,3 +255,11 @@ button.bare-clock {
 .app[data-faded='true'] [data-fades]:not(:focus-visible, :has(:focus-visible)) {
   opacity: 0;
 }
+
+/* High-contrast colors (global.css). */
+@media (forced-colors: active) {
+  .bare .notes-text {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}

@@ -16,8 +16,7 @@ export function useIsBehind(): boolean {
 /**
  * A page's own status region. Behind distraction-free it is empty, and after
  * that it stays empty until there is something new: a region that comes back
- * with words in it could be read out again, and what the timer said meanwhile
- * was read out there (useSaidHere.ts).
+ * with words in it could be read out again.
  */
 export function usePageStatusRegion(text: string, count: number): string {
   const isBehind = useIsBehind()

@@ -11,7 +11,7 @@ import type { TimerView } from './timer.ts'
 // a preset's minus or plus at its limit it does nothing (D-177); T opens the tag picker during focus (ready,
 // running, paused), never during a break; E opens and closes the presets only
 // before a focus session, and Esc closes them (D-150).
-// (On the other pages only D is listened for, by the shell: isDistractionFreeKey, D-188.)
+// The keys on the other pages (D-190) are in keysElsewhere.test.ts.
 
 type TimerFacts = Pick<TimerView, 'mode' | 'status'>
 
@@ -581,7 +581,7 @@ describe('distraction-free', () => {
     expect(key('ready', 'd', { ...outside, presetsOpen: true })).toEqual(TOGGLE)
   })
 
-  it('on the other pages D is the only key, with the same guards (I4)', () => {
+  it('D by itself has the guards of every key, and no other key is it (I4)', () => {
     const at = { target: 'other', shortcutsOn: true } as const
     expect([isDistractionFreeKey(press('d'), at), isDistractionFreeKey(press('D'), { ...at, target: 'space_control' })]).toEqual([true, true])
     for (const name of [' ', 's', 'e', 't', 'n', 'Escape', 'Enter']) {

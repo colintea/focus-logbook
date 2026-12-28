@@ -182,6 +182,12 @@ describe('the arrows', () => {
     expect(back).toContain('>July to December 2026</span>')
   })
 
+  it('keep Space, at their end too, so one press too many doesn’t start the timer (slice R12, K7)', () => {
+    for (const html of [render(), render({ shown: shownOf(SESSIONS, TODAY, 1) })]) {
+      expect(buttons(html).slice(0, 2).map((arrow) => arrow.includes(' data-keeps-space=""'))).toEqual([true, true])
+    }
+  })
+
   it('A2: with no session before the grid there are none', () => {
     expect(buttons(render({ shown: shownOf(SESSIONS.slice(1)) }))).toEqual([])
   })

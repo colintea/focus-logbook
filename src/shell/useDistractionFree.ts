@@ -6,7 +6,6 @@ import type { TimerPagePhase } from '../storage/sessionLog.ts'
 import { focusComingBack, focusGoingIn, hasDistractionFree, spokenSwitch, stillOn, type SwitchedBy, type TurnedOnIn } from './distractionFree.ts'
 import { type Before, beforeStep, moveIn, moveOut } from './flight.ts'
 import type { ShownPage } from './pages.ts'
-import { type SaidHere, useSaidHere } from './useSaidHere.ts'
 
 export interface DistractionFree {
   readonly on: boolean
@@ -14,7 +13,6 @@ export interface DistractionFree {
   readonly onSwitch: (by: SwitchedBy) => void
   /** A press on the icon starts: what has focus by now is what had it before the press. */
   readonly onPressStart: () => void
-  readonly said: Pick<SaidHere, 'text' | 'count'>
 }
 
 export interface DistractionFreeParts {
@@ -22,6 +20,8 @@ export interface DistractionFreeParts {
   readonly phase: TimerPagePhase
   readonly main: RefObject<HTMLElement | null>
   readonly icon: RefObject<HTMLButtonElement | null>
+  /** Reads something out (useSaidHere.ts). */
+  readonly say: (text: string) => void
 }
 
 /**
@@ -49,7 +49,7 @@ interface Step {
  * goes in and out, and carries focus, the page's scroll position and the
  * movement across. The page itself stays where it is, behind it (bare.css).
  */
-export function useDistractionFree({ page, phase, main, icon }: DistractionFreeParts): DistractionFree {
+export function useDistractionFree({ page, phase, main, icon, say }: DistractionFreeParts): DistractionFree {
   const { key: visit } = useLocation()
   const [turnedOnIn, setTurnedOnIn] = useState<TurnedOnIn>(null)
   const now = stillOn(turnedOnIn, visit, phase)
@@ -57,7 +57,6 @@ export function useDistractionFree({ page, phase, main, icon }: DistractionFreeP
     setTurnedOnIn(now) // Worked out while rendering, so another page or another tab's timer never shows it.
   }
   const on = now !== null
-  const said = useSaidHere(on)
 
   const step = useRef<Step | null>(null)
   const beforePress = useRef<Element | null>(null)
@@ -82,9 +81,7 @@ export function useDistractionFree({ page, phase, main, icon }: DistractionFreeP
     flushSync(() => setTurnedOnIn(on ? null : visit))
     const words = spokenSwitch(!on, by)
     if (words !== null) {
-      said.say(words)
-    } else if (!on && page === 'today') {
-      said.sayLastAgain()
+      say(words)
     }
   }
 
@@ -147,6 +144,5 @@ export function useDistractionFree({ page, phase, main, icon }: DistractionFreeP
     onPressStart: () => {
       beforePress.current = document.activeElement
     },
-    said,
   }
 }

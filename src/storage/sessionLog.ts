@@ -45,9 +45,9 @@
  *   chosen tag are written again, since a new database has none of them. An
  *   older tab holding up the opening makes the try fail; if the database opens
  *   later after all, everything carries on by itself.
- * - Use here in another tab (D-81): the timer is taken out of the store (the
- *   Timer page shows the notice, which closes anything open without applying
- *   it), saved, and the lock is let go. If it can't be saved and
+ * - Use here in another tab (D-81): the timer is taken out of the store (Today
+ *   shows the message in the card's place, which closes anything open without
+ *   applying it), saved, and the lock is let go. If it can't be saved and
  *   something here is unsaved, the timer, the sessions still waiting, the
  *   presets and notes changed since the last save and what was written in a
  *   break go to the other tab in the hand-over message instead (D-89, D-93,
@@ -86,8 +86,8 @@
  *   sessions finished here wait for it (D-170, D-176): worked out again at
  *   every step, when a save finishes and when the tab steps aside, with a save
  *   under way counted as saved. Any other tab, including one whose timer
- *   hasn't been loaded yet, stops waiting for it, and the Timer page asks for
- *   a reload.
+ *   hasn't been loaded yet, stops waiting for it, and Today asks for a
+ *   reload.
  * - Every saved session is read in one go (D-135), in every tab, since
  *   History and tag pages work in every tab (D-81): when the database opens, after this
  *   tab saves a session, when another tab says it saved one (the data-free
@@ -378,7 +378,7 @@ export interface SessionLogSnapshot {
    * True until the first read of the tags has settled, whether it worked or
    * not, or the database is known not to open. While the database opens and
    * that read is under way, a tag's page shows nothing yet, rather than say
-   * the tags can't be read, as the Timer page waits for the saved timer (D-88).
+   * the tags can't be read, as Today waits for the saved timer (D-88).
    */
   readonly tagsPending: boolean
   /**
@@ -538,7 +538,7 @@ export interface SessionLog {
   readonly leaveSessionNote: () => void
   /**
    * Every living note that passes its checks (D-147), emptied ones included,
-   * which count as none (noteFor, D-173); null while they can't be read. One
+   * which count as none (D-173); null while they can't be read. One
    * that fails stays stored, and the console names the check, never the note.
    */
   readonly readNotes: () => Promise<readonly LivingNote[] | null>
@@ -612,7 +612,7 @@ export function savingTrouble({ status, unsaved, saveFailed }: Pick<SessionLogSn
 }
 
 /**
- * What the Timer page shows (D-81, D-88, D-95):
+ * What Today shows in the card's place, and whether the timer is here (D-81, D-88, D-95):
  * - `upgrading`: the database upgrade waits for an older tab: "Close other Wellspent tabs to finish updating", in the card's place.
  * - `out_of_date`: a newer version runs in another tab, so this tab never takes the timer: the message with Reload tab.
  * - `elsewhere`: another tab runs the timer: the message with Use here.
@@ -645,7 +645,7 @@ export function isOutOfDate(log: Pick<SessionLogSnapshot, 'status' | 'tab'>): bo
 
 /**
  * What decides whether the pop-out may be open in this tab and its button
- * shown (D-119, D-120): this tab runs the timer (the Timer page shows it),
+ * shown (D-119, D-120): this tab runs the timer (Today shows it),
  * and whether it is out of date (D-95). A tab running the timer that
  * stepped aside for a newer version keeps its timer until Use here (D-85),
  * but is out of date from then on, so its pop-out closes.
@@ -807,7 +807,7 @@ interface ReceivedTimer {
 type TagRule = (tags: readonly Tag[], now: number) => TagChange
 
 /** What to say of a run that ended, if it was a focus session that ran out of its hour on pause (D-13, D-176); null for any other end. */
-function pauseEndOf(end: RunEnd | null): { readonly shown: PauseEnd; readonly record: SessionRecord | null } | null {
+export function pauseEndOf(end: RunEnd | null): { readonly shown: PauseEnd; readonly record: SessionRecord | null } | null {
   const ended = end?.ended
   if (ended?.type === 'focus_saved' && ended.record.outcome === 'auto_ended') {
     return { shown: { focusedSeconds: ended.record.focusedSeconds, saved: true }, record: ended.record }

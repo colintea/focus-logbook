@@ -28,7 +28,7 @@ import type { SessionRecord } from '../timer/session.ts'
 import type { SessionChange } from '../timer/sessionChange.ts'
 import { chosenAnnouncement, chosenTagName } from '../timer/tagPicker.ts'
 import { shownName } from '../stats/finished.ts'
-import type { TaskTaken, TimerStore } from '../timer/timerStore.ts'
+import type { TimerStore } from '../timer/timerStore.ts'
 import { takeNote, takeTaskName } from '../timer/typedText.ts'
 import { keptTaskName } from '../timer/validation.ts'
 import type { SessionChangeResult, SessionLog } from './sessionLog.ts'
@@ -109,9 +109,9 @@ export interface RowEdits {
   /**
    * Work on this again: the session's task and its own tag go on the card, at
    * once, or as soon as what was just typed in its row is saved, so the card
-   * gets that name and that note. Settles with null if it can't be now.
+   * gets that name and that note. Settles with whether it could be.
    */
-  readonly workOnAgain: (sessionId: string) => Promise<TaskTaken | null>
+  readonly workOnAgain: (sessionId: string) => Promise<boolean>
 }
 
 type LogForRows = Pick<SessionLog, 'getSnapshot' | 'subscribe' | 'changeSession' | 'writeSessionNote' | 'leaveSessionNote' | 'earlierTasks'>
@@ -400,7 +400,7 @@ export function createRowEdits(log: LogForRows, timer: Pick<TimerStore, 'workOnA
       await saved(sessionId)
       const session = sessionOf(sessionId)
       if (session === undefined || isNameless(session.taskName)) {
-        return null // There is no task to work on: its button is hidden.
+        return false // There is no task to work on: its button is hidden.
       }
       // Only an out-of-date tab can't look in the saved sessions: then the ones that finished there are all it knows.
       return timer.workOnAgain(session, log.earlierTasks().sessions ?? listed())

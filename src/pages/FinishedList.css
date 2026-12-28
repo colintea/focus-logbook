@@ -351,3 +351,17 @@
     padding: 12px 2px 12px 0;
   }
 }
+
+/* High-contrast colors (global.css). The name's field shows that you're in it by a color alone: here by a ring as far out as that color. */
+@media (forced-colors: active) {
+  .finished-row[data-open='true'] > .finished-top::before,
+  .finished-row[data-open='true'] > .finished-paper {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .finished-name-field:focus-within {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+}

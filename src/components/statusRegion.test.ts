@@ -32,14 +32,14 @@ function storeWithClock() {
   return { store, clock }
 }
 
-/** The store's latest announcement, as the Timer page passes it to its status region. */
+/** The store's latest announcement, as the pop-out passes it to its status region. */
 const latestOf = (store: TimerStore): Announcement => ({
   text: store.getSnapshot().announcement,
   count: store.getSnapshot().announcementCount,
 })
 
 /**
- * A screen reader on the Timer page's status region: the region follows each
+ * A screen reader on the pop-out's status region: the region follows each
  * change of the store, as the page's render does, and `heard` lists the words
  * read out, once each time the region's text changes to words. `wait` lets
  * SAY_AGAIN_MS pass.

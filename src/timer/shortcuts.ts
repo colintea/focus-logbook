@@ -1,15 +1,16 @@
 /**
- * Keyboard shortcuts on the Today page (spec 6.2, D-75): Space start / pause,
- * E presets, S stop / skip break, T tag (D-101), N notes (D-178). The Keyboard
- * shortcuts setting turns them off (D-76, D-115). Undo, Ctrl+Z or Cmd+Z, is at the end
- * (isUndoKey): it works on every page, and with the setting off (D-152). So is
- * what keeps the browser's own undo in its field (isUndoElsewhere, D-178).
+ * Keyboard shortcuts (spec 6.8, D-75): Space start / pause, E presets, S stop /
+ * skip break, T tag (D-101), N notes (D-178), D distraction-free (D-188). The
+ * Keyboard shortcuts setting turns them off (D-76, D-115). Undo, Ctrl+Z or
+ * Cmd+Z, is at the end (isUndoKey): it works on every page, and with the
+ * setting off (D-152). So is what keeps the browser's own undo in its field
+ * (isUndoElsewhere, D-178).
  *
  * A pure function from a key press, and where it happened, to the screen
  * event it means, so every rule is tested here (D-69). The timer listens for
  * keys while it is on the screen: on Today, and in distraction-free, whichever
- * page is behind it. On the other pages only D works, for now
- * (isDistractionFreeKey, D-188).
+ * page is behind it. On every other page the shell does, by the same rules
+ * (keyElsewhere, D-158, D-190).
  */
 
 import { timerControls } from './display.ts'
@@ -55,7 +56,7 @@ export interface FocusedElement {
   readonly role?: string | null
   /** "true" on a control that is greyed out but stays focusable, such as a preset's minus at its limit. */
   readonly ariaDisabled?: string | null
-  /** data-keeps-space, on a control that keeps Space while it is greyed out too: a preset's minus and plus at their limit (D-177). */
+  /** data-keeps-space, on a control that keeps Space while it is greyed out too: a preset's minus and plus at their limit (D-177), a switch, History's arrows (D-190). */
   readonly dataset?: { readonly keepsSpace?: string }
 }
 
@@ -157,20 +158,19 @@ export function closesRow(press: KeyPress, { target, rowOpen = false }: Pick<Sho
 /**
  * D, which goes into distraction-free and out of it (D-188), with the guards of
  * every key: not in a field, with Ctrl, Cmd or Alt held, on a repeat, or with
- * the shortcuts off. On a page other than Today it is the only key there is,
- * so the shell asks for it alone.
+ * the shortcuts off.
  */
 export function isDistractionFreeKey(press: KeyPress, { target, shortcutsOn }: Pick<ShortcutContext, 'target' | 'shortcutsOn'>): boolean {
   return press.key.toLowerCase() === 'd' && shortcutsOn && target !== 'field' && !press.repeat && !press.ctrlKey && !press.metaKey && !press.altKey
 }
 
 /**
- * What a key press does on the Timer page (D-75). Ignored while typing in a
- * field, with Ctrl, Cmd or Alt held (browser shortcuts keep working), on key
- * auto-repeat, and while the tag picker is open (D-101), all but T while it is
- * only one line (D-176). A key that does nothing in the current state is
- * ignored: T during a break, say (D-101), or E once a session runs, and while
- * a break is on offer (D-150).
+ * What a key press does where the timer is on the screen (D-75). Ignored while
+ * typing in a field, with Ctrl, Cmd or Alt held (browser shortcuts keep
+ * working), on key auto-repeat, and while the tag picker is open (D-101), all
+ * but T while it is only one line (D-176). A key that does nothing in the
+ * current state is ignored: T during a break, say (D-101), or E once a session
+ * runs, and while a break is on offer (D-150).
  *
  * Esc closes one thing at a time (handoff 4.10): the field you are in and an
  * open list or box have their own, so it closes the open row only after those,
@@ -245,6 +245,69 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
     event = { type: 'toggle_distraction_free' }
   }
   return event === null ? ignored : { event, preventDefault: true }
+}
+
+// --- On a page other than Today (D-158, D-190) -------------------------------
+
+/** What E, T and N open on Today, which comes first: the presets, the tag list or the notes. */
+export type OpensOnToday = 'presets' | 'tag_list' | 'notes'
+
+/** What a key does on another page: Space, S and D work there, and E, T and N lead to Today. */
+export type KeyElsewhereEvent = ScreenEvent | { readonly type: 'toggle_distraction_free' } | { readonly type: 'open_today'; readonly opens: OpensOnToday }
+
+export interface KeyElsewhereContext extends Pick<ShortcutContext, 'target' | 'shortcutsOn' | 'view'> {
+  /** This tab has the timer. Any other hears no key: Space scrolls there, as anywhere on the web. */
+  readonly hasTimer: boolean
+}
+
+export interface KeyElsewhereResult {
+  readonly event: KeyElsewhereEvent | null
+  /** Stop the browser's own handling of the key: Space scrolling the page, or the T or N being typed into the field it leads to. */
+  readonly preventDefault: boolean
+}
+
+/** What a shortcut on Today is on another page: the same, or what Today opens with. Only what can happen with nothing open is in it. */
+function elsewhere(event: ShortcutEvent | null): KeyElsewhereEvent | null {
+  switch (event?.type) {
+    case 'act':
+    case 'toggle_distraction_free':
+      return event
+    case 'toggle_presets':
+      return { type: 'open_today', opens: 'presets' }
+    case 'open_tag_picker':
+      return { type: 'open_today', opens: 'tag_list' }
+    case 'toggle_notes':
+      return { type: 'open_today', opens: 'notes' }
+    default:
+      return null
+  }
+}
+
+/**
+ * What a key press does on History, a tag's page, Settings and "Nothing here"
+ * (D-158, D-190): what it does on Today with nothing open (shortcutFor), with
+ * the same guards. So E, T and N lead to Today only when they would do
+ * something there: E before a session, T not on a break. What is open under
+ * Today's card isn't asked about: N always opens the notes.
+ */
+export function keyElsewhere(press: KeyPress, { hasTimer, ...context }: KeyElsewhereContext): KeyElsewhereResult {
+  if (!hasTimer) {
+    return { event: null, preventDefault: false }
+  }
+  const { event, preventDefault } = shortcutFor(press, { ...context, presetsOpen: false, notesOpen: false, tagPickerOpen: false, distractionFree: false })
+  return { event: elsewhere(event), preventDefault }
+}
+
+// --- The menu on a tag's page (D-190) ----------------------------------------
+
+/**
+ * Does a key in the open menu of a tag's page stay there? Every key does, so
+ * none reaches the timer, as in a row's tag list. With Ctrl, Cmd or Alt it
+ * means what it means anywhere: Undo, say. What the key does in the menu
+ * itself, Space on an item too, is the browser's and the menu's own.
+ */
+export function staysInMenu(press: Pick<KeyPress, 'ctrlKey' | 'metaKey' | 'altKey'>): boolean {
+  return !press.ctrlKey && !press.metaKey && !press.altKey
 }
 
 // --- The tag list in a finished session's row (D-186) ------------------------

@@ -22,6 +22,8 @@ export interface TagPickerInUse {
   readonly stored: TagPicker | null
   /** The list as it stands right now, for a key or a change that comes before React re-renders. */
   readonly now: () => TagPicker | null
+  /** What this render shows is the list as it was last left, so what takes focus is in the page, or gone. */
+  readonly isShown: () => boolean
   readonly open: () => void
   readonly dispatch: (event: TagPickerEvent) => void
   readonly set: (next: TagPicker | null) => void
@@ -88,5 +90,5 @@ export function useTagPicker({ contextNow, before, choose, onFocus, onOpenChange
   const { subscribe } = log
   useEffect(() => subscribe(() => onLogChange()), [subscribe])
 
-  return { stored, now: () => currentTagPicker(latest.current, contextNow()), open, dispatch, set }
+  return { stored, now: () => currentTagPicker(latest.current, contextNow()), isShown: () => latest.current === stored, open, dispatch, set }
 }

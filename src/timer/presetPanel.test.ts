@@ -310,6 +310,34 @@ describe('a name as it is typed (M1)', () => {
   })
 })
 
+// Slice R12's K12 (D-190).
+describe('a full name (24)', () => {
+  const FULL = 'Deep work before breakfast'.slice(0, 24)
+
+  function onFull(): Page {
+    const app = onShort()
+    app.send(inName, typeName(FULL))
+    expect([FULL.length, app.names()[2]]).toEqual([24, FULL])
+    return app
+  }
+
+  it('takes no letter in the middle, at the start or at the end, and keeps its end', () => {
+    for (const at of [0, 4, 24]) {
+      const app = onFull()
+      app.send(typeName(`${FULL.slice(0, at)}x${FULL.slice(at)}`))
+      expect([app.view()?.nameText, app.names()[2]], `at ${at}`).toEqual([FULL, FULL])
+    }
+  })
+
+  it('takes as much of a paste as fits, and a letter in place of another', () => {
+    const app = onFull()
+    app.send(typeName(FULL.slice(2)), typeName(`Sleepy${FULL.slice(2)}`))
+    expect(app.names()[2]).toBe(`Sl${FULL.slice(2)}`)
+    app.send(typeName(`Tl${FULL.slice(2)}`))
+    expect(app.names()[2]).toBe(`Tl${FULL.slice(2)}`)
+  })
+})
+
 describe('leaving a name (M2 to M5)', () => {
   it.each<[string, (app: Page) => void]>([
     ['Tab or a click', (app) => app.send({ type: 'finish' })],

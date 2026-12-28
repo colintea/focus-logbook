@@ -6,7 +6,6 @@ import { FakeChannels, FakeLocks, FakeTimeouts } from '../testing/fakeTabs.ts'
 import { type Clock, MINUTE, openedTab, openTab, type Tab, type TabOptions, toronto } from '../testing/logHarness.ts'
 import { ADDED_AT } from '../testing/presets.ts'
 import { AZ_104, tagRecord, WRITING } from '../testing/tags.ts'
-import { nextLine } from '../timer/display.ts'
 import {
   chosenTagName,
   runTagChoice,
@@ -26,7 +25,7 @@ import { type OpenEvents, timerPagePhase } from './sessionLog.ts'
 import { addForList, createTagEdits, type TagEdits } from './tagEdits.ts'
 
 // The card's tag picker on a real session log and timer store (spec 14, "Tags";
-// D-103, D-106, D-107, D-186): what the Timer page does with each step's
+// D-103, D-106, D-107, D-186): what Today does with each step's
 // command, run here without React. Adding then choosing, an add that meets a
 // break, a failed save, a refusal decided inside the database, and the last
 // list read, which only ever names the chosen tag (D-106). In a finished
@@ -57,7 +56,7 @@ async function savedSessions(): Promise<unknown[]> {
   }
 }
 
-/** A tab's picker, driven the way the Timer page drives it: each step's command runs on the tab's timer and session log. */
+/** A tab's picker, driven the way Today drives it: each step's command runs on the tab's timer and session log. */
 class Screen {
   picker: TagPicker | null = null
   focus: TagPickerStep['focus'] = null
@@ -106,7 +105,7 @@ class Screen {
     return Promise.resolve()
   }
 
-  /** What the timer page does on each timer change: closes the picker when a run ends or a break comes. */
+  /** What Today does on each timer change: closes the picker when a run ends or a break comes. */
   timerChanged(before: { readonly status: 'idle' | 'running' | 'paused' }): void {
     this.picker = tagPickerOnTimerChange(this.picker, before, this.tab.timer.getSnapshot().view)
   }
@@ -536,7 +535,8 @@ describe('the last list read names the chosen tag, and is never used to choose o
     tab.timer.tick()
     const { view, state } = tab.timer.getSnapshot()
     const { tags, lastReadTags } = tab.log.getSnapshot()
-    expect(nextLine(view, state.preset, chosenTagName(state.tagId, tags, lastReadTags))).toBe('Up next: Focus · Session 2 · 25:00 · Tag')
+    expect(view.mode).toBe('short_break')
+    expect(chosenTagName(state.tagId, tags, lastReadTags)).toBe('Tag')
   })
 
   it('the last list read follows every successful read, and stays when a read fails', async () => {

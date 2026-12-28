@@ -59,11 +59,11 @@ function hoursAndMinutes(seconds: number): { readonly hours: number; readonly mi
   return { hours: Math.floor(minutes / 60), minutes: minutes % 60 }
 }
 
-/** From this many whole hours, a total shows hours only, so the Stats totals row fits (D-127). */
+/** From this many whole hours, a total shows hours only (D-127). */
 const HOURS_ONLY_FROM = 100
 
 /**
- * A total as shown on Today, in the sidebar and on Stats: whole minutes, rounded down.
+ * A total as shown on Today, in the sidebar, on History and on a tag's page: whole minutes, rounded down.
  * `0m`, `59m`, `1h`, `1h 5m`, `1h 15m` (D-82), up to `99h 59m`; from 100
  * hours, hours only: `100h`, `312h` (D-127).
  */

@@ -196,7 +196,7 @@ describe('a pick in a finished session (S1 to S3)', () => {
     void one.rows.setTag(write.id, PIANO.id, null)
     const again = one.rows.workOnAgain(write.id)
     letGo()
-    expect(await again).toEqual({ tagSaid: true })
+    expect(await again).toBe(true)
     expect(one.tab.timer.getSnapshot().state).toMatchObject({ taskName: 'Write', tagId: PIANO.id })
   })
 

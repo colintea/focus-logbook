@@ -344,3 +344,40 @@
       visibility 0s;
   }
 }
+
+/*
+ * High-contrast colors (global.css). The sidebar's outline is around it, so
+ * only the side towards the page is in the window. The page you're on has a
+ * frame of its own: the ring is where that would be, so it makes room for it.
+ */
+@media (forced-colors: active) {
+  .sidebar {
+    outline: 1px solid CanvasText;
+  }
+
+  .sidebar-row[aria-current='page'],
+  .sidebar-settings[aria-current='page'] {
+    position: relative;
+  }
+
+  .sidebar-row[aria-current='page']::after,
+  .sidebar-settings[aria-current='page']::after {
+    position: absolute;
+    inset: 0;
+    border: 2px solid Highlight;
+    border-radius: 7px;
+    content: '';
+    pointer-events: none;
+  }
+
+  .sidebar-row[aria-current='page']:focus-visible::after,
+  .sidebar-settings[aria-current='page']:focus-visible::after {
+    inset: 3px;
+  }
+
+  /* The field has no ring of its own. */
+  .sidebar-field {
+    outline: 2px solid CanvasText;
+    outline-offset: -2px;
+  }
+}

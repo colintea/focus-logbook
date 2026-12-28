@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import { type RefObject, useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import { FocusCornersIcon, PopOutIcon, SidebarIcon } from '../components/icons.tsx'
 import type { PopOutControls } from '../popout/usePopOut.ts'
@@ -62,12 +62,32 @@ function DistractionFreeButton({ icon: { on, shortcutsOn, button, onPressStart, 
   )
 }
 
+/**
+ * The running clock beside the sidebar's button. It goes when the session or
+ * break is over, by S or by itself, and focus may be on it then.
+ */
+function TopClock({ clock, onGone }: { readonly clock: RunningClock; readonly onGone: (hadFocus: boolean) => void }) {
+  const link = useRef<HTMLAnchorElement>(null)
+  useLayoutEffect(() => {
+    const element = link.current
+    // Asked as it goes: a moment later nothing has focus, whatever had it.
+    return () => onGone(document.activeElement === element)
+  }, [onGone])
+  return (
+    <Link ref={link} to={PATHS.today} className="top-clock tabular-nums" data-tone={clock.tone} aria-label={`${clock.time}, ${PAGE_WORDS.goToToday}`}>
+      {clock.time}
+    </Link>
+  )
+}
+
 export interface TopBarProps {
   /** The sidebar is open as a panel. */
   readonly panelOpen: boolean
   readonly onOpenSidebar: () => void
   /** The clock to show beside the button, or null: nothing under way here, or you're on Today. */
   readonly clock: RunningClock | null
+  /** The clock has gone, with focus on it or not. The same function each time. */
+  readonly onClockGone: (hadFocus: boolean) => void
   readonly popOut: PopOutControls | null
   /** Null in a tab without the timer. */
   readonly distractionFree: DistractionFreeIcon | null
@@ -82,7 +102,7 @@ export interface TopBarProps {
  * it the running clock, which goes to Today. At the right: Pop out, and
  * Distraction-free, which is alone there once it is on (P2).
  */
-export function TopBar({ panelOpen, onOpenSidebar, clock, popOut, distractionFree, menu, sidebarButton }: TopBarProps) {
+export function TopBar({ panelOpen, onOpenSidebar, clock, onClockGone, popOut, distractionFree, menu, sidebarButton }: TopBarProps) {
   const alone = distractionFree?.on === true
   return (
     <div className="top-bar">
@@ -101,16 +121,7 @@ export function TopBar({ panelOpen, onOpenSidebar, clock, popOut, distractionFre
             {SHELL_WORDS.sidebar}
           </span>
         </button>
-        {clock !== null && (
-          <Link
-            to={PATHS.today}
-            className="top-clock tabular-nums"
-            data-tone={clock.tone}
-            aria-label={`${clock.time}, ${PAGE_WORDS.goToToday}`}
-          >
-            {clock.time}
-          </Link>
-        )}
+        {clock !== null && <TopClock clock={clock} onGone={onClockGone} />}
       </div>
       {popOut?.buttonShown === true && !alone && <PopOutButton popOut={popOut} />}
       {distractionFree !== null && <DistractionFreeButton icon={distractionFree} />}

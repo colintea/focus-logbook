@@ -18,7 +18,7 @@
   initial-value: 0;
 }
 
-/* With more contrast --opacity-quiet is 1 (tokens.css): nothing gets see-through, and only the text turns. */
+/* With more contrast or high-contrast colors --opacity-quiet is 1 (tokens.css): nothing gets see-through, and only the text turns. */
 .sidebar,
 .timer > .page-header,
 .finished,

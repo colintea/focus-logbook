@@ -102,7 +102,7 @@ export function takeTaskName(before: string, typed: string, caret?: number): Tak
   return takeLine(before, typed, TASK_NAME_MAX_CHARACTERS, caret)
 }
 
-/** What a tag name's field takes, in the sidebar and in the title of its page: 24 characters (D-102). */
+/** What the field of a tag's or a preset's name takes, wherever it is: 24 characters (D-91, D-102, D-190). */
 export function takeTagName(before: string, typed: string, caret?: number): Taken {
   return takeLine(before, typed, NAME_MAX_CHARACTERS, caret)
 }

@@ -9,7 +9,7 @@
  */
 
 import type { TimerPagePhase } from '../storage/sessionLog.ts'
-import type { CameBack } from './useMessage.ts'
+import type { CameBack } from './undo.ts'
 import type { ShownPage } from './pages.ts'
 
 export const DISTRACTION_FREE_WORDS = {
@@ -81,17 +81,11 @@ export function focusComingBack(by: SwitchedBy | 'ended', page: ShownPage['kind'
 }
 
 /**
- * Which page shows what an Undo brought back (D-152, D-177, D-186): Today for
- * a session that was stopped, and a tag's own page after its delete led to
- * Today. Null while the page stays: always in distraction-free, where neither
- * you nor the page behind it goes anywhere (U1, U2).
+ * Which page shows what an Undo brought back (D-186): a tag's own page after
+ * its delete led to Today. Null while the page stays, as it does for anything
+ * else, a session that was stopped too (D-190), and always in distraction-free,
+ * where neither you nor the page behind it goes anywhere (U1, U2).
  */
-export function pageAfterUndo(cameBack: CameBack, page: ShownPage['kind'], on: boolean): 'today' | 'tag' | null {
-  if (on || cameBack === null) {
-    return null
-  }
-  if (typeof cameBack === 'object') {
-    return 'tag' in cameBack && page === 'today' ? 'tag' : null
-  }
-  return cameBack === 'preset' || page === 'today' ? null : 'today'
+export function pageAfterUndo(cameBack: CameBack, page: ShownPage['kind'], on: boolean): 'tag' | null {
+  return !on && page === 'today' && cameBack !== null && typeof cameBack === 'object' && 'tag' in cameBack ? 'tag' : null
 }

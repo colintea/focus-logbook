@@ -1,10 +1,11 @@
-import { type ChangeEvent, type KeyboardEvent, type MouseEvent, type Ref, type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
+import { type ChangeEvent, type KeyboardEvent, type Ref, type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { PresetChevronIcon, StepIcon } from '../components/icons.tsx'
-import { cutName, NAME_MAX_CHARACTERS } from '../timer/names.ts'
 import { NEW_PRESET_NAME } from '../timer/presets.ts'
 import { PANEL_WORDS, type PanelEvent, type PanelNumber, type PanelView, type PresetButtonView } from '../timer/presetPanel.ts'
 import { nameKey } from '../timer/taskName.ts'
+import { takeTagName } from '../timer/typedText.ts'
 import { dragNames, type NameDragging } from './dragNames.ts'
+import { keepToLimit } from './fieldTyping.ts'
 import { NumberField } from './NumberField.tsx'
 import './PresetPanel.css'
 
@@ -69,7 +70,7 @@ export interface PresetPanelProps {
   /** What it shows, or null while the presets can't be read: then it is one line (D-177). */
   readonly view: PanelView | null
   /** The field that is the name of the preset in use. */
-  readonly nameField: Ref<HTMLInputElement>
+  readonly nameField: RefObject<HTMLInputElement | null>
   readonly onEvent: (event: PanelEvent) => void
 }
 
@@ -96,7 +97,7 @@ export function PresetPanel({ open, view, nameField, onEvent }: PresetPanelProps
                 {view.names.map(({ id, name, inUse }) => {
                   const onMove = (by: 1 | -1): void => onEvent({ type: 'move', presetId: id, by })
                   return inUse ? (
-                    <NameField key={id} ref={nameField} text={view.nameText} onMove={onMove} onEvent={onEvent} />
+                    <NameField key={id} field={nameField} text={view.nameText} onMove={onMove} onEvent={onEvent} />
                   ) : (
                     <NameButton key={id} name={name} onMove={onMove} onPick={() => onEvent({ type: 'pick', presetId: id })} />
                   )
@@ -222,7 +223,7 @@ function NameButton({ name, onMove, onPick }: NameButtonProps) {
 }
 
 interface NameFieldProps {
-  readonly ref: Ref<HTMLInputElement>
+  readonly field: RefObject<HTMLInputElement | null>
   readonly text: string
   readonly onMove: (by: 1 | -1) => void
   readonly onEvent: (event: PanelEvent) => void
@@ -231,26 +232,28 @@ interface NameFieldProps {
 /**
  * The preset in use: its name is a field, as wide as its text. The field lies
  * over a hidden copy of the text (data-text, PresetPanel.css), which gives the
- * name its width.
+ * name its width. It keeps to 24 characters as a tag's does (D-190).
  *
  * On a touchscreen the field takes a press itself only once the cursor is in
  * it (PresetPanel.css): holding a finger on a field selects its text, and here
  * it lifts the name. So a tap puts the cursor in it from here.
  */
-function NameField({ ref, text, onMove, onEvent }: NameFieldProps) {
-  function onTap({ currentTarget }: MouseEvent<HTMLSpanElement>): void {
-    const field = currentTarget.querySelector('input')
-    if (field !== null && field !== document.activeElement) {
-      field.focus()
-      field.setSelectionRange(field.value.length, field.value.length)
+function NameField({ field, text, onMove, onEvent }: NameFieldProps) {
+  // A full name takes no more, and keeps its end: asked before the browser changes the field.
+  useLayoutEffect(() => (field.current === null ? undefined : keepToLimit(field.current, takeTagName)), [field])
+
+  function onTap(): void {
+    const { current } = field
+    if (current !== null && current !== document.activeElement) {
+      current.focus()
+      current.setSelectionRange(current.value.length, current.value.length)
     }
   }
 
   function onChange({ target }: ChangeEvent<HTMLInputElement>): void {
-    const kept = cutName(target.value, NAME_MAX_CHARACTERS)
+    const { text: kept, caret } = takeTagName(text, target.value, target.selectionStart ?? undefined)
     if (kept !== target.value) {
-      // Cut at the limit: put it in the field here, so the cursor keeps its place.
-      const caret = Math.min(target.selectionStart ?? kept.length, kept.length)
+      // Where the field couldn't ask before, a word that was composed, say: cut to its length here, with the cursor where it was.
       target.value = kept
       target.setSelectionRange(caret, caret)
     }
@@ -273,7 +276,7 @@ function NameField({ ref, text, onMove, onEvent }: NameFieldProps) {
     <span className="presets-name-in-use" data-preset-name="" onClick={onTap}>
       <span className="presets-name presets-name-field" data-text={text === '' ? NEW_PRESET_NAME : text}>
         <input
-          ref={ref}
+          ref={field}
           type="text"
           size={1}
           aria-label={PANEL_WORDS.nameField}

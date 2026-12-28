@@ -105,6 +105,11 @@ export function pauseEndText({ focusedSeconds, saved }: PauseEnd): string {
   return `${ended} ${spokenTotal(focusedSeconds)} ${Math.floor(focusedSeconds / 60) === 60 ? 'is' : 'are'} saved.`
 }
 
+/** Is the line that shows the one about the hour on pause? Then the timer doesn't say it too (timerSays.ts; D-190). */
+export function isPauseEndLine({ pauseEnd }: Pick<TroubleLog, 'pauseEnd'>, shown: TroubleLine | null): boolean {
+  return pauseEnd !== null && shown?.text === pauseEndText(pauseEnd)
+}
+
 const line = (text: string, action: TroubleAction | null = null): TroubleLine => ({ text, action })
 
 /** The line of the tab with the timer once it is out of date (row 1): the same on every page that has a line (D-170, D-185). */

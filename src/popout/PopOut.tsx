@@ -5,6 +5,7 @@ import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { TimerScreen } from '../pages/TimerPage.tsx'
 import { followTooltips } from '../shell/followTooltips.ts'
 import { type MessageEvent, messageText, showsInPopOut, UNDO_WORD } from '../shell/message.ts'
+import { spokenUndo } from '../shell/undo.ts'
 import { countDownIn, useMessage } from '../shell/useMessage.ts'
 import { POP_OUT_WORDS } from '../timer/popOut.ts'
 import { isUndoElsewhere, isUndoKey } from '../timer/shortcuts.ts'
@@ -79,9 +80,16 @@ export function PopOut({ own }: { readonly own: Window }) {
   const isStopped = showsInPopOut(message)
   useEffect(() => (isStopped ? countDownIn(own, message, onEvent) : undefined), [own, isStopped, message, onEvent])
 
+  // "Undone", and how many times Undo here brought something back.
+  const [undone, setUndone] = useState({ text: '', count: 0 })
   /** The main window stays on its page, with its focus where it was. */
   function onUndo(): void {
-    undo(() => undefined)
+    undo((cameBack) => {
+      const text = spokenUndo(cameBack)
+      if (text !== null) {
+        setUndone(({ count }) => ({ text, count: count + 1 }))
+      }
+    })
   }
   /** By its button, which goes now: focus is on the main button after that, also where a press gives a button no focus. */
   function onUndoPress(): void {
@@ -119,6 +127,7 @@ export function PopOut({ own }: { readonly own: Window }) {
   const [saidBefore] = useState(snapshot.announcementCount)
   const timerSays = useStatusRegion(snapshot.announcementCount === saidBefore ? '' : snapshot.announcement, snapshot.announcementCount, own)
   const messageSays = useStatusRegion(isStopped ? messageText(message) : '', message.count, own)
+  const undoSays = useStatusRegion(undone.text, undone.count, own)
 
   return (
     <>
@@ -128,10 +137,11 @@ export function PopOut({ own }: { readonly own: Window }) {
         notes={{ open: notesOpen, set: setNotesOpen }}
         stopped={isStopped ? <Stopped own={own} onEvent={onEvent} onUndo={onUndoPress} /> : null}
       />
-      {/* What changes is read out, and not the other one again. */}
+      {/* What changes is read out, and not the others again. */}
       <p className="popout-status visually-hidden" role="status" aria-atomic="false">
         <span>{timerSays}</span>
         <span>{messageSays}</span>
+        <span>{undoSays}</span>
       </p>
     </>
   )

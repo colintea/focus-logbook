@@ -98,7 +98,7 @@ async function settle(...tabs: Tab[]): Promise<void> {
   }
 }
 
-/** What the Timer page shows in a tab. */
+/** What Today shows in a tab. */
 const phaseOf = (tab: Tab) => timerPagePhase(tab.log.getSnapshot(), tab.timer.getSnapshot().loaded)
 
 /**

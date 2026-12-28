@@ -25,7 +25,6 @@ import {
 } from '../stats/history.ts'
 import { STATS_WORDS } from '../stats/statsPage.ts'
 import { useSessionLog } from '../storage/useSessionLog.ts'
-import type { TaskTaken } from '../timer/timerStore.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { heatDayElement } from './heatDayElement.ts'
 import { HeatGrid } from './HeatGrid.tsx'
@@ -57,7 +56,12 @@ interface ArrowProps {
   readonly onStep: (to: HistoryStep) => void
 }
 
-/** An arrow (D-153, D-182): its tooltip, which describes it too, says where it goes. At the end it is greyed but focusable, says why, and does nothing. */
+/**
+ * An arrow (D-153, D-182): its tooltip, which describes it too, says where it
+ * goes. At the end it is greyed but focusable, says why, and does nothing. It
+ * keeps Space then (data-keeps-space): one press too many must not start the
+ * timer (D-190; shortcuts.ts).
+ */
 function Arrow({ direction, arrow, onStep }: ArrowProps) {
   const tooltipId = `history-${direction}-tooltip`
   const { goesTo } = arrow
@@ -68,6 +72,7 @@ function Arrow({ direction, arrow, onStep }: ArrowProps) {
       aria-label={arrow.name}
       aria-describedby={tooltipId}
       aria-disabled={goesTo === null ? true : undefined}
+      data-keeps-space=""
       onClick={() => goesTo !== null && onStep(goesTo)}
     >
       <HalfYearIcon direction={direction} />
@@ -210,7 +215,7 @@ export function HistoryContent({ trouble, hasTrouble = false, isEmpty, shown, on
 export interface HistoryPageProps {
   readonly trouble: TroubleLine | null
   /** Work on this again put a task on the card: Today opens (Shell.tsx). */
-  readonly onAgain: (taken: TaskTaken) => void
+  readonly onAgain: () => void
 }
 
 /**

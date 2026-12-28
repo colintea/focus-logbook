@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkNoteRecord, checkStoredNotes, type LivingNote, livingNote, type NoteCheck, noteFor } from './notes.ts'
+import { checkNoteRecord, checkStoredNotes, type LivingNote, livingNote, type NoteCheck } from './notes.ts'
 
 // Spec 3.7 and 14 (D-147, D-173): one living note per task name, compared as
 // preset and tag names are; an emptied one is kept with empty text and counts
@@ -34,27 +34,12 @@ describe('a living note record (N1, N2)', () => {
   })
 })
 
-describe('noteFor: the note of a task (N2, N4)', () => {
-  const nameless = livingNote('', 'No name yet', NOW)
-  const notes = [EMAILS, nameless]
-
-  it('finds it by name, ignoring capitals and the spaces at the ends', () => {
-    expect(noteFor(notes, 'Reply to emails')).toBe(EMAILS)
-    expect(noteFor(notes, ' reply to EMAILS ')).toBe(EMAILS)
-    expect(noteFor(notes, 'Reply to email')).toBeNull()
-    expect(noteFor(notes, '')).toBe(nameless)
-  })
-
-  it('an emptied or deleted note is kept with empty text and counts as no note (D-173)', () => {
+describe('checkNoteRecord: a stored note is untrusted input (N3, spec 9)', () => {
+  it('takes an emptied or deleted note, which is kept with empty text (N4, D-173)', () => {
     const emptied = livingNote('Reply to emails', '', NOW)
     expect(checkNoteRecord(emptied)).toEqual({ ok: true, value: emptied })
-    expect(noteFor([emptied], 'Reply to emails')).toBeNull()
-    // Only empty text is no note: spaces are kept as typed.
-    expect(noteFor([livingNote('Reply to emails', ' ', NOW)], 'Reply to emails')).not.toBeNull()
   })
-})
 
-describe('checkNoteRecord: a stored note is untrusted input (N3, spec 9)', () => {
   const broken = (changes: Partial<Record<keyof LivingNote, unknown>>): unknown => ({ ...EMAILS, ...changes })
   const without = (name: keyof LivingNote): unknown => {
     const copy: Partial<LivingNote> = { ...EMAILS }

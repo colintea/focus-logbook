@@ -15,6 +15,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Not drawn yet** (to be designed before the slice that needs it): the tab running the timer goes out of date (D-85, D-95); the tag pill and its list while tags can't be read (D-106); Settings while settings can't be read (D-114); a tag's streak at risk (D-131); a session dated after today (D-127); entering a new address for Change email (D-05, phase 3).
 - **Drawn since:** all but the last one. The tab running the timer going out of date, and the tag and its list while tags can't be read (D-170); a session dated after today (D-181); a tag's streak at risk (D-184); Settings while settings can't be read (D-185).
 - **Also changes the handoff:** when "Start a session" and "Work on this again" are hidden (D-172), what the task name's field does on Enter, on Esc and when a session ends (D-174), what happens to a preset change that can't be saved (D-177), what Enter does in the tag list before you type (D-186), which keys Settings lists (D-187), touch, a wide clock and a long menu in distraction-free (D-188), and how tall the pop-out gets and what it does in a low or narrow window (D-189).
+- **Since D-190,** the changes to the handoff are written into the handoff itself, each with its number, so there is no list of exceptions any more.
 
 ### D-146 The name becomes Wellspent
 - **What:** Wellspent, as in time well spent. Only words on screen change. The repo (`focus-logbook`), the database (`logbook`) and the names of storage keys, locks and channels stay, because a renamed database would leave everyone's sessions behind. The name is kept in one place in the code. The sign-in tenant's name and domain count as words on screen (D-141).
@@ -47,6 +48,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** The same rule as deleting (D-152), and a stray S still costs nothing. Nothing was saved, so Undo only has to put the paused timer back.
 - **Alternatives:** Keep the question (D-74); offer Undo after 15 minutes too, which would mean un-saving a session and taking back a break.
 - **Extended by D-174:** Undo ends once the session has been paused for an hour.
+- **Extended by D-190:** Undo leaves you on the page you're on.
 
 ### D-150 Presets live under the card
 - **What:** The preset's name is on the card. Clicking it, or E, slides the presets out from under it: their names in a row, the four numbers of the one in use, and a strip that shows one round. Changes count right away. A number outside its range is held to the nearest limit when you leave the field. Clicking the clock sets one session or one break, "Just this once", in the ranges of spec 3.3. [4.3]
@@ -70,6 +72,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Extended by D-186:** where Undo of a deleted tag takes you, and what it brings back.
 - **Extended by D-188:** Undo in distraction-free stays there.
 - **Extended by D-189:** Undo in the pop-out.
+- **Extended by D-190:** "Undone" is read out, and Undo after an early stop stays on the page.
 
 ### D-153 History replaces Stats
 - **What:** A sentence (this week, the streak), the last 7 days, a grid of half a year with arrows that also move the list below, one line with this year's time, its sessions and the longest streak, then every session by day. Gone from the page on purpose: This month, All time, the completion rate, the full-year view, the legend and the weekday labels. How each session ended is still stored, so a completion rate can come back. [4.6]
@@ -100,6 +103,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Distraction-free that keeps the card; fading nothing.
 - **Clarified by D-175:** which parts fade, only on Today, and what happens with more contrast.
 - **Extended by D-188:** distraction-free in detail.
+- **Extended by D-190:** the system's high-contrast colors count as more contrast.
 
 ### D-157 The pop-out is the card on its own
 - **What:** 380 by 110 px: task name, clock, dots, buttons and bar. Notes and preset names slide out from under it. Dragged taller it becomes the distraction-free layout; dragged smaller it drops the least useful things first. No Chime button and no numbers, for now. [4.12]
@@ -113,6 +117,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** The timer runs whatever page you're on.
 - **Alternatives:** The Timer page only (D-75).
 - **Extended by D-188:** D works on every page from R10 on, the others from R12.
+- **Extended by D-190:** what each key does on the other pages.
 
 ### D-159 No footer; the streak is in History, with a reminder until the day's first session
 - **What:** Today's total is in the page's header and beside Today in the sidebar. The streak is in History, from 2 days up. Until a session dated today is saved, Today and History say "3 days in a row. Focus today to keep it going." [4.6, 4.13]
@@ -271,6 +276,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Found by:** slice R3 planning, running the prototype.
 - **Built in:** R3a. Reaches the repo with R3a's docs commit.
 - **Extended by D-178:** a full name doesn't take more letters, so its end is never cut off, and a reload in the middle of a name counts as finishing it.
+- **Extended by D-190:** on another page, a letter typed right after N, T or E goes where that key leads.
 
 ### D-175 The Finished list's lengths and times, what drops in, and what goes quiet
 - **What:** The rules slice R3b needed for the list on Today. History uses the same rows (R7).
@@ -288,6 +294,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Found by:** slice R3b planning, with a rough build: "2h 55m" is 48 px wide and took two lines.
 - **Built in:** R3b. Reaches the repo with R3b's docs commit.
 - **Changed by D-179:** a session that was changed since it was saved doesn't drop in, so one that comes back with Undo doesn't either.
+- **Looked at again in D-190:** the sidebar that stays bright after a click and Space stays as it is.
 
 ### D-176 Trouble lines: which one shows, what Try again does, and a saved timer that can't be read
 - **What:** The rules slice R4 needed that the design and the spec didn't have.
@@ -364,6 +371,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Found by:** slice R6 planning, with a rough build in Chrome and random runs with reloads, two tabs, Use here and failing saves.
 - **Built in:** R6a. Reaches the repo with R6a's docs commit.
 - **Changed by D-180:** the Notes button has no tooltip.
+- **Extended by D-190:** a full preset name keeps its end too.
 
 ### D-179 Finished rows: when a change counts, Undo, and a row you're typing in
 - **What:** The rules slice R6b needed.
@@ -385,6 +393,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** For the row: remove it and move focus to the page's title (the letters after it would run as shortcuts); save and close it (the sentence is cut in two). For a rename: save it letter by letter, as on the card (the living note would move through every name on the way).
 - **Found by:** slice R6 planning, with a rough build in Chrome.
 - **Built in:** R6b. Reaches the repo with R6a's docs commit.
+- **Extended by D-190:** a name you're still typing when the page closes.
 
 ### D-180 Tooltips only where they tell you something you can't see
 - **What:** Four kinds stay: the days in the grid, names that are cut short, the grid's arrows (with their reason when greyed), and buttons with only an icon. Everything with words on it loses its tooltip: Notes, the tag, the preset on the card, the name of the preset in use ("Click to rename, or drag to reorder"), and the running clock in a narrow window. This changes the handoff, which has a tooltip on nearly every button.
@@ -550,6 +559,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** For the keys: seven, as drawn. For the theme: an outline for everyone (3.3:1 in light and 4.5:1 in dark; changes the design). For focus: the page's title, as after Try again (sends you back to the top of the page).
 - **Known limitation, accepted:** the chosen theme is 1.2:1 against the rest of its control in light and 1.9:1 in dark, and its word 2.8:1 and 2.0:1 against the other two. WCAG 1.4.11 asks for 3:1. Screen readers hear which one is chosen.
 - **Until R12** the keys in the list only work on Today.
+- **Extended by D-190:** the keys work on every page, and everything else has an edge or a fill in high-contrast colors too.
 - **Found by:** slice R9 planning, by measuring the design's colors, and with a rough build in Chrome.
 - **Built in:** R9. Reaches the repo with R9's docs commit.
 - **As built (PR #45):** a tab that Use here turned away because it is out of date shows the reload line and the outlines, also while its settings could still be read. A change that can't be saved does end an Undo that is waiting, because its message takes the place of the other one (D-152). Only a change that is saved leaves it alone.
@@ -582,6 +592,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
   - With the cursor in the number of "Just this once", E does nothing, as in any field. It closes the menu from the presets.
   - Under about 380 px the main button sits a little right of the middle, as in the prototype. At 320 px with a scrollbar the buttons are closer together, because they wouldn't fit otherwise.
 - **Known limitation (PR #46 review):** after Ctrl+Z there, a screen reader may hear nothing, because focus stays where it is. On the pages focus moves to what came back. For R12.
+- **Fixed by D-190:** "Undone" is read out.
 
 ### D-189 The pop-out: Esc, long notes, low windows, and one Undo for both windows
 - **What:** The rules slice R11 needed where the design left something out. [3.3, 3.4, 4.12]
@@ -612,3 +623,27 @@ Format: what we chose, why, alternatives considered. Numbers match references in
   - **After a drag,** the window's own size is read once the browser is done with it. While a drag goes on, Chrome changes the page's size first and the size with the frame a step later, so what it says in between is a mix of old and new.
   - **Known limitation:** in a very wide window (over about 800 px on a 1440 by 900 screen) a long note makes it narrower while it is open, because of the quarter of the screen above. Closed, it has its own size again.
   - **Known limitation, as in D-161:** on a touchscreen, preset names that take more than one row press as 37 to 41 px high, not 44. The rows are 2 px apart in the design.
+
+### D-190 The last pass: keys on every page, what is read out, and high-contrast colors
+- **What:** The rules slice R12 needed where the design and the spec left something open. [3.1, 4.7, 4.10, 4.11]
+  - **Undo after an early stop leaves you on your page.** S works everywhere now, so you can stop a session from History. Undo brings it back, paused, and the sidebar shows its clock. In the prototype, and until now, Undo opened Today.
+  - **High-contrast colors** (Windows' contrast themes): everything that was only a background or a shadow gets an edge or a fill in the system's colors. In the grid, a square fills up from the bottom: a quarter, half, three quarters or all of it for the four levels.
+  - **A finished session's name that you're still typing** when the page closes is lost, and the old one stays. Accepted.
+  - **The handoff takes in every change agreed since it was written,** each with its number. So the spec, the app and the handoff say the same, without a list of exceptions. The prototype and the pictures aren't redrawn.
+- **Stated defaults in the R12 plan:**
+  - **N from another page** always opens the notes, also when they were open under the card already. In the prototype it closes them then.
+  - **E from another page** leaves focus on Today's title, so Space starts the session.
+  - **While the menu on a tag's page is open,** no key reaches the timer, as with the tag list.
+  - **After every Undo** that brought something back, screen readers hear "Undone". On Today and in distraction-free, Ctrl+Z was silent, because focus stays where it is.
+  - **After an hour on pause,** only the line on the page is read out. Elsewhere the timer says it in its own words.
+  - **A full preset name** no longer loses its last letter when you type in the middle, like task and tag names (D-178).
+  - **The sidebar stays bright** after a click on a link in it and then Space (D-175). Chrome counts that as keyboard focus from then on, so fading it would fade the ring that shows where you are.
+  - **Splitting the script by page** waits for phase 4 (540 KB, 172 KB compressed). An old tab could ask for a file that a new deployment has removed, so it needs its answer together with the deployment.
+- **From the rough build (2026-12-28):**
+  - **The router has to change pages at once.** By default it waits a moment, and on a slow computer the first letters of a note still reached the old page and ran as shortcuts: an "s" would stop the session.
+  - **High-contrast colors drop gradients too,** and count as more contrast: nothing goes quiet or fades (D-156, D-188).
+- **Why:** For Undo: every other Undo stays where you are, but for a tag deleted from its own page. For the colors: on `main` the progress bar, the week's bars, the grid, the preset strip and all edges were gone, so History showed almost nothing. For the name: a reload kept it in 6 of 6 tries once the server took 0.1 seconds, and closing the tab lost it in 6 of 6.
+- **Alternatives:** For Undo: open Today, as in the prototype. For the grid: only empty or full, which loses the levels. For the name: save it separately while you type, which puts names in a second place that sign-out has to clear too. For the handoff: leave it as it was and keep the list of exceptions in the spec.
+- **Known limitation:** a line about trouble, the one about an hour on pause included, is read out again each time you come back to a page that shows it.
+- **Found by:** the reviews of R3a to R11, and slice R12 planning, with a rough build in Chrome.
+- **Built in:** R12. Reaches the repo with R12's docs commit.

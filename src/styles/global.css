@@ -40,7 +40,7 @@ button {
 }
 
 /*
- * Every popover placed next to its anchor (the tag picker, the heat map's tooltip)
+ * Every popover placed next to its anchor (the tag list, the grid's tooltip)
  * keeps at least 16 px from both sides of the window (spec 6.3, D-109). It is
  * centered on its anchor with the margins counted in, and a box that would
  * cross the window's edge is shifted back inside it, so equal margins leave
@@ -200,5 +200,29 @@ button {
   *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/*
+ * The system's own high-contrast colors (forced-colors: Windows' contrast
+ * themes; spec 6.3, D-190). The browser replaces every background and drops
+ * every shadow and gradient. So what was only that gets an edge or a fill in
+ * the system's colors, at the end of each part's own file, and nothing takes
+ * up another pixel for it:
+ * - an edge is a 1 px outline inside the box, only on what can't have keyboard
+ *   focus: on anything else it would take the ring's place. A button's edge is
+ *   a shadow inside it, which stays with forced-color-adjust: none;
+ * - what is chosen has 2 px of Highlight inside its box;
+ * - keyboard focus is the ring below, in the color of the text, so it looks
+ *   like neither.
+ */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: CanvasText;
+  }
+
+  .tooltip {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
   }
 }
