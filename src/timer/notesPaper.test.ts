@@ -35,6 +35,8 @@ describe('the paper', () => {
   it.each<readonly [string, boolean, NotesEvent, ReturnType<typeof notesStep>]>([
     ['the button opens it with the cursor in the note (F1)', false, { type: 'toggle', by: 'press' }, { open: true, focus: 'note', says: null }],
     ['N too (F1)', false, { type: 'toggle', by: 'key' }, { open: true, focus: 'note', says: null }],
+    ['N on another page opens it with the cursor in the note (slice R12, K3)', false, { type: 'open' }, { open: true, focus: 'note', says: null }],
+    ['also when it was open under the card already (slice R12, K3)', true, { type: 'open' }, { open: true, focus: 'note', says: null }],
     ['the button closes it and keeps focus (F3)', true, { type: 'toggle', by: 'press' }, { open: false, focus: 'button', says: null }],
     ['N closes it, says so, and leaves focus where it is (F1, A1)', true, { type: 'toggle', by: 'key' }, { open: false, focus: null, says: 'Notes closed' }],
     ['Esc in the note goes to the main button, and the paper stays open (F2)', true, { type: 'escape' }, { open: true, focus: 'primary', says: null }],

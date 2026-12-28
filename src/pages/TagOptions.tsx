@@ -2,6 +2,7 @@ import { type FocusEvent, type KeyboardEvent, useId, useLayoutEffect, useRef, us
 import { MoreIcon } from '../components/icons.tsx'
 import type { HoldFocus } from '../components/useFocusHeld.ts'
 import { TAG_PAGE_WORDS } from '../stats/tagPage.ts'
+import { staysInMenu } from '../timer/shortcuts.ts'
 
 export interface TagOptionsProps {
   readonly holdFocus: HoldFocus
@@ -13,7 +14,8 @@ export interface TagOptionsProps {
  * The options button of a tag's page and its menu, Rename and Delete tag
  * (handoff 4.7; D-186): an ARIA menu button. Opening it puts focus on the
  * first item; Up, Down, Home and End move it, Esc goes back to the button, and
- * leaving it any other way, with Tab or a press beside it, closes it.
+ * leaving it any other way, with Tab or a press beside it, closes it. While it
+ * is open no key reaches the timer (D-190).
  */
 export function TagOptions({ holdFocus, onRename, onDelete }: TagOptionsProps) {
   const [open, setOpen] = useState(false)
@@ -36,6 +38,9 @@ export function TagOptions({ holdFocus, onRename, onDelete }: TagOptionsProps) {
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+    if (staysInMenu(event)) {
+      event.stopPropagation() // Esc leaves the open row open, too.
+    }
     const all = items()
     const at = all.indexOf(document.activeElement as HTMLElement)
     const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[event.key]
@@ -44,7 +49,6 @@ export function TagOptions({ holdFocus, onRename, onDelete }: TagOptionsProps) {
       all.at(to % all.length)?.focus({ preventScroll: true })
     } else if (event.key === 'Escape') {
       event.preventDefault()
-      event.stopPropagation() // The open row stays open.
       close()
     } else if (event.key === 'Tab') {
       close() // And from the button on, Tab goes where it always does.

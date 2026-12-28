@@ -120,10 +120,9 @@ describe('Undo (U1, U2)', () => {
     }
   })
 
-  it('outside it a stopped session goes to Today, and a tag deleted from its page opens it again (D-152, D-186)', () => {
-    expect(PAGES.map((page) => pageAfterUndo('session', page, false))).toEqual([null, ...PAGES.slice(1).map(() => 'today')])
+  it('outside it a tag deleted from its page opens it again, and nothing else goes anywhere, a stopped session neither (D-186, D-190)', () => {
     expect(PAGES.map((page) => pageAfterUndo({ tag: 'b' }, page, false))).toEqual(['tag', ...PAGES.slice(1).map(() => null)])
-    for (const cameBack of [null, 'preset', { session: 'a' }] as const) {
+    for (const cameBack of [null, 'session', 'preset', { session: 'a' }] as const) {
       expect(PAGES.map((page) => pageAfterUndo(cameBack, page, false))).toEqual(PAGES.map(() => null))
     }
   })

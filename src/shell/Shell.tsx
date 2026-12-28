@@ -16,8 +16,10 @@ import { useRowEditsSource } from '../storage/useRowEdits.ts'
 import { useSessionLog } from '../storage/useSessionLog.ts'
 import { useTagEdits } from '../storage/useTagEdits.ts'
 import { useFollowDeviceTheme } from '../theme/useTheme.ts'
+import { actAs } from '../timer/acting.ts'
 import { settingsInEffect } from '../timer/settings.ts'
-import { isDistractionFreeKey, isUndoElsewhere, isUndoKey, keyTargetOf } from '../timer/shortcuts.ts'
+import { isUndoElsewhere, isUndoKey, keyElsewhere, keyTargetOf } from '../timer/shortcuts.ts'
+import { runScreenCommand, screenStep } from '../timer/timerScreen.ts'
 import type { TaskTaken } from '../timer/timerStore.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { isQuiet } from './aroundCard.ts'
@@ -237,10 +239,10 @@ export function Shell() {
     window.scrollTo(0, 0)
   }, [pathname, visit])
 
-  // The message's Undo, or Ctrl+Z on any page. A session comes back on Today, so another page goes there first. A
-  // preset comes back in the list only, so the page stays (D-177), and focus moves off Undo as when nothing came back.
-  // A finished session comes back on every page, and the page stays too (D-179): it answers once it is saved. So does a
-  // tag, whose page opens again from Today, where deleting it led (D-186).
+  // The message's Undo, or Ctrl+Z on any page, which stays (D-190). A session that was stopped and a preset come back on
+  // Today: on another page focus only moves off Undo, as when nothing came back.
+  // A finished session comes back on every page (D-179): it answers once it is saved. So does a tag, whose own page
+  // opens again from Today, where deleting it led (D-186).
   // The pop-out shows an early stop too, and its Undo leaves this window on its page (D-189).
   const { message, onEvent: onMessageEvent, canUndo, undo } = useMessage()
   // In distraction-free nothing goes anywhere, and only focus on Undo itself moves: to the main button.
@@ -251,7 +253,6 @@ export function Shell() {
   const [, renderForFocus] = useReducer((count: number) => count + 1, 0)
   const tagFocus = useRef<TagFocus | null>(null)
   function onUndone(cameBack: CameBack): void {
-    const goesTo = pageAfterUndo(cameBack, latestPage.current, latestOn.current)
     if (latestOn.current) {
       if (document.activeElement?.closest('.message') !== null) {
         main.current?.querySelector<HTMLElement>('.bare [data-timer-primary]')?.focus({ preventScroll: true })
@@ -260,7 +261,7 @@ export function Shell() {
     }
     if (cameBack !== null && typeof cameBack === 'object' && 'tag' in cameBack) {
       const { tag } = cameBack
-      if (goesTo === 'tag') {
+      if (pageAfterUndo(cameBack, latestPage.current, latestOn.current) === 'tag') {
         tagFocus.current = { to: 'title', path: PATHS.tag(tag) }
         dispatch({ type: 'undone' })
         void navigate(PATHS.tag(tag))
@@ -278,15 +279,12 @@ export function Shell() {
       renderForFocus()
       return
     }
-    if (cameBack === null || (cameBack === 'preset' && page.kind !== 'today')) {
+    if (cameBack === null || latestPage.current !== 'today') {
       undone.current = 'closed'
       return
     }
     undone.current = 'came_back'
     dispatch({ type: 'undone' })
-    if (goesTo === 'today') {
-      void navigate('/')
-    }
   }
   const onUndo = (): void => undo(onUndone)
 
@@ -308,25 +306,46 @@ export function Shell() {
   const saidThere = useStatusRegion(distractionFree.said.text, distractionFree.said.count)
   const faded = useFading(on, snapshot.view.status === 'running')
 
-  // On Today, and once it is on, the timer hears D among its other keys.
+  /** New preset and Edit in its menu: Today opens with the presets out, and so distraction-free ends. */
+  function onPresets(add: boolean): void {
+    arriving.current = { what: 'presets', add }
+    void navigate(PATHS.today, { replace: page.kind === 'today' })
+  }
+
+  // --- The keys on the other pages (D-158, D-190) ---
+
+  // Stands for them in acting.ts: they move no focus, here or in the pop-out.
+  const keysHere = useRef(null)
+  // On Today, and in distraction-free, the timer hears them itself.
   const onKeyElsewhere = useEffectEvent((event: KeyboardEvent) => {
-    const target = keyTargetOf(event.target instanceof HTMLElement ? event.target : null)
-    const isMeant = isDistractionFreeKey(event, { target, shortcutsOn: settingsInEffect(log).keyboardShortcuts })
-    if (isMeant && !on && page.kind !== 'today' && hasDistractionFree(phase) && !event.defaultPrevented) {
+    if (on || page.kind === 'today' || event.defaultPrevented) {
+      return
+    }
+    const result = keyElsewhere(event, {
+      hasTimer: phase === 'ready',
+      target: keyTargetOf(event.target instanceof HTMLElement ? event.target : null),
+      shortcutsOn: settingsInEffect(log).keyboardShortcuts,
+      view: store.getSnapshot().view,
+    })
+    if (result.preventDefault) {
       event.preventDefault()
+    }
+    if (result.event?.type === 'act') {
+      // Catch up with the clock first, as on the card: a Stop that comes a moment after the end stops nothing.
+      store.tick()
+      const { command } = screenStep(result.event, store.getSnapshot().view)
+      actAs(store, keysHere, () => runScreenCommand(store, command))
+    } else if (result.event?.type === 'toggle_distraction_free') {
       distractionFree.onSwitch('key')
+    } else if (result.event?.type === 'open_today') {
+      arriving.current = { what: 'key', opens: result.event.opens }
+      void navigate(PATHS.today)
     }
   })
   useEffect(() => {
     window.addEventListener('keydown', onKeyElsewhere)
     return () => window.removeEventListener('keydown', onKeyElsewhere)
   }, [])
-
-  /** New preset and Edit in its menu: Today opens with the presets out, and so distraction-free ends. */
-  function onPresets(add: boolean): void {
-    arriving.current = { what: 'presets', add }
-    void navigate(PATHS.today, { replace: page.kind === 'today' })
-  }
 
   // --- Tags (D-186) ---
 
@@ -465,6 +484,19 @@ export function Shell() {
     }
   })
 
+  // The clock beside the sidebar's button went with focus on it: S stopped the session, say. The page's title takes it.
+  const clockHadFocus = useRef(false)
+  const onClockGone = useCallback((hadFocus: boolean): void => {
+    clockHadFocus.current = hadFocus
+  }, [])
+  useLayoutEffect(() => {
+    const hadFocus = clockHadFocus.current
+    clockHadFocus.current = false
+    if (hadFocus && focusIsLost()) {
+      focusPageTitle()
+    }
+  })
+
   // What had focus may leave with the old page: Go to Today, the clock beside the button, or a tag deleted
   // while you're on its page. Then the new page's title takes it, so it is never lost (spec 6.8).
   const pageKey = page.kind === 'waiting' || page.kind === 'moved' ? null : `${pathname} ${page.kind}`
@@ -560,6 +592,7 @@ export function Shell() {
           panelOpen={panel.open}
           onOpenSidebar={() => dispatch({ type: 'open' })}
           clock={page.kind === 'today' ? null : clock}
+          onClockGone={onClockGone}
           popOut={popOut}
           distractionFree={
             hasDistractionFree(phase)

@@ -45,6 +45,8 @@ export function paperShows({ open, written, presetsOpen }: { readonly open: bool
 export type NotesEvent =
   /** The Notes button, or N. */
   | { readonly type: 'toggle'; readonly by: 'press' | 'key' }
+  /** N on another page: Today opens with them, also when they were open under the card already (D-190). */
+  | { readonly type: 'open' }
   /** Esc with the cursor in the note. */
   | { readonly type: 'escape' }
   /** Esc anywhere else, with nothing else to close first. */
@@ -80,6 +82,8 @@ export function notesStep(open: boolean, event: NotesEvent): NotesStep {
         return { open: true, focus: 'note', says: null }
       }
       return event.by === 'press' ? { open: false, focus: 'button', says: null } : { open: false, focus: null, says: NOTES_WORDS.closed }
+    case 'open':
+      return { open: true, focus: 'note', says: null }
     case 'escape':
       return { open, focus: 'primary', says: null }
     case 'close':

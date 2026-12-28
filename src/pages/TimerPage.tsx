@@ -17,6 +17,7 @@ import { TroubleRow } from '../shell/TroubleRow.tsx'
 import { headerTotal } from '../stats/today.ts'
 import { timerPagePhase } from '../storage/sessionLog.ts'
 import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
+import { actAs, actorNow } from '../timer/acting.ts'
 import { hasNote } from '../timer/cardNote.ts'
 import { type DotState, dotStates, formatClock, lengthName, modeName, progressLabel, sessionLabel, timerControls, upNext } from '../timer/display.ts'
 import { type NotesEvent, notesStep, notesTooltip, paperShows } from '../timer/notesPaper.ts'
@@ -36,7 +37,7 @@ import {
   runPanelCommands,
 } from '../timer/presetPanel.ts'
 import { settingsInEffect } from '../timer/settings.ts'
-import { keyTargetOf, shortcutFor } from '../timer/shortcuts.ts'
+import { keyTargetOf, type OpensOnToday, shortcutFor } from '../timer/shortcuts.ts'
 import {
   chosenTagName,
   currentTagPicker,
@@ -58,7 +59,7 @@ import {
   type ScreenEvent,
   screenStep,
 } from '../timer/timerScreen.ts'
-import type { TaskTaken, TimerStore } from '../timer/timerStore.ts'
+import type { TaskTaken } from '../timer/timerStore.ts'
 import { takeTaskName } from '../timer/typedText.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { BARE_MENU_ID, BareMenu } from './BareMenu.tsx'
@@ -93,13 +94,6 @@ function presetControlWithFocus(page: Document): Element | null {
   return page.activeElement?.closest('[data-preset-control]') ?? null
 }
 
-/**
- * The layout that is changing a timer right now, by its store: this window's
- * or the pop-out's. Each hears of the other's changes as they are made, and an
- * action in one window never moves focus in the other (D-189).
- */
-const acting = new WeakMap<TimerStore, object>()
-
 /** Whether the notes are open, kept above the page: they stay open while you visit another one (D-178). */
 interface NotesOpen {
   readonly open: boolean
@@ -112,8 +106,9 @@ interface NotesOpen {
  * tag was read out; or only a tag, by Start a session on its page, so the
  * task's name is next (D-186). Or nothing, but the presets have to open, with a
  * new one or without: New preset and Edit in distraction-free's menu (D-188).
+ * Or what E, T or N opens, pressed on another page (D-158, D-190).
  */
-export type Arriving = ({ readonly what: 'task' } & TaskTaken) | { readonly what: 'name' } | { readonly what: 'presets'; readonly add: boolean }
+export type Arriving = ({ readonly what: 'task' } & TaskTaken) | { readonly what: 'name' } | { readonly what: 'presets'; readonly add: boolean } | { readonly what: 'key'; readonly opens: OpensOnToday }
 
 /** Work on this again put a finished session's task on the card (D-179). */
 interface CardHandle {
@@ -231,7 +226,7 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
   // The timer changed, and not by what you did here, with focus on one of its controls: if that goes, focus goes to the main button.
   const mayLoseFocus = useRef(false)
   const lastView = useRef(view)
-  // Stands for this layout in `acting`.
+  // Stands for this layout in acting.ts.
   const self = useRef(null)
 
   // The tags come from the session log (D-103), and which are tucked away from the shell (D-186).
@@ -284,19 +279,9 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
     }
   }, [focusOnShowRef])
 
-  /** Runs a user event's own change. One inside another, a field finished by a start, say, is still part of the first. */
+  /** Runs a user event's own change (acting.ts). */
   function runCommand(change: () => void): void {
-    const outer = acting.get(store)
-    acting.set(store, self)
-    try {
-      change()
-    } finally {
-      if (outer === undefined) {
-        acting.delete(store)
-      } else {
-        acting.set(store, outer)
-      }
-    }
+    actAs(store, self, change)
   }
 
   /**
@@ -406,16 +391,29 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
       return
     }
     const arrived = arrivingRef.current
-    if (arrived?.what === 'presets') {
+    if (arrived?.what === 'presets' || (arrived?.what === 'key' && arrived.opens === 'presets')) {
       // In development React runs this twice, and in between everything closes as when the page goes.
       window.setTimeout(() => {
         arrivingRef.current = arrivingRef.current === arrived ? null : arrivingRef.current
       })
-      showPresets(arrived.add)
+      if (arrived.what === 'key') {
+        dispatchPanel({ type: 'toggle', by: 'key' }) // Focus stays where it was, or goes to the title: the shell sees to that.
+      } else {
+        showPresets(arrived.add)
+      }
       return
     }
     arrivingRef.current = null
     if (arrived === null) {
+      return
+    }
+    if (arrived.what === 'key') {
+      if (arrived.opens === 'tag_list') {
+        tagPicker.open()
+      } else {
+        dispatchNotes({ type: 'open' })
+        openedByHeldKey.current = true
+      }
       return
     }
     if (arrived.what === 'task') {
@@ -625,7 +623,7 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
   const onTimerChange = useEffectEvent(() => {
     const snapshotNow = store.getSnapshot()
     const after = snapshotNow.view
-    const actor = acting.get(store)
+    const actor = actorNow(store)
     const focused = pageNow().activeElement
     if (actor === undefined) {
       queueFocus(focusOnTimerChange(lastView.current, after))
@@ -687,8 +685,11 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
     if (panelTarget !== null) {
       movePanelFocus(panelTarget)
     }
-    const notesTarget = pendingNotesFocus.current
-    pendingNotesFocus.current = null
+    // So do the notes, and the tag list, that a key on another page opened (D-190).
+    const notesTarget = latestNotesOpen.current === notes.open ? pendingNotesFocus.current : null
+    if (notesTarget !== null) {
+      pendingNotesFocus.current = null
+    }
     if (notesTarget === 'button') {
       notesButtonElement.current?.focus()
     } else if (notesTarget === 'note' && noteField.current !== null) {
@@ -697,14 +698,14 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
       noteField.current.focus({ preventScroll: true })
       noteField.current.setSelectionRange(length, length)
     }
-    const tagTarget = pendingTagFocus.current
-    pendingTagFocus.current = null
+    const tagTarget = tagPicker.isShown() ? pendingTagFocus.current : null
     if (tagTarget !== null) {
+      pendingTagFocus.current = null
       tagPickerHandle.current?.focus(tagTarget)
     }
   })
 
-  // Shortcuts work while the timer is shown on this page, and only then (D-75, D-81).
+  // The timer hears the keys itself wherever it is shown (D-75, D-81). On the other pages the shell does (D-190).
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (openedByHeldKey.current && event.repeat) {
       event.preventDefault()

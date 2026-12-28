@@ -57,7 +57,12 @@ interface ArrowProps {
   readonly onStep: (to: HistoryStep) => void
 }
 
-/** An arrow (D-153, D-182): its tooltip, which describes it too, says where it goes. At the end it is greyed but focusable, says why, and does nothing. */
+/**
+ * An arrow (D-153, D-182): its tooltip, which describes it too, says where it
+ * goes. At the end it is greyed but focusable, says why, and does nothing. It
+ * keeps Space then (data-keeps-space): one press too many must not start the
+ * timer (D-190; shortcuts.ts).
+ */
 function Arrow({ direction, arrow, onStep }: ArrowProps) {
   const tooltipId = `history-${direction}-tooltip`
   const { goesTo } = arrow
@@ -68,6 +73,7 @@ function Arrow({ direction, arrow, onStep }: ArrowProps) {
       aria-label={arrow.name}
       aria-describedby={tooltipId}
       aria-disabled={goesTo === null ? true : undefined}
+      data-keeps-space=""
       onClick={() => goesTo !== null && onStep(goesTo)}
     >
       <HalfYearIcon direction={direction} />
