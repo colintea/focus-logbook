@@ -315,7 +315,7 @@ describe('when Undo does nothing (U4, U5)', () => {
     }
   })
 
-  it('after act("stop"), which the pop-out’s Discard runs (U7)', () => {
+  it('after act("stop"), which offers none (U7)', () => {
     const t = timer()
     t.store.act('start')
     t.wait(5 * MINUTE)

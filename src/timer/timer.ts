@@ -740,10 +740,9 @@ export function returnLostTag(state: TimerState, lost: string, tags: readonly Ta
 // --- Changing presets (D-90, D-91, D-150) ----------------------------------
 
 /**
- * Why presets can't change now, in the words of the pop-out's greyed-out
- * switcher (D-90, D-121), or null when they can: only before a focus session
- * (D-150). While one is running or paused, during a break and while a break
- * is on offer, presets can't be picked, added, edited, moved or deleted.
+ * Why presets can't change now, or null when they can: only before a focus
+ * session (D-150). While one is running or paused, during a break and while a
+ * break is on offer, presets can't be picked, added, edited, moved or deleted.
  */
 export function presetChangeRefusal(state: TimerState): string | null {
   if (state.timer.mode !== 'focus') {

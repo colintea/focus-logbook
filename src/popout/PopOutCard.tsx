@@ -86,7 +86,7 @@ export function PopOutCard({ own, mode, name, clock, sessions, buttons, bar, out
       data-rest={atRest && out === null}
       data-scrolls={scrolls}
       style={atRest ? undefined : ({ [STOOD]: `${ownHeight}px`, [CARD]: `${cardHeight}px` } as CSSProperties)}
-      aria-label={POP_OUT_WORDS.barLabel}
+      aria-label={POP_OUT_WORDS.cardLabel}
       tabIndex={-1}
     >
       <div ref={card} className="popout-card">

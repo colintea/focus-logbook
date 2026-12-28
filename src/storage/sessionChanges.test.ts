@@ -183,17 +183,17 @@ describe('changeSession (S6)', () => {
     await preload(...days.map((day, index) => sessionOn(ID(index + 1), day)))
     const tab = await openedTab({ clock })
     const numbers = () => {
-      const { todaySeconds, todaySessions, weekSeconds, streak, sessions } = tab.log.getSnapshot()
-      return { todaySeconds, todaySessions, weekSeconds, streak, listed: sessions?.length }
+      const { todaySeconds, streak, sessions } = tab.log.getSnapshot()
+      return { todaySeconds, streak, listed: sessions?.length }
     }
     const before = numbers()
-    expect(before).toEqual({ todaySeconds: 1500, todaySessions: 1, weekSeconds: 4500, streak: { days: 3, state: 'going' }, listed: 3 })
+    expect(before).toEqual({ todaySeconds: 1500, streak: { days: 3, state: 'going' }, listed: 3 })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 
     await tab.log.changeSession(ID(2), { deleted: true })
-    expect(numbers()).toEqual({ todaySeconds: 1500, todaySessions: 1, weekSeconds: 3000, streak: { days: 1, state: 'going' }, listed: 2 })
+    expect(numbers()).toEqual({ todaySeconds: 1500, streak: { days: 1, state: 'going' }, listed: 2 })
     await tab.log.changeSession(ID(3), { deleted: true })
-    expect(numbers()).toMatchObject({ todaySeconds: 0, todaySessions: 0, weekSeconds: 1500, listed: 1 })
+    expect(numbers()).toMatchObject({ todaySeconds: 0, listed: 1 })
     // Kept, with the flag set, and nothing is wrong with them.
     expect(await savedSessions()).toHaveLength(3)
     expect(warn).not.toHaveBeenCalled()
@@ -222,7 +222,7 @@ describe('every tab follows a change (S7, D-148)', () => {
 
     expect(messages().slice(sent)).toEqual([{ tab: 'B', message: { type: 'session_saved' } }])
     for (const tab of [a, b]) {
-      expect(tab.log.getSnapshot()).toMatchObject({ sessions: [], todaySeconds: 0, todaySessions: 0 })
+      expect(tab.log.getSnapshot()).toMatchObject({ sessions: [], todaySeconds: 0 })
     }
 
     await a.log.changeSession(ID(1), { deleted: false })

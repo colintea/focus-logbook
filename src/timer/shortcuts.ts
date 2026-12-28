@@ -53,7 +53,7 @@ export interface FocusedElement {
   readonly type?: string
   readonly isContentEditable?: boolean
   readonly role?: string | null
-  /** "true" on a control that is greyed out but stays focusable, such as the pop-out's preset switcher during a break. */
+  /** "true" on a control that is greyed out but stays focusable, such as a preset's minus at its limit. */
   readonly ariaDisabled?: string | null
   /** data-keeps-space, on a control that keeps Space while it is greyed out too: a preset's minus and plus at their limit (D-177). */
   readonly dataset?: { readonly keepsSpace?: string }
@@ -73,12 +73,7 @@ export function keyTargetOf(element: FocusedElement | null): KeyTarget {
   // A greyed-out control's press does nothing, so Space there is the shortcut instead (D-99). Not on a minus or plus
   // at its limit, where one press too many would start the session (D-177).
   const pressable = element.ariaDisabled !== 'true' || element.dataset?.keepsSpace !== undefined
-  if (tag === 'select') {
-    // A select takes Space and the arrow keys to open and change; greyed out (the pop-out's preset
-    // switcher while presets can't change), it never opens or changes, so Space starts or pauses (D-121).
-    return pressable ? 'field' : 'other'
-  }
-  if (element.isContentEditable === true || tag === 'textarea' || FIELD_ROLES.has(role)) {
+  if (element.isContentEditable === true || tag === 'textarea' || tag === 'select' || FIELD_ROLES.has(role)) {
     return 'field'
   }
   if (tag === 'input') {
@@ -104,21 +99,18 @@ export interface KeyPress {
 
 export interface ShortcutContext {
   readonly target: KeyTarget
-  /** The discard prompt is open (D-74). */
-  readonly promptOpen: boolean
   /** The presets are open under the card (D-150). The keys in their fields are handled by the fields. */
   readonly presetsOpen: boolean
   /**
    * The notes are open under the card (D-178). Esc in the note itself is
-   * handled by the note. Left out where there are no notes, as in the old
-   * pop-out: N does nothing there.
+   * handled by the note.
    */
-  readonly notesOpen?: boolean
+  readonly notesOpen: boolean
   /** A finished session's row is open (D-179). Esc in its fields is handled by the fields. */
   readonly rowOpen?: boolean
   /**
    * Only the timer shows (D-188). Left out where there is no distraction-free,
-   * as in the old pop-out: D does nothing there.
+   * as in the pop-out: D does nothing there, and is left to the browser.
    */
   readonly distractionFree?: boolean
   /** Its menu is open, or "Just this once" on a break. Esc in the number is handled by the field. */
@@ -134,8 +126,8 @@ export interface ShortcutContext {
    * The Keyboard shortcuts setting (D-76, D-115). Off, Space, E, S, T, N and D do
    * nothing, Space on a greyed-out control included, and none of them is
    * kept from the browser: keys that act on the focused control work as
-   * usual. Esc still closes the presets or the notes, leaves distraction-free, and
-   * keeps going in the discard prompt: it isn't a character shortcut (D-74, D-150).
+   * usual. Esc still closes the presets or the notes, and leaves
+   * distraction-free: it isn't a character shortcut (D-150).
    */
   readonly shortcutsOn: boolean
   readonly view: Pick<TimerView, 'mode' | 'status'>
@@ -175,11 +167,10 @@ export function isDistractionFreeKey(press: KeyPress, { target, shortcutsOn }: P
 /**
  * What a key press does on the Timer page (D-75). Ignored while typing in a
  * field, with Ctrl, Cmd or Alt held (browser shortcuts keep working), on key
- * auto-repeat, while the tag picker is open (D-101), all but T while it is
- * only one line (D-176), and while the discard prompt is open, where Esc means
- * Keep going. A key that does nothing in the current state is ignored: T
- * during a break, say (D-101), or E once a session runs, and while a break is
- * on offer (D-150).
+ * auto-repeat, and while the tag picker is open (D-101), all but T while it is
+ * only one line (D-176). A key that does nothing in the current state is
+ * ignored: T during a break, say (D-101), or E once a session runs, and while
+ * a break is on offer (D-150).
  *
  * Esc closes one thing at a time (handoff 4.10): the field you are in and an
  * open list or box have their own, so it closes the open row only after those,
@@ -198,8 +189,7 @@ export function isDistractionFreeKey(press: KeyPress, { target, shortcutsOn }: P
  * nothing is prevented: Space on a focused button presses it, Space on a
  * greyed-out control presses it too (which does nothing, like a click), and
  * Space elsewhere does what the browser does. Only Esc still closes the
- * presets or the notes, leaves distraction-free, and keeps going in the
- * discard prompt.
+ * presets or the notes, and leaves distraction-free.
  */
 export function shortcutFor(press: KeyPress, context: ShortcutContext): ShortcutResult {
   const isSpace = press.key === ' '
@@ -218,9 +208,6 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
   if (context.tagPickerOpen === true || context.tagPickerOpen === 'one_line') {
     return ignored
   }
-  if (context.promptOpen) {
-    return press.key === 'Escape' ? { event: { type: 'keep_going' }, preventDefault: true } : ignored
-  }
   if (press.key === 'Escape' && context.menuOpen === true && !press.repeat) {
     return { event: { type: 'close_menu' }, preventDefault: true }
   }
@@ -230,7 +217,7 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
   if (press.key === 'Escape' && context.presetsOpen && !press.repeat) {
     return { event: { type: 'close_presets' }, preventDefault: true }
   }
-  if (press.key === 'Escape' && context.notesOpen === true && !press.repeat) {
+  if (press.key === 'Escape' && context.notesOpen && !press.repeat) {
     return { event: { type: 'close_notes' }, preventDefault: true }
   }
   if (press.key === 'Escape' && context.distractionFree === true && !press.repeat) {
@@ -251,7 +238,7 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
   } else if (letter === 't' && context.tagPickerOpen !== undefined && context.view.mode === 'focus' && context.distractionFree !== true) {
     // During focus, ready, running or paused; breaks have no tag (D-101). Nor does distraction-free show one (D-188).
     event = { type: 'open_tag_picker' }
-  } else if (letter === 'n' && context.notesOpen !== undefined) {
+  } else if (letter === 'n') {
     // Whenever the card has a timer, on a break too (D-178).
     event = { type: 'toggle_notes' }
   } else if (context.distractionFree !== undefined && isDistractionFreeKey(press, context)) {

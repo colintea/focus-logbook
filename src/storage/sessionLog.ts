@@ -46,8 +46,8 @@
  *   older tab holding up the opening makes the try fail; if the database opens
  *   later after all, everything carries on by itself.
  * - Use here in another tab (D-81): the timer is taken out of the store (the
- *   Timer page shows the notice, which closes any popover or prompt without
- *   applying it), saved, and the lock is let go. If it can't be saved and
+ *   Timer page shows the notice, which closes anything open without applying
+ *   it), saved, and the lock is let go. If it can't be saved and
  *   something here is unsaved, the timer, the sessions still waiting, the
  *   presets and notes changed since the last save and what was written in a
  *   break go to the other tab in the hand-over message instead (D-89, D-93,
@@ -99,13 +99,13 @@
  *   fails hides the list and every number, a later one like the first (D-171),
  *   and the console says "Couldn't read the saved sessions." once, until a
  *   read works, which brings them back. The checked list is
- *   kept in the snapshot, and Today's total, Sessions today, This week and
- *   the current streak are worked out from it (timerNumbers), with
- *   overlapping time counted once (D-82, D-121, D-137). When the
+ *   kept in the snapshot, and Today's total and the current streak are
+ *   worked out from it (timerNumbers), with overlapping time counted once
+ *   (D-82, D-137). When the
  *   timer's view moves to a new local date (the timer store ticks at least
  *   once a minute in every tab, whether it runs the timer or not), they are
  *   worked out again from the list in memory, with no new read. While the
- *   sessions can't be read, the list and all four numbers are null, and they
+ *   sessions can't be read, the list and both numbers are null, and they
  *   are hidden (D-82, D-137).
  * - Right after a session is saved, it may ask the browser for persistent
  *   storage (D-83).
@@ -310,18 +310,8 @@ export interface SessionLogSnapshot {
    */
   readonly todaySeconds: number | null
   /**
-   * How many of `sessions` have today's local date (D-121): the pop-out's
-   * Sessions today. Refreshed with todaySeconds, and null whenever it is.
-   */
-  readonly todaySessions: number | null
-  /**
-   * This week's seconds, Sunday to Saturday, all tags (D-133, D-137): the
-   * pop-out's This week. Refreshed with todaySeconds, and null whenever it is.
-   */
-  readonly weekSeconds: number | null
-  /**
-   * The current streak, all tags (D-131, D-137): the pop-out's Streak. Refreshed with todaySeconds, and null whenever it is,
-   * so "0 days" never shows while the sessions can't be read.
+   * The current streak, all tags (D-131, D-137), for the line under the card.
+   * Refreshed with todaySeconds, and null whenever it is.
    */
   readonly streak: CurrentStreak | null
   /**
@@ -679,17 +669,15 @@ function hasStoppedSaving(status: StorageStatus): boolean {
 const SESSIONS_UNREAD = {
   sessions: null,
   todaySeconds: null,
-  todaySessions: null,
-  weekSeconds: null,
   streak: null,
   tagSecondsToday: null,
 } as const satisfies Partial<SessionLogSnapshot>
 
 /**
- * Today's total, Sessions today, This week and the current streak (D-82,
- * D-121, D-137), and each tag's time today (handoff 4.1), from the checked
- * sessions in memory (D-135), for `today`'s local date. Called after each
- * read and at a date change, never at a tick.
+ * Today's total and the current streak (D-82, D-137), and each tag's time
+ * today (handoff 4.1), from the checked sessions in memory (D-135), for
+ * `today`'s local date. Called after each read and at a date change, never at
+ * a tick.
  */
 function todayFrom(sessions: readonly SessionRecord[], today: string): TimerNumbers & { readonly tagSecondsToday: ReadonlyMap<string, number> } {
   return { ...timerNumbers(sessions, today), tagSecondsToday: tagSecondsOn(sessions, today) }
@@ -1658,7 +1646,7 @@ export function createSessionLog({
 
   /**
    * Use here in another tab (D-81): input stops at once, and the page shows
-   * the notice, which closes any popover or prompt without applying it. The
+   * the notice, which closes anything open without applying it. The
    * timer is saved after any save still under way, and the returned promise
    * settles once it is, so the lock is let go only then. If it couldn't be
    * saved, it settles with what is unsaved here (leftUnsaved), which goes to

@@ -213,32 +213,32 @@ describe("Today's total (D-82)", () => {
     expect(h.log.getSnapshot().todaySeconds).toBe(0)
   })
 
-  it("Sessions today (D-121) comes from the same read as the total: today's sessions only, after each save and at midnight", async () => {
+  it("the total is of today's sessions only, after each save and at midnight", async () => {
     await preload(sessionOn(crypto.randomUUID(), '2026-12-09', 3000), sessionOn(crypto.randomUUID(), '2026-12-10', 1500))
     const h = await openedTab({ at: toronto('2026-12-10', '21:00') })
-    expect(h.log.getSnapshot()).toMatchObject({ todaySeconds: 1500, todaySessions: 1 })
+    expect(h.log.getSnapshot()).toMatchObject({ todaySeconds: 1500 })
 
     // Not while a session runs: only once it is saved.
     h.timer.act('start')
     h.clock.now += 24 * MINUTE
     h.timer.tick()
     await h.log.settled()
-    expect(h.log.getSnapshot()).toMatchObject({ todaySeconds: 1500, todaySessions: 1 })
+    expect(h.log.getSnapshot()).toMatchObject({ todaySeconds: 1500 })
     h.clock.now += 1 * MINUTE
     h.timer.tick()
     await h.log.settled()
-    expect(h.log.getSnapshot()).toMatchObject({ todaySeconds: 3000, todaySessions: 2 })
+    expect(h.log.getSnapshot()).toMatchObject({ todaySeconds: 3000 })
 
     // A short session counts like any saved session.
     h.timer.act('skip')
     focusThenStop(h, 15 * 60)
     await h.log.settled()
-    expect(h.log.getSnapshot()).toMatchObject({ todaySeconds: 3900, todaySessions: 3 })
+    expect(h.log.getSnapshot()).toMatchObject({ todaySeconds: 3900 })
 
     h.clock.now = toronto('2026-12-11', '00:00') + 30 * SECOND
     h.timer.tick()
     await h.log.settled()
-    expect(h.log.getSnapshot()).toMatchObject({ todaySeconds: 0, todaySessions: 0 })
+    expect(h.log.getSnapshot()).toMatchObject({ todaySeconds: 0 })
   })
 
   it("each tag's time today comes from the same read, and changes when the date does with no new read (handoff 4.1)", async () => {
@@ -500,8 +500,6 @@ describe('a database that cannot be opened (D-85, D-88)', () => {
     const h = await openedTab({ open, storageManager: manager })
 
     expect(storageOf(h)).toEqual({ status: 'unavailable', todaySeconds: null, unsaved: null })
-    // Sessions today hides with Today (D-121).
-    expect(h.log.getSnapshot().todaySessions).toBeNull()
     expect(h.log.getSnapshot().restoreFailed).toBe(false)
     expect(savingTrouble(h.log.getSnapshot())).toBe('timer')
     expect(h.timer.getSnapshot()).toMatchObject({ loaded: true, view: { mode: 'focus', status: 'idle', dots: 0 } })
@@ -587,7 +585,6 @@ describe('an older tab steps aside for a newer version (D-85)', () => {
     expect(newer.blocked).toBe(false)
     expect(newer.db.version).toBe(DB_VERSION + 1)
     expect(storageOf(h)).toEqual({ status: 'stepped_aside', todaySeconds: null, unsaved: null })
-    expect(h.log.getSnapshot().todaySessions).toBeNull()
     // Everything here is saved, so a reload carries on (D-170).
     expect(h.log.getSnapshot()).toMatchObject({ unsavedHere: false, finishedHere: [] })
     // The timer is exactly as it was: same snapshot, still running.
@@ -653,7 +650,6 @@ describe('an older tab steps aside for a newer version (D-85)', () => {
     await h.log.settled()
 
     expect(storageOf(h)).toEqual({ status: 'closed_by_browser', todaySeconds: null, unsaved: null })
-    expect(h.log.getSnapshot().todaySessions).toBeNull()
     expect(savingTrouble(h.log.getSnapshot())).toBe('timer')
     expect(h.timer.getSnapshot()).toBe(timerBefore)
 

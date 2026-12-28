@@ -54,7 +54,6 @@ import {
   focusOnTimerChange,
   focusToMove,
   isFocusOnTimer,
-  SCREEN_AT_REST,
   runScreenCommand,
   type ScreenEvent,
   screenStep,
@@ -315,8 +314,7 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
   function dispatch(event: ScreenEvent): void {
     // Catch up with the clock first, so the event meets the timer as it is right now.
     store.tick()
-    // Nothing is ever open here that the timer's buttons know about: only the pop-out asks before it discards (D-149).
-    const result = screenStep(SCREEN_AT_REST, event, store.getSnapshot().view)
+    const result = screenStep(event, store.getSnapshot().view)
     queueFocus(result.focus)
     runCommand(() => runScreenCommand(store, result.command))
   }
@@ -630,7 +628,7 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
     const actor = acting.get(store)
     const focused = pageNow().activeElement
     if (actor === undefined) {
-      queueFocus(focusOnTimerChange(SCREEN_AT_REST, lastView.current, after))
+      queueFocus(focusOnTimerChange(lastView.current, after))
     }
     tagPicker.set(tagPickerOnTimerChange(tagPicker.now(), lastView.current, after))
     const hasStarted = lastView.current.status === 'idle' && after.status !== 'idle'
@@ -717,8 +715,6 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
     const result = shortcutFor(event, {
       // Whether a minus or plus is greyed out is read from the element (D-177).
       target: keyTargetOf(elementOf(event.target)),
-      // Only the pop-out asks before it discards (D-149).
-      promptOpen: false,
       presetsOpen: isPopOut ? currentNames(latestNames.current, stateNow) : currentPanel(latestPanel.current, stateNow).open,
       notesOpen: latestNotesOpen.current,
       rowOpen: finished?.current?.isOpen(),

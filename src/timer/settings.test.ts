@@ -4,7 +4,6 @@ import {
   checkStoredSettings,
   DEFAULT_SETTINGS,
   SETTING_NAMES,
-  SETTINGS_WORDS,
   sameSettings,
   settingRecord,
   settingsInEffect,
@@ -32,13 +31,6 @@ describe('settings and their defaults (D-114)', () => {
       name: 'keyboardShortcuts',
       value: false,
       updatedAt: AT,
-    })
-  })
-
-  it('the words', () => {
-    expect(SETTINGS_WORDS).toEqual({
-      saveFailed: "Couldn't save the setting. Try again.",
-      unreadable: "Settings can't be changed in this tab right now.",
     })
   })
 })

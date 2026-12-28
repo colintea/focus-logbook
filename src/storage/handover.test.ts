@@ -642,7 +642,7 @@ describe('a tab without a database, with a session started there (H6, H8)', () =
     ])
     expect(handle.saved.map((step) => step.sessions.length)).toEqual([3])
     expect(viewOf(a)).toMatchObject({ mode: 'short_break', status: 'idle', dots: 2 })
-    expect(a.log.getSnapshot()).toMatchObject({ todaySeconds: 1200 + 1500 + 17 * 60, todaySessions: 3 })
+    expect(a.log.getSnapshot()).toMatchObject({ todaySeconds: 1200 + 1500 + 17 * 60, sessions: { length: 4 } })
     expect(n.log.getSnapshot().unsaved).toBeNull()
 
     // Later steps, a reload and another Use here save none of them again.

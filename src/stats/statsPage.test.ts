@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { sessionOn } from '../testing/sessions.ts'
-import { daysText, spokenStreak, STATS_WORDS, type StatsLog, statsPageLoading } from './statsPage.ts'
+import { daysText, STATS_WORDS, type StatsLog, statsPageLoading } from './statsPage.ts'
 
 describe('the words that more than one page uses (D-69)', () => {
   it('has the seven days and the twelve months, long and short', () => {
@@ -14,17 +14,6 @@ describe('the words that more than one page uses (D-69)', () => {
     expect(daysText(1)).toBe('1 day')
     expect(daysText(0)).toBe('0 days')
     expect(daysText(12)).toBe('12 days')
-  })
-})
-
-describe('a streak for screen readers (D-131)', () => {
-  it.each([
-    [3, 'going', 'Current streak, 3 days'],
-    [1, 'going', 'Current streak, 1 day'],
-    [11, 'at_risk', 'Current streak, 11 days, at risk. Focus today to keep it going.'],
-    [0, 'none', 'Current streak, 0 days'],
-  ] as const)('%i days, %s: "%s"', (days, state, spoken) => {
-    expect(spokenStreak('Current streak', days, state)).toBe(spoken)
   })
 })
 

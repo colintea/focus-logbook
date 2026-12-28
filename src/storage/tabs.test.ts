@@ -227,7 +227,7 @@ describe('one tab runs the timer (D-81)', () => {
     expect(b.log.getSnapshot().todaySeconds).toBe(1500)
   })
 
-  it('Use here with the discard prompt open: the running session is not discarded, and carries on in the other tab', async () => {
+  it('Use here just before Stop under 15 minutes: the running session is not thrown away, and carries on in the other tab', async () => {
     const a = tabNamed('A')
     await settle(a)
     a.timer.act('start')
@@ -235,11 +235,10 @@ describe('one tab runs the timer (D-81)', () => {
     a.timer.tick()
     const b = tabNamed('B')
     await settle(a, b)
-    // In A, Stop was pressed under 15 minutes: the prompt asks before discarding.
 
     b.log.askForTimer()
     await settle(a, b)
-    a.timer.act('stop') // The prompt's Discard, too late: nothing happens.
+    a.timer.act('stop') // Stop, pressed too late: nothing happens.
     // Use here: A's pop-out closes, and B may open one (D-120).
     expect(popOutTabOf(a.log.getSnapshot(), a.timer.getSnapshot().loaded)).toEqual({ runsTimer: false, outOfDate: false })
     expect(popOutTabOf(b.log.getSnapshot(), b.timer.getSnapshot().loaded)).toEqual({ runsTimer: true, outOfDate: false })

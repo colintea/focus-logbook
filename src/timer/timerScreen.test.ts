@@ -3,7 +3,6 @@ import { ONLY_POMODORO } from '../testing/presets.ts'
 import { AZ_104, WRITING } from '../testing/tags.ts'
 import { POMODORO } from './defaults.ts'
 import { nextLine, timerControls } from './display.ts'
-import { popOutStep } from './popOut.ts'
 import { runTagChoice, type TagPicker, type TagPickerContext, tagPickerOnTimerChange, tagPickerStep } from './tagPicker.ts'
 import {
   createTimerState,
@@ -16,14 +15,12 @@ import {
 } from './timer.ts'
 import { createTimerStore } from './timerStore.ts'
 import {
-  currentScreen,
   type FocusedControl,
   type FocusTarget,
   focusOnTimerChange,
   focusToMove,
   isFocusOnTimer,
   runScreenCommand,
-  SCREEN_AT_REST,
   type ScreenEvent,
   type ScreenStep,
   screenStep,
@@ -39,11 +36,9 @@ const T0 = Date.parse('2026-12-08T14:00:00Z')
 /**
  * The timer screen as the page runs it: the real timer store on a clock the
  * test moves, and each user event through screenStep, with its command run on
- * the store (the page's dispatch). With `asks`, its button presses go
- * through the pop-out's step instead, the only one that still asks before it
- * discards a session (D-149).
+ * the store (the page's dispatch).
  */
-function timerScreen({ asks = false } = {}) {
+function timerScreen() {
   const clock = { now: T0 }
   let ids = 0
   const store = createTimerStore(() => ({
@@ -52,20 +47,16 @@ function timerScreen({ asks = false } = {}) {
     newId: () => `session-${++ids}`,
   }))
   store.load(null, ONLY_POMODORO) // No saved timer: a fresh one, as the session log loads it (D-88).
-  let stored = SCREEN_AT_REST
   const view = () => store.getSnapshot().view
   const page = {
     store,
     view,
     send(event: ScreenEvent): ScreenStep {
       store.tick()
-      const result = asks ? popOutStep(stored, event, view()) : screenStep(stored, event, view())
-      stored = result.screen
+      const result = screenStep(event, view())
       runScreenCommand(store, result.command)
       return result
     },
-    /** What the screen shows now. */
-    screen: () => currentScreen(stored, view()),
     /**
      * Moves the clock on and lets the timer catch up, as the page's ticks do.
      * Returns where focus goes if the timer changed by itself meanwhile.
@@ -74,9 +65,7 @@ function timerScreen({ asks = false } = {}) {
       const before = view()
       clock.now += ms
       store.tick()
-      const focus = focusOnTimerChange(stored, before, view())
-      stored = currentScreen(stored, view())
-      return focus
+      return focusOnTimerChange(before, view())
     },
     /** Space with focus on a timer button: the browser presses that button. */
     spaceOn(button: 'primary' | 'stop'): ScreenStep {
@@ -88,9 +77,6 @@ function timerScreen({ asks = false } = {}) {
 }
 
 type TimerScreen = ReturnType<typeof timerScreen>
-
-/** The pop-out's timer, whose Stop asks first under 15 minutes. */
-const popOutScreen = (): TimerScreen => timerScreen({ asks: true })
 
 // Typing it is presetPanel.test.ts's.
 describe('a length just for that run (D-35, D-73)', () => {
@@ -138,7 +124,7 @@ describe('a length just for that run (D-35, D-73)', () => {
   })
 })
 
-describe('stopWouldDiscard: under 15:00 focused (D-07, D-74)', () => {
+describe('stopWouldDiscard: under 15:00 focused (D-07)', () => {
   const ctx = (now: number): TimerContext => ({ now, timeZone: 'America/Toronto', newId: () => 'session' })
 
   /** A focus session with `seconds` focused, still running or paused, and the time now. */
@@ -169,24 +155,7 @@ describe('stopWouldDiscard: under 15:00 focused (D-07, D-74)', () => {
   })
 })
 
-// Only in the pop-out, until its own redesign (slice R11). On the Today page Stop works at once (below).
-describe('Stop asks before discarding a session (D-74)', () => {
-  it.each(['running', 'paused'] as const)('at 14:59 focused (%s), Stop asks first and Keep going gets focus', (status) => {
-    const page = popOutScreen()
-    page.send({ type: 'act', action: 'start' })
-    page.wait(14 * MINUTE + 59 * SECOND)
-    if (status === 'paused') {
-      page.send({ type: 'act', action: 'pause' })
-    }
-    const before = page.store.getSnapshot().state
-    expect(page.send({ type: 'act', action: 'stop' })).toEqual({
-      screen: { askingStop: true },
-      command: null,
-      focus: 'keep_going',
-    })
-    expect(page.store.getSnapshot().state).toBe(before)
-  })
-
+describe('Stop, and Skip break', () => {
   it.each(['running', 'paused'] as const)('at 15:00 focused (%s), Stop stops at once and the session is saved', (status) => {
     const page = timerScreen()
     page.send({ type: 'act', action: 'start' })
@@ -195,7 +164,6 @@ describe('Stop asks before discarding a session (D-74)', () => {
       page.send({ type: 'act', action: 'pause' })
     }
     expect(page.send({ type: 'act', action: 'stop' })).toEqual({
-      screen: SCREEN_AT_REST,
       command: { type: 'act', action: 'stop' },
       focus: 'primary',
     })
@@ -203,89 +171,7 @@ describe('Stop asks before discarding a session (D-74)', () => {
     expect(page.view()).toMatchObject({ mode: 'short_break', status: 'idle' })
   })
 
-  it.each(['running', 'paused'] as const)('Keep going leaves a %s timer exactly as it was, focus back on Stop', (status) => {
-    const page = popOutScreen()
-    page.send({ type: 'act', action: 'start' })
-    page.wait(5 * MINUTE)
-    if (status === 'paused') {
-      page.send({ type: 'act', action: 'pause' })
-    }
-    const before = page.store.getSnapshot().state
-    page.send({ type: 'act', action: 'stop' })
-    expect(page.send({ type: 'keep_going' })).toEqual({ screen: SCREEN_AT_REST, command: null, focus: 'stop' })
-    expect(page.store.getSnapshot().state).toBe(before)
-    expect(page.view().status).toBe(status)
-  })
-
-  it('the timer keeps running while the prompt is open', () => {
-    const page = popOutScreen()
-    page.send({ type: 'act', action: 'start' })
-    page.wait(5 * MINUTE)
-    page.send({ type: 'act', action: 'stop' })
-    page.wait(30 * SECOND)
-    expect(page.screen().askingStop).toBe(true)
-    expect(page.view()).toMatchObject({ status: 'running', elapsedSeconds: 5 * 60 + 30 })
-  })
-
-  it('the timer buttons do nothing while the prompt is open', () => {
-    const page = popOutScreen()
-    page.send({ type: 'act', action: 'start' })
-    page.wait(5 * MINUTE)
-    page.send({ type: 'act', action: 'stop' })
-    const before = page.store.getSnapshot().state
-    for (const action of ['pause', 'stop'] as const) {
-      expect(page.send({ type: 'act', action })).toEqual({
-        screen: { askingStop: true },
-        command: null,
-        focus: null,
-      })
-    }
-    expect(page.store.getSnapshot().state).toBe(before)
-  })
-
-  it('Discard ends the session without saving it and puts focus on the main button', () => {
-    const page = popOutScreen()
-    page.send({ type: 'act', action: 'start' })
-    page.wait(10 * MINUTE)
-    page.send({ type: 'act', action: 'stop' })
-    expect(page.send({ type: 'discard' })).toEqual({
-      screen: SCREEN_AT_REST,
-      command: { type: 'act', action: 'stop' },
-      focus: 'primary',
-    })
-    expect(page.store.getSnapshot().records).toEqual([])
-    expect(page.view()).toMatchObject({ mode: 'focus', status: 'idle', dots: 0 })
-  })
-
-  it('closes by itself when focused time reaches 15:00, focus back on Stop, and Stop then stops at once', () => {
-    const page = popOutScreen()
-    page.send({ type: 'act', action: 'start' })
-    page.wait(14 * MINUTE + 50 * SECOND)
-    page.send({ type: 'act', action: 'stop' })
-    expect(page.wait(9 * SECOND)).toBeNull()
-    expect(page.screen().askingStop).toBe(true)
-    expect(page.wait(1 * SECOND)).toBe('stop')
-    expect(page.screen().askingStop).toBe(false)
-
-    expect(page.send({ type: 'act', action: 'stop' }).command).toEqual({ type: 'act', action: 'stop' })
-    expect(page.store.getSnapshot().records).toHaveLength(1)
-  })
-
-  it('a prompt that closed by itself stays closed for the next session', () => {
-    const page = popOutScreen()
-    page.send({ type: 'act', action: 'start' })
-    page.wait(14 * MINUTE)
-    page.send({ type: 'act', action: 'stop' })
-    page.wait(11 * MINUTE)
-    expect(page.view()).toMatchObject({ mode: 'short_break', status: 'idle' })
-
-    page.send({ type: 'act', action: 'skip' })
-    page.send({ type: 'act', action: 'start' })
-    page.wait(1 * MINUTE)
-    expect(page.screen().askingStop).toBe(false)
-  })
-
-  it.each(['idle', 'running', 'paused'] as const)('Skip break never asks (break %s)', (status) => {
+  it.each(['idle', 'running', 'paused'] as const)('Skip break goes to the next focus session (break %s)', (status) => {
     const page = timerScreen()
     page.send({ type: 'act', action: 'start' })
     page.wait(25 * MINUTE)
@@ -297,7 +183,6 @@ describe('Stop asks before discarding a session (D-74)', () => {
       page.send({ type: 'act', action: 'pause' })
     }
     expect(page.send({ type: 'act', action: 'skip' })).toEqual({
-      screen: SCREEN_AT_REST,
       command: { type: 'act', action: 'skip' },
       focus: 'primary',
     })
@@ -308,13 +193,11 @@ describe('Stop asks before discarding a session (D-74)', () => {
     const page = timerScreen()
     expect(page.send({ type: 'act', action: 'stop' }).command).toBeNull()
     expect(page.send({ type: 'act', action: 'pause' }).command).toBeNull()
-    expect(page.send({ type: 'keep_going' }).command).toBeNull()
-    expect(page.send({ type: 'discard' }).command).toBeNull()
   })
 })
 
-// Handoff 4.2 (D-149): no question on the Today page. The message with Undo is src/shell/message.ts's.
-describe('Stop on the Today page works at once (D-149)', () => {
+// Handoff 4.2 (D-149): no question, in either window. The message with Undo is src/shell/message.ts's.
+describe('Stop under 15 minutes works at once (D-149)', () => {
   it.each(['running', 'paused'] as const)('at 14:59 focused (%s), Stop throws the session away with Undo on offer; focus goes to Start focus', (status) => {
     const page = timerScreen()
     page.send({ type: 'act', action: 'start' })
@@ -323,7 +206,6 @@ describe('Stop on the Today page works at once (D-149)', () => {
       page.send({ type: 'act', action: 'pause' })
     }
     expect(page.send({ type: 'act', action: 'stop' })).toEqual({
-      screen: SCREEN_AT_REST,
       command: { type: 'stop_with_undo' },
       focus: 'primary',
     })
@@ -339,32 +221,11 @@ describe('Stop on the Today page works at once (D-149)', () => {
     page.send({ type: 'act', action: 'stop' })
     expect(page.store.getSnapshot()).toMatchObject({ records: [{ focusedSeconds: 900 }], undoableStops: 0 })
   })
-
-  it('it never asks: at no moment is the question open', () => {
-    const page = timerScreen()
-    page.send({ type: 'act', action: 'start' })
-    page.wait(MINUTE)
-    page.send({ type: 'act', action: 'stop' })
-    expect(page.screen()).toBe(SCREEN_AT_REST)
-    expect(page.send({ type: 'keep_going' })).toEqual({ screen: SCREEN_AT_REST, command: null, focus: null })
-    expect(page.send({ type: 'discard' })).toEqual({ screen: SCREEN_AT_REST, command: null, focus: null })
-  })
-
-  it('the pop-out’s Discard, which has asked, offers no Undo (U7)', () => {
-    const popOut = popOutScreen()
-    popOut.send({ type: 'act', action: 'start' })
-    popOut.wait(5 * MINUTE)
-    popOut.send({ type: 'act', action: 'stop' })
-    popOut.send({ type: 'discard' })
-    expect(popOut.view().status).toBe('idle')
-    expect(popOut.store.getSnapshot().undoableStops).toBe(0)
-    expect(popOut.store.undoStop()).toBe(false)
-  })
 })
 
-// Spec 14 (D-77): after Stop (15+ minutes), Skip break, Discard, or a timer
-// reaching zero, the next Space starts or pauses. After the presets and "Just
-// this once" (D-177): presetPanel.test.ts.
+// Spec 14 (D-77): after Stop, Skip break, or a timer reaching zero, the next
+// Space starts or pauses. After the presets and "Just this once" (D-177):
+// presetPanel.test.ts.
 describe('focus after each step (D-77)', () => {
   it('after Stop at 15+ minutes, Space starts the break instead of skipping it', () => {
     const page = timerScreen()
@@ -391,16 +252,6 @@ describe('focus after each step (D-77)', () => {
     expect(page.send({ type: 'act', action: 'skip' }).focus).toBe('primary')
     page.spaceOn('primary')
     expect(page.view()).toMatchObject({ mode: 'focus', status: 'running' })
-  })
-
-  it('after Discard, Space starts a fresh focus timer', () => {
-    const page = popOutScreen()
-    page.send({ type: 'act', action: 'start' })
-    page.wait(5 * MINUTE)
-    page.send({ type: 'act', action: 'stop' })
-    expect(page.send({ type: 'discard' }).focus).toBe('primary')
-    page.spaceOn('primary')
-    expect(page.view()).toMatchObject({ mode: 'focus', status: 'running', elapsedSeconds: 0 })
   })
 
   it('after a focus timer or a break reaches zero, Space starts the next one', () => {
@@ -436,14 +287,9 @@ describe('focus after each step (D-77)', () => {
 })
 
 describe('focusToMove: only from the timer’s own controls (D-77)', () => {
-  it.each(['primary', 'stop'] as const)('%s: moves from the timer’s controls, never from elsewhere', (target) => {
-    expect(focusToMove(target, true)).toBe(target)
-    expect(focusToMove(target, false)).toBeNull()
-  })
-
-  it('keep_going: the prompt always takes focus when it opens', () => {
-    expect(focusToMove('keep_going', true)).toBe('keep_going')
-    expect(focusToMove('keep_going', false)).toBe('keep_going')
+  it('moves from the timer’s controls, never from elsewhere', () => {
+    expect(focusToMove('primary', true)).toBe('primary')
+    expect(focusToMove('primary', false)).toBeNull()
   })
 
   it('no target, no move', () => {

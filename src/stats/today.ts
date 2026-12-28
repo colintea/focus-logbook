@@ -30,16 +30,6 @@ export function todayTotalSeconds(sessions: readonly Pick<SessionRecord, 'localD
 }
 
 /**
- * How many sessions are saved with today's local date (D-121): the pop-out's
- * Sessions today. The same day rule as the total: a session belongs to the
- * day it started, so one that crossed midnight isn't counted on the new day.
- * Overlap doesn't change it: each saved session counts once (D-127).
- */
-export function todaySessionCount(sessions: readonly Pick<SessionRecord, 'localDate'>[], today: string): number {
-  return sessions.filter((session) => session.localDate === today).length
-}
-
-/**
  * Today's focused seconds for each tag that has any (handoff 4.1): the times
  * beside the tags in the sidebar. Each is the tag's own day total, worked out
  * from its sessions alone as the page does with the tag chosen, so the two

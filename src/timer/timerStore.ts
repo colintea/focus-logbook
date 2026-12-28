@@ -168,10 +168,10 @@ export interface TimerStore {
    * the timer is loaded it only moves the view's date along (D-82).
    */
   readonly tick: () => void
-  /** A button press. Does nothing until the timer is loaded. Its 'stop' never offers Undo: the pop-out's Discard has asked first. */
+  /** A button press. Does nothing until the timer is loaded. Its 'stop' never offers Undo: that is stopWithUndo's. */
   readonly act: (action: TimerAction) => void
   /**
-   * Stop on the Today page (D-149): the same step as act('stop'), but a
+   * Stop under 15 minutes (D-149): the same step as act('stop'), but a
    * session it throws away is kept for Undo (undoStop) and counted in
    * `undoableStops`.
    */

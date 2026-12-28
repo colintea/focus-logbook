@@ -128,7 +128,7 @@ describe('the alerter (D-111 to D-113)', () => {
     expect(late.store.getSnapshot().view.mode).toBe('short_break')
   })
 
-  it('Stop (15+ minutes), Discard, Skip break and an auto-end play nothing and show nothing', () => {
+  it('Stop, at 15 minutes or before, Skip break and an auto-end play nothing and show nothing', () => {
     const setup = setUp()
     setup.page.focused = false
     setup.store.act('start')

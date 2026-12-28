@@ -235,7 +235,7 @@ describe('what the timer and the tags say', () => {
     expect(app.message()).toMatchObject({ shown: false, count: 1 })
   })
 
-  it('Discard in the pop-out, Skip break and an hour on pause say nothing, and leave nothing to undo (U5, U7)', () => {
+  it('a plain stop, Skip break and an hour on pause say nothing, and leave nothing to undo (U5, U7)', () => {
     const app = listening()
     app.stopAfter(5 * MINUTE)
     app.store.act('start')

@@ -18,7 +18,7 @@ export const ALERT_WINDOW_MS = 2 * 60 * 1000
 /**
  * How a run ended, as the alert sees it. Only the two countdowns that
  * reached zero can alert; the others are things you did yourself (Stop, Skip
- * break, Discard) or an hour away from the timer (an auto-end).
+ * break) or an hour away from the timer (an auto-end).
  */
 export type EndingKind = 'focus_completed' | 'break_completed' | 'stopped' | 'skipped' | 'discarded' | 'auto_ended'
 
@@ -101,7 +101,7 @@ export const NO_ALERT: Alert = Object.freeze({ chime: false, notify: false })
  * Then the chime plays unless the Chime setting is off, and the
  * notification shows if it is allowed, the tab doesn't have focus and the
  * pop-out isn't open (D-120: the timer is always in view then). Stop,
- * Skip break, Discard and an auto-end never alert, nor does anything found
+ * Skip break and an auto-end never alert, nor does anything found
  * at load, nor an end noticed later than 2 minutes (a laptop waking up).
  */
 export function alertFor(input: AlertInput): Alert {
