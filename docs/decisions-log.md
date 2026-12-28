@@ -601,9 +601,14 @@ Format: what we chose, why, alternatives considered. Numbers match references in
   - **Picking the preset in use** ends "Just this once", as in distraction-free's menu (D-188).
   - **A new preset nobody touched** in the main window stays when the pop-out's names, or the pop-out, close.
   - **Typing doesn't resize the window.** A note that gets longer scrolls, and has its full height the next time it's opened.
-- **Why:** For Esc: closing one thing at a time works the same on the card and here, and the buttons stay where they are, so the next click hits what you aimed at. For long notes: Chrome allows a pop-out 80% of the screen's height, and makes it narrower too if you ask for more.
-- **Alternatives:** For Esc: it only leaves the note, and N or the icon closes it (then the window always shrinks with it, but Esc works differently than on the card); or the window stays tall until you open and close something again. For long notes: all of the note, up to 80% of the screen; or always as drawn, about 214 px. For the tooltip: none, or the browser's own.
+- **Why:** For Esc: closing one thing at a time works the same on the card and here, and the buttons stay where they are, so the next click hits what you aimed at. For long notes: Chrome lets a page make a pop-out a quarter of the screen's area at most, and makes it narrower too if the page asks for more.
+- **Alternatives:** For Esc: it only leaves the note, and N or the icon closes it (then the window always shrinks with it, but Esc works differently than on the card); or the window stays tall until you open and close something again. For long notes: all of the note, as far as the browser allows; or always as drawn, about 214 px. For the tooltip: none, or the browser's own.
 - **Known limitation:** near the bottom of the screen, where the browser opens it, the window moves up to grow and stays there when it shrinks. A page can't move it. It happens once and doesn't add up.
 - **Known limitation, as in D-188:** if a session can't be saved, the pop-out doesn't say so.
 - **Found by:** slice R11 planning, by running the prototype, and with a rough build in a real Chrome window on a virtual screen. Not tried in Firefox.
 - **Built in:** R11. Reaches the repo with R11's docs commit.
+- **From the PR #47 review (2026-12-27):**
+  - **A new session started while "Not saved" still shows:** Stop needs room then, so "Not saved" goes under 360 px wide and Undo under 290. Undo does nothing any more by then (D-149). At 360 px and wider both stay for their 7 seconds, as in the prototype. Alternative: take the message away at every start.
+  - **After a drag,** the window's own size is read once the browser is done with it. While a drag goes on, Chrome changes the page's size first and the size with the frame a step later, so what it says in between is a mix of old and new.
+  - **Known limitation:** in a very wide window (over about 800 px on a 1440 by 900 screen) a long note makes it narrower while it is open, because of the quarter of the screen above. Closed, it has its own size again.
+  - **Known limitation, as in D-161:** on a touchscreen, preset names that take more than one row press as 37 to 41 px high, not 44. The rows are 2 px apart in the design.
