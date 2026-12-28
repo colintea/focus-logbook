@@ -10,6 +10,9 @@ import { DEEP_WORK, POMODORO_PRESET, presetRecord } from '../testing/presets.ts'
 import { createTimerStore } from '../timer/timerStore.ts'
 import { TimerStoreContext } from '../timer/useTimer.ts'
 import { PopOut } from './PopOut.tsx'
+import { PopOutCard } from './PopOutCard.tsx'
+import { PopOutNames } from './PopOutPapers.tsx'
+import type { PopOutOut } from './usePopOutSize.ts'
 
 // What of the pop-out's window (slice R11; handoff 4.12, spec 6.5) can be
 // tested without a browser: what is in it in each state of the timer, and that
@@ -40,9 +43,9 @@ function popOut({ message = NO_MESSAGE }: { readonly message?: Message } = {}) {
       clock.now += minutes * 60_000
       store.tick()
     },
-    /** Each button: the name a screen reader says, whether it can be reached, and what shows on it. */
+    /** Each button on the card that can be reached: the name a screen reader says, and what shows on it. */
     buttons: () =>
-      [...html().matchAll(/<button([^>]*)>(.*?)<\/button>/g)]
+      [...html().split('<div class="popout-area">')[0].matchAll(/<button([^>]*)>(.*?)<\/button>/g)]
         .filter(([, tag]) => !tag.includes('inert'))
         .map(([, tag, inside]) => {
           const text = inside.replace(/<span class="tooltip[^>]*>[^<]*<\/span>/g, '').replace(/<[^>]+>/g, '')
@@ -107,6 +110,51 @@ describe('the card in the pop-out (C1, C5)', () => {
     const html = page.html()
     expect(html.match(/class="card-dot" [^>]*width="10"/g)).toHaveLength(8)
     expect(html).toContain('data-many="true"')
+  })
+})
+
+describe('what slides out (S1, P1, P2, P6)', () => {
+  const NAMES = [
+    { id: 'a', name: 'Pomodoro', chosen: true },
+    { id: 'b', name: 'Short', chosen: false },
+  ]
+  const card = (out: PopOutOut): string =>
+    renderToString(<PopOutCard own={new FakePopOutWindow() as unknown as Window} mode="focus" name="" clock="" sessions="" buttons="" bar="" out={out} names="the names" note="the note" />)
+
+  it('it opens with nothing open: both papers are closed, and nothing in them can be reached', () => {
+    const html = popOut().html()
+    expect(html).toContain('data-rest="true"')
+    expect(html.match(/class="popout-paper" data-open="false" data-out="false" inert=""/g)).toHaveLength(2)
+    expect(html).toMatch(/aria-label="Preset: Pomodoro" aria-expanded="false" aria-controls="names"/)
+    expect(html).toMatch(/aria-label="Notes" aria-expanded="false" aria-controls="notes"/)
+  })
+
+  it('with one open it is the small layout at once, and only that one can be reached (L1)', () => {
+    for (const [out, open, closed] of [
+      ['names', 'names', 'notes'],
+      ['notes', 'notes', 'names'],
+    ] as const) {
+      const html = card(out)
+      expect(html).toContain('data-rest="false"')
+      // It waits for the window to grow, and takes focus already.
+      expect(html).toContain(`<div id="${open}" class="popout-paper" data-open="true" data-out="false">`)
+      expect(html).toContain(`<div id="${closed}" class="popout-paper" data-open="false" data-out="false" inert="">`)
+    }
+    expect(card(null)).toContain('data-rest="true"')
+  })
+
+  it('the names are buttons, the one in use pressed, and nothing else: no plus, no numbers, no Delete, no field (P1)', () => {
+    const html = renderToString(<PopOutNames names={NAMES} onPick={() => undefined} />)
+    expect(html).toMatch(/^<div class="popout-names" role="group" aria-label="Preset"/)
+    expect([...html.matchAll(/<button [^>]*aria-pressed="(\w+)"[^>]*><span class="popout-pick-text"[^>]*>([^<]*)</g)].map(([, pressed, name]) => [name, pressed])).toEqual([
+      ['Pomodoro', 'true'],
+      ['Short', 'false'],
+    ])
+    expect(html).not.toMatch(/<input|<label|New preset|Delete|data-preset-name|touch-action/)
+  })
+
+  it('presets that can’t be read are one line (P6)', () => {
+    expect(renderToString(<PopOutNames names={null} onPick={() => undefined} />)).toBe('<p class="popout-unread">Presets can&#x27;t be changed right now.</p>')
   })
 })
 
@@ -196,7 +244,7 @@ describe('the message’s countdown, in both windows (U2)', () => {
 describe('nothing in it asks the main window (C3)', () => {
   const code = (file: string): string => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')
 
-  it.each(['popout/PopOut.tsx', 'popout/PopOutCard.tsx', 'popout/useKeptFocus.ts', 'pages/NoteField.tsx', 'pages/fieldTyping.ts', 'shell/followTooltips.ts', 'components/swallowNextClick.ts', 'components/useStatusRegion.ts'])(
+  it.each(['popout/PopOut.tsx', 'popout/PopOutCard.tsx', 'popout/PopOutPapers.tsx', 'popout/usePopOutSize.ts', 'popout/useKeptFocus.ts', 'pages/NoteField.tsx', 'pages/fieldTyping.ts', 'shell/followTooltips.ts', 'components/swallowNextClick.ts', 'components/useStatusRegion.ts'])(
     '%s: no `window` or `document` but as a default, and no `instanceof`',
     (file) => {
       // `own = window`, `own ?? window` and `document: page` are what it is left out for.
@@ -215,6 +263,6 @@ describe('its styles', () => {
     const selectors = [...css.matchAll(/([^{}]+)\{/g)].flatMap(([, list]) => list.split(',').map((one) => one.trim().replace(/\s+/g, ' ')))
     const ofTheCard = selectors.filter((selector) => /\.card-|\.tooltip/.test(selector))
     expect(ofTheCard.length).toBeGreaterThan(8)
-    expect(ofTheCard.filter((selector) => !selector.startsWith('.popout '))).toEqual([])
+    expect(ofTheCard.filter((selector) => !/^\.popout[ [>]/.test(selector))).toEqual([])
   })
 })

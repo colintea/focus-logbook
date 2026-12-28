@@ -9,6 +9,7 @@ import { countDownIn, useMessage } from '../shell/useMessage.ts'
 import { POP_OUT_WORDS } from '../timer/popOut.ts'
 import { isUndoElsewhere, isUndoKey } from '../timer/shortcuts.ts'
 import { useTimer } from '../timer/useTimer.ts'
+import { placeTooltip } from './tooltipPlace.ts'
 
 interface StoppedProps {
   readonly own: Window
@@ -72,7 +73,7 @@ export function PopOut({ own }: { readonly own: Window }) {
   // Whether the notes are open here. It isn't stored, and the main window has its own (D-120).
   const [notesOpen, setNotesOpen] = useState(false)
 
-  useEffect(() => followTooltips(() => performance.now(), own), [own])
+  useEffect(() => followTooltips(() => performance.now(), own, (button) => placeTooltip(own, button)), [own])
 
   // The main window's countdown may sleep while that is out of sight. This one is always in sight.
   const isStopped = showsInPopOut(message)

@@ -10,6 +10,9 @@ import { TALL_FROM } from '../timer/popOutSize.ts'
 /** A press counts for this long, unless a resize has used it. */
 const PRESS_COUNTS_MS = 5000
 
+/** With its frame, a page can't make a window lower than this. A drag can. */
+const LEAST_HEIGHT = 100
+
 export interface FakeWindowOptions {
   readonly width?: number
   readonly height?: number
@@ -56,6 +59,11 @@ export class FakePopOutWindow implements SizedWindow {
     return this.outerHeight - this.options.frame
   }
 
+  /** The lowest a page can make it. */
+  get leastHeight(): number {
+    return LEAST_HEIGHT - this.options.frame
+  }
+
   /** A click or a key press: it allows one resize. */
   press(): void {
     this.pressedAt = this.now
@@ -72,7 +80,7 @@ export class FakePopOutWindow implements SizedWindow {
     if (refuses === 'ignores') {
       return
     }
-    const land = (): void => this.set(width + landsOff, Math.min(maxHeight, height - frame + landsOff))
+    const land = (): void => this.set(width + landsOff, Math.min(maxHeight, Math.max(LEAST_HEIGHT, height) - frame + landsOff))
     if (landsAfter === null) {
       land()
     } else {
@@ -150,6 +158,8 @@ export const namesHeight = (rows: number): number => 8 + rows * 36 + (rows - 1) 
 export class FakePopOut {
   readonly window: FakePopOutWindow
   readonly sizer: ReturnType<typeof popOutSizer>
+  /** The window closes, and the card in it goes. */
+  readonly close: () => void
   out: Out = null
   lines = 3
   rows = 1
@@ -159,7 +169,7 @@ export class FakePopOut {
   constructor(options: FakeWindowOptions = {}, slideMs: () => number = () => 400) {
     this.window = new FakePopOutWindow(options)
     this.sizer = popOutSizer(this.window, slideMs)
-    this.sizer.subscribe(() => this.look())
+    this.close = this.sizer.subscribe(() => this.look())
     this.window.addEventListener('resize', () => this.look())
   }
 

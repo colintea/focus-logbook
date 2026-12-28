@@ -42,8 +42,13 @@ function isOnTooltip(target: EventTarget | null): boolean {
   return (elementOf(target)?.closest('.tooltip') ?? null) !== null
 }
 
-/** Shows and hides the tooltips in the window `own`, until the function it returns is called. `clock` only goes forward, in ms. */
-export function followTooltips(clock: () => number, own: Window = window): () => void {
+/**
+ * Shows and hides the tooltips in the window `own`, until the function it
+ * returns is called. `clock` only goes forward, in ms. `place` puts the one
+ * that shows in its place, where CSS alone can't (the pop-out), and again
+ * whenever the window has another size or something in it scrolls.
+ */
+export function followTooltips(clock: () => number, own: Window = window, place?: (button: Element) => void): () => void {
   let state: Tooltips<Element> = NO_TOOLTIPS
   let shown: Element | null = null
   let timeout: number | undefined
@@ -56,11 +61,18 @@ export function followTooltips(clock: () => number, own: Window = window): () =>
       shown?.removeAttribute(SHOWN)
       next?.setAttribute(SHOWN, '')
       shown = next
+      onMoved()
     }
     // The browser may wake up a moment early: then this waits out the rest.
     const wait = tooltipWait(state, at)
     if (wait !== null) {
       timeout = own.setTimeout(draw, wait)
+    }
+  }
+
+  function onMoved(): void {
+    if (shown !== null) {
+      place?.(shown)
     }
   }
 
@@ -147,6 +159,10 @@ export function followTooltips(clock: () => number, own: Window = window): () =>
   own.addEventListener('focusin', onFocusIn, options)
   own.addEventListener('focusout', onFocusOut, options)
   own.addEventListener(HIGHLIGHT_MOVED, onHighlight, options)
+  if (place !== undefined) {
+    own.addEventListener('resize', onMoved, options)
+    own.addEventListener('scroll', onMoved, options)
+  }
 
   return () => {
     listening.abort()

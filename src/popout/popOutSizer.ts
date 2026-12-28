@@ -32,12 +32,11 @@ export interface SizedWindow extends WindowSize {
 
 export interface PopOutSizer {
   readonly getSnapshot: () => SizeView
+  /** It follows the window from its first subscriber until its last one has gone. */
   readonly subscribe: (listener: () => void) => () => void
   /** The notes or the names are open now, drawn and measured. Call it in the click or key press that opened them. */
   readonly opened: (heights: PaperHeights) => void
   readonly closed: () => void
-  /** The window closes. */
-  readonly stop: () => void
 }
 
 /**
@@ -50,7 +49,7 @@ function endsInClick(event: Event): boolean {
   return (key === ' ' || key === 'Enter') && keyTargetOf(target as FocusedElement | null) === 'space_control'
 }
 
-/** Sizes one pop-out window until `stop`. `slideMs`: how long something slides now, 0 with reduced motion. */
+/** Sizes one pop-out window. `slideMs`: how long something slides now, 0 with reduced motion. */
 export function popOutSizer(window: SizedWindow, slideMs: () => number): PopOutSizer {
   let sizing: Sizing = SIZE_AT_REST
   let view: SizeView = sizeView(sizing)
@@ -139,15 +138,33 @@ export function popOutSizer(window: SizedWindow, slideMs: () => number): PopOutS
     }
   }
 
-  window.addEventListener('resize', onResize)
-  window.addEventListener('click', onPress, true)
-  window.addEventListener('keydown', onPress, true)
+  function start(): void {
+    last = sizeNow()
+    window.addEventListener('resize', onResize)
+    window.addEventListener('click', onPress, true)
+    window.addEventListener('keydown', onPress, true)
+  }
+
+  function stop(): void {
+    window.clearTimeout(slide as number)
+    endSettling()
+    window.removeEventListener('resize', onResize)
+    window.removeEventListener('click', onPress, true)
+    window.removeEventListener('keydown', onPress, true)
+  }
 
   return {
     getSnapshot: () => view,
     subscribe: (listener) => {
+      if (listeners.size === 0) {
+        start()
+      }
       listeners.add(listener)
-      return () => listeners.delete(listener)
+      return () => {
+        if (listeners.delete(listener) && listeners.size === 0) {
+          stop()
+        }
+      }
     },
     opened: (heights) => {
       take({ type: 'opened', ...heights })
@@ -156,13 +173,6 @@ export function popOutSizer(window: SizedWindow, slideMs: () => number): PopOutS
     closed: () => {
       take({ type: 'closed' })
       startSlide()
-    },
-    stop: () => {
-      window.clearTimeout(slide as number)
-      endSettling()
-      window.removeEventListener('resize', onResize)
-      window.removeEventListener('click', onPress, true)
-      window.removeEventListener('keydown', onPress, true)
     },
   }
 }

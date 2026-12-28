@@ -5,6 +5,7 @@ import { focusIsLost, pageTitleElement } from '../components/focus.ts'
 import { TodayIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PopOutCard, PopOutPreset } from '../popout/PopOutCard.tsx'
+import { PopOutNames } from '../popout/PopOutPapers.tsx'
 import { AROUND_CARD_WORDS, aroundCard, type CardLine } from '../shell/aroundCard.ts'
 import { useIsBehind, usePageStatusRegion } from '../shell/behind.ts'
 import { cardMessage } from '../shell/cardMessage.ts'
@@ -20,6 +21,7 @@ import { hasNote } from '../timer/cardNote.ts'
 import { type DotState, dotStates, formatClock, lengthName, modeName, progressLabel, sessionLabel, timerControls, upNext } from '../timer/display.ts'
 import { type NotesEvent, notesStep, notesTooltip, paperShows } from '../timer/notesPaper.ts'
 import { POP_OUT_WORDS, popOutDots } from '../timer/popOut.ts'
+import { currentNames, type NamesEvent, namesStep, namesView } from '../timer/popOutNames.ts'
 import {
   currentPanel,
   menuView,
@@ -65,7 +67,7 @@ import { keepToLimit } from './fieldTyping.ts'
 import { FinishedList } from './FinishedList.tsx'
 import { JUST_ONCE_ID, JustOnce } from './JustOnce.tsx'
 import { MessageCard } from './MessageCard.tsx'
-import { NotesButton, NotesPaper } from './NotesPaper.tsx'
+import { CardNoteField, NotesButton, NotesPaper } from './NotesPaper.tsx'
 import { PresetButton, PresetPanel } from './PresetPanel.tsx'
 import { reducedMotion } from './scrolling.ts'
 import { TagPicker, type TagPickerHandle } from './TagPicker.tsx'
@@ -160,7 +162,9 @@ interface TimerScreenProps {
  * letter typed in one shows in the other. What is open, where focus is and
  * which field is being typed in belongs to each. A start here closes the
  * presets there, and the other way round: that follows from the timer
- * (currentPanel).
+ * (currentPanel, currentNames). Of the presets only the names are there
+ * (popOutNames.ts), so the panel and "Just this once" are never open in it,
+ * and it leaves alone what they keep in the main window.
  *
  * Display only (D-69): every rule and every word shown
  * comes from src/timer. The task name's field follows taskName.ts, the presets
@@ -203,6 +207,9 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
   // The latest state of the panel and "Just this once", for a key or a timer change that comes before React re-renders.
   const latestPanel = useRef<PanelState>(PANEL_CLOSED)
   const panel = currentPanel(storedPanel, state)
+  // In the pop-out: whether the presets' names are out, and the latest of that.
+  const [storedNames, setStoredNames] = useState(false)
+  const latestNames = useRef(false)
   const presetName = useRef<HTMLButtonElement>(null)
   const presetNameField = useRef<HTMLInputElement>(null)
   const onceField = useRef<HTMLInputElement>(null)
@@ -323,7 +330,11 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
     window.clearTimeout(noteTimeout.current)
     const result = notesStep(latestNotesOpen.current, event)
     if (result.open && !latestNotesOpen.current) {
-      dispatchPanel({ type: 'notes_opened' })
+      if (isPopOut) {
+        dispatchNames({ type: 'notes_opened' })
+      } else {
+        dispatchPanel({ type: 'notes_opened' })
+      }
     }
     if (result.open !== latestNotesOpen.current) {
       latestNotesOpen.current = result.open
@@ -474,6 +485,35 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
     runCommand(() => runPanelCommands(store, result.commands))
   }
 
+  function setNames(open: boolean): void {
+    latestNames.current = open
+    setStoredNames(open)
+  }
+
+  /**
+   * The same for the presets' names in the pop-out (D-157, D-189). It never
+   * runs a step of the panel: closing that one throws away a new preset nobody
+   * touched, which is in the main window.
+   */
+  function dispatchNames(event: NamesEvent): void {
+    store.tick()
+    const wasOpen = latestNames.current
+    const result = namesStep(wasOpen, event, panelContextNow())
+    setNames(result.open)
+    if (result.open && !wasOpen && latestNotesOpen.current) {
+      dispatchNotes({ type: 'presets_opened' })
+    }
+    if (result.focus !== 'preset_name_from_names') {
+      pendingPanelFocus.current = result.focus ?? pendingPanelFocus.current
+    } else if (presetControlWithFocus(pageNow()) !== null) {
+      pendingPanelFocus.current = 'preset_name'
+    }
+    if (pendingPanelFocus.current !== null) {
+      renderForFocus()
+    }
+    runCommand(() => runPanelCommands(store, result.commands))
+  }
+
   /** Back to what had focus before the menu opened (D-188), or the clock if that is gone. */
   function leaveMenu(): void {
     const before = beforeMenu.current
@@ -492,7 +532,11 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
   }
 
   // Another page opens, or another tab takes the timer: what is being typed finishes, and an untouched preset goes (D-177).
+  // The pop-out has none, and what the store holds then is the main window's (D-189).
   const onLeavingPanel = useEffectEvent(() => {
+    if (isPopOut) {
+      return
+    }
     const result = panelStep(latestPanel.current, { type: 'leave_page' }, panelContextNow())
     latestPanel.current = result.panel
     setStoredPanel(result.panel)
@@ -607,6 +651,9 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
     if (panelInStep !== latestPanel.current) {
       setPanel(panelInStep)
     }
+    if (latestNames.current && !currentNames(true, snapshotNow.state)) {
+      setNames(false)
+    }
     if (hasStarted && latestNameEdit.current !== null) {
       dispatchName({ type: 'started' })
     }
@@ -672,7 +719,7 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
       target: keyTargetOf(elementOf(event.target)),
       // Only the pop-out asks before it discards (D-149).
       promptOpen: false,
-      presetsOpen: currentPanel(latestPanel.current, stateNow).open,
+      presetsOpen: isPopOut ? currentNames(latestNames.current, stateNow) : currentPanel(latestPanel.current, stateNow).open,
       notesOpen: latestNotesOpen.current,
       rowOpen: finished?.current?.isOpen(),
       distractionFree: onDistractionFree === undefined ? undefined : isBare,
@@ -691,9 +738,17 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
       // As Esc: focus goes back to the pill.
       tagPicker.dispatch({ type: 'close', how: 'escape' })
     } else if (result.event?.type === 'toggle_presets') {
-      dispatchPanel({ type: 'toggle', by: 'key' })
+      if (isPopOut) {
+        dispatchNames({ type: 'toggle', by: 'key' })
+      } else {
+        dispatchPanel({ type: 'toggle', by: 'key' })
+      }
     } else if (result.event?.type === 'close_presets') {
-      dispatchPanel({ type: 'close' })
+      if (isPopOut) {
+        dispatchNames({ type: 'close' })
+      } else {
+        dispatchPanel({ type: 'close' })
+      }
     } else if (result.event?.type === 'toggle_notes') {
       dispatchNotes({ type: 'toggle', by: 'key' })
       openedByHeldKey.current = latestNotesOpen.current
@@ -864,6 +919,7 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
   )
 
   if (isPopOut && own !== undefined) {
+    const namesOpen = currentNames(storedNames, state)
     return (
       <PopOutCard
         own={own}
@@ -876,7 +932,13 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
               <div className="card-dots" role="img" aria-label={sessionLabel(view)} data-many={popOutDots(view).many}>
                 {dots}
               </div>
-              <PopOutPreset ref={presetName} view={presetButton(state, keyboardShortcuts)} shown={view.status === 'idle' && view.mode === 'focus'} />
+              <PopOutPreset
+                ref={presetName}
+                view={presetButton(state, keyboardShortcuts)}
+                open={namesOpen}
+                shown={view.status === 'idle' && view.mode === 'focus'}
+                onPress={() => dispatchNames({ type: 'toggle', by: 'press' })}
+              />
             </>
           )
         }
@@ -888,6 +950,9 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
           </>
         }
         bar={bar}
+        out={namesOpen ? 'names' : notes.open ? 'notes' : null}
+        names={<PopOutNames names={namesView({ state, unread: storage.presetsUnread })} onPick={(presetId) => dispatchNames({ type: 'pick', presetId })} />}
+        note={<CardNoteField field={noteField} holder="popout" onEscape={() => dispatchNotes({ type: 'escape' })} />}
       />
     )
   }

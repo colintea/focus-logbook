@@ -577,12 +577,31 @@ describe('any order of presses (S1 to S9)', () => {
       refusals += popOut.window.refused
       // What a drag left it with is known to the pixel; what a resize did, to the 2 px it lands off, twice.
       expect(Math.abs(popOut.size[0] - own[0]), `run ${run}: ${popOut.size.join(' x ')}, not ${own.join(' x ')}: ${log.join(', ')}`).toBeLessThanOrEqual(4)
-      expect(Math.abs(popOut.size[1] - own[1]), `run ${run}: ${popOut.size.join(' x ')}, not ${own.join(' x ')}: ${log.join(', ')}`).toBeLessThanOrEqual(4)
+      // From a drag lower than a page can make it, it comes back as low as that.
+      const height = Math.abs(popOut.size[1] - own[1]) <= 4 ? own[1] : Math.max(own[1], popOut.window.leastHeight)
+      expect(Math.abs(popOut.size[1] - height), `run ${run}: ${popOut.size.join(' x ')}, not ${own.join(' x ')}: ${log.join(', ')}`).toBeLessThanOrEqual(4)
       expect(popOut.sizer.getSnapshot().atRest).toBe(true)
       expect(popOut.window.asked.every(([, height]) => height >= 52), log.join(', ')).toBe(true)
     }
     expect(drags).toBeGreaterThan(500)
     expect(refusals).toBeGreaterThan(300)
+  })
+})
+
+describe('dragged lower than a page can make it (S4)', () => {
+  it('it comes back as low as the browser lets it, at once at rest there, and every time the same', () => {
+    const popOut = new FakePopOut({ landsOff: 0 })
+    popOut.window.drag(300, 52)
+    for (let times = 0; times < 3; times += 1) {
+      popOut.key('n')
+      popOut.pass(DONE)
+      popOut.key('n')
+      popOut.pass(500)
+      expect(popOut.size[1]).toBe(68)
+      // Not a second later, once it is clear that no more is to come.
+      expect(popOut.sizer.getSnapshot().atRest).toBe(true)
+      popOut.pass(DONE)
+    }
   })
 })
 
@@ -593,7 +612,7 @@ describe('the window closes', () => {
     popOut.key('n')
     popOut.pass(DONE)
     popOut.key('n')
-    popOut.sizer.stop()
+    popOut.close()
     popOut.pass(DONE)
     expect(popOut.window.listening()).toBe(before)
     expect(asked(popOut)).toEqual([214])

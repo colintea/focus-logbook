@@ -19,9 +19,23 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
-  overflow: hidden;
+  overflow: clip;
   background-color: var(--color-surface);
   container: popout / size;
+}
+
+/*
+ * While something is open, and until the window is back at its own size, the
+ * card is the small one at the top, as high as it was, and what is under it is
+ * paper (D-189). Its heights then come from usePopOutSize.ts.
+ */
+.popout[data-rest='false'] {
+  background-color: var(--color-paper);
+}
+
+/* The browser won't make the window larger, or it was dragged very low: then all of it scrolls. */
+.popout[data-scrolls='true'] {
+  overflow: hidden auto;
 }
 
 /* It has focus only where there is no room for a button. Nothing in it is chosen, so no ring. */
@@ -41,6 +55,12 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  background-color: var(--color-surface);
+}
+
+.popout[data-rest='false'] > .popout-card {
+  flex: none;
+  min-height: var(--popout-card);
 }
 
 .popout-face {
@@ -61,8 +81,12 @@
   min-width: 0;
 }
 
-/* The task's name, or which break it is, on one line. */
+/*
+ * The task's name, or which break it is, on one line. Positioned, so a press on
+ * it is one in it: in the tall layout the digits under it reach up over it.
+ */
 .popout .popout-name {
+  position: relative;
   flex: 1;
   width: 0;
   min-width: 0;
@@ -76,11 +100,13 @@
 /*
  * 9.5% of the width, from 36 to 64 px, but in a low window only as large as
  * leaves the second row and the bar their 70 px, so neither is cut off (Z2).
+ * With something open that goes by the height it had before, so the clock
+ * stays as it was.
  */
 .popout-clock {
   flex: none;
   color: var(--clock-color);
-  font-size: min(clamp(36px, 9.5cqw, 64px), max(36px, (100cqh - 70px) / 1.1));
+  font-size: min(clamp(36px, 9.5cqw, 64px), max(36px, (var(--popout-stood, 100cqh) - 70px) / 1.1));
   font-weight: var(--font-weight-semibold);
   letter-spacing: -0.035em;
   line-height: 1.1;
@@ -123,17 +149,20 @@
   cursor: pointer;
   transition:
     max-width 0.3s var(--ease),
+    margin-inline-start 0.3s var(--ease),
     opacity 0.2s,
     visibility 0s;
 }
 
-/* A session has started: it makes way. */
+/* A session has started: it makes way, and so does the gap before it. */
 .popout-preset[data-shown='false'] {
   max-width: 0;
+  margin-inline-start: -6px;
   opacity: 0;
   visibility: hidden;
   transition:
     max-width 0.3s var(--ease),
+    margin-inline-start 0.3s var(--ease),
     opacity 0.2s,
     visibility 0s 0.3s;
 }
@@ -177,6 +206,11 @@
   flex: none;
   width: 14px;
   height: 14px;
+  transition: transform 0.3s var(--ease);
+}
+
+.popout-preset[aria-expanded='true'] .popout-preset-chevron {
+  transform: rotate(180deg);
 }
 
 /* --- After an early stop ------------------------------------------------------------ */
@@ -249,6 +283,209 @@
   border-radius: 0;
 }
 
+/* --- What slides out ------------------------------------------------------------------- */
+
+/* What is left of the window under the card: nothing while it is at rest, when the card fills the window. */
+.popout-area {
+  flex: none;
+  min-height: 0;
+  overflow: clip;
+}
+
+.popout[data-rest='false'][data-scrolls='false'] > .popout-area {
+  flex: 1;
+}
+
+/*
+ * It is uncovered and not stretched (handoff 3.4). Open, it can take focus at
+ * once; it slides out only when the window has the room for it.
+ */
+.popout-paper {
+  display: grid;
+  grid-template-rows: 0fr;
+  grid-template-columns: minmax(0, 1fr);
+  visibility: hidden;
+  transition:
+    grid-template-rows 0.4s var(--ease),
+    visibility 0s 0.4s;
+}
+
+.popout-paper[data-open='true'] {
+  visibility: visible;
+  transition:
+    grid-template-rows 0.4s var(--ease),
+    visibility 0s;
+}
+
+.popout-paper[data-out='true'] {
+  grid-template-rows: 1fr;
+}
+
+.popout-uncovered {
+  min-height: 0;
+  overflow: clip;
+}
+
+/*
+ * More than there is room for scrolls, with the card in view above it. A
+ * window that landed a pixel or two too low cuts off that much of the empty
+ * space at the end, and doesn't scroll for it.
+ */
+.popout-scroller {
+  max-height: calc(var(--popout-room, 0px) + 3px);
+  overflow: hidden;
+}
+
+/* Not before, or the scrollbar would take its width off what is measured. */
+.popout-paper[data-out='true'] .popout-scroller {
+  overflow-y: auto;
+}
+
+.popout[data-scrolls='true'] .popout-scroller {
+  max-height: none;
+}
+
+.popout-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 8px 4px 9px;
+}
+
+.popout-pick {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem; /* 36 px */
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.popout-pick[aria-pressed='true'] {
+  background-color: var(--color-accent-tint);
+  color: var(--color-accent);
+  font-weight: var(--font-weight-semibold);
+}
+
+@media (hover: hover) {
+  .popout-pick[aria-pressed='false']:hover {
+    background-color: var(--color-hover);
+  }
+}
+
+.popout-pick-text {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* In place of the names while the presets can't be read (D-177). */
+.popout-unread {
+  padding: 12px 14px 14px;
+  color: var(--color-text-secondary);
+}
+
+.popout .popout-inside {
+  --note-height: 104px;
+  --note-padding: 12px 14px 14px;
+}
+
+.popout .notes-text::after,
+.popout .notes-text > textarea {
+  line-height: 1.5;
+}
+
+/* --- The tooltips --------------------------------------------------------------------------- */
+
+/* Placed in the window from tooltipPlace.ts, whole and on top of everything, so none makes anything scroll. */
+.popout .tooltip {
+  position: fixed;
+  inset: 0 auto auto 0;
+  max-width: min(15rem, 100vw - 8px);
+  overflow-wrap: anywhere;
+}
+
+/* Over the 8 px between the two, so the mouse can go onto it. */
+.popout .tooltip[data-side='left']::before {
+  inset: 0 auto 0 100%;
+  width: 8px;
+  height: auto;
+}
+
+.popout .tooltip[data-side='above']::before {
+  inset: 100% 0 auto;
+}
+
+.popout .tooltip[data-side='below']::before {
+  inset: auto 0 100%;
+}
+
+/* --- Dragged tall ------------------------------------------------------------------------------ */
+
+/*
+ * From 245 px high, with nothing open: one under the other in the middle, as
+ * in distraction-free, with the main button in the middle of its row. The
+ * clock leaves the rest its 132 px and the name's line (Z2).
+ */
+@container popout (height >= 245px) {
+  .popout[data-rest='true'] .popout-face {
+    gap: 12px;
+  }
+
+  .popout[data-rest='true'] .popout-top {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .popout[data-rest='true'] .popout-foot {
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .popout[data-rest='true'] .popout-name {
+    flex: none;
+    width: 100%;
+    font-size: clamp(16px, 4.6cqw, 24px);
+    text-align: center;
+  }
+
+  .popout[data-rest='true'] .popout-clock {
+    font-size: min(clamp(48px, min(25cqw, 38cqh), 200px), max(48px, (100cqh - 132px - 1.4 * clamp(16px, 4.6cqw, 24px)) / 1.02));
+    font-weight: var(--font-weight-medium);
+    letter-spacing: -0.045em;
+    line-height: 1.02;
+  }
+
+  .popout[data-rest='true'] .popout-sessions {
+    flex: none;
+  }
+
+  .popout[data-rest='true'] .popout-buttons {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 6px;
+  }
+
+  .popout[data-rest='true'] .card-notes {
+    justify-self: end;
+  }
+
+  .popout[data-rest='true'] .card-primary {
+    order: 1;
+    margin: 0;
+  }
+
+  .popout[data-rest='true'] .card-secondary {
+    order: 2;
+    justify-self: start;
+  }
+}
+
 /* --- Less room ------------------------------------------------------------------------- */
 
 /* The preset's name goes first, and more than 5 dots with it. E still opens the names. */
@@ -267,15 +504,15 @@
   }
 }
 
-/* The name, the clock and the bar. */
+/* The name, the clock and the bar. Not while something is open: then there is room (D-189). */
 @container popout (height < 100px) {
-  .popout-foot {
+  .popout[data-rest='true'] .popout-foot {
     display: none;
   }
 }
 
 @container popout (height < 76px) {
-  .popout-face {
+  .popout[data-rest='true'] .popout-face {
     padding-block: 2px;
   }
 }
@@ -288,15 +525,26 @@
  * press on a button you see is always one on that button.
  */
 @media (pointer: coarse) {
-  .popout-foot {
+  .popout-foot,
+  .popout-names {
     isolation: isolate;
   }
 
-  .popout-foot button {
-    position: relative;
+  /* These lie over the areas of the buttons in them. */
+  .popout-sessions,
+  .popout-stopped,
+  .popout-buttons {
+    pointer-events: none;
   }
 
-  .popout-foot button::after {
+  .popout-foot button,
+  .popout-pick {
+    position: relative;
+    pointer-events: auto;
+  }
+
+  .popout-foot button::after,
+  .popout-pick::after {
     position: absolute;
     z-index: -1;
     inset: min(0px, (100% - var(--size-hit)) / 2);

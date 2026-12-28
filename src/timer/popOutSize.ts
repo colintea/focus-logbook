@@ -39,6 +39,9 @@ export const TALL_FROM = 245
 /** With less room than this under the card nothing can be read there: then the whole pop-out scrolls. */
 const LEAST_PAPER = 60
 
+/** Browsers don't let a page make a window lower than this, with its frame. You can drag it a little lower. */
+const LEAST_ASKED = 100
+
 /** The browser may land a resize a pixel or two off: this close, it is the size that was asked for. */
 const LANDS_WITHIN = 4
 
@@ -68,8 +71,14 @@ export interface Sizing {
   /** The outer height last asked for, or the one you dragged it to; and what it was before that. */
   readonly at: number
   readonly was: number
-  /** The page's height as something was opened: while anything is open, the card keeps to that. */
+  /** The page's height with nothing open: its own size's, which every sum starts from. */
   readonly before: number
+  /**
+   * The page's height as something was opened: while anything is open, the
+   * card keeps to that. A pixel or two from `before` after a resize that
+   * landed off, which must not move the buttons.
+   */
+  readonly stood: number
   /** How high the card is while something is open. */
   readonly card: number
   /** What is out, up to MOST_PAPER. */
@@ -81,7 +90,7 @@ export interface Sizing {
   readonly scrolls: boolean
 }
 
-export const SIZE_AT_REST: Sizing = Object.freeze({ own: null, open: false, phase: 'rest', at: 0, was: 0, before: 0, card: 0, paper: 0, asks: 0, added: 0, scrolls: false })
+export const SIZE_AT_REST: Sizing = Object.freeze({ own: null, open: false, phase: 'rest', at: 0, was: 0, before: 0, stood: 0, card: 0, paper: 0, asks: 0, added: 0, scrolls: false })
 
 export type SizeEvent =
   /** The notes or the names were opened, from nothing or from one to the other. */
@@ -107,7 +116,7 @@ const step = (sizing: Sizing, resize: WindowTarget | null = null): SizeStep => (
 
 /** The window's own size, `added` higher. */
 function sizeWith(own: WindowSize, added: number): WindowTarget {
-  return { width: own.outerWidth, height: own.outerHeight + added }
+  return { width: own.outerWidth, height: Math.max(LEAST_ASKED, own.outerHeight + added) }
 }
 
 const isNear = (height: number, other: number): boolean => Math.abs(height - other) <= LANDS_WITHIN
@@ -135,12 +144,13 @@ function onOpened(sizing: Sizing, { card: natural, paper: all }: PaperHeights, n
   // From one to the other, or while the window still has to shrink, the card stays as it is.
   const isNew = sizing.phase === 'rest'
   const before = isNew ? own.innerHeight : sizing.before
+  const stood = isNew ? now.innerHeight : sizing.stood
   // Under the tall layout's height the card keeps the height it has, so nothing on it moves.
-  const card = isNew ? Math.max(Math.ceil(natural), before < TALL_FROM ? before : 0) : sizing.card
+  const card = isNew ? Math.max(Math.ceil(natural), stood < TALL_FROM ? before : 0) : sizing.card
   const paper = Math.min(MOST_PAPER, Math.ceil(all))
   const asks = Math.max(0, card + paper - before)
   const at = isNew ? own.outerHeight : sizing.at
-  const next: Sizing = { ...sizing, own, open: true, before, card, paper, asks, added: asks, at }
+  const next: Sizing = { ...sizing, own, open: true, before, stood, card, paper, asks, added: asks, at }
   const target = sizeWith(own, asks)
   if (target.height > at && !isNear(target.height, at)) {
     return step({ ...next, phase: 'growing', scrolls: false, at: target.height, was: at }, target)
@@ -242,6 +252,6 @@ export interface SizeView {
   readonly scrolls: boolean
 }
 
-export function sizeView({ open, phase, before, scrolls }: Sizing): SizeView {
-  return { atRest: phase === 'rest', slidesOut: open && phase !== 'growing', ownHeight: before, cardHeight: before < TALL_FROM ? before : 0, scrolls }
+export function sizeView({ open, phase, stood, scrolls }: Sizing): SizeView {
+  return { atRest: phase === 'rest', slidesOut: open && phase !== 'growing', ownHeight: stood, cardHeight: stood < TALL_FROM ? stood : 0, scrolls }
 }

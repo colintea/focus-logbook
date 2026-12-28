@@ -18,10 +18,16 @@ function isShown(element: Element | null): element is HTMLElement {
  */
 export function useKeptFocus(own: Window, root: RefObject<HTMLElement | null>): void {
   const last = useRef<Element | null>(null)
+  // On its way from one thing to another, when it is on neither: leaving the note draws all of this again.
+  const isMoving = useRef(false)
 
   const keep = useEffectEvent((): void => {
     const page = own.document
-    if (root.current === null || last.current === null || (!focusIsLost(page) && isShown(page.activeElement))) {
+    if (root.current === null || last.current === null || isMoving.current) {
+      return
+    }
+    // What had it still shows: you pressed beside it, and it didn't go.
+    if (isShown(focusIsLost(page) ? last.current : page.activeElement)) {
       return
     }
     const primary = root.current.querySelector('[data-timer-primary]')
@@ -34,21 +40,28 @@ export function useKeptFocus(own: Window, root: RefObject<HTMLElement | null>): 
   useEffect(() => {
     const page = own.document
     const onFocusIn = ({ target }: FocusEvent): void => {
+      isMoving.current = false
       last.current = elementOf(target)
     }
-    const onFocusOut = ({ target, relatedTarget }: FocusEvent): void => {
-      // Let go of, by a press beside it, and not because it went. In a window behind another one it still is the active element.
-      if (relatedTarget === null && page.activeElement !== target && isShown(elementOf(target))) {
-        last.current = null
-      }
+    const onFocusOut = ({ relatedTarget }: FocusEvent): void => {
+      isMoving.current = relatedTarget !== null
+      // Only after this is it clear why: the browser says so before what had it has gone, too.
+      own.setTimeout(() => {
+        isMoving.current = false
+        keep()
+        if (focusIsLost(page)) {
+          last.current = null
+        }
+      })
     }
     const onResize = (): void => keep()
-    page.addEventListener('focusin', onFocusIn)
-    page.addEventListener('focusout', onFocusOut)
+    // Before anything in the page hears of it, and draws.
+    page.addEventListener('focusin', onFocusIn, true)
+    page.addEventListener('focusout', onFocusOut, true)
     own.addEventListener('resize', onResize)
     return () => {
-      page.removeEventListener('focusin', onFocusIn)
-      page.removeEventListener('focusout', onFocusOut)
+      page.removeEventListener('focusin', onFocusIn, true)
+      page.removeEventListener('focusout', onFocusOut, true)
       own.removeEventListener('resize', onResize)
     }
   }, [own])
