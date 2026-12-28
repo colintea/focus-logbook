@@ -7,7 +7,7 @@ import { PageHeader } from '../components/PageHeader.tsx'
 import { PopOutCard, PopOutPreset } from '../popout/PopOutCard.tsx'
 import { PopOutNames } from '../popout/PopOutPapers.tsx'
 import { AROUND_CARD_WORDS, aroundCard, type CardLine } from '../shell/aroundCard.ts'
-import { useIsBehind, usePageStatusRegion } from '../shell/behind.ts'
+import { useIsBehind } from '../shell/behind.ts'
 import { cardMessage } from '../shell/cardMessage.ts'
 import { DISTRACTION_FREE_WORDS } from '../shell/distractionFree.ts'
 import { PAGE_WORDS } from '../shell/pages.ts'
@@ -59,7 +59,6 @@ import {
   type ScreenEvent,
   screenStep,
 } from '../timer/timerScreen.ts'
-import type { TaskTaken } from '../timer/timerStore.ts'
 import { takeTaskName } from '../timer/typedText.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { BARE_MENU_ID, BareMenu } from './BareMenu.tsx'
@@ -102,13 +101,12 @@ interface NotesOpen {
 
 /**
  * What was put on the card on another page, which this one shows as it opens:
- * a finished session's task, by Work on this again (D-179), with whether its
- * tag was read out; or only a tag, by Start a session on its page, so the
- * task's name is next (D-186). Or nothing, but the presets have to open, with a
+ * a finished session's task, by Work on this again (D-179); or only a tag, by
+ * Start a session on its page, so the task's name is next (D-186). Or nothing, but the presets have to open, with a
  * new one or without: New preset and Edit in distraction-free's menu (D-188).
  * Or what E, T or N opens, pressed on another page (D-158, D-190).
  */
-export type Arriving = ({ readonly what: 'task' } & TaskTaken) | { readonly what: 'name' } | { readonly what: 'presets'; readonly add: boolean } | { readonly what: 'key'; readonly opens: OpensOnToday }
+export type Arriving = { readonly what: 'task' } | { readonly what: 'name' } | { readonly what: 'presets'; readonly add: boolean } | { readonly what: 'key'; readonly opens: OpensOnToday }
 
 /** Work on this again put a finished session's task on the card (D-179). */
 interface CardHandle {
@@ -364,14 +362,6 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
     nameField.current?.focus({ preventScroll: true })
   }
   /**
-   * The tag that came onto the card on another page is said again here: the
-   * region that reads it out has only just come with this page, and what it
-   * holds from the start isn't read.
-   */
-  function sayTagAgain(): void {
-    runCommand(() => store.announce(store.getSnapshot().announcement))
-  }
-  /**
    * New preset or Edit in distraction-free's menu brought you here (D-188):
    * the presets are out, with the cursor in the new one's name, or focus on
    * the preset's name on the card.
@@ -420,10 +410,6 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
       showTask()
     } else {
       askForName()
-    }
-    // With the tag that was on the card already nothing was said, and what was said before that isn't repeated.
-    if (arrived.what === 'name' || arrived.tagSaid) {
-      sayTagAgain()
     }
   })
   useLayoutEffect(() => onArriving(), [])
@@ -1094,19 +1080,18 @@ const NOTES_CLOSED: NotesOpen = { open: false, set: () => undefined }
  * D-95, D-163). Which of these it is comes from the session log (src/storage),
  * as does the total (D-82); the message comes from cardMessage.ts, the line
  * and what waits for the card from aroundCard.ts, and the list from
- * finished.ts. The shell reads the message and the line out.
+ * finished.ts. The shell reads out the message, the line and what the timer
+ * says.
  */
 export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED, arriving = NOTHING_ARRIVING, onDistractionFree }: TimerPageProps) {
   const { snapshot } = useTimer()
-  const { view, announcement, announcementCount, loaded } = snapshot
+  const { view, loaded } = snapshot
   const storage = useSessionLog()
   const { tags, lastReadTags } = storage
   const { askForTimer } = useSessionLogActions()
   const phase = timerPagePhase(storage, loaded)
   const ready = phase === 'ready'
   const isBehind = useIsBehind()
-  // Each announcement once, even in the same words as the last (D-107).
-  const spoken = usePageStatusRegion(ready ? announcement : '', announcementCount)
   // Use here was pressed, or left the page with focus on it, so focus follows into the timer when it arrives.
   const focusOnShowRef = useRef(false)
 
@@ -1152,12 +1137,6 @@ export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED, arriving 
         card={rowCard}
         onAgain={() => card.current?.showTask()}
       />
-
-      {/* Always in the page, so each message is read out when it appears. */}
-      {/* Changes of state only: session ended, break started, paused (spec 6.3), a preset picked or its number changed (D-177), a tag chosen (D-107), the notes closed with a key (D-178). */}
-      <p className="visually-hidden" role="status">
-        {spoken}
-      </p>
     </section>
   )
 }

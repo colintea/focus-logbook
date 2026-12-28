@@ -25,7 +25,6 @@ import {
 } from '../stats/history.ts'
 import { STATS_WORDS } from '../stats/statsPage.ts'
 import { useSessionLog } from '../storage/useSessionLog.ts'
-import type { TaskTaken } from '../timer/timerStore.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { heatDayElement } from './heatDayElement.ts'
 import { HeatGrid } from './HeatGrid.tsx'
@@ -216,7 +215,7 @@ export function HistoryContent({ trouble, hasTrouble = false, isEmpty, shown, on
 export interface HistoryPageProps {
   readonly trouble: TroubleLine | null
   /** Work on this again put a task on the card: Today opens (Shell.tsx). */
-  readonly onAgain: (taken: TaskTaken) => void
+  readonly onAgain: () => void
 }
 
 /**

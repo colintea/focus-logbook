@@ -86,16 +86,6 @@ export interface PresetNews {
   readonly name: string
 }
 
-/** Work on this again put a task on the card (workOnAgain). */
-export interface TaskTaken {
-  /**
-   * Its tag was read out, or that it has none: the card had another one. The
-   * press says so itself, because the page it was on may show the new count
-   * before the next page opens (D-179).
-   */
-  readonly tagSaid: boolean
-}
-
 export interface TimerSnapshot {
   readonly state: TimerState
   /**
@@ -259,10 +249,10 @@ export interface TimerStore {
    * onto the card, with the task's note, and the note that was there stays
    * where it was (workOnAgain, timer.ts). `sessions` are all that are known. A
    * timer step; another tag than before is read out, like a pick. Returns
-   * null, with nothing changed, while a session is under way, and in a tab
+   * false, with nothing changed, while a session is under way, and in a tab
    * that doesn't run the timer.
    */
-  readonly workOnAgain: (task: TaskAgain, sessions: readonly NamedSession[]) => TaskTaken | null
+  readonly workOnAgain: (task: TaskAgain, sessions: readonly NamedSession[]) => boolean
   /**
    * Start a session on a tag's page (D-186): the tag comes onto the card and
    * the task name is empty, after a break is skipped (startWithTag, timer.ts).
@@ -631,16 +621,15 @@ export function createTimerStore(contextAt: () => TimerContext): TimerStore {
       const before = snapshot.state.tagId
       const refusal = apply((state, context) => workOnAgain(state, task, sessions, tags, context))
       if (refusal !== null) {
-        return null
+        return false
       }
       lostTag = null
       const { tagId } = snapshot.state
       const tag = tagInUse(tags ?? [], tagId)
-      const tagSaid = tagId !== before && (tagId === null || tag !== undefined)
-      if (tagSaid) {
+      if (tagId !== before && (tagId === null || tag !== undefined)) {
         sayTag(tag?.name ?? null)
       }
-      return { tagSaid }
+      return true
     },
     startWithTag: (tagId) => {
       const tag = tagInUse(tags ?? [], tagId)

@@ -9,7 +9,6 @@ import { TroubleRow } from '../shell/TroubleRow.tsx'
 import { sessionsWithTag, startShown, TAG_PAGE_WORDS, type TagNumbers, tagNumbers, tagSentence } from '../stats/tagPage.ts'
 import { useSessionLog } from '../storage/useSessionLog.ts'
 import type { Tag } from '../timer/tags.ts'
-import type { TaskTaken } from '../timer/timerStore.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { HistoryList } from './HistoryList.tsx'
 import { Bars, Line } from './HistoryParts.tsx'
@@ -44,7 +43,7 @@ export interface TagPageProps {
   /** Delete tag. If that can't be saved the page stays, with focus on the options button. */
   readonly onDelete: () => void
   /** Work on this again put a task on the card: Today opens (Shell.tsx). */
-  readonly onAgain: (taken: TaskTaken) => void
+  readonly onAgain: () => void
 }
 
 /**

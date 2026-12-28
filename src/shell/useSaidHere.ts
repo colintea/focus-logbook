@@ -1,52 +1,51 @@
-import { useEffect, useRef, useState } from 'react'
-import { SAY_AGAIN_MS } from '../components/statusRegion.ts'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { useTimer } from '../timer/useTimer.ts'
+import { LINE_WAIT_MS, saidAtStart, saidStep, timerSays } from './timerSays.ts'
 
-/** What the shell's own region for the timer holds: the words, and how many times it said something. */
-interface Said {
+export interface SaidHere {
+  /** For the shell's region. */
   readonly text: string
-  readonly count: number
-}
-
-export interface SaidHere extends Said {
+  /** Says something of the shell's own there. The same function each time. */
   readonly say: (text: string) => void
-  /** Says again what Today's region only just got, before the page goes behind: it can be too soon for it to have been read. */
-  readonly sayLastAgain: () => void
 }
 
 /**
- * What is read out in distraction-free (D-188): that it is on or off, and
- * everything the timer says there. Today's own region is out of sight with the
- * page, and one that came with the new layout wouldn't read what it starts
- * with, so this one is in the shell and always there.
+ * Follows the timer for the one region that reads out what it says in this
+ * window (timerSays.ts; D-190). `isPauseLineShown`: the line about an hour on
+ * pause shows, and is read out from the region for trouble.
  */
-export function useSaidHere(on: boolean): SaidHere {
+export function useSaidHere(isPauseLineShown: boolean): SaidHere {
   const { store } = useTimer()
-  const [said, setSaid] = useState<Said>({ text: '', count: 0 })
-  const say = (text: string): void => setSaid(({ count }) => ({ text, count: count + 1 }))
-  const last = useRef({ text: '', at: -Infinity })
-
-  useEffect(() => {
-    let before = store.getSnapshot().announcementCount
-    return store.subscribe(() => {
-      const { announcement, announcementCount } = store.getSnapshot()
-      if (announcementCount === before) {
-        return
-      }
-      before = announcementCount
-      last.current = { text: announcement, at: performance.now() }
-      if (on) {
-        setSaid(({ count }) => ({ text: announcement, count: count + 1 }))
-      }
-    })
-  }, [store, on])
-
-  function sayLastAgain(): void {
-    const { text, at } = last.current
-    if (performance.now() - at < SAY_AGAIN_MS) {
-      say(text)
-    }
+  const [said, setSaid] = useState(() => saidAtStart(store.getSnapshot()))
+  if (isPauseLineShown && said.waits !== null) {
+    setSaid(saidStep(said, { type: 'line_shows' })) // Worked out while rendering, so its time can't be up in between.
   }
 
-  return { ...said, say, sayLastAgain }
+  // What the timer last said that was taken in, from the first render on: nothing in between is missed.
+  const seen = useRef(store.getSnapshot())
+  useEffect(() => {
+    const follow = (): void => {
+      const after = store.getSnapshot()
+      const event = timerSays(seen.current, after)
+      seen.current = after
+      if (event !== null) {
+        setSaid((last) => saidStep(last, event))
+      }
+    }
+    follow()
+    return store.subscribe(follow)
+  }, [store])
+
+  const { waits } = said
+  useEffect(() => {
+    if (waits === null) {
+      return undefined
+    }
+    const timeout = window.setTimeout(() => setSaid((last) => saidStep(last, { type: 'time_up' })), LINE_WAIT_MS)
+    return () => window.clearTimeout(timeout)
+  }, [waits])
+
+  const say = useCallback((text: string): void => setSaid((last) => saidStep(last, { type: 'say', text })), [])
+  return { text: useStatusRegion(said.text, said.count), say }
 }

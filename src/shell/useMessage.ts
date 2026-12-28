@@ -4,10 +4,8 @@ import { useSessionLogSource } from '../storage/useSessionLog.ts'
 import { useSettingEdits } from '../storage/useSettingEdits.ts'
 import { useTagEdits } from '../storage/useTagEdits.ts'
 import { useTimer } from '../timer/useTimer.ts'
-import { type BroughtBack, type Message, type MessageEvent, messageFromRows, messageFromSettings, messageFromTagEdits, messageFromTags, messageFromTimer, messageStep, NO_MESSAGE, offersUndo, timeLeft, undoesDelete, undoesTagDelete, undoMessage } from './message.ts'
-
-/** What Undo brought back, or null for nothing: a finished session by its ID, since it has a row of its own (D-179), and a tag by its own, since it has a page (D-186). */
-export type CameBack = BroughtBack | { readonly session: string } | { readonly tag: string } | null
+import { type Message, type MessageEvent, messageFromRows, messageFromSettings, messageFromTagEdits, messageFromTags, messageFromTimer, messageStep, NO_MESSAGE, offersUndo, timeLeft } from './message.ts'
+import { type CameBack, runUndo } from './undo.ts'
 
 export interface ShownMessage {
   readonly message: Message
@@ -15,12 +13,7 @@ export interface ShownMessage {
   readonly onEvent: (event: MessageEvent) => void
   /** There is something for Ctrl+Z to undo: a message with an Undo shows, or nothing has changed since it went. */
   readonly canUndo: () => boolean
-  /**
-   * Undo, by the button or Ctrl+Z: closes the message, and says what came
-   * back. At once, but for a finished session and a tag, which have to be
-   * saved first: until then the message stays, and pressing again does nothing.
-   * If it can't be saved, the next message says so, and nothing came back.
-   */
+  /** Undo, by the button or Ctrl+Z: closes the message, and says what came back (undo.ts). */
   readonly undo: (onDone: (cameBack: CameBack) => void) => void
 }
 
@@ -138,30 +131,10 @@ export function useNewMessage(): ShownMessage {
 
   useEffect(() => countDownIn(window, message, onEvent), [message, onEvent])
 
-  const undo = useCallback((onDone: (cameBack: CameBack) => void): void => {
-    const { count } = latest.current
-    const isTag = undoesTagDelete(latest.current)
-    if (!isTag && !undoesDelete(latest.current)) {
-      const cameBack = undoMessage(latest.current, store)
-      onEvent({ type: 'used' })
-      onDone(cameBack)
-      return
-    }
-    const onSaved = (cameBack: CameBack): void => {
-      if (cameBack === null) {
-        return
-      }
-      onDone(cameBack)
-      if (latest.current.count === count) {
-        onEvent({ type: 'used' }) // Not one that came meanwhile.
-      }
-    }
-    if (isTag) {
-      void tags.undoDelete().then((tag) => onSaved(tag === null ? null : { tag }))
-    } else {
-      void rows.undoDelete().then((session) => onSaved(session === null ? null : { session }))
-    }
-  }, [store, rows, tags, onEvent])
+  const undo = useCallback(
+    (onDone: (cameBack: CameBack) => void): void => runUndo({ timer: store, rows, tags, latest: () => latest.current, onEvent }, onDone),
+    [store, rows, tags, onEvent],
+  )
 
   // The same one until the message changes, so the two windows render again only then.
   return useMemo(() => ({ message, onEvent, canUndo: () => offersUndo(latest.current), undo }), [message, onEvent, undo])

@@ -9,7 +9,7 @@
  */
 
 import type { TimerPagePhase } from '../storage/sessionLog.ts'
-import type { CameBack } from './useMessage.ts'
+import type { CameBack } from './undo.ts'
 import type { ShownPage } from './pages.ts'
 
 export const DISTRACTION_FREE_WORDS = {

@@ -351,9 +351,13 @@ describe('App', () => {
     const timer = storeWithClock()
     const log = await startedLog(timer, { tags: [AZ_104, WRITING] })
     expect(runTagChoice(timer.store, { type: 'choose', tagId: AZ_104.id, announcement: 'AZ-104 study chosen' })).toBeNull()
-    const html = renderTimerPage(timer.store, log)
-    expect(html).toContain('<p class="visually-hidden" role="status">AZ-104 study chosen</p>')
-    expect(html.match(/AZ-104 study chosen/g)).toHaveLength(1)
+    // From the shell's region, once, whichever page shows (D-190). Today has none of its own.
+    for (const path of ['/', '/history', '/settings']) {
+      const html = renderShell(path, timer.store, log)
+      expect(html).toContain('<p class="visually-hidden" role="status">AZ-104 study chosen</p>')
+      expect(html.match(/AZ-104 study chosen/g)).toHaveLength(1)
+    }
+    expect(renderTimerPage(timer.store, log)).not.toContain('role="status"')
   })
 
   it('puts the preset’s name beside the tag, named "Preset: Pomodoro", with what it holds as its description, for screen readers only (C1 to C3, D-180)', () => {
@@ -422,10 +426,10 @@ describe('App', () => {
     store.load(null, POMODORO_AND_DEEP_WORK)
     const pick = panelStep({ ...PANEL_CLOSED, open: true }, { type: 'pick', presetId: DEEP_WORK.id }, { state: store.getSnapshot().state, unread: false })
     runPanelCommands(store, pick.commands)
-    const html = renderTimerPage(store)
+    const html = renderShell('/', store)
     expect(html).toContain('<p class="visually-hidden" role="status">Deep work selected</p>')
     expect(html.match(/Deep work selected/g)).toHaveLength(1)
-    expect(html).toContain('aria-label="Preset: Deep work"')
+    expect(renderTimerPage(store)).toContain('aria-label="Preset: Deep work"')
   })
 
   it('shows no presets before the saved timer is read (D-88)', () => {
@@ -1146,6 +1150,16 @@ describe('tabs and trouble on the page (slice R4)', () => {
     const { store } = storeWithClock({ loaded: false })
     for (const path of ['/', '/history', '/settings']) {
       expect(renderShell(path, store)).toMatch(/<div class="app" data-quiet="false"><p class="visually-hidden" role="status"><\/p><p class="visually-hidden" role="status"><\/p>/)
+    }
+  })
+
+  it('what the timer says is read from one region, the same on every page, and no page has one for it (slice R12, S1)', () => {
+    const { store } = storeWithClock()
+    store.act('start')
+    for (const path of ['/', '/history', '/settings', '/no-such-page']) {
+      const html = renderShell(path, store)
+      expect(html.match(/role="status">Focus started\.</g), path).toHaveLength(1)
+      expect(html.indexOf('Focus started.')).toBeLessThan(html.indexOf('<main'))
     }
   })
 })

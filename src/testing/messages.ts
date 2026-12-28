@@ -10,6 +10,8 @@ import type { RowTab } from './rowTabs.ts'
 export interface Messages {
   readonly now: () => Message
   readonly text: () => string
+  /** Something else that happened to it: its Undo was used, say. */
+  readonly send: (event: MessageEvent) => void
   /** So many ms go by, and the message with them if its time is up. */
   readonly pass: (ms: number) => void
 }
@@ -37,6 +39,7 @@ export function followMessages({ tab, rows, tags, settings }: RowTab): Messages 
   return {
     now: () => message,
     text: () => messageText(message),
+    send: take,
     pass: (ms) => {
       at += ms
       take({ type: 'time_up', count: message.count, at })

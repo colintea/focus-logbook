@@ -3,7 +3,6 @@ import { focusIsLost, focusPageTitle } from '../components/focus.ts'
 import type { RowEdits } from '../storage/rowEdits.ts'
 import { useSessionLogSource } from '../storage/useSessionLog.ts'
 import { closesRow, keyTargetOf } from '../timer/shortcuts.ts'
-import type { TaskTaken } from '../timer/timerStore.ts'
 import { useTimerSource } from '../timer/useTimer.ts'
 import { heightOpenAdds, rowForFocus, scrollToShow } from './openRow.ts'
 import { keepsItsPlace, reducedMotion, scrollDown } from './scrolling.ts'
@@ -33,7 +32,7 @@ export interface RowsInList {
   /** The rows there are, also while the page doesn't show them yet, or null while the sessions can't be read: the open one is open again after that. */
   readonly known: readonly string[] | null
   /** Work on this again put a task on the card, and the list is still in the page. */
-  readonly onAgain: (taken: TaskTaken) => void
+  readonly onAgain: () => void
 }
 
 export interface OpenRow {
@@ -186,10 +185,9 @@ export function useOpenRow({ ref, edits, listed, known, onAgain }: RowsInList): 
   }
 
   async function workOnAgain(id: string): Promise<void> {
-    const taken = await edits.workOnAgain(id)
-    if (taken !== null && isHere.current) {
+    if ((await edits.workOnAgain(id)) && isHere.current) {
       setOpen(null)
-      onAgain(taken)
+      onAgain()
     }
   }
 

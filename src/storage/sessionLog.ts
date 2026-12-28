@@ -807,7 +807,7 @@ interface ReceivedTimer {
 type TagRule = (tags: readonly Tag[], now: number) => TagChange
 
 /** What to say of a run that ended, if it was a focus session that ran out of its hour on pause (D-13, D-176); null for any other end. */
-function pauseEndOf(end: RunEnd | null): { readonly shown: PauseEnd; readonly record: SessionRecord | null } | null {
+export function pauseEndOf(end: RunEnd | null): { readonly shown: PauseEnd; readonly record: SessionRecord | null } | null {
   const ended = end?.ended
   if (ended?.type === 'focus_saved' && ended.record.outcome === 'auto_ended') {
     return { shown: { focusedSeconds: ended.record.focusedSeconds, saved: true }, record: ended.record }

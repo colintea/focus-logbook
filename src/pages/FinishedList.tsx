@@ -1,7 +1,6 @@
 import { type Ref, useCallback, useMemo, useState } from 'react'
 import { FINISHED_WORDS, type FinishedFrom, type FinishedList as FinishedListView, finishedList, type FinishedRow, rowDropped } from '../stats/finished.ts'
 import { useRowEdits } from '../storage/useRowEdits.ts'
-import type { TaskTaken } from '../timer/timerStore.ts'
 import { FinishedRows } from './FinishedRows.tsx'
 import type { CardForRows } from './openRow.ts'
 import { type FinishedHandle, useOpenRow } from './useOpenRow.ts'
@@ -15,7 +14,7 @@ export interface FinishedListProps {
   readonly shown: boolean
   readonly card: CardForRows
   /** Work on this again put a task on the card. */
-  readonly onAgain: (taken: TaskTaken) => void
+  readonly onAgain: () => void
 }
 
 const NO_ROWS: readonly FinishedRow[] = []

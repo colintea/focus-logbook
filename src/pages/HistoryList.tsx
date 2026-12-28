@@ -3,7 +3,6 @@ import { isNearEnd, type SessionDay, type SessionDays, sessionDays, type Session
 import { useIsBehind } from '../shell/behind.ts'
 import type { RowEditsSnapshot } from '../storage/rowEdits.ts'
 import { useRowEdits } from '../storage/useRowEdits.ts'
-import type { TaskTaken } from '../timer/timerStore.ts'
 import { FinishedRows } from './FinishedRows.tsx'
 import type { CardForRows } from './openRow.ts'
 import { type FinishedHandle, type RowActions, rowWithFocus, useEscClosesRow, useOpenRow } from './useOpenRow.ts'
@@ -65,7 +64,7 @@ export interface HistoryListProps {
   /** It is there because an arrow was pressed, so it fades in. When the page opens it fades in with the page (D-183). */
   readonly fades: boolean
   /** Work on this again put a task on the card. */
-  readonly onAgain: (taken: TaskTaken) => void
+  readonly onAgain: () => void
 }
 
 /**

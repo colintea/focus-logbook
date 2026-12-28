@@ -495,7 +495,7 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
   }
 
   async function again({ rows }: OpenTab, { id }: SessionRecord): Promise<void> {
-    if ((await rows.workOnAgain(id)) !== null) {
+    if (await rows.workOnAgain(id)) {
       inRows.again += 1
     }
   }

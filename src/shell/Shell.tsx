@@ -1,7 +1,6 @@
 import { type ReactNode, type RefObject, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router'
 import { focusIsLost, focusPageTitle } from '../components/focus.ts'
-import { useStatusRegion } from '../components/useStatusRegion.ts'
 import { useShownAfter } from '../components/useShownAfter.ts'
 import { HistoryPage } from '../pages/HistoryPage.tsx'
 import { NothingHerePage } from '../pages/NothingHerePage.tsx'
@@ -20,7 +19,6 @@ import { actAs } from '../timer/acting.ts'
 import { settingsInEffect } from '../timer/settings.ts'
 import { isUndoElsewhere, isUndoKey, keyElsewhere, keyTargetOf } from '../timer/shortcuts.ts'
 import { runScreenCommand, screenStep } from '../timer/timerScreen.ts'
-import type { TaskTaken } from '../timer/timerStore.ts'
 import { useTimer } from '../timer/useTimer.ts'
 import { isQuiet } from './aroundCard.ts'
 import { BehindContext } from './behind.ts'
@@ -36,11 +34,13 @@ import { sidebarPlace } from './sidebarPlace.ts'
 import { runningClock, SHELL_WORDS, sidebarView } from './sidebarView.ts'
 import { type TagsHere, TagsHereContext } from './tagsHere.ts'
 import { TopBar } from './TopBar.tsx'
-import { asksBeforeClosing, LOADING_LINE_AFTER_MS, settingsLine, settingsWait, type SlowLoading, type TroubleLine, troubleLine } from './troubleLine.ts'
+import { asksBeforeClosing, isPauseEndLine, LOADING_LINE_AFTER_MS, settingsLine, settingsWait, type SlowLoading, type TroubleLine, troubleLine } from './troubleLine.ts'
 import { TroubleRow } from './TroubleRow.tsx'
+import { type CameBack, spokenUndo } from './undo.ts'
 import { useDistractionFree } from './useDistractionFree.ts'
 import { useFading } from './useFading.ts'
-import { type CameBack, useMessage } from './useMessage.ts'
+import { useMessage } from './useMessage.ts'
+import { useSaidHere } from './useSaidHere.ts'
 import { useSidebarTags } from './useSidebarTags.ts'
 import './Shell.css'
 import './quiet.css'
@@ -59,7 +59,7 @@ interface PageContentProps {
   readonly onDistractionFree: () => void
   /** What was put on the card on another page: Today shows it once it opens. */
   readonly arriving: RefObject<Arriving | null>
-  readonly onAgain: (taken: TaskTaken) => void
+  readonly onAgain: () => void
   readonly onNaming: (isNaming: boolean) => void
   readonly onStart: () => void
   readonly onDelete: () => void
@@ -164,9 +164,10 @@ type TagFocus = { readonly to: 'title'; readonly path: string } | { readonly to:
  * bottom. Which page an address shows comes from pages.ts, what the sidebar
  * shows from sidebarView.ts, the panel's rules from panel.ts and the
  * message's from message.ts (D-69); this component renders them, names the
- * browser tab, and moves keyboard focus. It also reads out the message on the
- * card (cardMessage.ts) and the line about trouble (troubleLine.ts), whose
- * words the pages show: its status regions are there before any page is.
+ * browser tab, and moves keyboard focus. It also reads out what the timer says
+ * (timerSays.ts), the message on the card (cardMessage.ts) and the line about
+ * trouble (troubleLine.ts), whose words the pages show: its status regions are
+ * there before any page is, and on every one.
  *
  * In a narrow window the sidebar is a panel over the page. While it is open,
  * the page is inert: nothing in it can be clicked, focused or read. The
@@ -199,6 +200,8 @@ export function Shell() {
   const settingsAreLate = useShownAfter(log.lastReadSettings === null, LOADING_LINE_AFTER_MS)
   const trouble = page.kind === 'settings' ? settingsLine(log, phase, settingsAreLate) : troubleLine(log, page.kind, phase, slow)
   const onCard = page.kind === 'today' ? cardMessage(phase, log.tab) : null
+  // In distraction-free over Today the line is out of sight, but it is read out.
+  const { text: timerWords, say } = useSaidHere(isPauseEndLine(log, trouble))
   useAskBeforeClosing(asksBeforeClosing(log, phase))
 
   const { away, moreOpen, onMore } = useSidebarTags(log, snapshot.view.today, phase === 'ready' ? snapshot.state.tagId : null, page)
@@ -253,6 +256,10 @@ export function Shell() {
   const [, renderForFocus] = useReducer((count: number) => count + 1, 0)
   const tagFocus = useRef<TagFocus | null>(null)
   function onUndone(cameBack: CameBack): void {
+    const words = spokenUndo(cameBack)
+    if (words !== null) {
+      say(words)
+    }
     if (latestOn.current) {
       if (document.activeElement?.closest('.message') !== null) {
         main.current?.querySelector<HTMLElement>('.bare [data-timer-primary]')?.focus({ preventScroll: true })
@@ -290,20 +297,19 @@ export function Shell() {
 
   // Work on this again in History or on a tag's page (D-179): Today opens, and its card shows the task as after a press there.
   const arriving = useRef<Arriving | null>(null)
-  const onAgain = useCallback(({ tagSaid }: TaskTaken) => {
-    arriving.current = { what: 'task', tagSaid }
+  const onAgain = useCallback(() => {
+    arriving.current = { what: 'task' }
     void navigate('/')
   }, [navigate])
 
   // --- Distraction-free (D-188) ---
 
-  const distractionFree = useDistractionFree({ page: page.kind, phase, main, icon })
+  const distractionFree = useDistractionFree({ page: page.kind, phase, main, icon, say })
   const { on } = distractionFree
   useLayoutEffect(() => {
     latestPage.current = page.kind
     latestOn.current = on
   })
-  const saidThere = useStatusRegion(distractionFree.said.text, distractionFree.said.count)
   const faded = useFading(on, snapshot.view.status === 'running')
 
   /** New preset and Edit in its menu: Today opens with the presets out, and so distraction-free ends. */
@@ -580,9 +586,9 @@ export function Shell() {
         {trouble?.text ?? ''}
       </p>
       <PickSaid />
-      {/* Distraction-free on or off, and what the timer says there. */}
+      {/* What the timer says, on every page: a session started or ended, a preset or a tag picked, the notes closed with a key (spec 6.8). "Undone", and distraction-free on or off, too. */}
       <p className="visually-hidden" role="status">
-        {saidThere}
+        {timerWords}
       </p>
       {/* The dimmed page behind the panel: a click on it closes the panel and does nothing else. Not a Tab stop; Esc is the keyboard's way. */}
       <button type="button" tabIndex={-1} className="sidebar-veil" aria-label={SHELL_WORDS.closeSidebar} data-open={panel.open} onClick={() => dispatch({ type: 'close' })} />
