@@ -91,7 +91,7 @@ describe('a length just for that run (D-35, D-73)', () => {
     expect(records[0]).toMatchObject({ plannedMinutes: 50, focusedSeconds: 50 * 60, outcome: 'completed' })
     expect(state.preset).toEqual(POMODORO)
     expect(view).toMatchObject({ mode: 'short_break', plannedMinutes: 5 })
-    expect(nextLine(view, state.preset, null)).toBe('Up next: Focus · Session 2 · 25:00')
+    expect(nextLine(view, state.preset)).toBe('Up next: Focus · Session 2 · 25:00')
 
     page.send({ type: 'act', action: 'skip' })
     expect(page.view()).toMatchObject({ mode: 'focus', status: 'idle', plannedMinutes: 25 })

@@ -111,7 +111,7 @@ export interface TimerSnapshot {
   /**
    * This tab runs the timer: the saved one has been read, or there was none
    * (D-88). False until then, and after the timer moves to another tab
-   * (D-81): the Timer page shows no timer, and input does nothing.
+   * (D-81): Today shows no timer, and input does nothing.
    */
   readonly loaded: boolean
   /**

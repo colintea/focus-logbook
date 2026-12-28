@@ -5,7 +5,6 @@
  * the results (D-69).
  */
 
-import { pageTitle } from '../appName.ts'
 import type { FocusOutcome } from './session.ts'
 import type { BreakOutcome, Step, TimerState, TimerView } from './timer.ts'
 import type { PresetLengths, TimerMode } from './validation.ts'
@@ -68,18 +67,12 @@ export function upNext(view: Pick<TimerView, 'mode' | 'focusSession'>, taskName:
   return view.mode === 'focus' ? null : `Up next: ${taskName === '' ? `session ${view.focusSession}` : taskName}`
 }
 
-/** The tab title on the Today page when no timer has started (D-68). Every other page has its own name then (src/shell/pages.ts). */
-export const IDLE_TITLE = pageTitle('Today')
-
 /**
- * The browser tab title (D-68): "24:13 · Focus" while running,
- * "Paused · 24:13 · Focus" while paused, "Today · Wellspent" before a focus
- * session or break starts.
+ * The browser tab title once a focus session or break has started (D-68):
+ * "24:13 · Focus" while running, "Paused · 24:13 · Focus" while paused. Before
+ * that it is the page's own name (src/shell/pages.ts).
  */
 export function tabTitle(view: Pick<TimerView, 'mode' | 'status' | 'remainingSeconds'>): string {
-  if (view.status === 'idle') {
-    return IDLE_TITLE
-  }
   const time = `${formatClock(view.remainingSeconds, { padMinutes: false })} · ${modeName(view.mode)}`
   return view.status === 'paused' ? `Paused · ${time}` : time
 }
@@ -89,23 +82,13 @@ export function tabTitle(view: Pick<TimerView, 'mode' | 'status' | 'remainingSec
  * "Up next: Focus · Session 3 · 25:00". A break is always followed by a fresh
  * focus timer of the preset's length (spec 3.2, 6.2); its session number is
  * the one its label will show, so session 1 after a long break or on a new
- * day. With a tag name it ends with it, "… · 25:00 · AZ-104 study"; the
- * notification passes none, and the line never has the task's name (D-113).
- * Null during focus.
+ * day. It never has the task's name or its tag (D-113). Null during focus.
  */
-export function nextLine(
-  view: Pick<TimerView, 'mode' | 'focusSession'>,
-  preset: Pick<PresetLengths, 'focusMinutes'>,
-  tagName: string | null,
-): string | null {
+export function nextLine(view: Pick<TimerView, 'mode' | 'focusSession'>, preset: Pick<PresetLengths, 'focusMinutes'>): string | null {
   if (view.mode === 'focus') {
     return null
   }
-  const parts = ['Up next: Focus', `Session ${view.focusSession}`, formatClock(preset.focusMinutes * 60)]
-  if (tagName !== null) {
-    parts.push(tagName)
-  }
-  return parts.join(' · ')
+  return `Up next: Focus · Session ${view.focusSession} · ${formatClock(preset.focusMinutes * 60)}`
 }
 
 export type DotState = 'done' | 'current' | 'todo'

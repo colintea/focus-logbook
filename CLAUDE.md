@@ -2,7 +2,7 @@
 
 ## The design
 
-The redesign in wellspent-design-handoff.md (design/ in the repo) is settled. For anything on screen, and how it behaves, it wins over the spec, the decisions log and the current app. Don't blend old and new, and don't bring back anything it leaves out.
+The redesign in wellspent-design-handoff.md (design/ in the repo) is settled. For anything on screen, and how it behaves, it wins over the spec, the decisions log and the current app. Where its text has a decision number, the text wins over the prototype and the pictures. Don't blend old and new, and don't bring back anything it leaves out.
 
 The spec still decides what you can't see: how time is kept, which sessions count, streaks, saving, accessibility and tests.
 

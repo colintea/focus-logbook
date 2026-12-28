@@ -40,7 +40,7 @@ button {
 }
 
 /*
- * Every popover placed next to its anchor (the tag picker, the heat map's tooltip)
+ * Every popover placed next to its anchor (the tag list, the grid's tooltip)
  * keeps at least 16 px from both sides of the window (spec 6.3, D-109). It is
  * centered on its anchor with the margins counted in, and a box that would
  * cross the window's edge is shifted back inside it, so equal margins leave

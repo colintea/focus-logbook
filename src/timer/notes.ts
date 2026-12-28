@@ -25,8 +25,7 @@ export interface LivingNote {
   readonly name: string
   /**
    * The text, exactly as typed. An emptied or deleted note is kept with empty
-   * text, so that can sync in phase 3, and counts as no note everywhere
-   * (D-173): read notes with noteFor.
+   * text, so that can sync in phase 3, and counts as no note (D-173).
    */
   readonly text: string
   /** When it last changed, UTC, ISO 8601, whole seconds, by this device's clock for now. */
@@ -49,12 +48,6 @@ export interface LivingNote {
 export function livingNote(name: string, text: string, now: Instant, copiedTo: string | null = null): LivingNote {
   const kept = trimName(name)
   return { key: nameKey(kept), name: kept, text, updatedAt: toUtcSecond(now), copiedTo }
-}
-
-/** The living note of the task `name`, or null if it has none. One with empty text is none (D-173). */
-export function noteFor(notes: readonly LivingNote[], name: string): LivingNote | null {
-  const key = nameKey(name)
-  return notes.find((note) => note.key === key && note.text !== '') ?? null
 }
 
 /**

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 // outlines and the strip in the presets' panel. D-96: greyed-out (inactive)
 // text must stay legible at 3:1, though WCAG sets no minimum for inactive
 // controls. D-116, D-185: each part of a Settings switch (track, outline, knob) at 3:1
-// (WCAG 1.4.11), and D-187: the outline of the chosen theme. D-124: the heat map's darkest shade at 3:1 on the
+// (WCAG 1.4.11), and D-187: the outline of the chosen theme. D-124: the darkest shade of History's grid at 3:1 on the
 // background. D-156: text gone quiet while a session runs at 3:1, the one
 // exception to the 4.5:1. The colors are read from tokens.css itself, so a
 // later color change can't quietly make any of them hard to see.
@@ -45,7 +45,7 @@ const COLOR_TOKENS = [
   'history',
   'dim',
   'chart-bar',
-  // The heat map's shades (D-124, D-134). Only heat-4 is in a pair (HEAT_CHECKS).
+  // The shades of History's grid (D-124, D-134). Only heat-4 is in a pair (HEAT_CHECKS).
   'heat-0',
   'heat-1',
   'heat-2',
@@ -162,7 +162,7 @@ const SWITCH_CHECKS: readonly Check[] = [
 const CHOSEN_THEME_CHECKS: readonly Check[] = (['segment-on', 'segment'] as const).map((bg) => check('chosen theme: outline', 'text', bg, NON_TEXT_MIN_RATIO))
 
 /**
- * The heat map (D-124, D-134): its darkest shade against the background, at
+ * History's grid (D-124, D-134): its darkest shade against the background, at
  * the non-text 3:1. The lighter steps (heat-0 to heat-3) are left unchecked
  * on purpose: every day's time is also available as text, its name and its
  * tooltip (D-126), so a shade is never the only way to tell it (WCAG 1.4.1).

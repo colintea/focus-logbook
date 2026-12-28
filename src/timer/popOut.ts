@@ -43,7 +43,7 @@ export const POP_OUT_SIZE = { width: 380, height: 110 } as const
  */
 export const POP_OUT_WINDOW_OPTIONS = { ...POP_OUT_SIZE, preferInitialWindowPlacement: true } as const
 
-// --- The button on the Timer page (D-119) -----------------------------------
+// --- The button at the top right (D-119) -------------------------------------
 
 /** What decides whether the pop-out can be open in this tab. */
 export interface PopOutTab {

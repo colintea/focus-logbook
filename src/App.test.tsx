@@ -248,7 +248,7 @@ function openingLog(store: TimerStore): SessionLog {
   return createSessionLog({ timer: store, open: () => new Promise(() => undefined), storageManager: undefined, now: () => 0 })
 }
 
-/** Server-renders the timer page alone, on the given timer store and session log. */
+/** Server-renders Today alone, on the given timer store and session log. */
 function renderTimerPage(store: TimerStore, log: SessionLog = openingLog(store)): string {
   return renderToString(
     <TimerStoreContext value={store}>

@@ -8,7 +8,7 @@
  * over another color, rgba(): src/styles/contrast.test.ts parses them and
  * fails CI if a text/background pair drops below 4.5:1, or a progress bar
  * fill/track pair, an outline, a greyed-out (inactive) pair, a part of a
- * Settings switch, the heat map's darkest shade or text gone quiet below
+ * Settings switch, the grid's darkest shade or text gone quiet below
  * 3:1, in either theme (D-58, D-70, D-96, D-116, D-124, D-156).
  *
  * public/theme-init.js sets data-theme on <html> before the first paint
@@ -48,7 +48,7 @@
    */
   --color-chart-bar: #93B0EE;
   /*
-   * The heat map's five shades (D-124, D-134): no focus, then up to 30,
+   * The five shades of History's grid (D-124, D-134): no focus, then up to 30,
    * 31–60, 61–120 and over 120 minutes. A day with no focus is the hover
    * color over the page; the darkest is the accent. Only the darkest is
    * checked (3:1 on the background, contrast.test.ts): every day's time is
@@ -74,15 +74,12 @@
   --shadow-message: 0 10px 30px rgba(10, 14, 26, 0.3);
   --shadow-segment: 0 1px 2px rgba(10, 14, 26, 0.16);
 
-  /* Spacing: 4 px steps */
+  /* Spacing: in steps of 4 px, only those in use */
   --space-1: 0.25rem; /* 4 px */
   --space-2: 0.5rem; /* 8 px */
   --space-3: 0.75rem; /* 12 px */
   --space-4: 1rem; /* 16 px */
-  --space-5: 1.25rem; /* 20 px */
-  --space-6: 1.5rem; /* 24 px */
   --space-7: 2rem; /* 32 px */
-  --space-8: 2.5rem; /* 40 px */
   --space-9: 3rem; /* 48 px */
 
   /* Radius */
@@ -97,7 +94,6 @@
   --font-size-sm: 0.8125rem; /* 13 px */
   --font-size-md: 0.9375rem; /* 15 px: body and navigation */
   --font-size-lg: 1.125rem; /* 18 px */
-  --font-size-xl: 1.25rem; /* 20 px */
   --font-size-2xl: 1.6875rem; /* 27 px: page titles (D-165) */
   --font-weight-regular: 400;
   --font-weight-medium: 500;
@@ -110,7 +106,6 @@
   --size-hit: 2.75rem; /* 44 px: minimum touch target */
 
   /* Motion: subtle only, and turned off for reduced motion (global.css) */
-  --duration-fast: 120ms;
   --ease: cubic-bezier(0.3, 0.75, 0.2, 1); /* anything that moves (handoff 3.4) */
 }
 

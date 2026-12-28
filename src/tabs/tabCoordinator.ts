@@ -1,7 +1,7 @@
 /**
- * One tab runs the timer (spec 3.2; D-81, D-88). With Logbook open in several
- * tabs on one device, only the tab holding a Web Lock runs the timer and
- * writes its record; the others wait, and their Timer page offers Use here.
+ * One tab runs the timer (spec 3.2; D-81, D-88). With Wellspent open in
+ * several tabs on one device, only the tab holding a Web Lock runs the timer
+ * and writes its record; the others wait, and Today offers Use here there.
  *
  * The rules live here, with the browser's parts passed in (navigator.locks, a
  * BroadcastChannel, setTimeout), so tests run several "tabs" on fakes:

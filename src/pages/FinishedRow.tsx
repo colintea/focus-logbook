@@ -111,7 +111,9 @@ export const FinishedRow = memo(function FinishedRow({ row, typed, open, joined,
     if (!open) {
       return undefined
     }
-    // A reload in the middle of a new name keeps it. By the time the page goes (pagehide) a save would start too late.
+    // A reload in the middle of a new name keeps it if the new page takes a moment to come, which gives the
+    // save its time. By the time the page goes (pagehide) it would start too late. Closing the tab in the
+    // middle of a name loses it, which is accepted (D-190).
     const keepName = (): void => rows.finishName(id)
     window.addEventListener('beforeunload', keepName)
     return () => window.removeEventListener('beforeunload', keepName)

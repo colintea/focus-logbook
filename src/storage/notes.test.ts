@@ -3,7 +3,8 @@ import { IDBFactory } from 'fake-indexeddb'
 import { openDB } from 'idb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type Clock, MINUTE, openedTab, toronto } from '../testing/logHarness.ts'
-import { type LivingNote, livingNote, noteFor } from '../timer/notes.ts'
+import { nameKey } from '../timer/names.ts'
+import { type LivingNote, livingNote } from '../timer/notes.ts'
 import { DB_NAME, openLogbook } from './db.ts'
 
 // Spec 3.7, 9 and 14 (D-147, D-173): living notes read from and saved in the
@@ -48,23 +49,22 @@ describe('living notes through the session log (N2 to N5)', () => {
 
     const notes = (await tab.log.readNotes()) as readonly LivingNote[]
     expect(notes).toHaveLength(3)
-    expect(noteFor(notes, 'REPLY TO EMAILS')).toEqual({ key: 'reply to emails', name: 'reply to EMAILS', text: ' two\n', updatedAt: '2026-12-10T14:01:00.000Z', copiedTo: null })
-    expect(noteFor(notes, 'CAFE\u0301 MENU')?.text).toBe('soup')
-    expect(noteFor(notes, '')?.text).toBe('no name yet')
+    const noteOf = (name: string) => notes.find(({ key }) => key === nameKey(name))
+    expect(noteOf('REPLY TO EMAILS')).toEqual({ key: 'reply to emails', name: 'reply to EMAILS', text: ' two\n', updatedAt: '2026-12-10T14:01:00.000Z', copiedTo: null })
+    expect(noteOf('CAFE\u0301 MENU')?.text).toBe('soup')
+    expect(noteOf('')?.text).toBe('no name yet')
 
     // And after a reload.
     const reloaded = await openedTab({ clock })
     expect(await reloaded.log.readNotes()).toEqual(notes)
   })
 
-  it('an emptied note stays stored with empty text, and is no note (N4, D-173)', async () => {
+  it('an emptied note stays stored with empty text (N4, D-173)', async () => {
     const tab = await openedTab({ clock })
     await tab.log.saveNote('Plan', 'x')
     await tab.log.saveNote('Plan', '')
     expect(await storedNotes()).toEqual([livingNote('Plan', '', clock.now)])
-    const notes = (await tab.log.readNotes()) as readonly LivingNote[]
-    expect(notes).toHaveLength(1)
-    expect(noteFor(notes, 'Plan')).toBeNull()
+    expect(await tab.log.readNotes()).toEqual([livingNote('Plan', '', clock.now)])
   })
 
   it('a note that fails a check stays stored and hidden; the console names only the check', async () => {

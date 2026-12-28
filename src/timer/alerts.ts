@@ -174,8 +174,8 @@ export function notificationText(end: Pick<RunEnd, 'ended' | 'next'>): Notificat
     return { title: ALERT_WORDS.focusTitle, body: ALERT_WORDS.focusBody(ended.record.plannedMinutes, next.mode === 'long_break') }
   }
   if (kind === 'break_completed' && ended.type === 'break_ended') {
-    // The line the break showed: the next session's number and length, with no tag name.
-    const line = nextLine({ mode: ended.mode, focusSession: next.focusSession }, { focusMinutes: next.plannedMinutes }, null)
+    // The line the break showed: the next session's number and length.
+    const line = nextLine({ mode: ended.mode, focusSession: next.focusSession }, { focusMinutes: next.plannedMinutes })
     return line === null ? null : { title: ALERT_WORDS.breakTitle, body: line }
   }
   return null
