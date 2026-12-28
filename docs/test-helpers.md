@@ -177,10 +177,10 @@ window.fail = ((real) => (what) => {
 
 ## Log the pop-out's size
 
-Paste into the main Logbook tab's Console with the pop-out open, then press Show more and Show less several times without dragging the window. It logs each resize Logbook asks for and the size the window really ends up at. It changes nothing, and closing the pop-out removes it. The sizes must repeat round after round; Chrome and Edge may land a pixel off each target, and the first round in a new window may leave the closed window a pixel off, once (D-121).
+Paste into the main Logbook tab's Console with the pop-out open, then press its note icon several times without dragging the window, a second apart. It logs each resize Logbook asks for and the size the window really ends up at. It changes nothing, and closing the pop-out removes it. The sizes must repeat round after round; Chrome and Edge may land a pixel off each target, and the first round in a new window may leave the closed window a pixel off, once (D-121).
 
 ```js
-// Logbook: log the pop-out's size at each Show more / Show less.
+// Logbook: log the pop-out's size each time its notes or presets open or close.
 (() => {
   const w = documentPictureInPicture.window;
   if (!w) { console.log('Open the pop-out first.'); return; }

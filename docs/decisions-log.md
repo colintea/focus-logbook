@@ -14,7 +14,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** B, Stage: a centered clock with the room changing around it. C, Day: sessions land on a timeline of the day, colored by tag.
 - **Not drawn yet** (to be designed before the slice that needs it): the tab running the timer goes out of date (D-85, D-95); the tag pill and its list while tags can't be read (D-106); Settings while settings can't be read (D-114); a tag's streak at risk (D-131); a session dated after today (D-127); entering a new address for Change email (D-05, phase 3).
 - **Drawn since:** all but the last one. The tab running the timer going out of date, and the tag and its list while tags can't be read (D-170); a session dated after today (D-181); a tag's streak at risk (D-184); Settings while settings can't be read (D-185).
-- **Also changes the handoff:** when "Start a session" and "Work on this again" are hidden (D-172), what the task name's field does on Enter, on Esc and when a session ends (D-174), what happens to a preset change that can't be saved (D-177), what Enter does in the tag list before you type (D-186), which keys Settings lists (D-187), and touch, a wide clock and a long menu in distraction-free (D-188).
+- **Also changes the handoff:** when "Start a session" and "Work on this again" are hidden (D-172), what the task name's field does on Enter, on Esc and when a session ends (D-174), what happens to a preset change that can't be saved (D-177), what Enter does in the tag list before you type (D-186), which keys Settings lists (D-187), touch, a wide clock and a long menu in distraction-free (D-188), and how tall the pop-out gets and what it does in a low or narrow window (D-189).
 
 ### D-146 The name becomes Wellspent
 - **What:** Wellspent, as in time well spent. Only words on screen change. The repo (`focus-logbook`), the database (`logbook`) and the names of storage keys, locks and channels stay, because a renamed database would leave everyone's sessions behind. The name is kept in one place in the code. The sign-in tenant's name and domain count as words on screen (D-141).
@@ -69,6 +69,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Extended by D-179:** Undo of a deleted session on every page, and when it can't be saved.
 - **Extended by D-186:** where Undo of a deleted tag takes you, and what it brings back.
 - **Extended by D-188:** Undo in distraction-free stays there.
+- **Extended by D-189:** Undo in the pop-out.
 
 ### D-153 History replaces Stats
 - **What:** A sentence (this week, the streak), the last 7 days, a grid of half a year with arrows that also move the list below, one line with this year's time, its sessions and the longest streak, then every session by day. Gone from the page on purpose: This month, All time, the completion rate, the full-year view, the legend and the weekday labels. How each session ended is still stored, so a completion rate can come back. [4.6]
@@ -105,6 +106,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** Nothing new to learn, and it holds only what you need during a session.
 - **Alternatives:** Keep the slim bar and its expanded section (D-117, D-118) in the new colors.
 - **Accepted exception (2026-12-22):** in the pop-out, the note icon turning blue is the only sign that there's a note, and the blue and the grey are almost equally bright (about 1.1:1). That goes against our rule that color is never the only signal (D-33, WCAG 1.4.1). Kept as designed: opening the note shows it, and on the main card the paper's edge shows too. Alternative: an empty page icon without a note, and lines on it with one.
+- **Extended by D-189:** how tall it gets, Esc, low and narrow windows, and Undo.
 
 ### D-158 Keys work on every page
 - **What:** Space, S, E, T, N (notes) and D (distraction-free) work everywhere; E, T and N go to Today first. E now opens presets instead of editing the time. Esc closes what's on top, one thing at a time. The guards in D-75 stay, and the switch in Settings turns off all six (D-76). Keys are listed in Settings and in tooltips. [4.10]
@@ -575,3 +577,33 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Known limitation:** after Enter in the name, or a pick in the menu, focus is on the main button and shows. Until you click somewhere or tab on, the buttons don't fade.
 - **Found by:** slice R10 planning, by running the prototype and with a rough build in Chrome.
 - **Built in:** R10. Reaches the repo with R10's docs commit.
+- **As built (PR #46):**
+  - With the tag list open on the card, a press on the icon only closes the list. The next one goes in. That is the rule for every press beside that list (D-78).
+  - With the cursor in the number of "Just this once", E does nothing, as in any field. It closes the menu from the presets.
+  - Under about 380 px the main button sits a little right of the middle, as in the prototype. At 320 px with a scrollbar the buttons are closer together, because they wouldn't fit otherwise.
+- **Known limitation (PR #46 review):** after Ctrl+Z there, a screen reader may hear nothing, because focus stays where it is. On the pages focus moves to what came back. For R12.
+
+### D-189 The pop-out: Esc, long notes, low windows, and one Undo for both windows
+- **What:** The rules slice R11 needed where the design left something out. [3.3, 3.4, 4.12]
+  - **Esc closes the notes or the names, but the window often can't shrink then,** because browsers don't count Esc as a key press for resizing. It shrinks at the next click or key in it. Until then the card stays small at the top, with empty paper under it.
+  - **A long note:** the window grows for up to 10 lines, about 360 px in all. The rest scrolls under the card, which stays in view. The same height holds for the preset names. This changes the prototype, where the window grows with all of the text.
+- **Stated defaults in the R11 plan:**
+  - **In a low window the clock gets smaller,** so everything fits. In the prototype a window of 600 by 110 px cuts off the bar.
+  - **Under 300 px wide** only "Undo" shows after an early stop, without "Not saved". In the prototype Undo lies under the other buttons there.
+  - **An early stop** shows its message in the main window too, as in the prototype. It's one message, so holding it in one window holds it in both.
+  - **Undo in the pop-out** leaves the main window on its page. In the prototype it goes to Today. Ctrl+Z there is the same Undo as everywhere, so it can also bring back a tag, say.
+  - **Lines about trouble** show only in the main window, as every other message (4.12) and as in distraction-free (D-188).
+  - **The note icon has a tooltip,** "Notes (N)", because it's a button with only an icon (D-180). It stays inside the window.
+- **From the rough build (2026-12-27):**
+  - **One resize for each click or key,** no more. So a press that opens the notes while the window still has to shrink makes only one change.
+  - **The small layout stays until the window has shrunk.** Otherwise a tall window would show the tall layout for a moment.
+  - **Dragged while something is open:** closing gives back what opening added (D-121), but never makes it lower than 110 px.
+  - **Picking the preset in use** ends "Just this once", as in distraction-free's menu (D-188).
+  - **A new preset nobody touched** in the main window stays when the pop-out's names, or the pop-out, close.
+  - **Typing doesn't resize the window.** A note that gets longer scrolls, and has its full height the next time it's opened.
+- **Why:** For Esc: closing one thing at a time works the same on the card and here, and the buttons stay where they are, so the next click hits what you aimed at. For long notes: Chrome allows a pop-out 80% of the screen's height, and makes it narrower too if you ask for more.
+- **Alternatives:** For Esc: it only leaves the note, and N or the icon closes it (then the window always shrinks with it, but Esc works differently than on the card); or the window stays tall until you open and close something again. For long notes: all of the note, up to 80% of the screen; or always as drawn, about 214 px. For the tooltip: none, or the browser's own.
+- **Known limitation:** near the bottom of the screen, where the browser opens it, the window moves up to grow and stays there when it shrinks. A page can't move it. It happens once and doesn't add up.
+- **Known limitation, as in D-188:** if a session can't be saved, the pop-out doesn't say so.
+- **Found by:** slice R11 planning, by running the prototype, and with a rough build in a real Chrome window on a virtual screen. Not tried in Firefox.
+- **Built in:** R11. Reaches the repo with R11's docs commit.
