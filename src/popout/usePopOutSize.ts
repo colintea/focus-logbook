@@ -23,15 +23,35 @@ const ROOM = '--popout-room'
 
 const heightOf = (element: Element | null): number => element?.getBoundingClientRect().height ?? 0
 
+/**
+ * Lays the pop-out out with no scrollbar in it, reads that, and goes back.
+ * A scrollbar takes its width off the names and the note, which can make them
+ * a row higher, and then it is needed only because it is there.
+ */
+function withoutScrollbars<T>(root: HTMLElement, read: () => T): T {
+  const places = [root, ...root.querySelectorAll('.popout-scroller')].map((element) => ({ element, top: element.scrollTop }))
+  root.dataset.measured = 'true'
+  const result = read()
+  delete root.dataset.measured
+  for (const { element, top } of places) {
+    element.scrollTop = top
+  }
+  return result
+}
+
 /** The card as high as what is in it, and all of the paper that is open: with the small layout on, which it is by now. */
 function measure(own: Window, { root, card, area }: SizedParts): PaperHeights {
-  const { style } = root.current as HTMLElement
+  const whole = root.current as HTMLElement
+  const { style } = whole
   const before = [STOOD, CARD].map((name) => [name, style.getPropertyValue(name)] as const)
   if (before[0][1] === '') {
     style.setProperty(STOOD, `${own.innerHeight}px`)
   }
   style.setProperty(CARD, '0px')
-  const heights = { card: heightOf(card.current), paper: heightOf(area.current?.querySelector('[data-open="true"] .popout-inside') ?? null) }
+  const heights = withoutScrollbars(whole, () => ({
+    card: heightOf(card.current),
+    paper: heightOf(area.current?.querySelector('[data-open="true"] .popout-inside') ?? null),
+  }))
   for (const [name, value] of before) {
     style.setProperty(name, value)
   }
@@ -78,7 +98,12 @@ export function usePopOutSize(own: Window, out: PopOutOut): SizeView & SizedPart
     if (root.current === null || area.current === null) {
       return
     }
-    area.current.style.setProperty(ROOM, `${area.current.clientHeight}px`)
+    const { style, clientHeight } = area.current
+    const room = `${clientHeight}px`
+    if (style.getPropertyValue(ROOM) !== room) {
+      style.setProperty(ROOM, room)
+      withoutScrollbars(root.current, () => area.current?.clientHeight) // One from when there was less room goes, unless it is still needed.
+    }
     const field = own.document.activeElement
     const scroller = field?.closest('.popout-scroller') ?? null
     if (scroller === null || field?.nodeName !== 'TEXTAREA') {

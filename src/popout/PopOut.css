@@ -345,6 +345,12 @@
   max-height: none;
 }
 
+/* While it is measured (usePopOutSize.ts), nothing in it has a scrollbar. */
+.popout[data-measured='true'],
+.popout[data-measured='true'] .popout-scroller {
+  overflow: hidden;
+}
+
 .popout-names {
   display: flex;
   flex-wrap: wrap;
