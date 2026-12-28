@@ -239,6 +239,15 @@ export function isDragAfter(asked: readonly WindowTarget[], last: WindowSize, no
   return asked.slice(-1).every(isAt(last)) && !asked.some(isAt(now))
 }
 
+/**
+ * With no resize event since `last`: has the window only been moved? Where the
+ * screen isn't at 100 %, Chrome rounds the outer size a pixel up or down with
+ * each place. That is no drag, or it would add up (S4).
+ */
+export function isOnlyMoved(last: WindowSize, now: WindowSize): boolean {
+  return now.innerHeight === last.innerHeight && Math.abs(now.outerHeight - last.outerHeight) <= 1 && Math.abs(now.outerWidth - last.outerWidth) <= 1
+}
+
 /** What the pop-out draws by. */
 export interface SizeView {
   /** Nothing is open and the window has its own size: the card fills it, and may be the tall one. */

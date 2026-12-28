@@ -13,6 +13,9 @@ const PRESS_COUNTS_MS = 5000
 /** With its frame, a page can't make a window lower than this. A drag can. */
 const LEAST_HEIGHT = 100
 
+/** After a drag's last resize event the outer size is the old one this much longer: 1 to 3 ms in Chrome 159. */
+const OUTER_FOLLOWS_MS = 3
+
 export interface FakeWindowOptions {
   readonly width?: number
   readonly height?: number
@@ -33,13 +36,20 @@ type Listener = (event: Event) => void
 /** A window on a clock the test moves. */
 export class FakePopOutWindow implements SizedWindow {
   now = 0
-  outerWidth: number
-  outerHeight: number
+  /** The page: at a resize event it always has its new size. */
+  innerWidth: number
+  innerHeight: number
+  /** With the frame, which has nothing at the sides here. A drag's events come before it has followed. */
+  outerWidth = 0
+  outerHeight = 0
   /** Every size that was asked for and allowed. */
   readonly asked: [number, number][] = []
   /** How often it was asked with no press to do it with. */
   refused = 0
   readonly resizeTo?: (width: number, height: number) => void
+  /** What the browser rounds the outer size up by, where the window stands now: 0 or 1 px. */
+  private rounding = 0
+  private following: number | undefined
   private pressedAt = -Infinity
   private readonly options: Required<FakeWindowOptions>
   private readonly listeners = new Map<string, Set<Listener>>()
@@ -48,15 +58,18 @@ export class FakePopOutWindow implements SizedWindow {
 
   constructor(options: FakeWindowOptions = {}) {
     this.options = { width: 380, height: 110, frame: 32, landsOff: 2, landsAfter: 16, maxHeight: Infinity, refuses: null, ...options }
-    this.outerWidth = this.options.width
-    this.outerHeight = this.options.height + this.options.frame
+    this.innerWidth = this.options.width
+    this.innerHeight = this.options.height
+    this.follow()
     if (this.options.refuses !== 'missing') {
       this.resizeTo = (width, height) => this.resize(width, height)
     }
   }
 
-  get innerHeight(): number {
-    return this.outerHeight - this.options.frame
+  /** The outer size is the page's again, with the frame. */
+  private follow(): void {
+    this.outerWidth = this.innerWidth + this.rounding
+    this.outerHeight = this.innerHeight + this.options.frame + this.rounding
   }
 
   /** The lowest a page can make it. */
@@ -88,18 +101,38 @@ export class FakePopOutWindow implements SizedWindow {
     }
   }
 
+  /** The page's own resize: both sizes are right at its event. */
   private set(width: number, height: number): void {
-    this.outerWidth = width
-    this.outerHeight = height + this.options.frame
+    this.innerWidth = width
+    this.innerHeight = height
+    this.follow()
     this.fire('resize', {})
   }
 
-  /** You drag it to another size, in a few steps. */
-  drag(width: number, height: number): void {
-    const from = { width: this.outerWidth, height: this.innerHeight }
-    for (const part of [0.4, 0.8, 1]) {
-      this.set(Math.round(from.width + part * (width - from.width)), Math.round(from.height + part * (height - from.height)))
+  /**
+   * You drag it to another size, in one step or three. At each resize event the
+   * page has its new size, and the outer size is the one from the step before.
+   * The last one follows a moment later, with no event.
+   */
+  drag(width: number, height: number, steps: 1 | 3 = 3): void {
+    const from = { width: this.innerWidth, height: this.innerHeight }
+    for (const part of steps === 1 ? [1] : [0.4, 0.8, 1]) {
+      this.follow()
+      this.innerWidth = Math.round(from.width + part * (width - from.width))
+      this.innerHeight = Math.round(from.height + part * (height - from.height))
+      this.fire('resize', {})
     }
+    this.clearTimeout(this.following as number)
+    this.following = this.setTimeout(() => this.follow(), OUTER_FOLLOWS_MS)
+  }
+
+  /**
+   * You move it, and it keeps its size. On a screen at 120 %, Chrome rounds the
+   * outer size up or down with each place, with no event.
+   */
+  move(): void {
+    this.rounding = 1 - this.rounding
+    this.follow()
   }
 
   fire(type: string, event: object): void {
@@ -118,6 +151,11 @@ export class FakePopOutWindow implements SizedWindow {
 
   listening(): number {
     return [...this.listeners.values()].reduce((count, those) => count + those.size, 0)
+  }
+
+  /** How many timeouts are still to come. */
+  waiting(): number {
+    return this.timeouts.size
   }
 
   setTimeout(handler: () => void, ms: number): number {
@@ -174,7 +212,7 @@ export class FakePopOut {
   }
 
   get size(): [number, number] {
-    return [this.window.outerWidth, this.window.innerHeight]
+    return [this.window.innerWidth, this.window.innerHeight]
   }
 
   /** The tall layout shows. */
@@ -190,7 +228,7 @@ export class FakePopOut {
   private cardHeight(): number {
     const { atRest, ownHeight } = this.sizer.getSnapshot()
     const height = atRest ? this.window.innerHeight : ownHeight
-    const clock = Math.min(Math.min(64, Math.max(36, 0.095 * this.window.outerWidth)), Math.max(36, (height - 70) / 1.1))
+    const clock = Math.min(Math.min(64, Math.max(36, 0.095 * this.window.innerWidth)), Math.max(36, (height - 70) / 1.1))
     return 12 + clock * 1.1 + 6 + 36 + 12 + 4
   }
 

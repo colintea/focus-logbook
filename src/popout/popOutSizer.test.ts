@@ -15,6 +15,14 @@ function expectSize({ size: [width, height] }: FakePopOut, expectedWidth: number
   expect(Math.abs(height - expectedHeight), `${what} height ${height}, not ${expectedHeight}`).toBeLessThanOrEqual(2)
 }
 
+/** From letting go of the window's edge to a press: sooner than the size is looked at again, but no hand is quicker. */
+const TO_A_PRESS_MS = 20
+
+function drag(popOut: FakePopOut, width: number, height: number, steps?: 1 | 3): void {
+  popOut.window.drag(width, height, steps)
+  popOut.pass(TO_A_PRESS_MS)
+}
+
 /** The heights that were asked for, in turn. */
 const asked = (popOut: FakePopOut): number[] => popOut.window.asked.map(([, height]) => height)
 
@@ -111,7 +119,7 @@ describe('from its own size, never from the one it has (S4)', () => {
 
   it('a window that was already dragged keeps its width, and grows from there', () => {
     const popOut = new FakePopOut()
-    popOut.window.drag(420, 130)
+    drag(popOut, 420, 130)
     popOut.key('n')
     expect(popOut.window.asked).toEqual([[420, 234]])
     popOut.pass(DONE)
@@ -122,7 +130,7 @@ describe('from its own size, never from the one it has (S4)', () => {
 
   it('under 110 px high it grows by what its second row needs too, and goes back to its own size', () => {
     const popOut = new FakePopOut()
-    popOut.window.drag(380, 80)
+    drag(popOut, 380, 80)
     popOut.key('n')
     popOut.pass(DONE)
     expectSize(popOut, 380, 214)
@@ -133,7 +141,7 @@ describe('from its own size, never from the one it has (S4)', () => {
 
   it('one that is already high enough isn’t resized at all, and only gets what is missing', () => {
     const popOut = new FakePopOut()
-    popOut.window.drag(380, 300)
+    drag(popOut, 380, 300)
     popOut.key('n')
     popOut.pass(DONE)
     expect(asked(popOut)).toEqual([])
@@ -281,7 +289,7 @@ describe('dragged (S6)', () => {
     const popOut = new FakePopOut()
     popOut.key('n')
     popOut.pass(DONE)
-    popOut.window.drag(450, 300)
+    drag(popOut, 450, 300)
     popOut.key('n')
     popOut.pass(DONE)
     expectSize(popOut, 450, 196)
@@ -298,7 +306,7 @@ describe('dragged (S6)', () => {
     popOut.lines = 10
     popOut.key('n')
     popOut.pass(DONE)
-    popOut.window.drag(380, 200)
+    drag(popOut, 380, 200)
     popOut.key('n')
     popOut.pass(DONE)
     expect(asked(popOut)).toEqual([361, 110])
@@ -310,7 +318,7 @@ describe('dragged (S6)', () => {
     popOut.key('n')
     popOut.pass(DONE)
     popOut.window.drag(380, 150)
-    popOut.window.drag(380, 214)
+    drag(popOut, 380, 214)
     popOut.key('n')
     popOut.pass(DONE)
     expectSize(popOut, 380, 110)
@@ -322,7 +330,7 @@ describe('dragged (S6)', () => {
     popOut.pass(DONE)
     popOut.key('Escape')
     popOut.pass(DONE)
-    popOut.window.drag(380, 300)
+    drag(popOut, 380, 300)
     expect(popOut.isTall).toBe(true)
     popOut.click()
     popOut.pass(DONE)
@@ -334,7 +342,7 @@ describe('dragged (S6)', () => {
     const popOut = new FakePopOut()
     popOut.key('n')
     popOut.pass(100)
-    popOut.window.drag(380, 260)
+    drag(popOut, 380, 260)
     popOut.pass(DONE)
     popOut.key('n')
     popOut.pass(DONE)
@@ -382,6 +390,146 @@ describe('dragged (S6)', () => {
     popOut.key('n')
     popOut.pass(DONE)
     expect(asked(popOut)).toEqual([214, 110, 214])
+  })
+})
+
+// At a drag's last resize event Chrome still gives the outer size from the step
+// before. The new one follows a moment later, with no event (review of PR #47).
+describe.each([1, 3] as const)('the outer size comes after the last event of a drag, in %i step(s) (S6)', (steps) => {
+  it('(1) with nothing open: it opens and closes at the size it was dragged to', () => {
+    const popOut = new FakePopOut()
+    drag(popOut, 520, 140, steps)
+    popOut.pass(DONE)
+    popOut.key('n')
+    popOut.pass(DONE)
+    expectSize(popOut, 520, 244, 'open')
+    popOut.key('n')
+    popOut.pass(DONE)
+    expectSize(popOut, 520, 140, 'closed')
+    expect(popOut.window.asked).toEqual([[520, 244], [520, 140]])
+  })
+
+  it('(2) with the notes open: closing keeps the new width, and gives back only what opening added', () => {
+    const popOut = new FakePopOut({ landsOff: 0 })
+    popOut.key('n')
+    popOut.pass(DONE)
+    drag(popOut, 440, 274, steps)
+    popOut.pass(DONE)
+    popOut.key('n')
+    popOut.pass(DONE)
+    expectSize(popOut, 440, 170)
+    expect(popOut.window.asked).toEqual([[380, 214], [440, 170]])
+  })
+
+  it('(3) 0.2 seconds after the window has shrunk, or has grown: that is a drag too', () => {
+    const popOut = new FakePopOut()
+    popOut.key('n')
+    popOut.pass(DONE)
+    popOut.key('n')
+    popOut.pass(SLIDE_MS + 50)
+    expectSize(popOut, 380, 110)
+    popOut.pass(200)
+    drag(popOut, 520, 140, steps)
+    popOut.pass(DONE)
+    popOut.key('n')
+    popOut.pass(200)
+    expectSize(popOut, 520, 244, 'open')
+    drag(popOut, 600, 300, steps)
+    popOut.pass(DONE)
+    popOut.key('n')
+    popOut.pass(DONE)
+    expectSize(popOut, 600, 196, 'closed')
+  })
+
+  it.each([5, 20, 50, 99])('(4) a press %i ms after it, before the size is looked at again', (after) => {
+    const popOut = new FakePopOut()
+    popOut.window.drag(520, 140, steps)
+    popOut.pass(after)
+    popOut.key('n')
+    expect(popOut.window.asked).toEqual([[520, 244]])
+    popOut.pass(DONE)
+    popOut.window.drag(580, 304, steps)
+    popOut.pass(after)
+    popOut.key('n')
+    popOut.pass(DONE)
+    expectSize(popOut, 580, 200)
+  })
+
+  it.each([20, DONE])('(5) while it still has to shrink after Esc: that is its own size, %i ms later too', (after) => {
+    const popOut = new FakePopOut()
+    popOut.key('n')
+    popOut.pass(DONE)
+    popOut.key('Escape')
+    popOut.pass(DONE)
+    expectSize(popOut, 380, 214)
+    popOut.window.drag(520, 140, steps)
+    popOut.pass(after)
+    popOut.click()
+    popOut.pass(DONE)
+    expect(asked(popOut)).toEqual([214]) // Nothing is left to shrink.
+    expectSize(popOut, 520, 140)
+    popOut.key('n')
+    popOut.pass(DONE)
+    popOut.key('n')
+    popOut.pass(DONE)
+    expect(popOut.window.asked.slice(1)).toEqual([[520, 244], [520, 140]])
+  })
+
+  it('right before the window shrinks by itself: after the slide, or at the first press after Esc', () => {
+    const slid = new FakePopOut()
+    slid.key('n')
+    slid.pass(450)
+    slid.key('n')
+    slid.pass(SLIDE_MS)
+    drag(slid, 520, 140, steps) // The slide is over 9 ms after this.
+    slid.pass(DONE)
+    expect(asked(slid)).toEqual([214])
+    expectSize(slid, 520, 140)
+
+    const late = new FakePopOut()
+    late.key('n')
+    late.pass(50)
+    late.key('Escape')
+    late.pass(SLIDE_MS + 100)
+    expect(late.window.refused).toBe(1)
+    drag(late, 520, 140, steps)
+    late.click()
+    late.pass(DONE)
+    expect(asked(late)).toEqual([214])
+    expectSize(late, 520, 140)
+  })
+})
+
+describe('what is no drag, though the size is looked at again (S4, S6)', () => {
+  it.each([0, 1, 2, -2])('a resize of its own that landed %i px off, however soon or late the next press comes', (landsOff) => {
+    for (const between of [120, 700, DONE]) {
+      const popOut = new FakePopOut({ landsOff })
+      for (let round = 1; round <= 10; round += 1) {
+        popOut.key('n')
+        popOut.pass(SLIDE_MS + between)
+        popOut.key('n')
+        popOut.pass(SLIDE_MS + between)
+      }
+      popOut.pass(DONE)
+      expect(new Set(asked(popOut)), `${between} ms`).toEqual(new Set([214, 110]))
+      expectSize(popOut, 380, 110)
+    }
+  })
+
+  it('a move, which leaves the outer size a pixel up or down where the screen isn’t at 100 %', () => {
+    const popOut = new FakePopOut()
+    for (let round = 1; round <= 10; round += 1) {
+      popOut.key('n')
+      popOut.pass(DONE)
+      popOut.window.move()
+      popOut.pass(DONE)
+      popOut.key('n')
+      popOut.pass(DONE)
+      popOut.window.move()
+      popOut.pass(DONE)
+    }
+    expect(new Set(asked(popOut))).toEqual(new Set([214, 110]))
+    expectSize(popOut, 380, 110)
   })
 })
 
@@ -446,7 +594,7 @@ describe('closed and opened again within the slide (S8)', () => {
 describe('the layout (L1)', () => {
   it('a tall window: never the tall layout from the press that opens until it is back at its own size', () => {
     const popOut = new FakePopOut()
-    popOut.window.drag(380, 262)
+    drag(popOut, 380, 262)
     popOut.lines = 10
     expect(popOut.isTall).toBe(true)
     popOut.frames.length = 0
@@ -477,15 +625,15 @@ describe('the layout (L1)', () => {
 
   it('while something is open the card keeps to the height the window had, so its clock and its buttons stay (Z2)', () => {
     const popOut = new FakePopOut()
-    popOut.window.drag(600, 130)
+    drag(popOut, 600, 130)
     popOut.key('n')
     popOut.pass(DONE)
     expect(popOut.sizer.getSnapshot()).toMatchObject({ ownHeight: 130, cardHeight: 130 })
-    popOut.window.drag(600, 400)
+    drag(popOut, 600, 400)
     expect(popOut.sizer.getSnapshot()).toMatchObject({ ownHeight: 130, cardHeight: 130 })
     // A tall one has the small layout then, as high as it is by itself.
     const tall = new FakePopOut()
-    tall.window.drag(600, 300)
+    drag(tall, 600, 300)
     tall.key('n')
     expect(tall.sizer.getSnapshot()).toMatchObject({ ownHeight: 300, cardHeight: 0 })
   })
@@ -507,9 +655,9 @@ describe('a browser that refuses every resize (L4)', () => {
     popOut.key('n')
     popOut.pass(DONE)
     expect(popOut.sizer.getSnapshot().scrolls).toBe(false)
-    popOut.window.drag(380, 140)
+    drag(popOut, 380, 140)
     expect(popOut.sizer.getSnapshot().scrolls).toBe(true)
-    popOut.window.drag(380, 180)
+    drag(popOut, 380, 180)
     expect(popOut.sizer.getSnapshot().scrolls).toBe(false)
   })
 })
@@ -548,7 +696,7 @@ describe('any order of presses (S1 to S9)', () => {
           if (!isDragged) {
             added = popOut.window.innerHeight - own[1]
           }
-          popOut.window.drag(width, height)
+          popOut.window.drag(width, height, pick([1, 3]))
           own = [width, popOut.out === null ? height : Math.max(110, height - added)]
           isDragged = popOut.out !== null
           drags += 1
@@ -591,7 +739,7 @@ describe('any order of presses (S1 to S9)', () => {
 describe('dragged lower than a page can make it (S4)', () => {
   it('it comes back as low as the browser lets it, at once at rest there, and every time the same', () => {
     const popOut = new FakePopOut({ landsOff: 0 })
-    popOut.window.drag(300, 52)
+    drag(popOut, 300, 52)
     for (let times = 0; times < 3; times += 1) {
       popOut.key('n')
       popOut.pass(DONE)
@@ -616,6 +764,15 @@ describe('the window closes', () => {
     popOut.pass(DONE)
     expect(popOut.window.listening()).toBe(before)
     expect(asked(popOut)).toEqual([214])
+  })
+
+  it('right after a drag: it isn’t looked at again', () => {
+    const popOut = new FakePopOut()
+    popOut.key('n')
+    popOut.pass(DONE)
+    drag(popOut, 520, 300)
+    popOut.close()
+    expect(popOut.window.waiting()).toBe(0)
   })
 })
 

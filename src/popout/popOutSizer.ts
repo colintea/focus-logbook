@@ -8,7 +8,7 @@
  * the current one (resizeBy).
  */
 
-import { isDragAfter, type PaperHeights, SIZE_AT_REST, type SizeEvent, sizeStep, type SizeView, sizeView, type Sizing, type WindowSize, type WindowTarget } from '../timer/popOutSize.ts'
+import { isDragAfter, isOnlyMoved, type PaperHeights, SIZE_AT_REST, type SizeEvent, sizeStep, type SizeView, sizeView, type Sizing, type WindowSize, type WindowTarget } from '../timer/popOutSize.ts'
 import { type FocusedElement, keyTargetOf } from '../timer/shortcuts.ts'
 
 /** As long as the notes and the names take to slide out and in (PopOut.css). */
@@ -19,6 +19,13 @@ const AFTER_SLIDE_MS = 30
 
 /** How long after a resize was asked for the browser may still be at it. A new size after that is a drag. */
 export const RESIZE_SETTLE_MS = 1000
+
+/**
+ * How long after a resize event the size is looked at once more. At a drag's
+ * last event Chrome may still give the outer size from the step before: the
+ * new one follows a moment later, with no event of its own.
+ */
+const LOOK_AGAIN_MS = 100
 
 /** The part of the pop-out's window its size needs. A Window fits. */
 export interface SizedWindow extends WindowSize {
@@ -56,6 +63,8 @@ export function popOutSizer(window: SizedWindow, slideMs: () => number): PopOutS
   const listeners = new Set<() => void>()
   let slide: number | undefined
   let settle: number | undefined
+  /** Set from a resize event until the second look at the size it left. */
+  let again: number | undefined
   /** The resizes the browser may still be at. With none of them, a new size can only be a drag. */
   let asked: readonly WindowTarget[] = []
 
@@ -102,12 +111,13 @@ export function popOutSizer(window: SizedWindow, slideMs: () => number): PopOutS
     }
     window.clearTimeout(settle as number)
     settle = window.setTimeout(() => {
+      lookAgain()
       endSettling()
       take({ type: 'settled' })
     }, RESIZE_SETTLE_MS)
   }
 
-  function onResize(): void {
+  function look(): void {
     const now = sizeNow()
     const before = last
     last = now
@@ -120,10 +130,36 @@ export function popOutSizer(window: SizedWindow, slideMs: () => number): PopOutS
     take({ type: 'resized', ours: asked.length > 0 })
   }
 
+  /**
+   * The browser is done with the last drag, or something is about to happen
+   * here: what the size has become by now counts first. Long after the last
+   * resize event, a pixel may only mean that the window has been moved.
+   */
+  function lookAgain(): void {
+    const isDue = again !== undefined
+    window.clearTimeout(again as number)
+    again = undefined
+    if (isDue || !isOnlyMoved(last, sizeNow())) {
+      look()
+    }
+  }
+
+  function onResize(): void {
+    look()
+    window.clearTimeout(again as number)
+    again = window.setTimeout(lookAgain, LOOK_AGAIN_MS)
+  }
+
+  /** What opens, closes or shrinks the window: it starts from the size a drag has left. */
+  function begin(event: SizeEvent): void {
+    lookAgain()
+    take(event)
+  }
+
   /** Heard before anything in the page, and acted on after all of it: what the press opens comes first (S5). */
   function onPress(event: Event): void {
     if (sizing.phase === 'late' && !(event.type === 'keydown' && endsInClick(event))) {
-      window.setTimeout(() => take({ type: 'pressed' }), 0)
+      window.setTimeout(() => begin({ type: 'pressed' }), 0)
     }
   }
 
@@ -132,9 +168,9 @@ export function popOutSizer(window: SizedWindow, slideMs: () => number): PopOutS
     window.clearTimeout(slide as number)
     const ms = slideMs()
     if (ms === 0) {
-      take({ type: 'slid' })
+      begin({ type: 'slid' })
     } else {
-      slide = window.setTimeout(() => take({ type: 'slid' }), ms + AFTER_SLIDE_MS)
+      slide = window.setTimeout(() => begin({ type: 'slid' }), ms + AFTER_SLIDE_MS)
     }
   }
 
@@ -147,6 +183,8 @@ export function popOutSizer(window: SizedWindow, slideMs: () => number): PopOutS
 
   function stop(): void {
     window.clearTimeout(slide as number)
+    window.clearTimeout(again as number)
+    again = undefined
     endSettling()
     window.removeEventListener('resize', onResize)
     window.removeEventListener('click', onPress, true)
@@ -167,11 +205,11 @@ export function popOutSizer(window: SizedWindow, slideMs: () => number): PopOutS
       }
     },
     opened: (heights) => {
-      take({ type: 'opened', ...heights })
+      begin({ type: 'opened', ...heights })
       startSlide()
     },
     closed: () => {
-      take({ type: 'closed' })
+      begin({ type: 'closed' })
       startSlide()
     },
   }
