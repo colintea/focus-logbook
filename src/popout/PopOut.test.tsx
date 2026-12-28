@@ -106,6 +106,7 @@ describe('the card in the pop-out (C1, C5)', () => {
   it('14 px dots, and 10 with more than 5 sessions, which are marked: they go first in a narrow window (Z1)', () => {
     const page = popOut()
     expect(page.html().match(/class="card-dot" [^>]*width="14"/g)).toHaveLength(4)
+    expect(page.html().match(/class="card-dot" [^>]*aria-hidden="true"/g)).toHaveLength(4) // One image, with one name (C5).
     page.store.switchPreset(EIGHT.id)
     const html = page.html()
     expect(html.match(/class="card-dot" [^>]*width="10"/g)).toHaveLength(8)

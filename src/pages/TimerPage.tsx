@@ -81,7 +81,7 @@ import './TimerPage.css'
  */
 function SessionDot({ state, size }: { readonly state: DotState; readonly size: 10 | 14 | 16 | 18 }) {
   return (
-    <svg className="card-dot" data-state={state} width={size} height={size} viewBox="0 0 18 18" fill="none">
+    <svg className="card-dot" data-state={state} width={size} height={size} viewBox="0 0 18 18" fill="none" aria-hidden="true">
       <circle cx="9" cy="9" r="7.6" strokeWidth="1.6" />
       {state === 'done' && <path d="M5.6 9.3l2.3 2.3 4.5-4.9" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />}
     </svg>

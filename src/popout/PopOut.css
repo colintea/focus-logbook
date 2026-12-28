@@ -510,6 +510,22 @@
   }
 }
 
+/*
+ * A new session started while they still show, so Stop or Skip needs room too.
+ * Undo does nothing any more by then (D-149), and goes last.
+ */
+@container popout (width < 360px) {
+  .popout .popout-foot:has(.card-secondary) .popout-not-saved {
+    display: none;
+  }
+}
+
+@container popout (width < 290px) {
+  .popout .popout-foot:has(.card-secondary) .popout-stopped {
+    display: none;
+  }
+}
+
 /* The name, the clock and the bar. Not while something is open: then there is room (D-189). */
 @container popout (height < 100px) {
   .popout[data-rest='true'] .popout-foot {
