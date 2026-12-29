@@ -23,12 +23,11 @@ import { hasNote } from '../timer/cardNote.ts'
 import { type DotState, dotStates, formatClock, lengthName, modeName, progressLabel, secondaryTooltip, sessionLabel, timerControls, upNext } from '../timer/display.ts'
 import { type NotesEvent, notesStep, notesTooltip, paperShows } from '../timer/notesPaper.ts'
 import { popOutDots } from '../timer/popOut.ts'
-import { currentNames, type NamesEvent, namesStep, namesView } from '../timer/popOutNames.ts'
+import { currentNames, type NamesEvent, namesStep } from '../timer/popOutNames.ts'
 import {
   currentPresets,
   JUST_ADDED,
   listView,
-  menuView,
   onePresetView,
   PRESETS_CLOSED,
   type PresetsContext,
@@ -72,6 +71,7 @@ import { FinishedList } from './FinishedList.tsx'
 import { JUST_ONCE_ID, JustOnce } from './JustOnce.tsx'
 import { MessageCard } from './MessageCard.tsx'
 import { CardNoteField, NotesButton, NotesPaper } from './NotesPaper.tsx'
+import { focusOnPreset } from './presetRows.ts'
 import { PresetButton, PresetList, type PresetListHandle } from './PresetList.tsx'
 import { reducedMotion } from './scrolling.ts'
 import { TagPicker, type TagPickerHandle } from './TagPicker.tsx'
@@ -107,11 +107,11 @@ interface NotesOpen {
 /**
  * What was put on the card on another page, which this one shows as it opens:
  * a finished session's task, by Work on this again (D-179); or only a tag, by
- * Start a session on its page, so the task's name is next (D-186). Or nothing, but the presets have to open, with a
- * new one or without: New preset and Edit in distraction-free's menu (D-188).
+ * Start a session on its page, so the task's name is next (D-186). Or nothing, but a preset has to open to be
+ * changed, or a new one (null): a pencil and New preset in distraction-free's menu (D-188, D-195).
  * Or what E, T or N opens, pressed on another page (D-158, D-190).
  */
-export type Arriving = { readonly what: 'task' } | { readonly what: 'name' } | { readonly what: 'presets'; readonly add: boolean } | { readonly what: 'key'; readonly opens: OpensOnToday }
+export type Arriving = { readonly what: 'task' } | { readonly what: 'name' } | { readonly what: 'presets'; readonly change: string | null } | { readonly what: 'key'; readonly opens: OpensOnToday }
 
 /** Work on this again put a finished session's task on the card (D-179). */
 interface CardHandle {
@@ -134,8 +134,8 @@ interface TimerScreenProps {
   readonly notes: NotesOpen
   /** D, or Esc with nothing else open: into distraction-free, or back. Left out where there is none. */
   readonly onDistractionFree?: () => void
-  /** New preset (`add`) or Edit in distraction-free's menu: to the presets on Today. */
-  readonly onPresets?: (add: boolean) => void
+  /** A pencil, with its preset, or New preset (null) in distraction-free's menu: to that preset on Today. */
+  readonly onPresets?: (change: string | null) => void
   // Only in the pop-out:
   /** Its window. Everything that asks about the page asks that one. */
   readonly own?: Window
@@ -164,7 +164,7 @@ interface TimerScreenProps {
  * letter typed in one shows in the other. What is open, where focus is and
  * which field is being typed in belongs to each. A start here closes the
  * presets there, and the other way round: that follows from the timer
- * (currentPresets, currentNames). Of the presets only the names are there
+ * (currentPresets, currentNames). Of the presets only the rows are there
  * (popOutNames.ts), so the list and "Just this once" are never open in it,
  * and it leaves alone what they keep in the main window.
  *
@@ -209,16 +209,18 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
   // The latest state of the presets and "Just this once", for a key or a timer change that comes before React re-renders.
   const latestPresets = useRef<PresetsState>(PRESETS_CLOSED)
   const presets = currentPresets(storedPresets, state)
-  // In the pop-out: whether the presets' names are out, and the latest of that.
+  // In the pop-out: whether the presets are out, and the latest of that.
   const [storedNames, setStoredNames] = useState(false)
   const latestNames = useRef(false)
   const presetName = useRef<HTMLButtonElement>(null)
   const presetList = useRef<PresetListHandle>(null)
   const onceField = useRef<HTMLInputElement>(null)
-  // In distraction-free: the preset in use in the menu, and what had focus before that opened.
-  const menuPreset = useRef<HTMLButtonElement>(null)
+  // In distraction-free: the menu, and what had focus before that opened.
+  const menu = useRef<HTMLDivElement>(null)
+  // In the pop-out: what holds the presets' rows.
+  const names = useRef<HTMLDivElement>(null)
   const beforeMenu = useRef<Element | null>(null)
-  const pendingPresetsFocus = useRef<PresetsFocus | 'preset_name' | null>(null)
+  const pendingPresetsFocus = useRef<PresetsFocus | null>(null)
   const notesButtonElement = useRef<HTMLButtonElement>(null)
   const noteField = useRef<HTMLTextAreaElement>(null)
   // Whether the notes are open, for a key that comes before React re-renders.
@@ -339,11 +341,8 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
     }
     if (result.focus === 'primary') {
       pendingFocus.current = 'primary'
-    } else if (result.focus !== 'preset_name_from_note') {
+    } else {
       pendingNotesFocus.current = result.focus
-    } else if (pageNow().activeElement === noteField.current) {
-      // Safari doesn't give a button focus when it is pressed, and the note can't keep it.
-      pendingPresetsFocus.current = 'preset_name'
     }
     renderForFocus()
   }
@@ -374,16 +373,16 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
     nameField.current?.focus({ preventScroll: true })
   }
   /**
-   * New preset or Edit in distraction-free's menu brought you here (D-188), or
-   * E on another page (D-195): the list is open, with focus on the preset in
-   * use, or a new one, with the cursor in its name.
+   * New preset or a pencil in distraction-free's menu brought you here (D-188),
+   * or E on another page (D-195): the list is open, with focus on the preset in
+   * use, or that preset in its place, a new one with the cursor in its name.
    */
-  function showPresets(add: boolean): void {
+  function showPresets(arrived: Arriving): void {
     // On something from the start, so it is never on the page's title meanwhile.
     presetName.current?.focus({ preventScroll: true })
     dispatchPresets({ type: 'toggle' })
-    if (add) {
-      dispatchPresets({ type: 'add' })
+    if (arrived.what === 'presets') {
+      dispatchPresets(arrived.change === null ? { type: 'add' } : { type: 'change', presetId: arrived.change })
     }
   }
   // Both when it comes from another page: this one has just opened, and what takes focus is there. Before the shell
@@ -398,7 +397,7 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
       window.setTimeout(() => {
         arrivingRef.current = arrivingRef.current === arrived ? null : arrivingRef.current
       })
-      showPresets(arrived.what === 'presets' && arrived.add)
+      showPresets(arrived)
       return
     }
     arrivingRef.current = null
@@ -473,7 +472,7 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
   }
 
   /**
-   * The same for the presets' names in the pop-out (D-157, D-189). It never
+   * The same for the presets in the pop-out (D-157, D-189). It never
    * runs a step of the list: closing that one throws away a new preset nobody
    * touched, which is in the main window.
    */
@@ -485,11 +484,7 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
     if (result.open && !wasOpen && latestNotesOpen.current) {
       dispatchNotes({ type: 'presets_opened' })
     }
-    if (result.focus !== 'preset_name_from_names') {
-      pendingPresetsFocus.current = result.focus ?? pendingPresetsFocus.current
-    } else if (presetControlWithFocus(pageNow()) !== null) {
-      pendingPresetsFocus.current = 'preset_name'
-    }
+    pendingPresetsFocus.current = result.focus ?? pendingPresetsFocus.current
     if (pendingPresetsFocus.current !== null) {
       renderForFocus()
     }
@@ -681,15 +676,22 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
   })
   useEffect(() => store.subscribe(() => onTimerChange()), [store])
 
-  function movePresetsFocus(target: PresetsFocus | 'preset_name'): void {
+  function movePresetsFocus(target: PresetsFocus): void {
     if (target === 'name' || target === 'back') {
       presetList.current?.focus(target)
     } else if (target === 'row_in_use' || typeof target === 'object') {
-      presetList.current?.focus({ row: rowToFocus(target, store.getSnapshot().state) })
+      const row = rowToFocus(target, store.getSnapshot().state)
+      if (isPopOut) {
+        focusOnPreset(names.current, row)
+      } else {
+        presetList.current?.focus({ row })
+      }
+    } else if (target === 'menu_preset') {
+      focusOnPreset(menu.current, store.getSnapshot().state.presetId)
     } else if (target === 'clock' && isBare) {
       leaveMenu()
     } else {
-      const element = { primary: primaryButton, once: onceField, menu_preset: menuPreset, clock: clockButton, preset_name: presetName }[target]
+      const element = { primary: primaryButton, once: onceField, clock: clockButton }[target]
       element.current?.focus()
     }
   }
@@ -761,7 +763,7 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
       tagPicker.dispatch({ type: 'close', how: 'escape' })
     } else if (result.event?.type === 'toggle_presets') {
       if (isPopOut) {
-        dispatchNames({ type: 'toggle', by: 'key' })
+        dispatchNames({ type: 'toggle' })
       } else {
         dispatchPresets({ type: 'toggle' })
       }
@@ -968,7 +970,7 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
                 view={presetButton(state, keyboardShortcuts)}
                 open={namesOpen}
                 shown={view.status === 'idle' && view.mode === 'focus'}
-                onPress={() => dispatchNames({ type: 'toggle', by: 'press' })}
+                onPress={() => dispatchNames({ type: 'toggle' })}
               />
             </>
           )
@@ -982,7 +984,7 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
         }
         bar={bar}
         out={namesOpen ? 'names' : notes.open ? 'notes' : null}
-        names={<PopOutNames names={namesView({ state, unread: storage.presetsUnread })} onPick={(presetId) => dispatchNames({ type: 'pick', presetId })} />}
+        names={<PopOutNames ref={names} rows={listView(presetsContext)?.rows ?? null} onPick={(presetId) => dispatchNames({ type: 'pick', presetId })} />}
         note={<CardNoteField field={noteField} holder="popout" onEscape={() => dispatchNotes({ type: 'escape' })} />}
       />
     )
@@ -1004,15 +1006,15 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
         </div>
         {once !== null && (
           <BareMenu
+            ref={menu}
             once={once}
-            view={view.mode === 'focus' ? menuView({ state, unread: storage.presetsUnread }) : null}
+            view={view.mode === 'focus' ? listView(presetsContext) : null}
             isUnread={view.mode === 'focus' && storage.presetsUnread}
             field={onceField}
-            presetInUse={menuPreset}
             clock={clockButton}
             onEvent={dispatchPresets}
             onPressBeside={leaveMenuByPress}
-            onPresets={(add) => onPresets?.(add)}
+            onPresets={(change) => onPresets?.(change)}
           />
         )}
         <div className="card-dots bare-dots" role="img" aria-label={sessionLabel(view)} data-flies="dots">

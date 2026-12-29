@@ -94,7 +94,6 @@ describe('high-contrast colors', () => {
   it('what is chosen has 2 px of Highlight inside its box (H3)', () => {
     const mark = { outline: '2px solid Highlight', 'outline-offset': '-2px' }
     expect(forced(".tag-picker-option[aria-selected='true']")).toEqual(mark)
-    expect(forced(".popout-pick[aria-pressed='true']")).toMatchObject({ 'box-shadow': 'inset 0 0 0 2px Highlight', 'forced-color-adjust': 'none' })
     for (const current of [".sidebar-row[aria-current='page']", ".sidebar-settings[aria-current='page']"]) {
       expect(forced(`${current}::after`)).toMatchObject({ inset: '0', border: '2px solid Highlight' })
       // Their ring is inside too: it goes where the mark was.
@@ -120,7 +119,7 @@ describe('high-contrast colors', () => {
 
   it('no control has an outline as its edge, where its ring would be (H5)', () => {
     const outlined = FORCED.filter(({ style }) => 'outline' in style).flatMap(({ selectors }) => selectors)
-    const controls = ['.card-primary', '.card-tag', '.row-tag', '.message-card-button', '.sidebar-row', '.sidebar-settings', '.popout-pick', '.heat-day']
+    const controls = ['.card-primary', '.card-tag', '.row-tag', '.message-card-button', '.sidebar-row', '.sidebar-settings', '.heat-day']
     expect(outlined.filter((selector) => controls.some((control) => selector.startsWith(control)) && !selector.includes(':focus-visible'))).toEqual([])
   })
 

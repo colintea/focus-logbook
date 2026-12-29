@@ -44,10 +44,6 @@ export const PRESET_LIST_WORDS = {
   minutes: 'min',
   /** The list, in place of everything else, while the presets can't be read. */
   unread: "Presets can't be changed right now.",
-  opened: 'Presets open',
-  closed: 'Presets closed',
-  /** The last button of the menu in distraction-free: to the presets on Today (D-188). */
-  edit: 'Edit',
 } as const
 
 // --- The numbers -------------------------------------------------------------
@@ -709,9 +705,9 @@ export function onePresetView({ editing, field }: PresetsState, { state, unread 
 }
 
 /**
- * The next row for a key on the list, from the row at `index`, or from New
- * preset after the last (D-195), of `count` in all: it stops at the ends. Null
- * for any other key.
+ * The next row for a key on the presets, from the row at `index` of `count` in
+ * all, or from New preset, which is after the last one in the list on the card
+ * (D-195): it stops at the ends. Null for any other key.
  */
 export function nextRow({ key, altKey, ctrlKey, metaKey }: RowKey, index: number, count: number): number | null {
   if (altKey || ctrlKey || metaKey) {
@@ -746,46 +742,4 @@ export interface RowKey {
   readonly altKey: boolean
   readonly ctrlKey: boolean
   readonly metaKey: boolean
-}
-
-// --- The menu in distraction-free (D-188) --------------------------------------
-
-export interface MenuPreset {
-  readonly id: string
-  readonly name: string
-  /** "25 min, 5 min break". */
-  readonly lengths: string
-  /** It has the check: the one in use, unless a length is set for just this once. */
-  readonly checked: boolean
-  readonly inUse: boolean
-}
-
-export interface MenuView {
-  readonly presets: readonly MenuPreset[]
-  /** There is a New preset: not at 12. */
-  readonly canAdd: boolean
-}
-
-/**
- * What the menu has beside "Just this once": the presets, New preset and Edit.
- * Null while the presets can't be read: then their one line takes the place of
- * all of that.
- */
-export function menuView({ state, unread }: PresetsContext): MenuView | null {
-  if (unread) {
-    return null
-  }
-  const presets = presetsInUse(state.presets)
-  return {
-    presets: presets.map(({ id, name, focusMinutes, shortBreakMinutes }) => {
-      const inUse = id === state.presetId
-      return { id, name, lengths: `${focusMinutes} min, ${shortBreakMinutes} min break`, checked: inUse && state.justOnce !== true, inUse }
-    }),
-    canAdd: presets.length < MAX_PRESETS,
-  }
-}
-
-/** Where Up or Down goes from a preset in the menu, of so many: it stops at the ends. */
-export function nextInMenu(index: number, by: 1 | -1, count: number): number {
-  return Math.min(count - 1, Math.max(0, index + by))
 }

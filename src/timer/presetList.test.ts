@@ -8,10 +8,8 @@ import {
   JUST_ADDED,
   limitsLine,
   listView,
-  menuView,
   movedAnnouncement,
   moveKey,
-  nextInMenu,
   nextNumber,
   nextRow,
   numberKey,
@@ -996,8 +994,6 @@ describe('the menu in distraction-free', () => {
   const LEAVE: PresetsEvent = { type: 'once_leave' }
   const type = (text: string): PresetsEvent => ({ type: 'once_type', text })
   const pickIn = (app: Page, name: string): void => app.send({ type: 'menu_pick', presetId: app.state().presets.find((preset) => preset.name === name)?.id ?? 'none' })
-  const menu = (app: Page, unread = false) => menuView({ state: app.state(), unread })
-  const checked = (app: Page): readonly string[] => (menu(app)?.presets ?? []).filter((preset) => preset.checked).map(({ name }) => name)
 
   /** Before a session, with the menu open and 40 typed in the number. */
   function at40(): Page {
@@ -1006,17 +1002,6 @@ describe('the menu in distraction-free', () => {
     expect(app.minutes()).toBe(40)
     return app
   }
-
-  it('has the presets in order, with their lengths and a check on the one in use', () => {
-    expect(menu(page())).toEqual({
-      presets: [
-        { id: POMODORO_PRESET.id, name: 'Pomodoro', lengths: '25 min, 5 min break', checked: true, inUse: true },
-        { id: DEEP_WORK.id, name: 'Deep work', lengths: '50 min, 10 min break', checked: false, inUse: false },
-        { id: SHORT.id, name: 'Short', lengths: '15 min, 3 min break', checked: false, inUse: false },
-      ],
-      canAdd: true,
-    })
-  })
 
   it('opens before a session with focus on the preset in use, or on the number while a one-off length is set (M1, M2)', () => {
     const app = page()
@@ -1039,8 +1024,15 @@ describe('the menu in distraction-free', () => {
     expect(app.now().once).toBeNull()
   })
 
-  it('Up and Down stop at the ends (M2)', () => {
-    expect([nextInMenu(0, -1, 3), nextInMenu(0, 1, 3), nextInMenu(1, 1, 3), nextInMenu(2, 1, 3), nextInMenu(0, 1, 1)]).toEqual([0, 1, 2, 2, 0])
+  it('no row moves in it, and none is changed in it: a pencil leads to the Focus page (D1, D2)', () => {
+    const app = page()
+    app.send(MENU)
+    const before = app.state()
+    const open = app.now()
+    for (const event of [{ type: 'move', presetId: SHORT.id, by: -1 }, { type: 'drop', presetId: SHORT.id, toIndex: 0 }, { type: 'change', presetId: SHORT.id }, { type: 'pick', presetId: SHORT.id }] as const) {
+      app.send(event)
+      expect([app.state(), app.now(), app.focus()]).toEqual([before, open, null])
+    }
   })
 
   it('a pick uses the preset, reads it out, closes the menu and goes to the main button (M3)', () => {
@@ -1052,9 +1044,9 @@ describe('the menu in distraction-free', () => {
 
   it('so does the preset in use, which ends a one-off length; until then none has the check (M3)', () => {
     const app = at40()
-    expect(checked(app)).toEqual([])
+    expect(app.ticked()).toEqual([])
     expect(app.said(() => pickIn(app, 'Pomodoro'))).toBe('Pomodoro selected')
-    expect([app.minutes(), app.state().justOnce === true, app.focus(), checked(app)]).toEqual([25, false, 'primary', ['Pomodoro']])
+    expect([app.minutes(), app.state().justOnce === true, app.focus(), app.ticked()]).toEqual([25, false, 'primary', ['Pomodoro']])
     // With nothing to end it changes nothing, and says so all the same.
     app.send(MENU)
     expect(app.said(() => pickIn(app, 'Pomodoro'))).toBe('Pomodoro selected')
@@ -1085,15 +1077,9 @@ describe('the menu in distraction-free', () => {
     }
   })
 
-  it('there is a New preset, but not at 12 (M6)', () => {
-    const many = (count: number): readonly Preset[] =>
-      Array.from({ length: count }, (_, index) => presetRecord(`${String(index).padStart(8, '0')}-1111-4111-8111-111111111111`, `Preset ${index}`, POMODORO, index))
-    expect([menu(page(many(11)))?.canAdd, menu(page(many(12)))?.canAdd]).toEqual([true, false])
-  })
-
   it('with presets that can’t be read it has none of that, says why, and "Just this once" still works (M8)', () => {
     const app = page(THREE, { unread: true })
-    expect(menu(app, true)).toBeNull()
+    expect(app.list()).toBeNull()
     expect(app.said(() => app.send(MENU))).toBe("Presets can't be changed right now.")
     expect(app.focus()).toBe('once')
     pickIn(app, 'Short')

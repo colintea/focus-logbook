@@ -4,7 +4,7 @@ import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BareMenu } from '../pages/BareMenu.tsx'
 import { presetRecord } from '../testing/presets.ts'
-import type { MenuView, OnceEdit } from '../timer/presetList.ts'
+import type { ListView, OnceEdit } from '../timer/presetList.ts'
 import { BehindContext, usePageStatusRegion } from './behind.ts'
 import { beforeStep } from './flight.ts'
 
@@ -24,28 +24,35 @@ afterEach(() => {
 describe('the menu', () => {
   const SHORT = presetRecord('0b9d2f4e-6a1c-4c3e-9f57-2d8e1a7b3c41', 'Short', { focusMinutes: 15, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakAfter: 4 }, 1)
   const once: OnceEdit = { mode: 'focus', presetId: SHORT.id, text: '25', before: { minutes: 25, justOnce: false } }
-  const presets: MenuView['presets'] = [
-    { id: 'one', name: 'Pomodoro', lengths: '25 min, 5 min break', checked: true, inUse: true },
-    { id: SHORT.id, name: 'Short', lengths: '15 min, 5 min break', checked: false, inUse: false },
+  const rows: ListView['rows'] = [
+    { id: 'one', name: 'Pomodoro', sessions: '4 × 25 min', ticked: true },
+    { id: SHORT.id, name: 'Short', sessions: '4 × 15 min', ticked: false },
   ]
 
-  function render(view: MenuView | null, { isUnread = false, edit = once } = {}): string {
+  function render(view: ListView | null, { isUnread = false, edit = once } = {}): string {
     const nothing = (): void => undefined
     return renderToString(
-      <BareMenu once={edit} view={view} isUnread={isUnread} field={createRef()} presetInUse={createRef()} clock={createRef()} onEvent={nothing} onPressBeside={nothing} onPresets={nothing} />,
+      <BareMenu ref={createRef()} once={edit} view={view} isUnread={isUnread} field={createRef()} clock={createRef()} onEvent={nothing} onPressBeside={nothing} onPresets={nothing} />,
     )
   }
   const words = (html: string): string => html.replace(/<span class="tooltip[^>]*>[^<]*<\/span>/g, '').replace(/<[^>]+>/g, '|').replace(/\|+/g, '|')
 
-  it('has the presets with their lengths and a check on the one in use, "Just this once", New preset and Edit', () => {
-    const html = render({ presets, canAdd: true })
-    expect(words(html)).toBe('|Pomodoro|25 min, 5 min break|Short|15 min, 5 min break|Just this once|15 to 180 minutes|min|New preset|Edit|')
+  it('has the rows of the list with their pencils and a tick on the one in use, then "Just this once", then New preset; no Edit (D1)', () => {
+    const html = render({ rows, canAdd: true })
+    expect(words(html)).toBe('|Pomodoro| |4 × 25 min|Short| |4 × 15 min|Just this once|15 to 180 minutes|min|New preset|')
+    expect([...html.matchAll(/class="preset-change has-tooltip" aria-label="([^"]*)"/g)].map(([, name]) => name)).toEqual(['Change Pomodoro', 'Change Short'])
+    expect(html).toContain('<div role="group" aria-label="Preset"><div class="preset-row"')
     expect([...html.matchAll(/aria-pressed="(\w+)"/g)].map(([, pressed]) => pressed)).toEqual(['true', 'false'])
     expect(html).toMatch(/^<div id="bare-menu" class="bare-menu" popover="manual" role="dialog" aria-label="Preset"/)
   })
 
   it('at 12 presets there is no New preset (M6)', () => {
-    expect(words(render({ presets, canAdd: false }))).toMatch(/\|min\|Edit\|$/)
+    expect(words(render({ rows, canAdd: false }))).toMatch(/\|15 to 180 minutes\|min\|$/)
+  })
+
+  it('all of it scrolls, and its rows not by themselves (D3)', () => {
+    expect(render({ rows, canAdd: true })).not.toContain('presets-rows')
+    expect(read('../pages/BareMenu.css')).toMatch(/^\s*\.bare-menu \{[^}]*overflow: hidden auto;/)
   })
 
   it('presets that can’t be read: their one line and "Just this once", nothing else (M8)', () => {

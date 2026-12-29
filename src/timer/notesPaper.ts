@@ -58,14 +58,13 @@ export interface NotesStep {
   readonly open: boolean
   /**
    * Where keyboard focus goes: the end of the note, the main button, the Notes
-   * button, or nowhere else. `preset_name_from_note`: the preset's name, only
-   * if the cursor is in the note, which closes.
+   * button, or nowhere else. The presets in the pop-out take it by themselves.
    */
-  readonly focus: 'note' | 'primary' | 'button' | 'preset_name_from_note' | null
+  readonly focus: 'note' | 'primary' | 'button' | null
   /**
    * What is read out: only that a key closed the notes (D-178). Opening them
    * moves the cursor into the field, whose name is read; the button says by
-   * itself whether they are open; and E says that the presets are.
+   * itself whether they are open.
    */
   readonly says: string | null
 }
@@ -85,7 +84,7 @@ export function notesStep(open: boolean, event: NotesEvent): NotesStep {
     case 'close':
       return { open: false, focus: null, says: NOTES_WORDS.closed }
     case 'presets_opened':
-      return { open: false, focus: 'preset_name_from_note', says: null }
+      return { open: false, focus: null, says: null }
     case 'task_taken':
       return { open: false, focus: null, says: null }
     case 'task_has_note':

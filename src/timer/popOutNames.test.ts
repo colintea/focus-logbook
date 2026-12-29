@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { DEEP_WORK, POMODORO_PRESET, presetRecord } from '../testing/presets.ts'
-import { currentNames, type NamesEvent, namesStep, type NamesStep, namesView } from './popOutNames.ts'
-import { PRESETS_CLOSED, type PresetsEvent, type PresetsState, presetsStep, presetButton, runPresetsCommands } from './presetList.ts'
+import { currentNames, type NamesEvent, namesStep, type NamesStep } from './popOutNames.ts'
+import { listView, PRESETS_CLOSED, type PresetsEvent, type PresetsState, presetsStep, presetButton, runPresetsCommands } from './presetList.ts'
 import type { Preset } from './presets.ts'
 import { createTimerStore } from './timerStore.ts'
 
-// The presets' names in the pop-out (slice R11; handoff 4.12, spec 6.5,
+// The presets in the pop-out (slices R11 and R15; handoff 4.12, spec 6.5,
 // D-157, D-189): P1 to P6, on a real timer store that the main window's list
 // and its fields use too. How they look and slide, in a browser.
 
@@ -13,8 +13,8 @@ const T0 = Date.parse('2026-12-10T14:00:00Z')
 const SHORT = presetRecord('11111111-1111-4111-8111-111111111111', 'Short', { focusMinutes: 15, shortBreakMinutes: 3, longBreakMinutes: 10, longBreakAfter: 4 }, 2)
 const THREE: readonly Preset[] = [POMODORO_PRESET, DEEP_WORK, SHORT]
 
-const PRESS: NamesEvent = { type: 'toggle', by: 'press' }
-const E: NamesEvent = { type: 'toggle', by: 'key' }
+/** A press on the preset's name, or E. */
+const PRESS: NamesEvent = { type: 'toggle' }
 
 /** Both windows on one store: the names in the pop-out, and the main window's list, wired as its page wires it. */
 function windows(presets: readonly Preset[] = THREE, { unread = false } = {}) {
@@ -49,7 +49,7 @@ function windows(presets: readonly Preset[] = THREE, { unread = false } = {}) {
     },
     isOpen: () => currentNames(open, state()),
     focus: () => focus,
-    view: () => namesView({ state: state(), unread }),
+    rows: () => listView({ state: state(), unread })?.rows ?? null,
     minutes: () => store.getSnapshot().view.plannedMinutes,
     /** The list in the main window. */
     main(...events: PresetsEvent[]): void {
@@ -64,33 +64,29 @@ function windows(presets: readonly Preset[] = THREE, { unread = false } = {}) {
   }
 }
 
-const chosen = (view: ReturnType<typeof namesView>): string[] => (view ?? []).filter((name) => name.chosen).map(({ name }) => name)
+const ticked = (rows: ReturnType<ReturnType<typeof windows>['rows']>): string[] => (rows ?? []).filter((row) => row.ticked).map(({ name }) => name)
 
-describe('P1: before a session, the preset’s name or E slides out the names', () => {
-  it('a press opens and closes them without a word; the names, in their order, the one in use highlighted', () => {
+describe('P1: before a session, the preset’s name or E slides out the presets', () => {
+  it('both open and close them without a word: focus goes to the row in use, and to the main button (P3)', () => {
     const both = windows()
     expect(both.isOpen()).toBe(false)
     expect(both.send(PRESS)).toBeNull()
     expect(both.isOpen()).toBe(true)
-    expect(both.view()).toEqual([
-      { id: POMODORO_PRESET.id, name: 'Pomodoro', chosen: true },
-      { id: DEEP_WORK.id, name: 'Deep work', chosen: false },
-      { id: SHORT.id, name: 'Short', chosen: false },
+    expect(both.rows()).toEqual([
+      { id: POMODORO_PRESET.id, name: 'Pomodoro', sessions: '4 × 25 min', ticked: true },
+      { id: DEEP_WORK.id, name: 'Deep work', sessions: '2 × 50 min', ticked: false },
+      { id: SHORT.id, name: 'Short', sessions: '4 × 15 min', ticked: false },
     ])
-    expect(both.send(PRESS)).toBeNull()
-    expect(both.isOpen()).toBe(false)
-  })
-
-  it('E is read out both ways, as in the main window, and focus that was in the names goes to the preset’s name', () => {
-    const both = windows()
-    expect(both.send(E)).toBe('Presets open')
+    expect(both.focus()).toBe('row_in_use')
+    for (const close of [PRESS, { type: 'close' }] as const) {
+      expect(both.send(close)).toBeNull()
+      expect([both.isOpen(), both.focus()]).toEqual([false, 'primary'])
+      both.send(PRESS)
+    }
+    both.send(PRESS)
+    // With nothing open, Esc moves no focus.
+    both.send({ type: 'close' })
     expect(both.focus()).toBeNull()
-    expect(both.send(E)).toBe('Presets closed')
-    expect(both.focus()).toBe('preset_name_from_names')
-    both.send(E)
-    expect(both.send({ type: 'close' })).toBeNull()
-    expect(both.isOpen()).toBe(false)
-    expect(both.focus()).toBe('preset_name')
   })
 
   it('there are none during a session, paused, or on a break', () => {
@@ -98,7 +94,7 @@ describe('P1: before a session, the preset’s name or E slides out the names', 
     const steps = ['start', 'pause'] as const
     for (const action of steps) {
       both.store.act(action)
-      expect(both.send(E), action).toBeNull()
+      expect(both.send(PRESS), action).toBeNull()
       expect(both.isOpen(), action).toBe(false)
     }
   })
@@ -107,8 +103,8 @@ describe('P1: before a session, the preset’s name or E slides out the names', 
     const both = windows()
     both.main({ type: 'toggle' }, { type: 'add' })
     both.send(PRESS)
-    expect(both.view()).toHaveLength(4)
-    expect(chosen(both.view())).toEqual([presetButton(both.state(), true).text])
+    expect(both.rows()).toHaveLength(4)
+    expect(ticked(both.rows())).toEqual([presetButton(both.state(), true).text])
   })
 })
 
@@ -123,12 +119,12 @@ describe('P2: a pick', () => {
     expect(presetButton(both.state(), true).text).toBe('Short')
   })
 
-  it('the preset in use ends "Just this once"; while that is set its name says so, and no name is highlighted', () => {
+  it('the preset in use ends "Just this once"; while that is set its name says so, and no row has the tick', () => {
     const both = windows()
     both.store.editLength(40)
     expect(presetButton(both.state(), true).text).toBe('Just this once')
-    both.send(E)
-    expect(chosen(both.view())).toEqual([])
+    both.send(PRESS)
+    expect(ticked(both.rows())).toEqual([])
     expect(both.pick('Pomodoro')).toBe('Pomodoro selected')
     expect(both.minutes()).toBe(25)
     expect(presetButton(both.state(), true).text).toBe('Pomodoro')
@@ -171,8 +167,7 @@ describe('P4: one thing at a time', () => {
 describe('P5: closing them leaves the main window alone', () => {
   /** Every way they close, a pick aside: that is a change of its own. */
   const CLOSINGS: readonly [string, NamesEvent][] = [
-    ['a press on the preset’s name', PRESS],
-    ['E', E],
+    ['a press on the preset’s name, or E', PRESS],
     ['Esc', { type: 'close' }],
     ['the notes', { type: 'notes_opened' }],
   ]
@@ -202,14 +197,13 @@ describe('P5: closing them leaves the main window alone', () => {
 })
 
 describe('P6: presets that can’t be read', () => {
-  it('only the line that says so, which is read out as they open, by a press too', () => {
+  it('only the line that says so, with focus on what holds it; nothing else says it', () => {
     const both = windows(THREE, { unread: true })
-    expect(both.send(PRESS)).toBe("Presets can't be changed right now.")
+    expect(both.send(PRESS)).toBeNull()
+    expect(both.focus()).toBe('row_in_use')
     expect(both.isOpen()).toBe(true)
-    expect(both.view()).toBeNull()
+    expect(both.rows()).toBeNull()
     expect(both.pick('Short')).toBeNull()
     expect(both.minutes()).toBe(25)
-    expect(both.send(E)).toBe('Presets closed')
-    expect(both.send(E)).toBe("Presets open. Presets can't be changed right now.")
   })
 })

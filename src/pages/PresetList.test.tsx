@@ -124,7 +124,7 @@ describe('sizes and places (N1 to N3, L1, L4, L5, T2, H1)', () => {
     const list = styleOf('./PresetList.css', '.presets')
     expect(list).toMatch(/--presets-width: min\(17\.75rem, 100% - var\(--space-7\)\);\s*--presets-row: 2\.5rem;/)
     expect(media('./PresetList.css', 'pointer: coarse')).toMatch(/\.presets \{\s*--presets-row: var\(--size-hit\);/)
-    expect(styleOf('./PresetList.css', '.presets-rows')).toMatch(/max-height: calc\(5\.5 \* var\(--presets-row\)\);\s*overflow-y: auto;/)
+    expect(styleOf('./PresetRow.css', '.presets-rows')).toMatch(/max-height: calc\(5\.5 \* var\(--presets-row\)\);\s*overflow-y: auto;/)
     expect(PRESETS_GAP).toBe(8)
   })
 

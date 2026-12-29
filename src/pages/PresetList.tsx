@@ -2,7 +2,7 @@ import { type ChangeEvent, type CSSProperties, type FocusEvent, type KeyboardEve
 import { BackIcon, PresetChevronIcon, StepIcon, TrashIcon } from '../components/icons.tsx'
 import { NEW_PRESET_NAME } from '../timer/presets.ts'
 import { ASIDE_MS } from '../timer/namePlaces.ts'
-import { type ListView, moveKey, nextRow, type OnePresetView, PRESET_LIST_WORDS, type PresetButtonView, type PresetNumber, type PresetsEvent } from '../timer/presetList.ts'
+import { type ListView, moveKey, type OnePresetView, PRESET_LIST_WORDS, type PresetButtonView, type PresetNumber, type PresetsEvent } from '../timer/presetList.ts'
 import { nameKey } from '../timer/taskName.ts'
 import { takeTagName } from '../timer/typedText.ts'
 import { dragNames, type NameDragging, slideRow } from './dragNames.ts'
@@ -10,6 +10,7 @@ import { keepToLimit } from './fieldTyping.ts'
 import { PRESETS_GAP } from './listPlace.ts'
 import { NumberField } from './NumberField.tsx'
 import { PresetRow } from './PresetRow.tsx'
+import { focusOnPreset, keepInSight, moveOverRows } from './presetRows.ts'
 import { useListPlace } from './useListPlace.ts'
 import './PresetList.css'
 
@@ -125,22 +126,6 @@ export interface PresetListProps {
   readonly onPressBeside: (event: PointerEvent) => void
 }
 
-/** Puts focus on a row, or New preset, and that in sight among the rows. The page doesn't scroll for it. */
-function focusOnRow(button: HTMLElement): void {
-  button.focus({ preventScroll: true })
-  keepInSight(button)
-}
-
-/** Scrolls the rows, and nothing else, as little as it takes for all of this one to show. By its place, for it can still be sliding there. */
-function keepInSight(button: Element): void {
-  const row = button.closest<HTMLElement>('.preset-row')
-  const rows = button.closest('.presets-rows')
-  if (row !== null && rows !== null) {
-    const { offsetTop, offsetHeight } = row
-    rows.scrollTop = Math.max(offsetTop + offsetHeight - rows.clientHeight, Math.min(rows.scrollTop, offsetTop))
-  }
-}
-
 /**
  * Lets the rows be dragged (dragNames.ts), and moved with Alt and Up or Down.
  * Returns the ref for what holds them. A held row goes back by itself when the
@@ -241,12 +226,7 @@ export function PresetList({ ref, list, one, button, onEvent, onPressBeside }: P
         nameField.current?.focus({ preventScroll: true })
         nameField.current?.select()
       } else {
-        const row = root.current?.querySelector<HTMLElement>(`[data-preset="${CSS.escape(target.row)}"] > .preset-pick`)
-        if (row === null || row === undefined) {
-          root.current?.focus({ preventScroll: true })
-        } else {
-          focusOnRow(row)
-        }
+        focusOnPreset(root.current, target.row)
       }
     },
   }))
@@ -284,14 +264,7 @@ export function PresetList({ ref, list, one, button, onEvent, onPressBeside }: P
       onMove({ type: 'move', presetId: row.dataset.preset ?? '', by })
       return
     }
-    const all = [...(root.current?.querySelectorAll<HTMLElement>('.preset-pick, .presets-add') ?? [])]
-    // From a pencil it goes to the next row, not to the next pencil.
-    const at = all.findIndex((item) => target instanceof Node && (item.closest('.preset-row') ?? item).contains(target))
-    const to = at === -1 ? null : nextRow(event, at, all.length)
-    if (to !== null) {
-      event.preventDefault()
-      focusOnRow(all[to])
-    }
+    moveOverRows(root.current, event, ', .presets-add')
   }
 
   function onBlur({ target, relatedTarget }: FocusEvent<HTMLDivElement>): void {

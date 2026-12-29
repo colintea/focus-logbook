@@ -351,48 +351,33 @@
   overflow: hidden;
 }
 
+/*
+ * The presets, 6 px from its edges. Five and a half rows with that space may not
+ * be higher than what slides out at most (MOST_PAPER, popOutSize.ts), so on a
+ * touchscreen there is less of it above and below them.
+ */
 .popout-names {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 8px 4px 9px;
+  --presets-row: 2.5rem; /* 40 px */
+
+  padding: 6px;
+  outline-offset: -2px;
 }
 
-.popout-pick {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.25rem; /* 36 px */
-  padding: 0 10px;
-  border: none;
-  border-radius: 8px;
-  background-color: transparent;
-  color: var(--color-text-secondary);
-  font-weight: var(--font-weight-medium);
-  cursor: pointer;
+.popout-names .preset-pick {
+  padding: 0 8px;
 }
 
-.popout-pick[aria-pressed='true'] {
-  background-color: var(--color-accent-tint);
-  color: var(--color-accent);
-  font-weight: var(--font-weight-semibold);
-}
+@media (pointer: coarse) {
+  .popout-names {
+    --presets-row: var(--size-hit);
 
-@media (hover: hover) {
-  .popout-pick[aria-pressed='false']:hover {
-    background-color: var(--color-hover);
+    padding-block: 4px 5px;
   }
 }
 
-.popout-pick-text {
-  max-width: 150px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* In place of the names while the presets can't be read (D-177). */
+/* In place of them while the presets can't be read (D-177). */
 .popout-unread {
-  padding: 12px 14px 14px;
+  padding: 6px 8px 8px;
   color: var(--color-text-secondary);
 }
 
@@ -413,21 +398,23 @@
   position: fixed;
   inset: 0 auto auto 0;
   max-width: min(15rem, 100vw - 8px);
+  margin: 0;
+  position-area: none;
   overflow-wrap: anywhere;
 }
 
 /* Over the 8 px between the two, so the mouse can go onto it. */
-.popout .tooltip[data-side='left']::before {
+.popout .has-tooltip > .tooltip[data-side='left']::before {
   inset: 0 auto 0 100%;
   width: 8px;
   height: auto;
 }
 
-.popout .tooltip[data-side='above']::before {
+.popout .has-tooltip > .tooltip[data-side='above']::before {
   inset: 100% 0 auto;
 }
 
-.popout .tooltip[data-side='below']::before {
+.popout .has-tooltip > .tooltip[data-side='below']::before {
   inset: auto 0 100%;
 }
 
@@ -494,7 +481,7 @@
 
 /* --- Less room ------------------------------------------------------------------------- */
 
-/* The preset's name goes first, and more than 5 dots with it. E still opens the names. */
+/* The preset's name goes first, and more than 5 dots with it. E still opens the presets. */
 @container popout (width < 340px) {
   .popout-preset,
   .popout .card-dots[data-many='true'] {
@@ -547,8 +534,7 @@
  * press on a button you see is always one on that button.
  */
 @media (pointer: coarse) {
-  .popout-foot,
-  .popout-names {
+  .popout-foot {
     isolation: isolate;
   }
 
@@ -559,14 +545,12 @@
     pointer-events: none;
   }
 
-  .popout-foot button,
-  .popout-pick {
+  .popout-foot button {
     position: relative;
     pointer-events: auto;
   }
 
-  .popout-foot button::after,
-  .popout-pick::after {
+  .popout-foot button::after {
     position: absolute;
     z-index: -1;
     inset: min(0px, (100% - var(--size-hit)) / 2);
@@ -589,25 +573,11 @@
   }
 }
 
-/*
- * High-contrast colors (global.css). The preset in use can have focus itself, so
- * its mark is a shadow inside it, like the main button's edge.
- */
+/* High-contrast colors (global.css). The tick alone marks the preset in use (D-195). */
 @media (forced-colors: active) {
   .popout-card,
   .popout-paper {
     outline: 1px solid CanvasText;
     outline-offset: -1px;
-  }
-
-  .popout-pick[aria-pressed='true'] {
-    background-color: ButtonFace;
-    box-shadow: inset 0 0 0 2px Highlight;
-    color: ButtonText;
-    forced-color-adjust: none;
-  }
-
-  .popout .popout-pick[aria-pressed='true'] > .tooltip {
-    forced-color-adjust: auto;
   }
 }
