@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NOTES_WORDS, notesButtonName, type NotesEvent, notesStep, paperShows } from './notesPaper.ts'
-import { PANEL_CLOSED, panelStep } from './presetPanel.ts'
+import { PRESETS_CLOSED, presetsStep } from './presetList.ts'
 import { type ShortcutContext, shortcutFor } from './shortcuts.ts'
 import { focusOnTimerChange, focusToMove, isFocusOnTimer } from './timerScreen.ts'
 import { createTimerState } from './timer.ts'
@@ -20,16 +20,11 @@ describe('the Notes button', () => {
 })
 
 describe('the paper', () => {
-  it('shows its edge when it is closed, there is a note, and the presets are closed; never both papers (G4, G9)', () => {
-    expect(paperShows({ open: true, written: false, presetsOpen: false })).toBe('open')
-    expect(paperShows({ open: true, written: true, presetsOpen: false })).toBe('open')
-    expect(paperShows({ open: false, written: true, presetsOpen: false })).toBe('edge')
-    expect(paperShows({ open: false, written: false, presetsOpen: false })).toBe('nothing')
-    for (const open of [true, false]) {
-      for (const written of [true, false]) {
-        expect(paperShows({ open, written, presetsOpen: true })).toBe('nothing')
-      }
-    }
+  it('shows its edge when it is closed and there is a note (G4)', () => {
+    expect(paperShows({ open: true, written: false })).toBe('open')
+    expect(paperShows({ open: true, written: true })).toBe('open')
+    expect(paperShows({ open: false, written: true })).toBe('edge')
+    expect(paperShows({ open: false, written: false })).toBe('nothing')
   })
 
   it.each<readonly [string, boolean, NotesEvent, ReturnType<typeof notesStep>]>([
@@ -43,19 +38,20 @@ describe('the paper', () => {
     ['the next Esc closes it, and says so (F2, A1)', true, { type: 'close' }, { open: false, focus: null, says: 'Notes closed' }],
     ['Work on this again closes it, without a word (slice R6b, W1)', true, { type: 'task_taken' }, { open: false, focus: null, says: null }],
     ['and opens it when that task has a note, with the cursor left where it is (slice R6b, W1, F3)', false, { type: 'task_has_note' }, { open: true, focus: null, says: null }],
-    ['the presets opening close it, and only they are read out (G9, A2)', true, { type: 'presets_opened' }, { open: false, focus: 'preset_name_from_note', says: null }],
+    ['the presets opening in the pop-out close it, without a word: focus goes into them (P3)', true, { type: 'presets_opened' }, { open: false, focus: null, says: null }],
   ])('%s', (_what, open, event, expected) => {
     expect(notesStep(open, event)).toEqual(expected)
   })
 
-  it('opening it closes the presets, and finishes what was being typed there (G9)', () => {
-    const state = createTimerState(ONLY_POMODORO)
-    const open = panelStep(PANEL_CLOSED, { type: 'toggle', by: 'press' }, { state, unread: false }).panel
-    const naming = panelStep(open, { type: 'type', field: 'name', text: 'Piano' }, { state, unread: false }).panel
-    expect(panelStep(naming, { type: 'notes_opened' }, { state, unread: false })).toMatchObject({
-      panel: PANEL_CLOSED,
+  it('N closes the list of presets, and finishes what was being typed there; the list opening leaves the notes alone (D-195)', () => {
+    const context = { state: createTimerState(ONLY_POMODORO), unread: false }
+    const open = presetsStep(PRESETS_CLOSED, { type: 'toggle' }, context).presets
+    const one = presetsStep(open, { type: 'change', presetId: context.state.presetId }, context).presets
+    const naming = presetsStep(one, { type: 'type', field: 'name', text: 'Piano' }, context).presets
+    expect(presetsStep(naming, { type: 'notes_toggled' }, context)).toMatchObject({
+      presets: PRESETS_CLOSED,
       commands: [{ type: 'edit', draft: { name: 'Piano' } }, { type: 'drop_untouched' }],
-      focus: null,
+      focus: 'primary',
     })
   })
 })

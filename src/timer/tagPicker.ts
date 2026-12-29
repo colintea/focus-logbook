@@ -4,7 +4,7 @@
  * which rows the list has, where the highlight is, what each key does, and
  * where keyboard focus goes.
  *
- * A pure reducer, like timerScreen.ts and presetPanel.ts, so these rules are
+ * A pure reducer, like timerScreen.ts and presetList.ts, so these rules are
  * tested here and the screen stays thin (D-69): each user event gives the
  * list's next state, the change to make, if any, and where focus goes. The
  * screen renders what tagPickerView returns, gives the tag to the timer

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { renderToString } from 'react-dom/server'
+import { createRef } from 'react'
+import { renderToStaticMarkup, renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { type Message, messageStep, NO_MESSAGE } from '../shell/message.ts'
 import { countDownIn, MessageContext } from '../shell/useMessage.ts'
@@ -7,6 +8,7 @@ import { createSessionLog } from '../storage/sessionLog.ts'
 import { SessionLogContext } from '../storage/useSessionLog.ts'
 import { FakePopOutWindow } from '../testing/popOutWindow.ts'
 import { DEEP_WORK, POMODORO_PRESET, presetRecord } from '../testing/presets.ts'
+import { MOST_PAPER } from '../timer/popOutSize.ts'
 import { createTimerStore } from '../timer/timerStore.ts'
 import { TimerStoreContext } from '../timer/useTimer.ts'
 import { PopOut } from './PopOut.tsx'
@@ -115,9 +117,9 @@ describe('the card in the pop-out (C1, C5)', () => {
 })
 
 describe('what slides out (S1, P1, P2, P6)', () => {
-  const NAMES = [
-    { id: 'a', name: 'Pomodoro', chosen: true },
-    { id: 'b', name: 'Short', chosen: false },
+  const ROWS = [
+    { id: 'a', name: 'Pomodoro', sessions: '4 × 25 min', ticked: true },
+    { id: 'b', name: 'Short', sessions: '4 × 15 min', ticked: false },
   ]
   const card = (out: PopOutOut): string =>
     renderToString(<PopOutCard own={new FakePopOutWindow() as unknown as Window} mode="focus" name="" clock="" sessions="" buttons="" bar="" out={out} names="the names" note="the note" />)
@@ -144,18 +146,30 @@ describe('what slides out (S1, P1, P2, P6)', () => {
     expect(card(null)).toContain('data-rest="true"')
   })
 
-  it('the names are buttons, the one in use pressed, and nothing else: no plus, no numbers, no Delete, no field (P1)', () => {
-    const html = renderToString(<PopOutNames names={NAMES} onPick={() => undefined} />)
+  it('the presets are the rows of the list, the one in use pressed, and nothing else: no pencil, no New preset, no field (P1)', () => {
+    const html = renderToStaticMarkup(<PopOutNames ref={createRef()} rows={ROWS} onPick={() => undefined} />)
     expect(html).toMatch(/^<div class="popout-names" role="group" aria-label="Preset"/)
-    expect([...html.matchAll(/<button [^>]*aria-pressed="(\w+)"[^>]*><span class="popout-pick-text"[^>]*>([^<]*)</g)].map(([, pressed, name]) => [name, pressed])).toEqual([
-      ['Pomodoro', 'true'],
-      ['Short', 'false'],
+    expect([...html.matchAll(/<button [^>]*aria-pressed="(\w+)"[^>]*>.*?<span class="preset-name"[^>]*>([^<]*)<\/span> <span class="preset-sessions">([^<]*)</g)].map(([, pressed, name, sessions]) => [name, sessions, pressed])).toEqual([
+      ['Pomodoro', '4 × 25 min', 'true'],
+      ['Short', '4 × 15 min', 'false'],
     ])
-    expect(html).not.toMatch(/<input|<label|New preset|Delete|data-preset-name|touch-action/)
+    expect(html.match(/<button/g)).toHaveLength(2)
+    expect(html).not.toMatch(/<input|<label|New preset|Delete|preset-change|data-changes="true"/)
   })
 
-  it('presets that can’t be read are one line (P6)', () => {
-    expect(renderToString(<PopOutNames names={null} onPick={() => undefined} />)).toBe('<p class="popout-unread">Presets can&#x27;t be changed right now.</p>')
+  it('presets that can’t be read are one line, which describes what has focus then (P6)', () => {
+    expect(renderToStaticMarkup(<PopOutNames ref={createRef()} rows={null} onPick={() => undefined} />)).toBe(
+      '<div class="popout-names" role="group" aria-label="Preset" aria-describedby="names-unread" tabindex="-1" data-timer-control="" data-preset-control=""><p id="names-unread" class="popout-unread">Presets can&#x27;t be changed right now.</p></div>',
+    )
+  })
+
+  it('five and a half rows and their space fit into what may slide out, on a touchscreen too (P2)', () => {
+    const css = readFileSync(new URL('./PopOut.css', import.meta.url), 'utf8')
+    const [, padding] = /\.popout-names \{[^}]*\n {2}padding: (\d+)px;/.exec(css) ?? []
+    const [, above, below] = /\.popout-names \{\s*--presets-row: var\(--size-hit\);\s*padding-block: (\d+)px (\d+)px;/.exec(css) ?? []
+    expect(5.5 * 40 + 2 * Number(padding)).toBeLessThanOrEqual(MOST_PAPER)
+    expect(5.5 * 44 + Number(above) + Number(below)).toBeLessThanOrEqual(MOST_PAPER)
+    expect(padding).toBe('6')
   })
 })
 

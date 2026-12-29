@@ -290,6 +290,9 @@ export function Shell() {
       undone.current = 'closed'
       return
     }
+    if (cameBack === 'preset' && document.activeElement?.closest('.presets') != null) {
+      return // Ctrl+Z in the open list of presets: it stays open, with focus where it is (D-195).
+    }
     undone.current = 'came_back'
     dispatch({ type: 'undone' })
   }
@@ -312,9 +315,9 @@ export function Shell() {
   })
   const faded = useFading(on, snapshot.view.status === 'running')
 
-  /** New preset and Edit in its menu: Today opens with the presets out, and so distraction-free ends. */
-  function onPresets(add: boolean): void {
-    arriving.current = { what: 'presets', add }
+  /** New preset (null) and the pencils in its menu: Today opens with that preset under the card, and so distraction-free ends. */
+  function onPresets(change: string | null): void {
+    arriving.current = { what: 'presets', change }
     void navigate(PATHS.today, { replace: page.kind === 'today' })
   }
 

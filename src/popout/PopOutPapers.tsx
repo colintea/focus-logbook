@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react'
-import { PANEL_WORDS } from '../timer/presetPanel.ts'
-import type { PopOutName } from '../timer/popOutNames.ts'
+import type { ReactNode, RefObject } from 'react'
+import { PresetRow } from '../pages/PresetRow.tsx'
+import { moveOverRows } from '../pages/presetRows.ts'
+import { PRESET_LIST_WORDS, type PresetRow as RowView } from '../timer/presetList.ts'
 
-/** The names' paper, for the aria-controls of the preset's name. The note's is PAPER_ID (NotesPaper.tsx). */
+/** The presets' paper, for the aria-controls of the preset's name. The note's is PAPER_ID (NotesPaper.tsx). */
 export const NAMES_ID = 'names'
 
 export interface PopOutPaperProps {
@@ -16,7 +17,7 @@ export interface PopOutPaperProps {
 
 /**
  * What slides out from under the pop-out's card (handoff 4.12, spec 6.5): the
- * presets' names or the note. It uncovers what is in it, which has its full
+ * presets or the note. It uncovers what is in it, which has its full
  * height from the start (handoff 3.4). As under the card in the main window it
  * is in the page while it is closed too, so it can slide back in; closed,
  * nothing in it can be focused or read out (inert). Open, it can take focus at
@@ -34,29 +35,42 @@ export function PopOutPaper({ id, open, out, children }: PopOutPaperProps) {
   )
 }
 
+/** The one line there is while the presets can't be read. */
+const UNREAD_ID = 'names-unread'
+
 export interface PopOutNamesProps {
+  readonly ref: RefObject<HTMLDivElement | null>
   /** Null while the presets can't be read: then one line takes their place (D-177). */
-  readonly names: readonly PopOutName[] | null
+  readonly rows: readonly RowView[] | null
   readonly onPick: (presetId: string) => void
 }
 
-/** The presets' names: a press on one uses it (D-157, D-189). What it does is in popOutNames.ts. */
-export function PopOutNames({ names, onPick }: PopOutNamesProps) {
-  if (names === null) {
-    return <p className="popout-unread">{PANEL_WORDS.unread}</p>
-  }
+/** The presets: a press on one uses it (D-157, D-189, D-195). The rows of the list on the card, without pencils. What they do is in popOutNames.ts. */
+export function PopOutNames({ ref, rows, onPick }: PopOutNamesProps) {
   return (
-    <div className="popout-names" role="group" aria-label={PANEL_WORDS.names} data-timer-control="" data-preset-control="">
-      {names.map(({ id, name, chosen }) => (
-        <button key={id} type="button" className="popout-pick has-tooltip" aria-pressed={chosen} onClick={() => onPick(id)}>
-          <span className="popout-pick-text" data-may-be-cut="">
-            {name}
-          </span>
-          <span className="tooltip" aria-hidden="true">
-            {name}
-          </span>
-        </button>
-      ))}
+    <div
+      ref={ref}
+      className="popout-names"
+      role="group"
+      aria-label={PRESET_LIST_WORDS.names}
+      aria-describedby={rows === null ? UNREAD_ID : undefined}
+      // With only the one line, focus rests here.
+      tabIndex={-1}
+      data-timer-control=""
+      data-preset-control=""
+      onKeyDown={(event) => moveOverRows(ref.current, event)}
+    >
+      {rows === null ? (
+        <p id={UNREAD_ID} className="popout-unread">
+          {PRESET_LIST_WORDS.unread}
+        </p>
+      ) : (
+        <div className="presets-rows">
+          {rows.map((row) => (
+            <PresetRow key={row.id} row={row} onPick={() => onPick(row.id)} />
+          ))}
+        </div>
+      )}
     </div>
   )
 }

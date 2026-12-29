@@ -71,6 +71,20 @@
   flex: none;
 }
 
+/* At its right, where there is nothing: under it, it would lie over the clock's button in a narrow window, and above it over the task's name (D-194). */
+.card-tag-tooltip {
+  top: 50%;
+  bottom: auto;
+  left: calc(100% + var(--space-2));
+  translate: 0 -50%;
+}
+
+.has-tooltip[data-tooltip-shown] > .card-tag-tooltip::before {
+  inset: 0 100% 0 auto;
+  width: var(--space-2);
+  height: auto;
+}
+
 /* In a row it is 24 px tall, and takes a press 42 px tall, or 46 with a finger: as high as a closed row. */
 .row-tag {
   min-height: 1.5rem;
@@ -288,10 +302,10 @@
     inset: -11px 0;
   }
 
-  /* The symbol alone is 28 px wide, and 26 in a row. The rest goes to the left on the card, as the preset's name is 2 px to its right, and to the right in a row, away from the name. */
+  /* The symbol alone is 28 px wide, and 26 in a row. The rest goes to both sides on the card, and to the right in a row, away from the name. */
   .card-tag[data-chosen='false']::before {
-    right: -2px;
-    left: -14px;
+    right: -8px;
+    left: -8px;
   }
 
   .row-tag[data-chosen='false']::before,

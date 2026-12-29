@@ -5,7 +5,7 @@
  *
  * Pure functions, so these rules are tested here and the shell stays thin
  * (D-69). Its keys are in shortcuts.ts, when its buttons fade in fading.ts, and
- * its menu in presetPanel.ts. It is kept in memory only, so a reload ends it.
+ * its menu in presetList.ts. It is kept in memory only, so a reload ends it.
  */
 
 import type { TimerPagePhase } from '../storage/sessionLog.ts'

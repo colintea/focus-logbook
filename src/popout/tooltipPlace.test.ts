@@ -59,7 +59,24 @@ describe('beside another button (D-194, I3)', () => {
     }
   })
 
-  it('it asks the page for the buttons that can be pressed, and leaves out its own and those that aren’t shown', () => {
+  it('nor the clock above them, whose digits end where the main button does (D-195, T3)', () => {
+    for (let width = 290; width <= 700; width += 5) {
+      const shift = width - 380
+      const clock = { left: 270 + shift, top: 12, width: 96, height: 40 }
+      const row = [NOTE, STOP, PAUSE].map((box) => ({ ...box, left: box.left + shift }))
+      for (const [button, size] of [[row[0], 75], [row[1], 66], [row[1], 103]] as const) {
+        const others = [clock, ...row.filter((box) => box !== button)]
+        const { left, top } = tooltipPlace(button, { width: size, height: 26 }, { width, height: 110 }, 'icon', others)
+        for (const other of others) {
+          expect(left >= other.left + other.width || left + size <= other.left || top >= other.top + other.height || top + 26 <= other.top, `${size} at ${width}`).toBe(true)
+        }
+        // Still over its own button, or level with it at its left, so the mouse can get onto it.
+        expect(left < button.left + button.width && left + size >= button.left - TOOLTIP_GAP, `${size} at ${width}`).toBe(true)
+      }
+    }
+  })
+
+  it('it asks the page for the clock and the buttons that can be pressed, and leaves out its own and those that aren’t shown', () => {
     const rect = (box: Box) => ({ getBoundingClientRect: () => box })
     const tooltip = { style: { left: '', top: '' }, dataset: {} as Record<string, string>, ...rect({ left: 0, top: 0, width: 66, height: 26 }) }
     const stop = { ...rect(STOP), querySelector: (what: string) => (what === '.tooltip' ? tooltip : null) }
@@ -73,7 +90,7 @@ describe('beside another button (D-194, I3)', () => {
     expect(place(stop, rect({ left: 0, top: 0, width: 0, height: 0 }))).toBe('left')
     expect(place(stop, rect(NOTE), rect(PAUSE))).toBe('above')
     expect(tooltip.style).toEqual({ left: '227px', top: '24px' })
-    expect(new Set(asked)).toEqual(new Set(['button:not([inert], [inert] *)']))
+    expect(new Set(asked)).toEqual(new Set(['.popout-clock, button:not([inert], [inert] *)']))
   })
 })
 

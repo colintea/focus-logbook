@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 // D-58: every text/background token pair must reach WCAG AA contrast (4.5:1)
 // in both themes, hover included. D-70: every progress bar fill/track pair
 // must reach 3:1, the WCAG minimum for non-text graphics, and so must the
-// outlines and the strip in the presets' panel. D-96: greyed-out (inactive)
+// outlines and the strip under a preset's numbers. D-96: greyed-out (inactive)
 // text must stay legible at 3:1, though WCAG sets no minimum for inactive
 // controls. D-116, D-185: each part of a Settings switch (track, outline, knob) at 3:1
 // (WCAG 1.4.11), and D-187: the outline of the chosen theme. D-124: the darkest shade of History's grid at 3:1 on the
@@ -102,7 +102,7 @@ function withHover(foregrounds: readonly ColorToken[], backgrounds: readonly Col
 const TEXT_CHECKS: readonly Check[] = [
   ...withHover(['text', 'text-secondary'], ['bg', 'sidebar', 'surface', 'paper']),
   ...withHover(['accent', 'break'], ['bg', 'surface']),
-  // The plus in the presets' panel (handoff 4.3).
+  // New preset, in the list of presets (handoff 4.3).
   ...withHover(['accent'], ['paper']),
   // The notes (D-178) are among the pairs above: the note and its hint are `text` and `text-secondary` on `paper`, the
   // Notes button `text-secondary` on `surface`, and its icon `accent` there, both with the hover color over it too.
@@ -133,7 +133,7 @@ const FILL_TRACK_CHECKS: readonly Check[] = [
   check('fill/track', 'break', 'break-tint', NON_TEXT_MIN_RATIO),
 ]
 
-/** The strip in the presets' panel, one round to scale: its focus sessions are `accent` on `paper`, checked as text above. */
+/** The strip under a preset's numbers, one round to scale: its focus sessions are `accent` on `paper`, checked as text above. */
 const STRIP_CHECKS: readonly Check[] = [check('strip', 'break', 'paper', NON_TEXT_MIN_RATIO)]
 
 /** Outlines: empty dots, field borders, a switch that's off (D-165), a minus or plus at its limit (D-177). */

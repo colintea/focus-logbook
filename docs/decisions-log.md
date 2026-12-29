@@ -746,6 +746,11 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Replaces** the "Skip" of D-191, so also of D-160 and D-188. **Changes** D-157 and D-189 (the pop-out's buttons), D-170 (an empty tag while tags can't be read), D-178 (the Notes button) and D-180 (which buttons have a tooltip).
 - **Asked for by me,** 2026-12-28.
 - **Built in:** R14. Reaches the repo with R13's docs commit.
+- **As built (PR #51):**
+  - In a finished session the trash can's tooltip is at its right, or above it up to 560 px. In the presets it's at its left.
+  - In the pop-out a symbol's tooltip goes at its left where that covers no other button, and above it otherwise.
+  - The empty tag in a row is 16 px, like on the card and as the handoff says, though the prototype draws 14.
+- **From R15 on:** in the pop-out no symbol's tooltip covers the clock either. In the low window it opens at, the one of Notes and of Stop did. On the card the empty tag's tooltip is at its right, because under it, it covered the clock's button in narrow windows.
 
 ### D-195 The preset's name sits beside the dots and opens a small list
 - **What:** The name moves from the tag to the end of "Session 2 of 4". It opens a list like the tag list: a tick, the name, "4 × 25 min", and New preset at the end. Clicking a row uses that preset and closes the list. A pencil on the row changes that preset in the same box, in use or not. Distraction-free and the pop-out show the same rows. [3.3, 4.2, 4.3, 4.9, 4.12]
@@ -769,3 +774,19 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Changes** D-150, D-151, D-157, D-158, D-161, D-169, D-177, D-178, D-186, D-188, D-189 and D-190.
 - **Asked for by me,** 2026-12-28.
 - **Built in:** R15. Reaches the repo with R13's docs commit.
+- **From R15's plan (my choices, 2026-12-29):**
+  - **Enter in a preset's name or in one of its numbers** keeps the change and moves focus to Back. So a phone's keyboard closes, and a second Enter leads to the list. In the prototype focus is nowhere then. Alternatives: stay in the field; or close the list and go to the main button.
+  - **Tab past either end of the list** closes it, and focus goes on. Left open, it would cover what has focus (WCAG 2.4.11). The tag list and distraction-free's menu close then too. Alternative: Tab starts over at the top.
+- **Stated defaults in R15's plan:**
+  - **Start moves nothing beside it.** Up to 560 px the buttons always have a line of their own. Above that all of it stays on one line, and a preset's name there is no room for is cut shorter than 150 px. As drawn, the main button jumped up a line at Start between 510 and 550 px, and beside the sidebar with 8 sessions or a long name.
+  - **A press on Start focus with a new preset nobody touched** starts that one, though the press closes the list first. In the prototype the preset before it starts, with another length than the clock showed.
+  - **Esc closes the list before an open row,** as in the prototype, because the list is on top.
+  - **N with the notes open under the list** closes both, as in the prototype, with focus on the main button.
+  - **The list stays on one side:** if there's no room under the name for one preset with its numbers, the list opens above it too.
+  - **The menu in distraction-free** scrolls as a whole (D-188). Five and a half rows is for the list on the card and for the pop-out.
+  - **In the pop-out** the rows open with focus on the preset in use, and closing them leads to the main button, as on the card. There, notes and presets still close each other.
+  - **While the presets can't be read,** focus is on the list itself, whose one line is read out with it, as in the tag list.
+- **Known limitation, as in the prototype:** where the name has a line of its own (under about 380 px, or up to 520 with a long name), that line goes at Start, and the buttons move up by 10 to 32 px.
+- **Known limitation, as in the tag list:** the tooltip of a name that is cut short in the list lies over the next row, and a press on it only hides it.
+- **Found by:** slice R15 planning, with a rough build in Chrome.
+- These notes reach the repo with R15's docs commit.

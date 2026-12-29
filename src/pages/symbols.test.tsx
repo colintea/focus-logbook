@@ -154,11 +154,11 @@ describe('their sizes', () => {
   })
 
   it.each([
-    ['a finished session', './FinishedList.css', '.finished-delete'],
-    ['a preset', './PresetPanel.css', '.presets-delete'],
-  ])('the trash can of %s is 36 by 36 px and takes presses over 44 by 44 (T1)', (_what, file, selector) => {
-    expect(styleOf(file, selector)).toMatch(/position: relative;[^}]* width: 36px;\s*height: 36px;/)
-    expect(styleOf(file, `${selector}::before`)).toMatch(/position: absolute;\s*inset: calc\(\(100% - var\(--size-hit\)\) \/ 2\);\s*content: '';/)
+    ['a finished session', './FinishedList.css', '.finished-delete', '.finished-delete'],
+    ['a preset, and its arrow back,', './PresetList.css', '.presets-delete', '.presets-back,\n.presets-delete'],
+  ])('the trash can of %s is 36 by 36 px and takes presses over 44 by 44 (T1)', (_what, file, selector, both) => {
+    expect(styleOf(file, both)).toMatch(/position: relative;[^}]* width: 36px;\s*height: 36px;/)
+    expect(styleOf(file, `${both.replace(',', '::before,')}::before`)).toMatch(/position: absolute;\s*inset: calc\(\(100% - var\(--size-hit\)\) \/ 2\);\s*content: '';/)
     // And nowhere is it less.
     expect(css(file).split(`${selector}::before {`)).toHaveLength(2)
   })

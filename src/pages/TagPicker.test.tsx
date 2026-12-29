@@ -172,10 +172,14 @@ describe('on the card and in a row', () => {
     expect(openList({ place: 'row' })).toMatch(/class="row-tag"[^>]*aria-expanded="true" aria-controls="row-tag-picker"/)
   })
 
-  it('without a tag it is the symbol at 16 px, called "Add a tag", with its tooltip below it; with one it has no tooltip (D-194: E1, E2, I1, I4)', () => {
-    for (const place of ['card', 'row'] as const) {
+  it('on the card the symbol’s tooltip is at its right, level with it (T4)', () => {
+    expect(styleOf('.card-tag-tooltip')).toMatch(/top: 50%;[^}]*left: calc\(100% \+ var\(--space-2\)\);\s*translate: 0 -50%;/)
+  })
+
+  it('without a tag it is the symbol at 16 px, called "Add a tag", with its tooltip at its right on the card and below it in a row; with one it has no tooltip (D-194: E1, E2, I1, I4; D-195: T4)', () => {
+    for (const [place, at] of [['card', 'card-tag-tooltip'], ['row', 'tooltip-below']] as const) {
       const none = render(place, null, null)
-      expect(none).toMatch(new RegExp(`^<button type="button" class="${place}-tag has-tooltip" data-chosen="false" aria-label="Add a tag"[^>]*><svg width="16" height="16"(?:(?!</svg>).)*</svg><span class="tooltip tooltip-below" aria-hidden="true">Add a tag \\(T\\)</span></button>$`))
+      expect(none).toMatch(new RegExp(`^<button type="button" class="${place}-tag has-tooltip" data-chosen="false" aria-label="Add a tag"[^>]*><svg width="16" height="16"(?:(?!</svg>).)*</svg><span class="tooltip ${at}" aria-hidden="true">Add a tag \\(T\\)</span></button>$`))
       expect(none).not.toContain(`${place}-tag-text`)
       // "Tag" is what one is called whose name was never read (D-106).
       for (const tag of [AZ_104, { ...AZ_104, name: 'Tag' }]) {
@@ -192,10 +196,10 @@ describe('on the card and in a row', () => {
     expect(css).toMatch(/\.row-tag\[data-chosen='false'\] \{[^}]*padding: 0 5px;/)
   })
 
-  it('a finger gets 44 px in width: to the left on the card, off the preset’s name, and to the right in a row (E3)', () => {
+  it('a finger gets 44 px in width: around its middle on the card, and to the right in a row (E3, N4)', () => {
     const coarse = /@media \(pointer: coarse\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? ''
     const card = /\.card-tag\[data-chosen='false'\]::before \{\s*right: -(\d+)px;\s*left: -(\d+)px;/.exec(coarse)?.slice(1).map(Number) ?? []
-    expect(card).toEqual([2, 14])
+    expect(card).toEqual([8, 8])
     expect(card.reduce((sum, more) => sum + more, 28)).toBe(44)
     // Two selectors: the second wins over the one FinishedList.css has for a narrow window.
     const row = /\.row-tag\[data-chosen='false'\]::before,\s*\.finished-meta > \.row-tag\[data-chosen='false'\]::before \{\s*right: -(\d+)px;\s*\}/.exec(coarse)?.[1]

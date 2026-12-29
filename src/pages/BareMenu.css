@@ -18,80 +18,6 @@
   line-height: var(--line-height-normal);
 }
 
-.bare-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  border: none;
-  border-radius: 7px;
-  background-color: transparent;
-  text-align: left;
-  cursor: pointer;
-}
-
-/* Inside the row, where the edge of the menu can't cut it off. */
-.bare-menu-item:focus-visible {
-  outline-offset: -2px;
-}
-
-.bare-menu-preset {
-  width: 100%;
-  min-height: 42px;
-  padding: 0 12px 0 10px;
-}
-
-/* The check has its place in every row, so the names are in line. */
-.bare-menu-check {
-  display: inline-flex;
-  flex: none;
-  width: 18px;
-  color: var(--color-accent);
-}
-
-.bare-menu-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.bare-menu-preset[aria-pressed='true'] > .bare-menu-name {
-  font-weight: var(--font-weight-semibold);
-}
-
-.bare-menu-lengths {
-  flex: none;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm); /* 13 px */
-}
-
-/* On the window itself, since the menu scrolls: under the row, from its left edge. */
-@supports (anchor-scope: all) {
-  .bare-menu-preset {
-    anchor-name: --bare-menu-preset;
-    anchor-scope: --bare-menu-preset;
-  }
-
-  .bare-menu-tooltip {
-    position: fixed;
-    inset: auto;
-    max-width: 260px;
-    margin-block: var(--space-2);
-    overflow-wrap: anywhere;
-    position-anchor: --bare-menu-preset;
-    position-area: bottom span-right;
-    position-try-fallbacks: flip-block;
-  }
-}
-
-@supports not (anchor-scope: all) {
-  .bare-menu-preset {
-    position: relative;
-  }
-}
-
 .bare-menu-unread {
   padding: 10px 12px;
   color: var(--color-text-secondary);
@@ -105,7 +31,7 @@
 }
 
 .bare-menu-once > .just-once-row {
-  padding-left: 36px;
+  padding-left: 40px;
 }
 
 .bare-menu-once[data-alone='true'] {
@@ -117,29 +43,35 @@
   padding-left: 12px;
 }
 
-.bare-menu-last {
-  display: flex;
-  color: var(--color-accent);
-  font-weight: var(--font-weight-medium);
-}
-
+/* As in the list on the card (PresetList.css). */
 .bare-menu-add {
-  flex: 1;
-  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  text-align: left;
+  cursor: pointer;
 }
 
-.bare-menu-edit {
-  padding: 0 12px;
+/* Inside the row, where the edge of the menu can't cut it off. */
+.bare-menu-add:focus-visible {
+  outline-offset: -2px;
 }
 
 @media (hover: hover) {
-  .bare-menu-item:hover {
+  .bare-menu-add:hover {
     background-color: var(--color-hover);
   }
 }
 
 @media (pointer: coarse) {
-  .bare-menu-item {
+  .bare-menu-add {
     min-height: var(--size-hit);
   }
 }

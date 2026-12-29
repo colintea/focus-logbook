@@ -6,6 +6,7 @@ import type { PickerListEvent } from '../timer/pickerList.ts'
 import { currentRowName, TAG_PICKER_WORDS, type TagPickerFocus, type TagPickerView, tagPickerKey, type TagPillView } from '../timer/tagPicker.ts'
 import { takeTagName } from '../timer/typedText.ts'
 import { keepToLimit } from './fieldTyping.ts'
+import { tallestList } from './listPlace.ts'
 import { useListPlace } from './useListPlace.ts'
 import './TagPicker.css'
 
@@ -50,7 +51,14 @@ function TagList({ place, view, most, tag, root, field, onEvent, onOtherKey }: T
   const hasRows = rows.length > 0
 
   useTopLayerPopover(root, () => onEvent({ type: 'close', how: 'outside' }))
-  useListPlace(tag, root, { now: rows.length, most }, unreadable)
+  useListPlace(tag, root, {
+    heightsOf: (list) => {
+      const height = list.offsetHeight
+      // The field is as high as a row.
+      return { opened: height, tallest: tallestList({ height, rowHeight: list.querySelector('input')?.offsetHeight ?? 0, now: rows.length, most }) }
+    },
+    again: unreadable,
+  })
 
   // A full name takes no more, and keeps its end (D-178): asked before the browser changes the field.
   useLayoutEffect(() => (field.current === null ? undefined : keepToLimit(field.current, takeTagName)), [field, unreadable])
@@ -225,26 +233,35 @@ export function TagPicker({ ref, place, pill, tooltip, picker, most, onOpen, onE
     'data-timer-control': place === 'card' ? '' : undefined,
     onClick: onOpen,
   } as const
-  // Under it: above, it would lie over the task's name.
-  const symbol = !chosen && (
-    <>
-      <EmptyTagIcon />
-      <span className="tooltip tooltip-below" aria-hidden="true">
-        {tooltip}
-      </span>
-    </>
-  )
-
   return (
     <>
       {/* A name is in its own element, so one wider than the card can break inside (D-109). */}
       {place === 'card' ? (
         <button type="button" className={chosen ? 'card-tag' : 'card-tag has-tooltip'} {...button}>
-          {symbol || <span className="card-tag-text">{pill.text}</span>}
+          {chosen ? (
+            <span className="card-tag-text">{pill.text}</span>
+          ) : (
+            <>
+              <EmptyTagIcon />
+              <span className="tooltip card-tag-tooltip" aria-hidden="true">
+                {tooltip}
+              </span>
+            </>
+          )}
         </button>
       ) : (
         <button type="button" className={chosen ? 'row-tag' : 'row-tag has-tooltip'} {...button}>
-          {symbol || <span className="row-tag-text">{pill.text}</span>}
+          {chosen ? (
+            <span className="row-tag-text">{pill.text}</span>
+          ) : (
+            <>
+              <EmptyTagIcon />
+              {/* Under it: above, it would lie over the task's name. */}
+              <span className="tooltip tooltip-below" aria-hidden="true">
+                {tooltip}
+              </span>
+            </>
+          )}
         </button>
       )}
       {picker !== null && <TagList place={place} view={picker} most={most} tag={tag} root={list} field={field} onEvent={onEvent} onOtherKey={onOtherKey} />}

@@ -9,7 +9,7 @@ import type { ShownPage } from './pages.ts'
 
 // Spec 6.11 and 14, "Distraction-free" (D-188), without a screen: slice R10's
 // checks I1, I3, U1, U2, P1, P4, P6 and P11. Its keys are in shortcuts.test.ts,
-// when the buttons fade in fading.test.ts, the menu in presetPanel.test.ts and
+// when the buttons fade in fading.test.ts, the menu in presetList.test.ts and
 // menuPlace.test.ts, and the screen itself in a browser.
 
 const PAGES: readonly ShownPage['kind'][] = ['today', 'history', 'tag', 'settings', 'nothing_here', 'waiting', 'moved']

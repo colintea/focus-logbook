@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode, Ref } from 'react'
 import { PresetChevronIcon } from '../components/icons.tsx'
 import { PAPER_ID } from '../pages/NotesPaper.tsx'
 import { POP_OUT_WORDS } from '../timer/popOut.ts'
-import type { PresetButtonView } from '../timer/presetPanel.ts'
+import type { PresetButtonView } from '../timer/presetList.ts'
 import type { TimerMode } from '../timer/validation.ts'
 import { NAMES_ID, PopOutPaper } from './PopOutPapers.tsx'
 import { useKeptFocus } from './useKeptFocus.ts'
@@ -12,14 +12,14 @@ import './PopOut.css'
 export interface PopOutPresetProps {
   readonly ref: Ref<HTMLButtonElement>
   readonly view: PresetButtonView
-  /** The names are out. */
+  /** The presets are out. */
   readonly open: boolean
   /** Before a session. Once one starts it takes no room, and can't be reached. */
   readonly shown: boolean
   readonly onPress: () => void
 }
 
-/** The preset's name beside the dots (handoff 4.12; D-157). It is cut short, unlike the one on the card. */
+/** The preset's name beside the dots (handoff 4.12; D-157). It is cut short, and has a tooltip then. */
 export function PopOutPreset({ ref, view, open, shown, onPress }: PopOutPresetProps) {
   return (
     <button

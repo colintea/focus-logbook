@@ -1,5 +1,5 @@
 import { type FocusEvent, type MouseEvent, type Ref, type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
-import { onceLimits, PANEL_WORDS, type PanelEvent } from '../timer/presetPanel.ts'
+import { onceLimits, PRESET_LIST_WORDS, type PresetsEvent } from '../timer/presetList.ts'
 import type { TimerMode } from '../timer/validation.ts'
 import { NumberField } from './NumberField.tsx'
 import './JustOnce.css'
@@ -12,7 +12,7 @@ export interface OnceRowProps {
   readonly mode: TimerMode
   readonly text: string
   readonly field: Ref<HTMLInputElement>
-  readonly onEvent: (event: PanelEvent) => void
+  readonly onEvent: (event: PresetsEvent) => void
   readonly onLeave: (event: FocusEvent<HTMLInputElement>) => void
 }
 
@@ -21,7 +21,7 @@ export function OnceRow({ mode, text, field, onEvent, onLeave }: OnceRowProps) {
   return (
     <label className="just-once-row">
       <span className="just-once-words">
-        {PANEL_WORDS.justOnce}
+        {PRESET_LIST_WORDS.justOnce}
         <span id={LIMITS_ID} className="just-once-limits">
           {onceLimits(mode)}
         </span>
@@ -29,7 +29,7 @@ export function OnceRow({ mode, text, field, onEvent, onLeave }: OnceRowProps) {
       <NumberField
         ref={field}
         className="just-once-field tabular-nums"
-        name={PANEL_WORDS.justOnceField}
+        name={PRESET_LIST_WORDS.justOnceField}
         describedBy={LIMITS_ID}
         text={text}
         onFocus={({ target }) => target.select()}
@@ -39,7 +39,7 @@ export function OnceRow({ mode, text, field, onEvent, onLeave }: OnceRowProps) {
         onLeave={onLeave}
       />
       <span className="just-once-unit" aria-hidden="true">
-        {PANEL_WORDS.minutes}
+        {PRESET_LIST_WORDS.minutes}
       </span>
     </label>
   )
@@ -51,12 +51,12 @@ export interface JustOnceProps {
   readonly field: Ref<HTMLInputElement>
   /** The clock it opens under. A press on it isn't one "anywhere else": it closes the box by itself. */
   readonly clock: RefObject<HTMLButtonElement | null>
-  readonly onEvent: (event: PanelEvent) => void
+  readonly onEvent: (event: PresetsEvent) => void
 }
 
 /**
  * "Just this once" under the clock (handoff 4.2; D-150, D-177): the length of
- * this one session or break. Display only (D-69): presetPanel.ts has its
+ * this one session or break. Display only (D-69): presetList.ts has its
  * rules.
  *
  * It is in the browser's top layer, so nothing covers it and it can be wider
@@ -99,7 +99,7 @@ export function JustOnce({ mode, text, field, clock, onEvent }: JustOnceProps) {
       className="just-once"
       popover="manual"
       role="dialog"
-      aria-label={PANEL_WORDS.justOnce}
+      aria-label={PRESET_LIST_WORDS.justOnce}
       data-timer-control=""
       data-preset-control=""
       onMouseDown={keepFocus}

@@ -350,7 +350,7 @@ export function withStoredPresets(state: TimerState, presets: readonly Preset[],
 
 /**
  * The timer without the new preset nobody touched, and with the one from
- * before it in use again (D-177): what is left when the panel closes, and all
+ * before it in use again (D-177): what is left when the list closes, and all
  * that is ever saved, handed over or counted as unsaved. The same state when
  * there is no such preset.
  */
@@ -846,7 +846,7 @@ export function newPreset(state: TimerState, context: TimerContext): Step {
   })
 }
 
-/** The panel has closed, or the page with it: a new preset nobody touched goes away (keptState). In any mode: nothing else changes. */
+/** The list has closed, or the page with it: a new preset nobody touched goes away (keptState). In any mode: nothing else changes. */
 export function dropUntouched(state: TimerState, context: TimerContext): Step {
   return act(state, context, (current) => applied(keptState(current)))
 }

@@ -25,7 +25,7 @@ const heightOf = (element: Element | null): number => element?.getBoundingClient
 
 /**
  * Lays the pop-out out with no scrollbar in it, reads that, and goes back.
- * A scrollbar takes its width off the names and the note, which can make them
+ * A scrollbar takes its width off the presets and the note, which can make them
  * a row higher, and then it is needed only because it is there.
  */
 function withoutScrollbars<T>(root: HTMLElement, read: () => T): T {

@@ -1,5 +1,5 @@
 import type { ChangeEvent, CSSProperties, FocusEvent, KeyboardEvent, Ref } from 'react'
-import { numberKey, typedDigits } from '../timer/presetPanel.ts'
+import { numberKey, typedDigits } from '../timer/presetList.ts'
 
 export interface NumberFieldProps {
   readonly ref?: Ref<HTMLInputElement>

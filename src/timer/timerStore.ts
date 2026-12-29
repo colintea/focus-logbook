@@ -196,7 +196,7 @@ export interface TimerStore {
   readonly editPreset: (presetId: string, draft: PresetDraft) => string | null
   readonly deletePreset: (presetId: string) => string | null
   readonly movePreset: (presetId: string, toIndex: number) => string | null
-  /** The panel has closed, or the page with it: a new preset nobody touched goes away (D-177). */
+  /** The list has closed, or the page with it: a new preset nobody touched goes away (D-177). */
   readonly dropUntouched: () => void
   /**
    * Undo after Delete (D-152, D-177): the preset is back, as a timer step, at
@@ -210,7 +210,7 @@ export interface TimerStore {
    * The cursor is in a preset's name, one of its numbers or "Just this once":
    * `finish` finishes it as leaving the field would; null once it is finished.
    * The store runs it before anything that ends the edit wherever it comes
-   * from: a start, a pick, plus, Delete, Undo, the panel closing, or another
+   * from: a start, a pick, plus, Delete, Undo, the list closing, or another
    * tab taking the timer (D-177). A field that goes with its page, or while
    * another window has focus, fires no blur, so none of these can rely on one.
    */

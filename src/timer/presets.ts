@@ -67,7 +67,7 @@ export const PRESET_WORDS = {
   unknownPreset: "That preset doesn't exist.",
 } as const
 
-/** How a length that can't be saved is put right (D-80). Never shown: the panel holds each number to its limits (handoff 4.3). */
+/** How a length that can't be saved is put right (D-80). Never shown: a preset's fields hold each number to its limits (handoff 4.3). */
 const LENGTH_WORDS = {
   unit: 'min',
   empty: 'Enter a number',

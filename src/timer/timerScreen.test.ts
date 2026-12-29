@@ -78,7 +78,7 @@ function timerScreen() {
 
 type TimerScreen = ReturnType<typeof timerScreen>
 
-// Typing it is presetPanel.test.ts's.
+// Typing it is presetList.test.ts's.
 describe('a length just for that run (D-35, D-73)', () => {
   it('saves the session with that length; the preset, the next timer and Up next stay on the preset', () => {
     const page = timerScreen()
@@ -225,7 +225,7 @@ describe('Stop under 15 minutes works at once (D-149)', () => {
 
 // Spec 14 (D-77): after Stop, Skip break, or a timer reaching zero, the next
 // Space starts or pauses. After the presets and "Just this once" (D-177):
-// presetPanel.test.ts.
+// presetList.test.ts.
 describe('focus after each step (D-77)', () => {
   it('after Stop at 15+ minutes, Space starts the break instead of skipping it', () => {
     const page = timerScreen()
@@ -319,7 +319,7 @@ function focusedElement(...path: { readonly attributes?: readonly string[] }[]):
 
 // Spec 14 (D-77, D-177). The places below are as the page marks them: the
 // clock and the timer buttons (TimerPage.tsx), "Just this once" (JustOnce.tsx),
-// the preset's name and the panel (PresetPanel.tsx) carry data-timer-control,
+// the preset's name and its list (PresetList.tsx) carry data-timer-control,
 // which App.test.tsx checks.
 describe('the clock, the presets and the timer buttons are the timer’s controls (D-77, D-177)', () => {
   const MARKED = { attributes: ['data-timer-control'] }
@@ -327,7 +327,7 @@ describe('the clock, the presets and the timer buttons are the timer’s control
   const PRIMARY = focusedElement({}, MARKED, {})
   const ONCE_FIELD = focusedElement({}, {}, MARKED, {})
   const PRESET_NAME = focusedElement(MARKED, {})
-  const IN_PANEL = focusedElement({}, {}, {}, MARKED, {})
+  const IN_LIST = focusedElement({}, {}, {}, MARKED, {})
   const SIDEBAR_LINK = focusedElement({}, {}, {})
   const PAGE = focusedElement({})
 
@@ -335,7 +335,7 @@ describe('the clock, the presets and the timer buttons are the timer’s control
   const moveFrom = (focused: FocusedControl | null, target: FocusTarget | null) => focusToMove(target, isFocusOnTimer(focused))
 
   it('they count; a sidebar link and the page don’t', () => {
-    for (const focused of [CLOCK, PRIMARY, ONCE_FIELD, PRESET_NAME, IN_PANEL]) {
+    for (const focused of [CLOCK, PRIMARY, ONCE_FIELD, PRESET_NAME, IN_LIST]) {
       expect(isFocusOnTimer(focused)).toBe(true)
     }
     for (const focused of [SIDEBAR_LINK, PAGE, null]) {

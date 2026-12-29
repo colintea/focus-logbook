@@ -1,6 +1,6 @@
 /**
  * How big the pop-out is (spec 6.5; D-121, D-157, D-189): what it grows to
- * when the notes or the presets' names slide out from under its card, when it
+ * when the notes or the presets slide out from under its card, when it
  * shrinks again, and what a drag means. A page may resize this window once for
  * each click or key press, and Esc doesn't count as one.
  *
@@ -49,7 +49,7 @@ const LANDS_WITHIN = 4
 export interface PaperHeights {
   /** The card by itself, as high as what is in it. */
   readonly card: number
-  /** All of the note, or all of the names. */
+  /** All of the note, or of the presets, of which more than five and a half scroll. */
   readonly paper: number
 }
 
@@ -93,7 +93,7 @@ export interface Sizing {
 export const SIZE_AT_REST: Sizing = Object.freeze({ own: null, open: false, phase: 'rest', at: 0, was: 0, before: 0, stood: 0, card: 0, paper: 0, asks: 0, added: 0, scrolls: false })
 
 export type SizeEvent =
-  /** The notes or the names were opened, from nothing or from one to the other. */
+  /** The notes or the presets were opened, from nothing or from one to the other. */
   | ({ readonly type: 'opened' } & PaperHeights)
   | { readonly type: 'closed' }
   /** The slide that began with one of the two is over. */

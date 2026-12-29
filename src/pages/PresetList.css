@@ -1,0 +1,504 @@
+/*
+ * The preset's name on the card, the list of presets that it opens, and one
+ * preset in the list's place (handoff 4.2, 4.3; D-150, D-177, D-195). A row of
+ * the list is in PresetRow.css. Sizes follow the prototype; colors come from
+ * tokens only.
+ */
+
+/* --- The preset's name on the card ------------------------------------------- */
+
+/*
+ * 28 px tall, and 44 px for a press. On a line of its own it starts where the
+ * dots do: its padding reaches out to the left.
+ */
+.card-preset {
+  position: relative;
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 1.75rem;
+  margin-left: -9px;
+  padding: 0 7px 0 9px;
+  border: none;
+  border-radius: var(--radius-full);
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm); /* 13 px */
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  transition:
+    opacity 0.3s,
+    visibility 0s;
+}
+
+.card-preset::before {
+  position: absolute;
+  inset: calc((100% - var(--size-hit)) / 2) min(0px, (100% - var(--size-hit)) / 2);
+  content: '';
+}
+
+/* A session has started: it takes no room at once, and fades where it was (PresetList.tsx). */
+.card-preset[data-shown='false'] {
+  position: absolute;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.3s,
+    visibility 0s 0.3s;
+}
+
+@media (hover: hover) {
+  .card-preset:hover {
+    background-color: var(--color-hover);
+  }
+}
+
+/* A long name is cut short, and shorter still where the line has no room for it. */
+.card-preset-text {
+  min-width: 0;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-preset-chevron {
+  flex: none;
+  transition: transform 0.3s var(--ease);
+}
+
+.card-preset[aria-expanded='true'] > .card-preset-chevron {
+  transform: rotate(180deg);
+}
+
+/*
+ * The whole of a cut name: below it, or above it where the buttons are below.
+ * On the window itself, or it would make the page scroll sideways.
+ */
+.card-preset-tooltip {
+  overflow-wrap: anywhere;
+}
+
+@supports (anchor-scope: all) {
+  .card-preset {
+    anchor-name: --card-preset;
+  }
+
+  .card-preset-tooltip {
+    position: fixed;
+    inset: auto;
+    margin-block: var(--space-2);
+    position-anchor: --card-preset;
+    position-area: bottom span-right;
+  }
+
+  .has-tooltip[data-tooltip-shown] > .card-preset-tooltip::before {
+    inset: auto 0 100%;
+  }
+
+  @media (width <= 560px) {
+    .card-preset-tooltip {
+      position-area: top span-right;
+    }
+
+    .has-tooltip[data-tooltip-shown] > .card-preset-tooltip::before {
+      inset: 100% 0 auto;
+    }
+  }
+}
+
+/* --- The list ---------------------------------------------------------------- */
+
+/*
+ * 284 px wide, or the window less 32 px. A browser without anchor positioning
+ * keeps its own place for a popover: the middle of the window.
+ */
+.presets {
+  --presets-width: min(17.75rem, 100% - var(--space-7));
+  --presets-row: 2.5rem; /* 40 px: a preset, New preset, and each row of one preset */
+
+  /* What is under the rows: New preset, below its line. And the higher of the list and one preset (useListPlace). */
+  --presets-under: calc(var(--presets-can-add, 0) * (13px + var(--presets-row)));
+  --presets-highest: max(12px + min(5.5, var(--presets-count, 0)) * var(--presets-row) + var(--presets-under), 12px + 5 * var(--presets-row) + 24px + var(--size-hit));
+
+  width: var(--presets-width);
+  max-height: calc(100vh - var(--space-7));
+  padding: 0;
+  overflow: visible;
+  border: none;
+  border-radius: 12px;
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-menu);
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-normal);
+}
+
+/* Only while open: an author display would override the browser's display: none for a closed popover. */
+.presets:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The list is placed next to the name that opened it. */
+.card-preset[aria-expanded='true'] {
+  anchor-name: --card-preset, --open-preset;
+}
+
+/*
+ * 8 px under the name and 8 px left of it, or above it where there is no room
+ * under it (listPlace.ts), and at least 16 px from every side of the window
+ * (D-109). It is as high as there is room, also when the page scrolls, and what
+ * is longer scrolls.
+ */
+@supports (position-area: bottom) {
+  .presets {
+    inset: auto;
+    left: max(var(--space-4), min(anchor(left) - 8px, 100% - var(--space-4) - var(--presets-width)));
+    max-height: calc(100% - 8px - var(--space-4));
+    margin: 8px 0 0;
+    position-anchor: --open-preset;
+    position-area: bottom span-all;
+    position-try-fallbacks: none;
+    justify-self: start;
+  }
+
+  .presets[data-side='above'] {
+    margin: 0 0 8px;
+    position-area: top span-all;
+  }
+
+  /* As wide as the card, less 12 px at each side. */
+  @media (width <= 560px) {
+    .presets {
+      right: max(var(--space-4), anchor(--timer-card right) + 12px);
+      left: max(var(--space-4), anchor(--timer-card left) + 12px);
+      width: auto;
+      justify-self: stretch;
+    }
+  }
+}
+
+.presets[data-side='measured'] {
+  max-height: none;
+}
+
+.presets-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 6px;
+}
+
+/* A row can be dragged, and holding a finger on it lifts it: neither selects its text (dragNames.ts). */
+.presets-rows > .preset-row {
+  flex: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.presets-rows[data-dragging],
+.presets-rows[data-dragging] * {
+  cursor: grabbing;
+}
+
+/* The held one lies on top, on the card's color, until it has landed. */
+.presets-rows > [data-held] {
+  z-index: 3;
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-paper);
+}
+
+.presets-last {
+  flex: none;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-line);
+}
+
+.presets-add {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--presets-row);
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* As the rows' rings, inside it. */
+.presets-add:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .presets-add:hover {
+    background-color: var(--color-hover);
+  }
+}
+
+/* In place of everything else while the presets can't be read (D-177): on one line, which is 255 px wide. */
+.presets-unread {
+  padding: 16px 12px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+/* --- One preset -------------------------------------------------------------- */
+
+.presets-one {
+  min-height: 0;
+  padding: 6px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.presets-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--presets-row);
+}
+
+/* 36 px, and 44 px for a press, as the trash can. */
+.presets-back,
+.presets-delete {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.presets-back {
+  margin: 2px;
+}
+
+.presets-back::before,
+.presets-delete::before {
+  position: absolute;
+  inset: calc((100% - var(--size-hit)) / 2);
+  content: '';
+}
+
+/*
+ * The name: a field over a hidden copy of its text, which makes it as wide as
+ * the name and never wider than the box. The cursor alone shows that you're in
+ * it, as in the task's name (handoff 4.2).
+ */
+.presets-name-field {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  min-width: 0;
+  min-height: var(--presets-row);
+  overflow: hidden;
+  font-weight: var(--font-weight-semibold);
+}
+
+.presets-name-field::after {
+  grid-area: 1 / 1;
+  padding: 0 8px 0 6px;
+  content: attr(data-text);
+  visibility: hidden;
+  white-space: pre;
+}
+
+.presets-name-field > input {
+  grid-area: 1 / 1;
+  width: 100%;
+  min-width: 0;
+  padding: 0 6px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.presets-name-field > input::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 1;
+}
+
+.presets-body {
+  padding: 0 12px 0 14px;
+}
+
+/* A number: its name at the left, its minus and plus at the right, 8 px past the strip. */
+.presets-number {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--presets-row);
+}
+
+.presets-step {
+  display: flex;
+  align-items: center;
+  margin-right: -8px;
+}
+
+.presets-step-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--presets-row);
+  height: var(--presets-row);
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.presets-step-button[aria-disabled='true'] {
+  color: var(--color-border-strong);
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .presets-back:hover,
+  .presets-delete:hover,
+  .presets-step-button:not([aria-disabled='true']):hover {
+    background-color: var(--color-hover);
+  }
+}
+
+.presets-value {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 74px;
+  cursor: text;
+}
+
+.presets-field {
+  height: 30px;
+  margin-right: 1px;
+  padding: 0 5px;
+  border: none;
+  border-radius: 6px;
+  background-color: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: inherit;
+  text-align: right;
+  transition: background-color 0.2s;
+}
+
+.presets-field:focus {
+  background-color: var(--color-hover);
+}
+
+.presets-field:focus-visible {
+  outline-offset: 0;
+}
+
+@media (hover: hover) {
+  .presets-value:hover > .presets-field {
+    background-color: var(--color-hover);
+  }
+}
+
+/* One round to scale. */
+.presets-strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 12px;
+  margin-top: 10px;
+}
+
+/* Each block is as wide as its minutes (flex-grow, PresetList.tsx), and never less than 2 px. */
+.presets-strip > i {
+  flex: 1 1 0;
+  min-width: 2px;
+  height: 12px;
+  border-radius: 3px;
+  background-color: var(--color-accent);
+  transition: flex-grow 0.35s var(--ease);
+}
+
+.presets-strip > i[data-kind='break'] {
+  height: 4px;
+  background-color: var(--color-break);
+}
+
+/* The trash can's button ends 6 px past the strip. */
+.presets-foot {
+  display: flex;
+  align-items: center;
+  min-height: var(--size-hit);
+  margin: 2px -6px 0 0;
+}
+
+.presets-line {
+  position: relative;
+  flex: 1;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm); /* 13 px */
+  line-height: 1.45;
+}
+
+/* At its left, over the line, as a finished session's (FinishedList.css). */
+.presets-delete-tooltip {
+  top: 4px;
+  right: calc(100% + var(--space-2));
+  bottom: auto;
+  left: auto;
+}
+
+.has-tooltip[data-tooltip-shown] > .presets-delete-tooltip::before {
+  inset: 0 auto 0 100%;
+  width: var(--space-2);
+  height: auto;
+}
+
+/* --- Fingers need more room than a mouse --------------------------------------- */
+
+@media (pointer: coarse) {
+  .presets {
+    --presets-row: var(--size-hit);
+  }
+
+  .presets-field {
+    min-height: var(--size-hit);
+  }
+}
+
+/* High-contrast colors (global.css). The tick alone marks the preset in use, and the ring the row with focus (D-195). */
+@media (forced-colors: active) {
+  .presets:not(:focus-visible) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  /* A held row's shadow is gone. */
+  .presets-rows > [data-held] {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .presets-strip > i,
+  .presets-strip > i[data-kind='break'] {
+    background-color: CanvasText;
+  }
+}

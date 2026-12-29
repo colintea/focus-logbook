@@ -1,7 +1,7 @@
 /*
  * The Notes button on the card, and the note that slides out from under it
  * (handoff 4.2, 4.4; D-178). Sizes follow the prototype; colors come from
- * tokens only. The paper is the presets' (PresetPanel.css).
+ * tokens only.
  */
 
 /* --- The Notes button on the card -------------------------------------------- */
@@ -26,8 +26,7 @@
 
 /*
  * 8 px in from the card, which covers its first 14 px. With nothing of it
- * showing it is see-through and lets presses pass: while the presets are open,
- * those 14 px lie over the end of their paper.
+ * showing it is see-through and lets presses pass.
  */
 .notes {
   position: relative;
