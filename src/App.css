@@ -38,8 +38,26 @@
 }
 
 /* The page icons' own colors, in the sidebar and beside the title (handoff 3.1). */
-.today-icon {
-  color: var(--color-today);
+
+/*
+ * The stopwatch is gold, and green on a break (D-193). --on-break goes from 0
+ * to 1 and the color follows it, so it is the only thing that takes time, as
+ * with --quiet (shell/quiet.css): a change of theme from the device still
+ * shows at once (D-187).
+ */
+@property --on-break {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+.stopwatch-icon {
+  color: color-mix(in srgb, var(--color-break) calc(var(--on-break) * 100%), var(--color-today));
+  transition: --on-break 0.45s;
+}
+
+.stopwatch-icon[data-break='true'] {
+  --on-break: 1;
 }
 
 .history-icon {

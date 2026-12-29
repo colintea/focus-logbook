@@ -1453,6 +1453,67 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
     expect(topBarOf(today)).not.toContain('top-clock')
   })
 
+  /** The stopwatches in a rendered shell, whole: the sidebar's, then the title's if the page has one. */
+  const stopwatchesOf = (html: string): string[] => html.match(/<svg class="stopwatch-icon".*?<\/svg>/g) ?? []
+  /** What each shows: its color, and the path of its face. */
+  const shownBy = (html: string): string[] => stopwatchesOf(html).map((svg) => `${svg.includes('data-break="true"') ? 'green' : 'gold'} ${svg.match(/<path d="([^"]*)" fill="currentColor" stroke="none">/)?.[1] ?? 'empty'}`)
+  const FULL_FACE = 'M9 6.65a3.75 3.75 0 1 1 0 7.5a3.75 3.75 0 1 1 0-7.5z'
+
+  it('the stopwatch: 18 px beside Focus on every page and 26 px in the title, hidden from screen readers, with no tooltip and no words (S1, S8)', async () => {
+    const { store, log } = await tabWithTags()
+    const drawn = (size: number): string =>
+      `<svg class="stopwatch-icon" data-break="false" width="${size}" height="${size}" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
+      `<path d="M7.4 1.9h3.2M9 1.9v2.2M13.5 4.7l.9.9"></path><circle cx="9" cy="10.4" r="5.9"></circle><path d="${FULL_FACE}" fill="currentColor" stroke="none"></path></svg>`
+    const today = renderShell('/', store, log)
+    expect(stopwatchesOf(today)).toEqual([drawn(18), drawn(26)])
+    expect(sidebarOf(today)).toContain(`${drawn(18)}<span class="sidebar-name">Focus</span>`)
+    expect(pageOf(today)).toContain(`<div class="page-heading">${drawn(26)}<h1`)
+    for (const path of ['/history', tagPath, '/settings', '/no-such-page']) {
+      expect(stopwatchesOf(renderShell(path, store, log))).toEqual([drawn(18)])
+    }
+  })
+
+  it('the sidebar’s and the title’s stopwatch show the same at every step, and agree with the bar (S2, S3, S5)', async () => {
+    const { store, clock, log } = await tabWithTags()
+    const pass = (minutes: number): void => {
+      clock.now += minutes * 60_000
+      store.tick()
+    }
+    const shown = (): string => {
+      const html = renderShell('/', store, log)
+      const [inSidebar, inTitle] = shownBy(html)
+      expect(inTitle).toBe(inSidebar)
+      expect(shownBy(renderShell('/history', store, log))).toEqual([inSidebar])
+      return `${inSidebar}, bar ${html.match(/class="card-bar-fill" style="width:([^"]*)"/)?.[1]}`
+    }
+    expect(shown()).toBe(`gold ${FULL_FACE}, bar 0%`)
+    store.act('start')
+    pass(12.5)
+    expect(shown()).toBe('gold M9 10.4L9.00 14.15A3.75 3.75 0 0 1 9 6.65z, bar 50%')
+    pass(12.5)
+    expect(shown()).toBe(`green ${FULL_FACE}, bar 0%`)
+    store.act('start')
+    pass(1.25)
+    expect(shown()).toBe('green M9 10.4L12.75 10.40A3.75 3.75 0 1 1 9 6.65z, bar 25%')
+    store.act('skip')
+    expect(shown()).toBe(`gold ${FULL_FACE}, bar 0%`)
+  })
+
+  it('the stopwatch is full and gold until the saved timer has been read, and in a tab that waits, though that has a timer’s state too (S4)', async () => {
+    const loading = storeWithClock()
+    loading.store.act('start')
+    loading.clock.now += 10 * 60_000
+    loading.store.unload()
+    expect(shownBy(renderShell('/', loading.store))).toEqual([`gold ${FULL_FACE}`, `gold ${FULL_FACE}`])
+
+    const { tabs } = secondTab()
+    const waiting = await tabWithTags({ tabs })
+    expect(messageOnCard(renderShell('/', waiting.store, waiting.log))).not.toBeNull()
+    for (const path of ['/', '/history']) {
+      expect(new Set(shownBy(renderShell(path, waiting.store, waiting.log)))).toEqual(new Set([`gold ${FULL_FACE}`]))
+    }
+  })
+
   it('the button at the top left is named "Open the sidebar", with the tooltip "Sidebar", and says whether it is open', () => {
     const bar = topBarOf(renderAt('/'))
     expect(openingTag(bar, 'button', 'Open the sidebar')).toBe(
@@ -1464,7 +1525,7 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
   })
 
   it.each([
-    ['/', 'Focus', 'today-icon'],
+    ['/', 'Focus', 'stopwatch-icon'],
     ['/history', 'History', 'history-icon'],
     ['/settings', 'Settings', 'quiet-icon'],
     ['/no-such-page', 'Nothing here', null],

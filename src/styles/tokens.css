@@ -37,7 +37,7 @@
   --color-break-tint: #DCF0E5; /* the break progress bar's track (D-70) */
   --color-segment: #ECEEF3; /* the Light, Dark, Auto control, and its chosen part */
   --color-segment-on: #FFFFFF;
-  --color-today: #D99000; /* the Today icon only */
+  --color-today: #D99000; /* the stopwatch beside Focus only (D-193) */
   --color-history: #0F8F86; /* the History icon only */
   --color-dim: rgba(10, 14, 26, 0.36); /* over the page while the sidebar is a panel on top of it (handoff 3.3) */
   --color-text-inactive: #868D9C; /* what is greyed out: the grid's arrows (D-96) */
