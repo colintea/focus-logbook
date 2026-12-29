@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { PANEL_WORDS } from '../timer/presetPanel.ts'
+import { PRESET_LIST_WORDS } from '../timer/presetList.ts'
 import type { PopOutName } from '../timer/popOutNames.ts'
 
 /** The names' paper, for the aria-controls of the preset's name. The note's is PAPER_ID (NotesPaper.tsx). */
@@ -43,10 +43,10 @@ export interface PopOutNamesProps {
 /** The presets' names: a press on one uses it (D-157, D-189). What it does is in popOutNames.ts. */
 export function PopOutNames({ names, onPick }: PopOutNamesProps) {
   if (names === null) {
-    return <p className="popout-unread">{PANEL_WORDS.unread}</p>
+    return <p className="popout-unread">{PRESET_LIST_WORDS.unread}</p>
   }
   return (
-    <div className="popout-names" role="group" aria-label={PANEL_WORDS.names} data-timer-control="" data-preset-control="">
+    <div className="popout-names" role="group" aria-label={PRESET_LIST_WORDS.names} data-timer-control="" data-preset-control="">
       {names.map(({ id, name, chosen }) => (
         <button key={id} type="button" className="popout-pick has-tooltip" aria-pressed={chosen} onClick={() => onPick(id)}>
           <span className="popout-pick-text" data-may-be-cut="">

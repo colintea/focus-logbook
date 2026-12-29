@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { DEEP_WORK, POMODORO_PRESET, presetRecord } from '../testing/presets.ts'
 import { currentNames, type NamesEvent, namesStep, type NamesStep, namesView } from './popOutNames.ts'
-import { PANEL_CLOSED, type PanelEvent, type PanelState, panelStep, presetButton, runPanelCommands } from './presetPanel.ts'
+import { PRESETS_CLOSED, type PresetsEvent, type PresetsState, presetsStep, presetButton, runPresetsCommands } from './presetList.ts'
 import type { Preset } from './presets.ts'
 import { createTimerStore } from './timerStore.ts'
 
 // The presets' names in the pop-out (slice R11; handoff 4.12, spec 6.5,
-// D-157, D-189): P1 to P6, on a real timer store that the main window's panel
+// D-157, D-189): P1 to P6, on a real timer store that the main window's list
 // and its fields use too. How they look and slide, in a browser.
 
 const T0 = Date.parse('2026-12-10T14:00:00Z')
@@ -16,7 +16,7 @@ const THREE: readonly Preset[] = [POMODORO_PRESET, DEEP_WORK, SHORT]
 const PRESS: NamesEvent = { type: 'toggle', by: 'press' }
 const E: NamesEvent = { type: 'toggle', by: 'key' }
 
-/** Both windows on one store: the names in the pop-out, and the main window's panel, wired as its page wires it. */
+/** Both windows on one store: the names in the pop-out, and the main window's list, wired as its page wires it. */
 function windows(presets: readonly Preset[] = THREE, { unread = false } = {}) {
   const clock = { now: T0 }
   const store = createTimerStore(() => ({ now: clock.now, timeZone: 'America/Toronto', newId: () => crypto.randomUUID() }))
@@ -24,7 +24,7 @@ function windows(presets: readonly Preset[] = THREE, { unread = false } = {}) {
   const state = () => store.getSnapshot().state
   let open = false
   let focus: NamesStep['focus'] = null
-  let panel: PanelState = PANEL_CLOSED
+  let list: PresetsState = PRESETS_CLOSED
 
   /** What is read out by running `act`, or null. */
   function said(act: () => void): string | null {
@@ -41,7 +41,7 @@ function windows(presets: readonly Preset[] = THREE, { unread = false } = {}) {
       return said(() => {
         const step = namesStep(open, event, { state: state(), unread })
         ;({ open, focus } = step)
-        runPanelCommands(store, step.commands)
+        runPresetsCommands(store, step.commands)
       })
     },
     pick(name: string): string | null {
@@ -51,16 +51,16 @@ function windows(presets: readonly Preset[] = THREE, { unread = false } = {}) {
     focus: () => focus,
     view: () => namesView({ state: state(), unread }),
     minutes: () => store.getSnapshot().view.plannedMinutes,
-    /** The panel in the main window. */
-    main(...events: PanelEvent[]): void {
+    /** The list in the main window. */
+    main(...events: PresetsEvent[]): void {
       for (const event of events) {
-        const step = panelStep(panel, event, { state: state(), unread })
-        ;({ panel } = step)
-        store.holdField(panel.field === null && panel.once === null ? null : () => this.main({ type: 'finish' }))
-        runPanelCommands(store, step.commands)
+        const step = presetsStep(list, event, { state: state(), unread })
+        ;({ presets: list } = step)
+        store.holdField(list.field === null && list.once === null ? null : () => this.main({ type: 'finish' }))
+        runPresetsCommands(store, step.commands)
       }
     },
-    mainPanel: () => panel,
+    mainList: () => list,
   }
 }
 
@@ -105,7 +105,7 @@ describe('P1: before a session, the preset’s name or E slides out the names', 
 
   it('a new preset with no name yet is there too, under the name it shows', () => {
     const both = windows()
-    both.main({ type: 'toggle', by: 'press' }, { type: 'add' })
+    both.main({ type: 'toggle' }, { type: 'add' })
     both.send(PRESS)
     expect(both.view()).toHaveLength(4)
     expect(chosen(both.view())).toEqual([presetButton(both.state(), true).text])
@@ -179,7 +179,7 @@ describe('P5: closing them leaves the main window alone', () => {
 
   it.each(CLOSINGS)('%s: a new preset nobody touched is still there', (_how, event) => {
     const both = windows()
-    both.main({ type: 'toggle', by: 'press' }, { type: 'add' })
+    both.main({ type: 'toggle' }, { type: 'add' })
     expect(both.state().untouched).toBeDefined()
     const before = both.state()
     both.send(PRESS)
@@ -190,11 +190,11 @@ describe('P5: closing them leaves the main window alone', () => {
 
   it.each(CLOSINGS)('%s: a number being typed there is still being typed, and still ends with a start', (_how, event) => {
     const both = windows()
-    both.main({ type: 'toggle', by: 'press' }, { type: 'focus', field: 'focusMinutes' }, { type: 'type', field: 'focusMinutes', text: '40' })
-    const before = both.mainPanel()
+    both.main({ type: 'toggle' }, { type: 'change', presetId: POMODORO_PRESET.id }, { type: 'focus', field: 'focusMinutes' }, { type: 'type', field: 'focusMinutes', text: '40' })
+    const before = both.mainList()
     both.send(PRESS)
     both.send(event)
-    expect(both.mainPanel()).toBe(before)
+    expect(both.mainList()).toBe(before)
     // The store still holds that field: a start in either window finishes it first.
     both.store.act('start')
     expect(both.minutes()).toBe(40)

@@ -6,6 +6,7 @@ import type { PickerListEvent } from '../timer/pickerList.ts'
 import { currentRowName, TAG_PICKER_WORDS, type TagPickerFocus, type TagPickerView, tagPickerKey, type TagPillView } from '../timer/tagPicker.ts'
 import { takeTagName } from '../timer/typedText.ts'
 import { keepToLimit } from './fieldTyping.ts'
+import { tallestList } from './listPlace.ts'
 import { useListPlace } from './useListPlace.ts'
 import './TagPicker.css'
 
@@ -50,7 +51,14 @@ function TagList({ place, view, most, tag, root, field, onEvent, onOtherKey }: T
   const hasRows = rows.length > 0
 
   useTopLayerPopover(root, () => onEvent({ type: 'close', how: 'outside' }))
-  useListPlace(tag, root, { now: rows.length, most }, unreadable)
+  useListPlace(tag, root, {
+    heightsOf: (list) => {
+      const height = list.offsetHeight
+      // The field is as high as a row.
+      return { opened: height, tallest: tallestList({ height, rowHeight: list.querySelector('input')?.offsetHeight ?? 0, now: rows.length, most }) }
+    },
+    again: unreadable,
+  })
 
   // A full name takes no more, and keeps its end (D-178): asked before the browser changes the field.
   useLayoutEffect(() => (field.current === null ? undefined : keepToLimit(field.current, takeTagName)), [field, unreadable])

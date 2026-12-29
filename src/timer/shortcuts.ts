@@ -100,7 +100,7 @@ export interface KeyPress {
 
 export interface ShortcutContext {
   readonly target: KeyTarget
-  /** The presets are open under the card (D-150). The keys in their fields are handled by the fields. */
+  /** The list of presets is open, or one of them in its place (D-150, D-195). The keys in their fields are handled by the fields. */
   readonly presetsOpen: boolean
   /**
    * The notes are open under the card (D-178). Esc in the note itself is
@@ -173,8 +173,9 @@ export function isDistractionFreeKey(press: KeyPress, { target, shortcutsOn }: P
  * runs, and while a break is on offer (D-150).
  *
  * Esc closes one thing at a time (handoff 4.10): the field you are in and an
- * open list or box have their own, so it closes the open row only after those,
- * and the presets or the notes after that. In distraction-free (D-188) it
+ * open list or box have their own. After those it closes the presets, whose
+ * list lies over the page (D-195), then the open row, and then the notes. In
+ * distraction-free (D-188) it
  * closes the menu, the notes, and then goes back; what is behind it isn't
  * asked about. T does nothing there.
  *
@@ -211,11 +212,11 @@ export function shortcutFor(press: KeyPress, context: ShortcutContext): Shortcut
   if (press.key === 'Escape' && context.menuOpen === true && !press.repeat) {
     return { event: { type: 'close_menu' }, preventDefault: true }
   }
-  if (closesRow(press, context)) {
-    return { event: { type: 'close_row' }, preventDefault: true }
-  }
   if (press.key === 'Escape' && context.presetsOpen && !press.repeat) {
     return { event: { type: 'close_presets' }, preventDefault: true }
+  }
+  if (closesRow(press, context)) {
+    return { event: { type: 'close_row' }, preventDefault: true }
   }
   if (press.key === 'Escape' && context.notesOpen && !press.repeat) {
     return { event: { type: 'close_notes' }, preventDefault: true }

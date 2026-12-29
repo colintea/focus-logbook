@@ -1,31 +1,31 @@
 import { type RefObject, useEffectEvent, useLayoutEffect } from 'react'
-import { listPlace, tallestList } from './listPlace.ts'
+import { LIST_GAP, type ListHeights, listPlace } from './listPlace.ts'
 
-/** The rows as they are when the list opens, and the most there can be. */
-export interface ListRows {
-  readonly now: number
-  readonly most: number
+export interface ListToPlace {
+  /** How high the open list is and can get. Asked while it is as high as it wants to be, whatever room there is where it was. */
+  readonly heightsOf: (list: HTMLElement) => ListHeights
+  /** Between the list and what opened it. */
+  readonly gap?: number
+  /** Looked at again when this changes: the one line of a list makes way for its rows, say. */
+  readonly again?: unknown
 }
 
 /**
- * Puts the open tag list `listRef` under the tag or above it (listPlace.ts), before
- * the first paint, and again when the window changes size, or when its one line
- * makes way for the field and the rows. Not while you type, so its field stays
- * where it is. The styles do the rest, from its data-side.
+ * Puts the open list `listRef` under what opened it or above it (listPlace.ts),
+ * before the first paint, and again when the window changes size. Not while you
+ * type or change something in it, so it stays where it is. The styles do the
+ * rest, from its data-side.
  */
-export function useListPlace(tagRef: RefObject<HTMLElement | null>, listRef: RefObject<HTMLElement | null>, rows: ListRows, isOneLine: boolean): void {
+export function useListPlace(tagRef: RefObject<HTMLElement | null>, listRef: RefObject<HTMLElement | null>, { heightsOf, gap = LIST_GAP, again }: ListToPlace): void {
   const place = useEffectEvent(() => {
     const element = listRef.current
     if (tagRef.current === null || element === null) {
       return
     }
-    // As high as it wants to be, whatever room there is where it was.
     element.dataset.side = 'measured'
-    const height = element.offsetHeight
-    // The field is as high as a row.
-    const tallest = tallestList({ height, rowHeight: element.querySelector('input')?.offsetHeight ?? 0, ...rows })
+    const heights = heightsOf(element)
     const { top, bottom } = tagRef.current.getBoundingClientRect()
-    const found = listPlace({ tagTop: top, tagBottom: bottom, opened: height, tallest, windowHeight: window.innerHeight })
+    const found = listPlace({ tagTop: top, tagBottom: bottom, ...heights, gap, windowHeight: window.innerHeight })
     element.dataset.side = found.side
     if (found.side === 'above') {
       element.style.setProperty('--list-up', `${found.up}px`)
@@ -38,5 +38,5 @@ export function useListPlace(tagRef: RefObject<HTMLElement | null>, listRef: Ref
     const onResize = (): void => place()
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
-  }, [isOneLine])
+  }, [again])
 }

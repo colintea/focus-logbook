@@ -445,9 +445,10 @@ describe('Esc and an open row', () => {
   const ESC = press('Escape')
   const CLOSE_ROW = { event: { type: 'close_row' }, preventDefault: true }
 
-  it.each(STATE_NAMES)('closes the row, and the notes or the presets only after it, while the timer is %s', (state) => {
+  it.each(STATE_NAMES)('closes the presets first, then the row, and the notes only after it, while the timer is %s (F7)', (state) => {
     expect(shortcut(state, ESC, { rowOpen: true, notesOpen: true })).toEqual(CLOSE_ROW)
-    expect(shortcut(state, ESC, { rowOpen: true, presetsOpen: true })).toEqual(CLOSE_ROW)
+    expect(shortcut(state, ESC, { rowOpen: true, presetsOpen: true })).toEqual({ event: { type: 'close_presets' }, preventDefault: true })
+    expect(shortcut(state, ESC, { rowOpen: true, presetsOpen: true, notesOpen: true })).toEqual({ event: { type: 'close_presets' }, preventDefault: true })
     expect(shortcut(state, ESC, { rowOpen: false, notesOpen: true })).toEqual({ event: { type: 'close_notes' }, preventDefault: true })
     expect(shortcut(state, ESC, { rowOpen: false, presetsOpen: true })).toEqual({ event: { type: 'close_presets' }, preventDefault: true })
   })

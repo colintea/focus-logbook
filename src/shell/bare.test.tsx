@@ -4,7 +4,7 @@ import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BareMenu } from '../pages/BareMenu.tsx'
 import { presetRecord } from '../testing/presets.ts'
-import type { MenuView, OnceEdit } from '../timer/presetPanel.ts'
+import type { MenuView, OnceEdit } from '../timer/presetList.ts'
 import { BehindContext, usePageStatusRegion } from './behind.ts'
 import { beforeStep } from './flight.ts'
 

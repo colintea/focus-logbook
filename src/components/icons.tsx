@@ -109,7 +109,7 @@ export function TickIcon({ className }: IconProps) {
   )
 }
 
-/** A preset's minus and plus, and the plus after the presets' names (handoff 4.3). */
+/** A preset's minus and plus, and the plus of New preset (handoff 4.3). */
 export function StepIcon({ sign }: { sign: 'minus' | 'plus' }) {
   return (
     <PageIcon strokeWidth={1.6}>
@@ -165,7 +165,25 @@ export function TrashIcon() {
   )
 }
 
-/** 14 px, after the preset's name on the card. It points down, and up while the presets are open (PresetPanel.css). */
+/** A preset's row: change it (handoff 4.3; D-195). */
+export function PencilIcon() {
+  return (
+    <PageIcon strokeWidth={1.5}>
+      <path d="M11.7 3.7l2.6 2.6-7.8 7.8-3.2.6.6-3.2zM10.2 5.2l2.6 2.6" />
+    </PageIcon>
+  )
+}
+
+/** One preset: back to the list of them. */
+export function BackIcon() {
+  return (
+    <PageIcon strokeWidth={1.5}>
+      <path d="M11 4.5L6.5 9l4.5 4.5" />
+    </PageIcon>
+  )
+}
+
+/** 14 px, after the preset's name on the card. It points down, and up while the presets are open (PresetList.css). */
 export function PresetChevronIcon({ className }: IconProps) {
   return (
     <svg

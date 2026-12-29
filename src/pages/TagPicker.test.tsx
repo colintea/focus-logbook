@@ -192,10 +192,10 @@ describe('on the card and in a row', () => {
     expect(css).toMatch(/\.row-tag\[data-chosen='false'\] \{[^}]*padding: 0 5px;/)
   })
 
-  it('a finger gets 44 px in width: to the left on the card, off the preset’s name, and to the right in a row (E3)', () => {
+  it('a finger gets 44 px in width: around its middle on the card, and to the right in a row (E3, N4)', () => {
     const coarse = /@media \(pointer: coarse\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? ''
     const card = /\.card-tag\[data-chosen='false'\]::before \{\s*right: -(\d+)px;\s*left: -(\d+)px;/.exec(coarse)?.slice(1).map(Number) ?? []
-    expect(card).toEqual([2, 14])
+    expect(card).toEqual([8, 8])
     expect(card.reduce((sum, more) => sum + more, 28)).toBe(44)
     // Two selectors: the second wins over the one FinishedList.css has for a narrow window.
     const row = /\.row-tag\[data-chosen='false'\]::before,\s*\.finished-meta > \.row-tag\[data-chosen='false'\]::before \{\s*right: -(\d+)px;\s*\}/.exec(coarse)?.[1]

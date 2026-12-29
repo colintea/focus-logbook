@@ -1,0 +1,188 @@
+/*
+ * A preset's row in a list (handoff 4.3; D-195). Sizes follow the prototype;
+ * colors come from tokens only.
+ */
+.preset-row {
+  position: relative;
+  display: flex;
+  border-radius: 8px;
+}
+
+.preset-pick {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  width: 0;
+  min-width: 0;
+  min-height: 2.5rem; /* 40 px */
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background-color: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The tick has its place in every row, so the names are in line. */
+.preset-tick {
+  display: grid;
+  flex: none;
+  width: 18px;
+  color: var(--color-accent);
+}
+
+.preset-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preset-pick[aria-pressed='true'] > .preset-name {
+  font-weight: var(--font-weight-semibold);
+}
+
+.preset-sessions {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm); /* 13 px */
+  white-space: nowrap;
+  transition: opacity 0.15s;
+}
+
+.preset-change {
+  position: absolute;
+  top: calc((100% - 36px) / 2);
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+/* Inside the row, where the edge of what scrolls can't cut it off. */
+.preset-pick:focus-visible,
+.preset-change:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The pencil takes the place of the sessions while keyboard focus is on the row, or the mouse. */
+.preset-row:has(:focus-visible) > .preset-change {
+  opacity: 1;
+}
+
+.preset-row[data-changes='true']:has(:focus-visible) .preset-sessions {
+  opacity: 0;
+}
+
+@media (hover: hover) {
+  .preset-pick:hover,
+  .preset-change:hover {
+    background-color: var(--color-hover);
+  }
+
+  .preset-row:hover > .preset-change {
+    opacity: 1;
+  }
+
+  .preset-row[data-changes='true']:hover .preset-sessions {
+    opacity: 0;
+  }
+}
+
+/* Without a mouse both always show, side by side. */
+@media (hover: none) {
+  .preset-row[data-changes='true'] > .preset-pick {
+    gap: 8px;
+    padding-right: 0;
+  }
+
+  .preset-change {
+    position: static;
+    flex: none;
+    width: var(--size-hit);
+    height: var(--size-hit);
+    opacity: 1;
+  }
+
+  .preset-row[data-changes='true']:has(:focus-visible) .preset-sessions {
+    opacity: 1;
+  }
+}
+
+@media (pointer: coarse) {
+  .preset-pick {
+    min-height: var(--size-hit);
+  }
+}
+
+/* --- The tooltips ------------------------------------------------------------ */
+
+/*
+ * The rows scroll, which cuts off whatever reaches past them, so both are
+ * placed on the window itself. A cut name's is under its row, or above it where
+ * there is no room, as in the tag list (TagPicker.css). The pencil's is beside
+ * the list, 6 px past the row's end and 8 px from there; or, where there is no
+ * room, over its own row, at the pencil's left: never over another pencil.
+ */
+.preset-name-tooltip {
+  top: calc(100% + var(--space-2));
+  bottom: auto;
+  overflow-wrap: anywhere;
+}
+
+.has-tooltip[data-tooltip-shown] > .preset-name-tooltip::before {
+  inset: auto 0 100%;
+}
+
+.preset-change-tooltip {
+  inset: auto calc(100% + var(--space-2)) auto auto;
+}
+
+.has-tooltip[data-tooltip-shown] > .preset-change-tooltip::before {
+  inset: 0 calc(-1 * var(--space-2));
+  z-index: -1;
+  height: auto;
+}
+
+@supports (anchor-scope: all) {
+  .preset-row {
+    anchor-name: --preset-row;
+    anchor-scope: --preset-row;
+  }
+
+  .preset-name-tooltip {
+    position: fixed;
+    inset: auto;
+    margin-block: var(--space-2);
+    position-anchor: --preset-row;
+    position-area: bottom span-right;
+    position-try-fallbacks: flip-block;
+  }
+
+  .preset-change-tooltip {
+    position: fixed;
+    inset: auto;
+    margin-left: calc(6px + var(--space-2));
+    position-anchor: --preset-row;
+    position-area: right center;
+    position-try-fallbacks: --over-its-row;
+  }
+}
+
+@position-try --over-its-row {
+  inset: auto calc(anchor(right) + 2px + 36px + 8px) auto auto;
+  margin-left: 0;
+  position-area: none;
+  align-self: anchor-center;
+}

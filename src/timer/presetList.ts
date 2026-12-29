@@ -1,8 +1,8 @@
 /**
- * The presets under the card, and "Just this once" under the clock (handoff
- * 4.3, spec 6.1; D-150, D-177): what is open, what is being typed, what each
- * press does to the presets and the timer, where keyboard focus goes, and
- * every word shown or read out.
+ * The list of presets, one of them being changed in its place, and "Just this
+ * once" under the clock (handoff 4.3, spec 6.1; D-150, D-177, D-195): what is
+ * open, what is being typed, what each press does to the presets and the
+ * timer, where keyboard focus goes, and every word shown or read out.
  *
  * A pure reducer, like taskName.ts and tagPicker.ts, so these rules are tested
  * here and the screen stays thin (D-69): each event gives the next state, the
@@ -23,20 +23,26 @@ import type { TimerStore } from './timerStore.ts'
 import { takeTagName } from './typedText.ts'
 import { LIMITS, plannedLengthRange, type PresetField, type PresetLengths, type TimerMode } from './validation.ts'
 
-export const PANEL_WORDS = {
+export const PRESET_LIST_WORDS = {
   /** On the card in place of the preset's name while such a length is set, and the box's own title. */
   justOnce: 'Just this once',
   /** The box's field, for screen readers. */
   justOnceField: 'Minutes, just this once',
-  /** The names' group label. */
+  /** The list, for screen readers, and the group of its rows. */
+  list: 'Presets',
   names: 'Preset',
-  /** The field that is the name of the preset in use. */
+  /** The field with the name of the preset being changed. */
   nameField: 'Preset name',
   add: 'New preset',
+  /** The pencil's tooltip. Its spoken name has the preset's too (changeName). */
+  change: 'Change',
+  /** The arrow back to the list: its tooltip, and its spoken name. */
+  back: 'Back',
+  backName: 'Back to your presets',
   /** The trash can's name and tooltip (D-194). */
   delete: 'Delete this preset',
   minutes: 'min',
-  /** The panel, in place of everything else, while the presets can't be read. */
+  /** The list, in place of everything else, while the presets can't be read. */
   unread: "Presets can't be changed right now.",
   opened: 'Presets open',
   closed: 'Presets closed',
@@ -95,6 +101,16 @@ export function spokenNumber(field: PresetField, value: number): string {
   return counted(value, field === 'longBreakAfter' ? 'session' : 'minute')
 }
 
+/** The pencil's spoken name: "Change Pomodoro". */
+export function changeName({ name }: Pick<Preset, 'name'>): string {
+  return `${PRESET_LIST_WORDS.change} ${name}`
+}
+
+/** What a preset's row says after its name: "4 × 25 min". */
+export function sessionsText({ longBreakAfter, focusMinutes }: Pick<PresetLengths, 'longBreakAfter' | 'focusMinutes'>): string {
+  return `${longBreakAfter} × ${focusMinutes} ${PRESET_LIST_WORDS.minutes}`
+}
+
 /** The limits of a number, under the strip while you are in its field: "15 to 180 minutes.", "2 to 8 sessions.". */
 export function limitsLine(field: PresetField): string {
   const { min, max } = LIMITS[field]
@@ -114,7 +130,7 @@ export function roundMinutes({ focusMinutes, shortBreakMinutes, longBreakMinutes
 
 /**
  * What screen readers hear after a pick (D-99, D-177): "Deep work selected".
- * Focus leaves the name then, so the new preset is said out loud.
+ * Focus leaves the list then, so the new preset is said out loud.
  */
 export function selectedAnnouncement(preset: Pick<Preset, 'name'>): string {
   return `${preset.name} selected`
@@ -125,10 +141,10 @@ export function movedAnnouncement(preset: Pick<Preset, 'name'>, toIndex: number,
   return `${preset.name}, ${toIndex + 1} of ${count}`
 }
 
-/** The line under the strip: "4 sessions with breaks take 2h 10m.", read out as "... take 2 hours 10 minutes.". */
+/** The line under the strip: "2h 10m with breaks", read out as "2 hours 10 minutes with breaks". */
 export function roundLine(lengths: PresetLengths): SpokenLine {
   const seconds = roundMinutes(lengths) * 60
-  const line = (time: string): string => `${lengths.longBreakAfter} sessions with breaks take ${time}.`
+  const line = (time: string): string => `${time} with breaks`
   return { text: line(formatTotal(seconds)), spoken: line(spokenTotal(seconds)) }
 }
 
@@ -152,7 +168,7 @@ export interface SpokenLine {
 
 // --- What is open, and what is being typed -----------------------------------
 
-/** The field of the panel that the cursor is in. */
+/** The field that the cursor is in, of the preset being changed. */
 export type FieldEdit =
   | {
       readonly kind: 'name'
@@ -170,6 +186,9 @@ export type FieldEdit =
       readonly before: number
     }
 
+/** Stands for the ID of the preset that New preset is about to add: the timer gives it one (currentPresets). */
+export const JUST_ADDED = 'just added'
+
 /** "Just this once" while it is open. */
 export interface OnceEdit {
   /** The run it is for, and the preset in use when it opened. */
@@ -180,46 +199,62 @@ export interface OnceEdit {
   readonly before: { readonly minutes: number; readonly justOnce: boolean }
 }
 
-export interface PanelState {
-  /** The presets have slid out from under the card. */
+export interface PresetsState {
+  /** The list is open. */
   readonly open: boolean
+  /** The preset that shows in the list's place, to be changed, in use or not; or null: the list does. */
+  readonly editing: string | null
   readonly field: FieldEdit | null
   readonly once: OnceEdit | null
 }
 
-export const PANEL_CLOSED: PanelState = Object.freeze({ open: false, field: null, once: null })
+export const PRESETS_CLOSED: PresetsState = Object.freeze({ open: false, editing: null, field: null, once: null })
 
-/** What the panel goes by. */
-export interface PanelContext {
+/** What the presets go by. */
+export interface PresetsContext {
   readonly state: TimerState
   /** The presets can't be read, so none can be changed (D-177). "Just this once" still works. */
   readonly unread: boolean
 }
 
-export type PanelEvent =
+export type PresetsEvent =
   /** A press on the preset's name on the card, or E. */
-  | { readonly type: 'toggle'; readonly by: 'press' | 'key' }
-  /** Esc, with nothing else to close first. */
+  | { readonly type: 'toggle' }
+  /** Esc outside a field: from one preset back to the list, and from the list to nothing. */
   | { readonly type: 'close' }
+  /**
+   * A press beside the list, which also does what it is on (D-195). `onStart`:
+   * that is the main button, so the session is about to start with the preset
+   * on the clock, a new one nobody touched included.
+   */
+  | { readonly type: 'press_beside'; readonly onStart: boolean }
+  /** Tab went past either end of the list. */
+  | { readonly type: 'left' }
   /** Another page opens, or the card leaves this one. No field that goes with it fires a blur. */
   | { readonly type: 'leave_page' }
-  /** The notes slide out: the two are never open together (D-178). */
-  | { readonly type: 'notes_opened' }
+  /** N, which opens the notes or closes them. Either way the list goes (D-195). */
+  | { readonly type: 'notes_toggled' }
   /** The tag list opens on the card: it closes the presets (D-186). */
   | { readonly type: 'tag_list_opened' }
+  /** A press on a preset's row. */
   | { readonly type: 'pick'; readonly presetId: string }
+  /** A press on its pencil. */
+  | { readonly type: 'change'; readonly presetId: string }
+  /** The arrow back to the list. */
+  | { readonly type: 'back' }
   | { readonly type: 'add' }
+  /** The trash can: the preset being changed goes. */
   | { readonly type: 'delete' }
-  /** The cursor is in the name of the preset in use, or in one of its numbers. The browser says so again when the window comes back to the front. */
+  /** The cursor is in the name of the preset being changed, or in one of its numbers. The browser says so again when the window comes back to the front. */
   | { readonly type: 'focus'; readonly field: 'name' | PresetField }
   | { readonly type: 'type'; readonly field: 'name' | PresetField; readonly text: string }
   /** Minus or plus, or Down or Up in the field. */
   | { readonly type: 'step'; readonly field: PresetField; readonly by: 1 | -1 }
-  /** A name was dragged and let go at a place, counted from 0. It can be its own. */
+  /** A row was dragged and let go at a place, counted from 0. It can be its own. */
   | { readonly type: 'drop'; readonly presetId: string; readonly toIndex: number }
   /** A drag ended with nothing moved: Esc, say. */
-  | { readonly type: 'put_back' }
-  /** Alt with Left or Right on a name. */
+  | { readonly type: 'put_back'; readonly presetId: string }
+  /** Alt with Up or Down on a row. */
   | { readonly type: 'move'; readonly presetId: string; readonly by: 1 | -1 }
   /** A press on the clock: opens "Just this once", or closes it, as a press anywhere else does. */
   | { readonly type: 'clock' }
@@ -242,7 +277,7 @@ export type PanelEvent =
   | { readonly type: 'escape' }
 
 /** A change to run on the timer store. */
-export type PanelCommand =
+export type PresetsCommand =
   | { readonly type: 'pick'; readonly presetId: string; readonly announcement: string }
   | { readonly type: 'add' }
   | { readonly type: 'delete'; readonly presetId: string }
@@ -254,65 +289,76 @@ export type PanelCommand =
   | { readonly type: 'name_taken'; readonly name: string }
 
 /**
- * Where keyboard focus goes after an event (D-177): the main button, the name
- * of a preset just added, the box's field, the clock or the preset's name on
- * the card. `preset_name_from_panel`: only if focus is in the panel, which E
- * and a press on the name close without moving focus from anywhere else.
+ * Where keyboard focus goes after an event (D-177, D-195): the main button, a
+ * preset's row, or the row of the one in use (rowToFocus), the arrow back to
+ * the list, the name of a preset just added, the box's field, or the clock.
  *
  * In distraction-free (D-188), `menu_preset` is the preset in use in the menu,
  * and `clock` what had focus before the menu opened.
  */
-export type PanelFocus = 'primary' | 'name' | 'once' | 'clock' | 'menu_preset' | 'preset_name' | 'preset_name_from_panel'
+export type PresetsFocus = 'primary' | 'row_in_use' | { readonly row: string } | 'back' | 'name' | 'once' | 'clock' | 'menu_preset'
 
-export interface PanelStep {
-  readonly panel: PanelState
-  readonly commands: readonly PanelCommand[]
-  readonly focus: PanelFocus | null
+export interface PresetsStep {
+  readonly presets: PresetsState
+  readonly commands: readonly PresetsCommand[]
+  readonly focus: PresetsFocus | null
 }
 
 /**
- * The panel as it stands with the timer now: open only while presets can
- * change, so a session that starts, in this window or the pop-out, closes it;
- * a field only while its preset is the one in use; and "Just this once" only
- * until the run it is for starts or is skipped, or another preset is picked in
- * the pop-out, which ends such a length (D-121, D-177).
+ * The presets as they stand with the timer now: open only while presets can
+ * change, so a session that starts, in this window or the pop-out, closes them.
+ * One preset shows in the list's place only while there is one: if it goes, by
+ * a pick in the pop-out say, the list is back. A field is only ever one of that
+ * preset's. And "Just this once" only until the run it is for starts or is
+ * skipped, or another preset is picked in the pop-out, which ends such a length
+ * (D-121, D-177).
  */
-export function currentPanel(panel: PanelState, state: TimerState): PanelState {
-  const open = panel.open && presetChangeRefusal(state) === null
-  const field = open && panel.field?.presetId === state.presetId ? panel.field : null
-  const waits = state.timer.countdown.status === 'idle' && state.timer.mode === panel.once?.mode && state.presetId === panel.once.presetId
-  const once = waits ? panel.once : null
-  return open === panel.open && field === panel.field && once === panel.once ? panel : { open, field, once }
+export function currentPresets(presets: PresetsState, state: TimerState): PresetsState {
+  const open = presets.open && presetChangeRefusal(state) === null
+  // The new one has its ID as soon as the timer has added it.
+  const shown = presets.editing === JUST_ADDED ? (state.untouched?.id ?? JUST_ADDED) : presets.editing
+  const isThere = shown === JUST_ADDED || (shown !== null && presetInUse(state.presets, shown) !== undefined)
+  const editing = open && isThere ? shown : null
+  const field = editing !== null && presets.field?.presetId === editing ? presets.field : null
+  const waits = state.timer.countdown.status === 'idle' && state.timer.mode === presets.once?.mode && state.presetId === presets.once.presetId
+  const once = waits ? presets.once : null
+  const isSame = open === presets.open && editing === presets.editing && field === presets.field && once === presets.once
+  return isSame ? presets : { open, editing, field, once }
 }
 
-const step = (panel: PanelState, commands: readonly PanelCommand[] = [], focus: PanelFocus | null = null): PanelStep => ({ panel, commands, focus })
+/** The row that focus goes to: that preset's, or, if it is gone, the one in use. */
+export function rowToFocus(focus: 'row_in_use' | { readonly row: string }, state: TimerState): string {
+  return focus !== 'row_in_use' && presetInUse(state.presets, focus.row) !== undefined ? focus.row : state.presetId
+}
+
+const step = (presets: PresetsState, commands: readonly PresetsCommand[] = [], focus: PresetsFocus | null = null): PresetsStep => ({ presets, commands, focus })
 
 /** The change that gives a preset another name or number, or none if it has it already. */
-function edited(preset: Preset, change: Partial<PresetDraft>): readonly PanelCommand[] {
+function changed(preset: Preset, change: Partial<PresetDraft>): readonly PresetsCommand[] {
   const draft: PresetDraft = { name: preset.name, ...lengthsOf(preset), ...change }
   const same = (Object.keys(change) as (keyof PresetDraft)[]).every((key) => preset[key] === draft[key])
   return same ? [] : [{ type: 'edit', presetId: preset.id, draft }]
 }
 
 /** What finishing the field changes: nothing typed that can't be stored stays (D-177). */
-function finished(field: FieldEdit | null, state: TimerState): readonly PanelCommand[] {
+function finished(field: FieldEdit | null, state: TimerState): readonly PresetsCommand[] {
   const preset = field === null ? undefined : presetInUse(state.presets, field.presetId)
   if (field === null || preset === undefined) {
     return []
   }
   if (field.kind !== 'name') {
-    return edited(preset, { [field.kind]: field.text === '' ? field.before : heldTo(LIMITS[field.kind], Number(field.text)) })
+    return changed(preset, { [field.kind]: field.text === '' ? field.before : heldTo(LIMITS[field.kind], Number(field.text)) })
   }
   const name = trimName(field.text)
   const taken = name === '' ? undefined : presetNamed(state.presets, name, preset.id)
   if (taken !== undefined) {
-    return [...edited(preset, { name: field.before }), { type: 'name_taken', name: taken.name }]
+    return [...changed(preset, { name: field.before }), { type: 'name_taken', name: taken.name }]
   }
-  return edited(preset, { name: name === '' ? field.before : name })
+  return changed(preset, { name: name === '' ? field.before : name })
 }
 
 /** What finishing "Just this once" changes: a number outside the limits is held to the nearest one, and an emptied field goes back. */
-function finishedOnce(once: OnceEdit | null, { timer }: TimerState): readonly PanelCommand[] {
+function finishedOnce(once: OnceEdit | null, { timer }: TimerState): readonly PresetsCommand[] {
   if (once === null) {
     return []
   }
@@ -332,150 +378,179 @@ export function numberKey({ key, isComposing }: { readonly key: string; readonly
 }
 
 /** The next state after an event, the changes to run and where focus goes. */
-export function panelStep(previous: PanelState, event: PanelEvent, { state, unread }: PanelContext): PanelStep {
-  const panel = currentPanel(previous, state)
-  const { open, field, once } = panel
-  const closed: PanelState = { ...panel, field: null, once: null }
-  const inUse = presetInUse(state.presets, state.presetId)
+export function presetsStep(previous: PresetsState, event: PresetsEvent, { state, unread }: PresetsContext): PresetsStep {
+  const presets = currentPresets(previous, state)
+  const { open, editing, field, once } = presets
   // Finishes whatever is being typed, before anything that ends it.
   const finish = [...finished(field, state), ...finishedOnce(once, state)]
+  // And a new preset nobody touched goes with the list, or on the way back to it.
+  const andDrop: readonly PresetsCommand[] = [...finish, { type: 'drop_untouched' }]
+  const list: PresetsState = { open: true, editing: null, field: null, once: null }
 
   switch (event.type) {
     case 'toggle':
-    case 'close': {
       if (open) {
-        const said: readonly PanelCommand[] = event.type === 'toggle' && event.by === 'key' ? [{ type: 'say', text: PANEL_WORDS.closed }] : []
-        return step({ ...closed, open: false }, [...finish, { type: 'drop_untouched' }, ...said], event.type === 'close' ? 'preset_name' : 'preset_name_from_panel')
+        return step(PRESETS_CLOSED, andDrop, 'primary')
       }
-      if (event.type === 'close' || presetChangeRefusal(state) !== null) {
-        return step(panel)
+      // With the presets unread, focus is on the list itself, whose one line is read out with it.
+      return presetChangeRefusal(state) !== null ? step(presets) : step(list, andDrop, 'row_in_use')
+    case 'close':
+    case 'back':
+      if (editing !== null) {
+        return step(list, andDrop, { row: editing })
       }
-      const said = [...(event.by === 'key' ? [PANEL_WORDS.opened] : []), ...(unread ? [PANEL_WORDS.unread] : [])].join('. ')
-      return step({ ...closed, open: true }, [...finish, ...(said === '' ? [] : [{ type: 'say', text: said } as const])])
-    }
+      return open && event.type === 'close' ? step(PRESETS_CLOSED, andDrop, 'primary') : step(presets)
+    case 'press_beside':
+      // The start is still to come, and has to find on the clock what you saw there.
+      return open ? step(PRESETS_CLOSED, event.onStart ? finish : andDrop) : step(presets)
+    case 'notes_toggled':
+      return step(PRESETS_CLOSED, andDrop, open ? 'primary' : null)
+    case 'left':
     case 'leave_page':
-    case 'notes_opened':
     case 'tag_list_opened':
-      return step(PANEL_CLOSED, [...finish, { type: 'drop_untouched' }])
+      return step(PRESETS_CLOSED, andDrop)
     case 'once_leave':
-      return once === null ? step(panel) : step({ ...panel, once: null }, finishedOnce(once, state))
+      return once === null ? step(presets) : step({ ...presets, once: null }, finishedOnce(once, state))
     case 'clock':
     case 'menu': {
       if (once !== null) {
-        return step({ ...panel, once: null }, finishedOnce(once, state), 'clock')
+        return step({ ...presets, once: null }, finishedOnce(once, state), 'clock')
       }
       const { mode, countdown } = state.timer
       if (countdown.status !== 'idle') {
-        return step(panel)
+        return step(presets)
       }
       const minutes = countdown.plannedMinutes
       const justOnce = state.justOnce === true
       const hasPresets = event.type === 'menu' && mode === 'focus'
       return step(
-        { ...closed, once: { mode, presetId: state.presetId, text: String(minutes), before: { minutes, justOnce } } },
-        hasPresets && unread ? [...finish, { type: 'say', text: PANEL_WORDS.unread }] : finish,
+        { ...PRESETS_CLOSED, once: { mode, presetId: state.presetId, text: String(minutes), before: { minutes, justOnce } } },
+        [...(open ? andDrop : []), ...(hasPresets && unread ? [{ type: 'say', text: PRESET_LIST_WORDS.unread } as const] : [])],
         hasPresets && !unread && !justOnce ? 'menu_preset' : 'once',
       )
     }
     case 'menu_pick': {
       const picked = presetInUse(state.presets, event.presetId)
       // The preset in use too: that ends a length for just this once.
-      return once === null || unread || picked === undefined ? step(panel) : step(closed, [{ type: 'pick', presetId: picked.id, announcement: selectedAnnouncement(picked) }], 'primary')
+      return once === null || unread || picked === undefined ? step(presets) : step(PRESETS_CLOSED, [{ type: 'pick', presetId: picked.id, announcement: selectedAnnouncement(picked) }], 'primary')
     }
     case 'once_type': {
       if (once === null) {
-        return step(panel)
+        return step(presets)
       }
       const text = typedDigits(event.text)
       const minutes = Number(text)
       const counts = text !== '' && heldTo(plannedLengthRange(once.mode), minutes) === minutes
-      return step({ ...panel, once: { ...once, text } }, counts ? [{ type: 'length', minutes }] : [])
+      return step({ ...presets, once: { ...once, text } }, counts ? [{ type: 'length', minutes }] : [])
     }
     case 'once_step': {
       if (once === null) {
-        return step(panel)
+        return step(presets)
       }
       const limits = plannedLengthRange(once.mode)
       const from = once.text === '' ? state.timer.countdown.plannedMinutes : heldTo(limits, Number(once.text))
       const minutes = heldTo(limits, nextMinutes(from, event.by))
-      const changes: readonly PanelCommand[] = [
+      const changes: readonly PresetsCommand[] = [
         { type: 'length', minutes },
         { type: 'say', text: counted(minutes, 'minute') },
       ]
-      return step({ ...panel, once: { ...once, text: String(minutes) } }, minutes === state.timer.countdown.plannedMinutes ? [] : changes)
+      return step({ ...presets, once: { ...once, text: String(minutes) } }, minutes === state.timer.countdown.plannedMinutes ? [] : changes)
     }
     case 'finish':
       if (once !== null) {
         const [change] = finishedOnce(once, state)
         const minutes = change?.type === 'length' ? change.minutes : state.timer.countdown.plannedMinutes
-        return step({ ...panel, once: { ...once, text: String(minutes) } }, finishedOnce(once, state))
+        return step({ ...presets, once: { ...once, text: String(minutes) } }, finishedOnce(once, state))
       }
-      return step({ ...panel, field: null }, finish)
-    case 'put_back':
-      // A press on a name has taken focus from wherever it was (G7).
-      return step(panel, [], 'primary')
+      return step({ ...presets, field: null }, finish)
     case 'enter':
-      return once === null && field === null ? step(panel) : step(closed, finish, 'primary')
+      if (once !== null) {
+        return step(PRESETS_CLOSED, finish, 'primary')
+      }
+      // To the arrow back, so a phone's keyboard closes and the next Enter leads to the list.
+      return field === null ? step(presets) : step({ ...presets, field: null }, finish, 'back')
     case 'escape':
       if (once !== null) {
-        return step({ ...panel, once: null }, [{ type: 'length', ...once.before }], 'clock')
+        return step({ ...presets, once: null }, [{ type: 'length', ...once.before }], 'clock')
       }
-      if (field === null || inUse === undefined) {
-        return step(panel)
-      }
-      return step({ ...panel, field: null }, edited(inUse, { [field.kind === 'name' ? 'name' : field.kind]: field.before }), 'primary')
+      return field === null ? step(presets) : escaped(presets, field, state, andDrop)
     default:
       break
   }
 
-  // Everything from here on is in the panel itself.
-  if (!open || unread || inUse === undefined) {
-    return step(panel)
+  // Everything from here on is in the list itself, or on the one preset in its place.
+  if (!open || unread) {
+    return step(presets)
   }
   switch (event.type) {
     case 'pick': {
       const picked = presetInUse(state.presets, event.presetId)
-      return picked === undefined || picked === inUse
-        ? step(panel)
-        : step(closed, [...finish, { type: 'pick', presetId: picked.id, announcement: selectedAnnouncement(picked) }], 'primary')
+      // The one in use too: that ends a length for just this once.
+      return picked === undefined ? step(presets) : step(PRESETS_CLOSED, [...finish, { type: 'pick', presetId: picked.id, announcement: selectedAnnouncement(picked) }], 'primary')
     }
+    case 'change':
+      return presetInUse(state.presets, event.presetId) === undefined ? step(presets) : step({ ...list, editing: event.presetId }, finish, 'back')
     case 'add':
-      return step(closed, [...finish, { type: 'add' }], 'name')
+      return presetsInUse(state.presets).length >= MAX_PRESETS ? step(presets) : step({ ...list, editing: JUST_ADDED }, [...finish, { type: 'add' }], 'name')
+    case 'put_back':
+      return step(presets, [], { row: event.presetId })
+    case 'drop':
+      return step(presets, moveTo(event.presetId, event.toIndex, state), { row: event.presetId })
+    case 'move': {
+      const from = presetsInUse(state.presets).findIndex(({ id }) => id === event.presetId)
+      // Focus stays on the row.
+      return step(presets, moveTo(event.presetId, from + event.by, state))
+    }
+    default:
+      break
+  }
+
+  const edited = editing === null ? undefined : presetInUse(state.presets, editing)
+  if (edited === undefined) {
+    return step(presets)
+  }
+  switch (event.type) {
     case 'delete':
-      return presetsInUse(state.presets).length <= 1 ? step(panel) : step(closed, [...finish, { type: 'delete', presetId: inUse.id }], 'primary')
+      return presetsInUse(state.presets).length <= 1 ? step(presets) : step(list, [...finish, { type: 'delete', presetId: edited.id }], 'row_in_use')
     case 'focus':
-      return field?.kind === event.field ? step(panel) : step({ ...panel, field: entered(event.field, inUse) }, finished(field, state))
+      return field?.kind === event.field ? step(presets) : step({ ...presets, field: entered(event.field, edited) }, finished(field, state))
     case 'type': {
-      const edit = field?.kind === event.field ? field : entered(event.field, inUse)
+      const edit = field?.kind === event.field ? field : entered(event.field, edited)
       if (edit.kind === 'name') {
         const { text } = takeTagName(edit.text, event.text)
         const name = trimName(text)
-        const waits = name === '' || presetNamed(state.presets, name, inUse.id) !== undefined
-        return step({ ...panel, field: { ...edit, text } }, waits ? [] : edited(inUse, { name }))
+        const waits = name === '' || presetNamed(state.presets, name, edited.id) !== undefined
+        return step({ ...presets, field: { ...edit, text } }, waits ? [] : changed(edited, { name }))
       }
       const text = typedDigits(event.text)
       const waits = text === '' || heldTo(LIMITS[edit.kind], Number(text)) !== Number(text)
-      return step({ ...panel, field: { ...edit, text } }, waits ? [] : edited(inUse, { [edit.kind]: Number(text) }))
+      return step({ ...presets, field: { ...edit, text } }, waits ? [] : changed(edited, { [edit.kind]: Number(text) }))
     }
     case 'step': {
-      const typed = field?.kind === event.field && field.text !== '' ? heldTo(LIMITS[event.field], Number(field.text)) : inUse[event.field]
+      const typed = field?.kind === event.field && field.text !== '' ? heldTo(LIMITS[event.field], Number(field.text)) : edited[event.field]
       const value = nextNumber(event.field, typed, event.by)
-      const next = field !== null && field.kind === event.field ? { ...panel, field: { ...field, text: String(value) } } : panel
-      const changes = edited(inUse, { [event.field]: value })
+      const next = field !== null && field.kind === event.field ? { ...presets, field: { ...field, text: String(value) } } : presets
+      const changes = changed(edited, { [event.field]: value })
       return step(next, changes.length === 0 ? [] : [...changes, { type: 'say', text: spokenNumber(event.field, value) }])
-    }
-    case 'drop':
-      return step(panel, moveTo(event.presetId, event.toIndex, state), 'primary')
-    case 'move': {
-      const from = presetsInUse(state.presets).findIndex(({ id }) => id === event.presetId)
-      // Focus stays on the name, and what is typed in it waits on.
-      return step(panel, moveTo(event.presetId, from + event.by, state))
     }
   }
 }
 
+/** Esc in a field: what you typed goes back and the cursor stays; with nothing to put back, it leads to the list (D-195). */
+function escaped(presets: PresetsState, field: FieldEdit, state: TimerState, andDrop: readonly PresetsCommand[]): PresetsStep {
+  const preset = presetInUse(state.presets, field.presetId)
+  if (preset === undefined) {
+    return step(presets)
+  }
+  const before = String(field.before)
+  if (field.text === before && String(preset[field.kind]) === before) {
+    return step({ ...presets, editing: null, field: null }, andDrop, { row: preset.id })
+  }
+  return step({ ...presets, field: { ...field, text: before } as FieldEdit }, changed(preset, { [field.kind]: field.before }))
+}
+
 /** The change that moves a preset to a place among those in use, or none if it is there already or there is no such place: the ends don't wrap around. */
-function moveTo(presetId: string, toIndex: number, state: TimerState): readonly PanelCommand[] {
+function moveTo(presetId: string, toIndex: number, state: TimerState): readonly PresetsCommand[] {
   const inUse = presetsInUse(state.presets)
   const from = inUse.findIndex(({ id }) => id === presetId)
   return from === -1 || from === toIndex || toIndex < 0 || toIndex >= inUse.length
@@ -491,12 +566,12 @@ function entered(field: 'name' | PresetField, preset: Preset): FieldEdit {
 }
 
 /** Runs a step's changes on the store, in order. A pick and a move are read out once they are applied. */
-export function runPanelCommands(
+export function runPresetsCommands(
   store: Pick<
     TimerStore,
     'switchPreset' | 'newPreset' | 'deletePreset' | 'editPreset' | 'movePreset' | 'dropUntouched' | 'editLength' | 'announce' | 'sayNameTaken'
   >,
-  commands: readonly PanelCommand[],
+  commands: readonly PresetsCommand[],
 ): void {
   for (const command of commands) {
     switch (command.type) {
@@ -535,9 +610,9 @@ export function runPanelCommands(
   }
 }
 
-// --- What the card and the panel show ----------------------------------------
+// --- What the card and the list show -----------------------------------------
 
-/** The preset's name on the card, beside the tag (handoff 4.2). */
+/** The preset's name on the card, after the sessions (handoff 4.2; D-195). */
 export interface PresetButtonView {
   /** The preset in use, or "Just this once" while such a length is set. */
   readonly text: string
@@ -549,19 +624,40 @@ export interface PresetButtonView {
 
 export function presetButton(state: TimerState, shortcutsOn: boolean): PresetButtonView {
   const { preset } = state
-  const text = state.justOnce === true ? PANEL_WORDS.justOnce : (presetInUse(state.presets, state.presetId)?.name ?? '')
+  const text = state.justOnce === true ? PRESET_LIST_WORDS.justOnce : (presetInUse(state.presets, state.presetId)?.name ?? '')
   const lengths = `${preset.focusMinutes} min focus, ${preset.shortBreakMinutes} min break, ${preset.longBreakMinutes} min long break`
   return { text, name: `Preset: ${text}`, description: `Preset: ${lengths} after ${preset.longBreakAfter} sessions${shortcutsOn ? ' (E)' : ''}` }
 }
 
-export interface PanelName {
+/** A preset in the list. */
+export interface PresetRow {
   readonly id: string
   readonly name: string
-  /** The one in use: a field, not a button. */
-  readonly inUse: boolean
+  /** "4 × 25 min". */
+  readonly sessions: string
+  /** It has the tick: the one in use, unless a length is set for just this once. */
+  readonly ticked: boolean
 }
 
-export interface PanelNumber {
+export interface ListView {
+  readonly rows: readonly PresetRow[]
+  /** There is a New preset: not at 12. */
+  readonly canAdd: boolean
+}
+
+/** What the list shows, or null while the presets can't be read: then it is one line. */
+export function listView({ state, unread }: PresetsContext): ListView | null {
+  if (unread) {
+    return null
+  }
+  const inUse = presetsInUse(state.presets)
+  return {
+    rows: inUse.map((preset) => ({ id: preset.id, name: preset.name, sessions: sessionsText(preset), ticked: preset.id === state.presetId && state.justOnce !== true })),
+    canAdd: inUse.length < MAX_PRESETS,
+  }
+}
+
+export interface PresetNumber {
   readonly field: PresetField
   readonly label: string
   readonly text: string
@@ -571,34 +667,30 @@ export interface PanelNumber {
   readonly more: { readonly name: string; readonly atLimit: boolean }
 }
 
-export interface PanelView {
-  readonly names: readonly PanelName[]
-  /** The name of the preset in use, as typed so far. */
+/** One preset in the list's place. */
+export interface OnePresetView {
+  readonly id: string
+  /** Its name, as typed so far. */
   readonly nameText: string
-  /** There is a plus: not at 12. */
-  readonly canAdd: boolean
-  /** There is a Delete: not with one left. */
+  /** There is a trash can: not with one left. */
   readonly canDelete: boolean
-  readonly numbers: readonly PanelNumber[]
+  readonly numbers: readonly PresetNumber[]
   readonly round: readonly RoundBlock[]
   /** How long a round takes, or the limits of the number you are in. */
   readonly line: SpokenLine
 }
 
-/** What the panel shows, or null while the presets can't be read: then it is one line. */
-export function panelView(panel: PanelState, { state, unread }: PanelContext): PanelView | null {
-  const preset = presetInUse(state.presets, state.presetId)
+/** What the one preset being changed shows, or null: the list does. */
+export function onePresetView({ editing, field }: PresetsState, { state, unread }: PresetsContext): OnePresetView | null {
+  const preset = editing === null ? undefined : presetInUse(state.presets, editing)
   if (unread || preset === undefined) {
     return null
   }
-  const { field } = panel
-  const inUse = presetsInUse(state.presets)
   const limits = field === null || field.kind === 'name' ? null : limitsLine(field.kind)
   return {
-    names: inUse.map(({ id, name }) => ({ id, name, inUse: id === preset.id })),
+    id: preset.id,
     nameText: field?.kind === 'name' ? field.text : preset.name,
-    canAdd: inUse.length < MAX_PRESETS,
-    canDelete: inUse.length > 1,
+    canDelete: presetsInUse(state.presets).length > 1,
     numbers: NUMBER_FIELDS.map((name) => {
       const { label, less, more } = NUMBER_WORDS[name]
       const { min, max } = LIMITS[name]
@@ -606,7 +698,7 @@ export function panelView(panel: PanelState, { state, unread }: PanelContext): P
         field: name,
         label,
         text: field?.kind === name ? field.text : String(preset[name]),
-        unit: name === 'longBreakAfter' ? '' : PANEL_WORDS.minutes,
+        unit: name === 'longBreakAfter' ? '' : PRESET_LIST_WORDS.minutes,
         less: { name: less, atLimit: preset[name] <= min },
         more: { name: more, atLimit: preset[name] >= max },
       }
@@ -614,6 +706,37 @@ export function panelView(panel: PanelState, { state, unread }: PanelContext): P
     round: roundBlocks(preset),
     line: limits === null ? roundLine(preset) : { text: limits, spoken: limits },
   }
+}
+
+/**
+ * The next row for a key on the list, from the row at `index`, or from New
+ * preset after the last (D-195), of `count` in all: it stops at the ends. Null
+ * for any other key.
+ */
+export function nextRow({ key, altKey, ctrlKey, metaKey }: RowKey, index: number, count: number): number | null {
+  if (altKey || ctrlKey || metaKey) {
+    return null
+  }
+  switch (key) {
+    case 'ArrowDown':
+      return Math.min(count - 1, index + 1)
+    case 'ArrowUp':
+      return Math.max(0, index - 1)
+    case 'Home':
+      return 0
+    case 'End':
+      return count - 1
+    default:
+      return null
+  }
+}
+
+/** The parts of a keydown event that the list reads. */
+export interface RowKey {
+  readonly key: string
+  readonly altKey: boolean
+  readonly ctrlKey: boolean
+  readonly metaKey: boolean
 }
 
 // --- The menu in distraction-free (D-188) --------------------------------------
@@ -639,7 +762,7 @@ export interface MenuView {
  * Null while the presets can't be read: then their one line takes the place of
  * all of that.
  */
-export function menuView({ state, unread }: PanelContext): MenuView | null {
+export function menuView({ state, unread }: PresetsContext): MenuView | null {
   if (unread) {
     return null
   }

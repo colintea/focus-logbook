@@ -24,9 +24,9 @@ const ON_CARD: KeyframeAnimationOptions = { duration: 340, delay: 200, easing: '
 const SIDEBAR_GOES_MS = 300
 const SIDEBAR_COMES_MS = 450
 
-/** Around the parts that fly, on Today. The last three are on the card. */
-const AROUND_CARD = '.timer > .page-header, .timer > .trouble, .timer-line, .finished, .presets'
-const ONLY_ON_CARD = '.card-choices, .card-next, .card-sessions-label, .card-secondary'
+/** Around the parts that fly, on Today, and what is only on the card. */
+const AROUND_CARD = '.timer > .page-header, .timer > .trouble, .timer-line, .finished'
+const ONLY_ON_CARD = '.card-tag, .card-preset, .card-next, .card-sessions-label, .card-secondary'
 
 /** Where a part is in the window, by what you see of it: a name's letters and not its whole field, say. */
 interface Spot {

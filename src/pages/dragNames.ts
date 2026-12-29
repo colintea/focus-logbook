@@ -237,7 +237,7 @@ export function dragNames(row: HTMLElement, { onDrop, onPutBack }: DragHandlers)
     const touch = event.pointerType !== 'mouse'
     const target = event.target instanceof Element ? event.target : null
     const name = names().find((item) => item.contains(target))
-    // A finger in the field you're typing in is the field's own (PresetPanel.css): it moves the cursor, and holding selects.
+    // A finger in the field you're typing in is the field's own (PresetList.css): it moves the cursor, and holding selects.
     if (name === undefined || names().length < 2 || event.button !== 0 || (touch && target instanceof HTMLInputElement)) {
       return
     }

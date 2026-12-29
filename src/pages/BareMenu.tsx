@@ -1,6 +1,6 @@
 import { type FocusEvent, type KeyboardEvent, type MouseEvent, type Ref, type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { StepIcon, TickIcon } from '../components/icons.tsx'
-import { type MenuView, nextInMenu, type OnceEdit, PANEL_WORDS, type PanelEvent } from '../timer/presetPanel.ts'
+import { type MenuView, nextInMenu, type OnceEdit, PRESET_LIST_WORDS, type PresetsEvent } from '../timer/presetList.ts'
 import { OnceRow } from './JustOnce.tsx'
 import { menuPlace } from './menuPlace.ts'
 import './BareMenu.css'
@@ -21,7 +21,7 @@ export interface BareMenuProps {
   readonly presetInUse: Ref<HTMLButtonElement>
   /** A press on the clock isn't one beside the menu: it closes it by itself. */
   readonly clock: RefObject<HTMLButtonElement | null>
-  readonly onEvent: (event: PanelEvent) => void
+  readonly onEvent: (event: PresetsEvent) => void
   readonly onPressBeside: () => void
   readonly onPresets: (add: boolean) => void
 }
@@ -45,7 +45,7 @@ function PresetItem({ ref, preset, onPick }: { readonly ref?: Ref<HTMLButtonElem
 /**
  * The menu under the clock in distraction-free (handoff 4.9, spec 6.11;
  * D-188): the presets, "Just this once", New preset and Edit; on a break only
- * "Just this once". Display only (D-69): its rules are in presetPanel.ts, and
+ * "Just this once". Display only (D-69): its rules are in presetList.ts, and
  * where it opens in menuPlace.ts.
  *
  * Like the box on the card it is in the browser's top layer, and a press beside
@@ -119,14 +119,14 @@ export function BareMenu({ once, view, isUnread, field, presetInUse, clock, onEv
       className="bare-menu"
       popover="manual"
       role="dialog"
-      aria-label={once.mode === 'focus' ? PANEL_WORDS.names : PANEL_WORDS.justOnce}
+      aria-label={once.mode === 'focus' ? PRESET_LIST_WORDS.names : PRESET_LIST_WORDS.justOnce}
       data-timer-control=""
       data-preset-control=""
       onKeyDown={onKeyDown}
       onBlur={onBlur}
       onMouseDown={keepFocus}
     >
-      {isUnread && <p className="bare-menu-unread">{PANEL_WORDS.unread}</p>}
+      {isUnread && <p className="bare-menu-unread">{PRESET_LIST_WORDS.unread}</p>}
       {view?.presets.map((preset) => (
         <PresetItem key={preset.id} ref={preset.inUse ? presetInUse : undefined} preset={preset} onPick={() => onEvent({ type: 'menu_pick', presetId: preset.id })} />
       ))}
@@ -138,11 +138,11 @@ export function BareMenu({ once, view, isUnread, field, presetInUse, clock, onEv
           {view.canAdd && (
             <button type="button" className="bare-menu-item bare-menu-add" onClick={() => onPresets(true)}>
               <StepIcon sign="plus" />
-              {PANEL_WORDS.add}
+              {PRESET_LIST_WORDS.add}
             </button>
           )}
           <button type="button" className="bare-menu-item bare-menu-edit" onClick={() => onPresets(false)}>
-            {PANEL_WORDS.edit}
+            {PRESET_LIST_WORDS.edit}
           </button>
         </div>
       )}

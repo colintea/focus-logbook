@@ -288,10 +288,10 @@
     inset: -11px 0;
   }
 
-  /* The symbol alone is 28 px wide, and 26 in a row. The rest goes to the left on the card, as the preset's name is 2 px to its right, and to the right in a row, away from the name. */
+  /* The symbol alone is 28 px wide, and 26 in a row. The rest goes to both sides on the card, and to the right in a row, away from the name. */
   .card-tag[data-chosen='false']::before {
-    right: -2px;
-    left: -14px;
+    right: -8px;
+    left: -8px;
   }
 
   .row-tag[data-chosen='false']::before,

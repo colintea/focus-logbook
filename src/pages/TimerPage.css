@@ -1,7 +1,7 @@
 /*
  * The Today page (handoff 4.2): the total beside the title, the card with the
- * session on it, and the one line under it. The presets, "Just this once" and
- * the Finished list have their own files (PresetPanel.css, JustOnce.css,
+ * session on it, and the one line under it. The preset's name and its list, "Just
+ * this once" and the Finished list have their own files (PresetList.css, JustOnce.css,
  * FinishedList.css). Sizes follow the prototype. Colors come from tokens only: focus uses the accent,
  * breaks the break green (D-33), each through the --tone variables below.
  * Distraction-free and the pop-out draw the same parts (src/shell/bare.css,
@@ -51,7 +51,7 @@
 
 /* --- The card ---------------------------------------------------------------- */
 
-/* It reaches 20 px past the page's text on each side, so what it holds lines up with that text. Over the presets' paper (PresetPanel.css). */
+/* It reaches 20 px past the page's text on each side, so what it holds lines up with that text. Over the notes' paper (NotesPaper.css). In a narrow window the list of presets goes by its width (PresetList.css). */
 .card {
   position: relative;
   z-index: 1;
@@ -60,9 +60,10 @@
   border-radius: 12px;
   background-color: var(--color-surface);
   box-shadow: var(--shadow-card);
+  anchor-name: --timer-card;
 }
 
-/* The name, the tag and the preset at the left, the clock at the right, or under them where there isn't room for both. */
+/* The name and the tag at the left, the clock at the right, or under them where there isn't room for both. */
 .card-top {
   display: flex;
   flex-wrap: wrap;
@@ -132,15 +133,6 @@
   white-space: nowrap;
 }
 
-/* The tag, and the preset's name beside it, or under it where there isn't room for both. */
-.card-choices {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-  max-width: 100%;
-}
-
 /* The clock: equal-width digits, so they don't move as the time runs down. Its padding is the button's before a start, so nothing moves then either. */
 .card-clock {
   flex: none;
@@ -184,29 +176,59 @@
   background-color: var(--tone);
 }
 
-/* The dots at the left, the buttons at the right, or under them where there isn't room for both. */
+/*
+ * The dots, the words beside them and the preset's name at the left, and the
+ * buttons at the right. All of it stays on one line, and a name there is no
+ * room for is cut shorter; up to 560 px the buttons have a line of their own,
+ * and the others wrap. So the name can go at Start, and Stop come, without
+ * moving the main button (D-195).
+ */
 .card-foot {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px 10px;
   min-height: var(--size-hit);
 }
 
-/* As wide as its content, and never wider than the card: with 8 dots at 320 px the words go under them. */
 .card-sessions {
+  position: relative;
   display: flex;
-  flex: 1 0 auto;
-  flex-wrap: wrap;
+  flex: 1 1 auto;
   align-items: center;
   gap: 4px 10px;
-  max-width: 100%;
+  min-width: 0;
+  min-height: 1.75rem; /* 28 px, as the preset's name, also without it */
+}
+
+.card-sessions > .card-dots,
+.card-sessions-label {
+  flex: none;
+}
+
+@media (width <= 560px) {
+  .card-foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .card-sessions {
+    flex-wrap: wrap;
+  }
+
+  .card-sessions > .card-dots {
+    flex: 0 1 auto;
+  }
 }
 
 .card-dots {
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
+}
+
+/* More than 5: smaller and closer, so the preset's name fits beside them. */
+.card .card-dots[data-many='true'] {
+  gap: 5px;
 }
 
 /* Blue on a break too: they are focus sessions (D-67). */
@@ -228,17 +250,19 @@
   stroke: var(--color-surface);
 }
 
+/* The 9 px are the ones the preset's name reaches out to its left. */
 .card-sessions-label {
+  margin-right: 9px;
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm); /* 13 px */
 }
 
 .card-buttons {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
-  margin-left: auto;
 }
 
 /* The main button is as wide as its words. Keyboard focus gets the ring from global.css. */

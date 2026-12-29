@@ -40,7 +40,7 @@ describe('high-contrast colors', () => {
   it.each([
     ['the card', '.card'],
     ['the notes', ".timer > .notes:is([data-shows='edge'], [data-shows='open'])"],
-    ['the presets', ".presets[data-open='true']"],
+    ['the list of presets', '.presets:not(:focus-visible)'],
     ['an open finished row', ".finished-row[data-open='true'] > .finished-top::before"],
     ['its paper', ".finished-row[data-open='true'] > .finished-paper"],
     ['Just this once', '.just-once'],
@@ -81,6 +81,10 @@ describe('high-contrast colors', () => {
     expect(forced(".history-bar-day[data-today='true'] .history-bar:not([data-empty='true'])")).toEqual({ 'background-color': 'Highlight' })
   })
 
+  it('the tick alone marks the preset in use in its list (H3, D-195)', () => {
+    expect(FORCED.flatMap(({ selectors }) => selectors).filter((selector) => /\.preset-(?:pick|name|tick)/.test(selector))).toEqual([])
+  })
+
   it('the strip under a preset is filled, its breaks too (H2)', () => {
     expect(forced('.presets-strip > i')).toEqual({ 'background-color': 'CanvasText' })
     expect(forced(".presets-strip > i[data-kind='break']")).toEqual({ 'background-color': 'CanvasText' })
@@ -88,7 +92,6 @@ describe('high-contrast colors', () => {
 
   it('what is chosen has 2 px of Highlight inside its box (H3)', () => {
     const mark = { outline: '2px solid Highlight', 'outline-offset': '-2px' }
-    expect(forced('.presets-name-field')).toEqual(mark)
     expect(forced(".tag-picker-option[aria-selected='true']")).toEqual(mark)
     expect(forced(".popout-pick[aria-pressed='true']")).toMatchObject({ 'box-shadow': 'inset 0 0 0 2px Highlight', 'forced-color-adjust': 'none' })
     for (const current of [".sidebar-row[aria-current='page']", ".sidebar-settings[aria-current='page']"]) {

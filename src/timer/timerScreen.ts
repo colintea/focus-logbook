@@ -2,7 +2,7 @@
  * What a press on the timer's buttons does, and where keyboard focus goes
  * after each step (spec 6.2, 6.8; D-77), in the main window and in the pop-out
  * (D-189). The presets and "Just this once" have their own rules
- * (presetPanel.ts).
+ * (presetList.ts).
  *
  * Stop works at once, and a session under 15 minutes can come back with Undo
  * (D-149).
@@ -95,7 +95,7 @@ export interface FocusedControl {
 /**
  * Is keyboard focus on the timer's own controls (D-77, D-101, D-177)? The
  * clock and "Just this once" under it, the timer buttons, the preset's name
- * and the panel it opens, the tag pill and the tag picker carry
+ * and the list it opens, the tag pill and the tag picker carry
  * data-timer-control, so whatever is inside them counts. Anything else, such
  * as the task name's field, a sidebar link or the page itself, doesn't: a step
  * never takes focus from a field you're typing in (spec 6.8).

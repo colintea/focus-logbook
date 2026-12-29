@@ -10,7 +10,7 @@ import { type RowTab, RowTabs } from '../testing/rowTabs.ts'
 import { AZ_104, WRITING } from '../testing/tags.ts'
 import { troubledStorage, type TroubledStorage } from '../testing/troubledStorage.ts'
 import { NOTES_WORDS } from '../timer/notesPaper.ts'
-import { PANEL_CLOSED, type PanelEvent, panelStep, runPanelCommands } from '../timer/presetPanel.ts'
+import { PRESETS_CLOSED, presetsStep, runPresetsCommands } from '../timer/presetList.ts'
 import { runTagChoice } from '../timer/tagPicker.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import type { ShownPage } from './pages.ts'
@@ -109,16 +109,19 @@ describe('each thing is said once, on whichever page it happens (S1, S2)', () =>
     expect(main.heard()).toEqual(NOTHING)
   })
 
-  it('E on another page: "Presets open", once Today is there, and no page says it again', async () => {
+  it('E on another page: nothing, since focus goes into the list; a preset picked there is said once (F8, F9)', async () => {
     const one = await tabs.open()
     const main = mainWindow(one.tab, 'history')
     main.goTo('today')
-    const event: PanelEvent = { type: 'toggle', by: 'key' }
-    runPanelCommands(one.tab.timer, panelStep(PANEL_CLOSED, event, { state: one.tab.timer.getSnapshot().state, unread: false }).commands)
+    const context = () => ({ state: one.tab.timer.getSnapshot().state, unread: false })
+    const open = presetsStep(PRESETS_CLOSED, { type: 'toggle' }, context())
+    runPresetsCommands(one.tab.timer, open.commands)
+    expect(main.heard()).toEqual(NOTHING)
+    runPresetsCommands(one.tab.timer, presetsStep(open.presets, { type: 'pick', presetId: context().state.presetId }, context()).commands)
     for (const page of PAGES) {
       main.goTo(page)
     }
-    expect(main.heard()).toEqual({ timer: ['Presets open'], trouble: [] })
+    expect(main.heard()).toEqual({ timer: ['Pomodoro selected'], trouble: [] })
   })
 
   it('going from page to page says nothing, and another tab taking the timer empties the region', async () => {

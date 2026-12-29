@@ -212,7 +212,7 @@ describe('a new preset (N1, N2, N5)', () => {
     expect(t.names().at(-1)).toBe('New preset 2')
   })
 
-  it('goes away when another is picked, or the panel or the page closes; then the one from before is in use again', () => {
+  it('goes away when another is picked, or the list or the page closes; then the one from before is in use again', () => {
     const t = timer()
     t.store.switchPreset(DEEP_WORK.id)
     t.store.newPreset()

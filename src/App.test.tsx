@@ -23,7 +23,7 @@ import { FakeLocks, FakeTimeouts } from './testing/fakeTabs.ts'
 import { DEEP_WORK, ONLY_POMODORO, POMODORO_AND_DEEP_WORK } from './testing/presets.ts'
 import { sessionOn } from './testing/sessions.ts'
 import { AZ_104, tagRecord, WRITING } from './testing/tags.ts'
-import { panelStep, PANEL_CLOSED, PANEL_WORDS, presetButton, runPanelCommands } from './timer/presetPanel.ts'
+import { presetsStep, PRESETS_CLOSED, presetButton, runPresetsCommands } from './timer/presetList.ts'
 import { clockTimeIn } from './timer/localTime.ts'
 import { SETTINGS_LINE_WORDS } from './timer/settings.ts'
 import type { NotificationState } from './timer/alerts.ts'
@@ -196,23 +196,15 @@ function shownLines(html: string): string[] {
   )
 }
 
-/** The presets' panel, right after the card (slice R5): up to its line under the strip and Delete, its last parts. */
-const PANEL = /<\/button><\/div><\/div><\/div>(<div id="presets" class="presets"(?:(?!<\/p>).)*<\/p>(?:<button type="button" class="presets-delete has-tooltip" aria-label="Delete this preset"><svg(?:(?!<\/svg>).)*<\/svg><span class="tooltip presets-delete-tooltip" aria-hidden="true">Delete this preset<\/span><\/button><\/div><\/div>|<\/div><\/div>|)<\/div><\/div><\/div>)/
-
-/** The preset's name on the card, or the presets under it. */
+/** The preset's name on the card, or the list that it opens. */
 const NO_PRESETS = /card-preset|class="presets"/
 
-/** The paper with the note, after the presets' (NotesPaper.tsx). */
+/** The paper with the note, right after the card (NotesPaper.tsx). */
 const NOTES = /(<div id="notes" class="notes"[^>]*><div class="notes-roll"[^>]*><div class="notes-content"><div class="notes-text"[^>]*><textarea[^>]*>[^<]*<\/textarea><\/div><\/div><\/div><\/div>)/
 
-/** The line right after the card, the presets and the note under it, or null without one there. */
+/** The line right after the card and the note under it, or null without one there. */
 function lineUnderCard(html: string): string | null {
-  return html.match(new RegExp(`${PANEL.source}${NOTES.source}<div class="trouble"><p class="trouble-words" tabindex="-1">([^<]*)</p>`))?.[3] ?? null
-}
-
-/** The presets' panel (PresetPanel.tsx), or null without one under the card. */
-function presetsOf(html: string): string | null {
-  return html.match(PANEL)?.[1] ?? null
+  return html.match(new RegExp(`</button></div></div></div>${NOTES.source}<div class="trouble"><p class="trouble-words" tabindex="-1">([^<]*)</p>`))?.[2] ?? null
 }
 
 /** The message in the card's place: its title, a real heading, its text and its button's words in brackets; null without one. The whole of a page (renderShell) also holds it in a status region, once. */
@@ -337,7 +329,7 @@ describe('App', () => {
     expect(buttonsOf(html)).toEqual(['Notes ()', 'Start focus'])
     // During focus the tag pill is under the name, not Up next (D-101).
     expect(html).not.toContain('Up next')
-    expect(html).toMatch(/<div class="card-side"><input [^>]*\/><div class="card-choices"><button type="button" class="card-tag has-tooltip"/)
+    expect(html).toMatch(/<div class="card-side"><input [^>]*\/><button type="button" class="card-tag has-tooltip"/)
   })
 
   it('puts the tag symbol under the name with no tag chosen: named "Add a tag", a timer control that opens a closed dialog (D-101, D-108, D-194)', () => {
@@ -373,13 +365,13 @@ describe('App', () => {
     expect(renderTimerPage(timer.store, log)).not.toContain('role="status"')
   })
 
-  it('puts the preset’s name beside the tag, named "Preset: Pomodoro", with what it holds as its description, for screen readers only (C1 to C3, D-180)', () => {
+  it('puts the preset’s name after the dots and the session, named "Preset: Pomodoro", with what it holds as its description, for screen readers only (N1, D-180)', () => {
     const html = renderTimerPage(storeWithClock().store)
-    const button = html.match(/<\/button>(<button type="button" class="card-preset".*?<\/button>)<\/div><\/div><button type="button" class="card-clock/)?.[1]
+    const button = html.match(/<p class="card-sessions-label">Session 1 of 4<\/p>(<button type="button" class="card-preset .*?<\/button>)<\/div><div class="card-buttons">/)?.[1]
     expect(button).toMatch(
-      /^<button type="button" class="card-preset" data-shown="true" aria-label="Preset: Pomodoro" aria-expanded="false" aria-controls="presets" aria-describedby="card-preset-description" data-timer-control="" data-preset-control="">/,
+      /^<button type="button" class="card-preset has-tooltip" data-shown="true" aria-label="Preset: Pomodoro" aria-haspopup="dialog" aria-expanded="false" aria-describedby="card-preset-description" data-timer-control="" data-preset-control="">/,
     )
-    expect(button).toContain('<span class="card-preset-text">Pomodoro</span>')
+    expect(button).toContain('<span class="card-preset-text" data-may-be-cut="">Pomodoro</span>')
     expect(button).toContain('<span id="card-preset-description" hidden="">Preset: 25 min focus, 5 min break, 15 min long break after 4 sessions (E)</span>')
   })
 
@@ -389,56 +381,54 @@ describe('App', () => {
     timer.store.editLength(40)
     const html = renderTimerPage(timer.store, log)
     expect(html).toContain('aria-label="Preset: Just this once"')
-    expect(html).toContain('<span class="card-preset-text">Just this once</span>')
+    expect(html).toContain('<span class="card-preset-text" data-may-be-cut="">Just this once</span>')
     expect(html).toContain(`<span id="card-preset-description" hidden="">${presetButton(timer.store.getSnapshot().state, false).description}</span>`)
     expect(html).not.toContain('(E)')
   })
 
-  it('once a session starts it is still there, but nothing can reach it; on a break it is gone (C1)', () => {
+  it('once a session starts it is still there, but nothing can reach it; on a break it is gone (N1, N2)', () => {
     const { store, clock } = storeWithClock()
     store.act('start')
-    expect(renderTimerPage(store)).toMatch(/class="card-preset" data-shown="false" inert=""/)
+    expect(renderTimerPage(store)).toMatch(/class="card-preset has-tooltip" data-shown="false" inert=""/)
     store.act('pause')
-    expect(renderTimerPage(store)).toMatch(/class="card-preset" data-shown="false" inert=""/)
+    expect(renderTimerPage(store)).toMatch(/class="card-preset has-tooltip" data-shown="false" inert=""/)
     store.act('resume')
     clock.now += 25 * 60 * 1000
     store.tick()
     expect(renderTimerPage(store)).not.toContain('card-preset')
   })
 
-  it('has the presets under the card, closed, where nothing in them can be focused or read out (P3)', () => {
-    const presets = presetsOf(renderTimerPage(storeWithClock().store))
-    expect(presets).toMatch(/^<div id="presets" class="presets" data-open="false" data-timer-control="" data-preset-control=""><div class="presets-roll" inert="">/)
-  })
-
-  it('in them: the one in use as a field, the others as buttons, a plus, the four numbers, and Delete, but not with one left (P4)', () => {
+  it('has no list of presets while it is closed, and nothing under the card but the notes (N1)', () => {
     const { store } = storeWithClock({ loaded: false })
     store.load(null, POMODORO_AND_DEEP_WORK)
-    const two = presetsOf(renderTimerPage(store))
-    expect(two).toMatch(/<div class="presets-names" role="group" aria-label="Preset">.*<input [^>]*aria-label="Preset name"[^>]*value="Pomodoro"\/>.*<span class="presets-cut" data-may-be-cut="">Deep work<\/span><span class="tooltip tooltip-inside" aria-hidden="true">Deep work<\/span><\/button><button [^>]*aria-label="New preset"/)
-    expect([...(two ?? '').matchAll(/<span class="presets-label">([^<]*)<\/span>/g)].map(([, label]) => label)).toEqual(['Focus', 'Short break', 'Sessions', 'Long break'])
-    expect(two).toContain('<span aria-hidden="true">4 sessions with breaks take 2h 10m.</span><span class="visually-hidden">4 sessions with breaks take 2 hours 10 minutes.</span>')
-    expect(two).toContain('class="presets-delete has-tooltip"')
-
-    const one = presetsOf(renderTimerPage(storeWithClock().store))
-    expect(one).toContain('aria-label="Preset name"')
-    expect(one).not.toContain('presets-delete')
+    const html = renderTimerPage(store)
+    expect(html).not.toMatch(/id="presets"|class="presets|Deep work|New preset/)
+    expect(html).toMatch(new RegExp(`</button></div></div></div>${NOTES.source}`))
   })
 
-  it('is one line while the presets can’t be read: no names, no numbers and no plus, and the clock still opens "Just this once" (U1)', async () => {
+  it('the name still opens the list while the presets can’t be read, and the clock "Just this once" (U1)', async () => {
     const timer = storeWithClock({ loaded: false })
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const html = renderTimerPage(timer.store, await startedLog(timer, { failPresets: true }))
-    expect(html).toContain(`<div class="presets-content"><p class="presets-unread">${escaped(PANEL_WORDS.unread)}</p></div></div></div>`)
-    expect(html).not.toMatch(/presets-(name|number|strip|foot)|Preset name|New preset/)
+    expect(html).toMatch(/<button type="button" class="card-preset has-tooltip" data-shown="true"[^>]*aria-haspopup="dialog"/)
     expect(html).toMatch(/<button type="button" class="card-clock card-clock-button[^>]*aria-haspopup="dialog"/)
+  })
+
+  it('more than 5 dots are smaller and closer (N1)', () => {
+    const { store } = storeWithClock({ loaded: false })
+    for (const [longBreakAfter, size, many] of [[5, 18, false], [6, 15, true]] as const) {
+      store.load(null, [{ ...POMODORO_AND_DEEP_WORK[0], longBreakAfter }])
+      const html = renderTimerPage(store)
+      expect(html).toContain(`data-flies="dots" data-many="${many}"`)
+      expect(html.match(new RegExp(`class="card-dot"[^>]* width="${size}"`, 'g')) ?? []).toHaveLength(longBreakAfter)
+    }
   })
 
   it('reads a pick out politely, from the timer’s status region: "Deep work selected", never as an alert (D-99)', () => {
     const { store } = storeWithClock({ loaded: false })
     store.load(null, POMODORO_AND_DEEP_WORK)
-    const pick = panelStep({ ...PANEL_CLOSED, open: true }, { type: 'pick', presetId: DEEP_WORK.id }, { state: store.getSnapshot().state, unread: false })
-    runPanelCommands(store, pick.commands)
+    const pick = presetsStep({ ...PRESETS_CLOSED, open: true }, { type: 'pick', presetId: DEEP_WORK.id }, { state: store.getSnapshot().state, unread: false })
+    runPresetsCommands(store, pick.commands)
     const html = renderShell('/', store)
     expect(html).toContain('<p class="visually-hidden" role="status">Deep work selected</p>')
     expect(html.match(/Deep work selected/g)).toHaveLength(1)

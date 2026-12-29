@@ -290,6 +290,9 @@ export function Shell() {
       undone.current = 'closed'
       return
     }
+    if (cameBack === 'preset' && document.activeElement?.closest('.presets') != null) {
+      return // Ctrl+Z in the open list of presets: it stays open, with focus where it is (D-195).
+    }
     undone.current = 'came_back'
     dispatch({ type: 'undone' })
   }

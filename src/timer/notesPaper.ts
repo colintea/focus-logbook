@@ -3,7 +3,7 @@
  * 4.2, 4.4; D-178): whether it is open, how much of it shows, where keyboard
  * focus goes, and every word on it. What is written in it is in cardNote.ts.
  *
- * Pure functions, like presetPanel.ts, so these rules are tested here and the
+ * Pure functions, like presetList.ts, so these rules are tested here and the
  * screen stays thin (D-69). Whether it is open is kept above the page
  * (Shell.tsx), so it stays open while you visit another one.
  */
@@ -30,15 +30,11 @@ export function notesTooltip(shortcutsOn: boolean): string {
 
 /**
  * How much of the paper shows: all of it, its edge because there is a note, or
- * nothing. Never while the presets are out from under the card: the two are
- * never open together, and the edge waits until they are closed.
+ * nothing. The list of presets lies over it, and changes nothing here (D-195).
  */
 export type PaperShows = 'open' | 'edge' | 'nothing'
 
-export function paperShows({ open, written, presetsOpen }: { readonly open: boolean; readonly written: boolean; readonly presetsOpen: boolean }): PaperShows {
-  if (presetsOpen) {
-    return 'nothing'
-  }
+export function paperShows({ open, written }: { readonly open: boolean; readonly written: boolean }): PaperShows {
   return open ? 'open' : written ? 'edge' : 'nothing'
 }
 
@@ -51,7 +47,7 @@ export type NotesEvent =
   | { readonly type: 'escape' }
   /** Esc anywhere else, with nothing else to close first. */
   | { readonly type: 'close' }
-  /** The presets slide out. */
+  /** The presets slide out from under the pop-out's card: there the two are never open together. */
   | { readonly type: 'presets_opened' }
   /** Work on this again put another task on the card: the paper slides back in (D-179). */
   | { readonly type: 'task_taken' }

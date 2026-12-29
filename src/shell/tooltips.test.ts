@@ -229,9 +229,11 @@ describe('the tooltips of both windows (W1, D-180, D-189)', () => {
       'pages/FinishedRow.tsx: finished-delete', // Only an icon: the trash can (D-194).
       'pages/HistoryPage.tsx: history-arrow', // The grid's two arrows, with where they go, or why they can't.
       'pages/NotesPaper.tsx: card-button card-notes', // Only an icon: Notes (D-189, D-194).
-      'pages/PresetPanel.tsx: presets-name presets-add', // Only an icon: a new preset.
-      'pages/PresetPanel.tsx: presets-delete', // Only an icon: the trash can (D-194).
-      'pages/PresetPanel.tsx: presets-name', // A name, only while it is cut short.
+      'pages/PresetList.tsx: card-preset', // The preset's name on the card, only while it is cut short (D-195).
+      'pages/PresetList.tsx: presets-back', // Only an icon: from one preset back to the list (D-195).
+      'pages/PresetList.tsx: presets-delete', // Only an icon: the trash can (D-194).
+      'pages/PresetRow.tsx: preset-pick', // A preset's name in a list, only while it is cut short (D-195).
+      'pages/PresetRow.tsx: preset-change', // Only an icon: the pencil (D-195).
       'pages/TagOptions.tsx: tag-options-button', // Only an icon: the three dots.
       'pages/TagPicker.tsx: tag-picker-option', // A tag's name in the tag list, only while it is cut short (D-186).
       'pages/TagPicker.tsx: card-tag', // Only an icon, without a tag: Add a tag (D-194).
@@ -251,7 +253,7 @@ describe('the tooltips of both windows (W1, D-180, D-189)', () => {
   it('have no other way in: a tooltip without its button, a class put together, or the browser’s own', () => {
     // One tooltip for each of those above, though the tag's two places share theirs, and the grid's days, which have their own (D-126).
     const tooltips = COMPONENTS.flatMap((file) => [...read(file).matchAll(/className="(tooltip|[\w-]+-tooltip)[ "]/g)].map(([, name]) => `${file}: ${name}`)).filter((found) => !found.endsWith('has-tooltip'))
-    expect(tooltips).toHaveLength(20)
+    expect(tooltips).toHaveLength(22)
     expect(tooltips.filter((found) => !found.endsWith(': tooltip'))).toEqual(['pages/HeatGrid.tsx: heat-tooltip'])
     for (const file of COMPONENTS) {
       const code = read(file)
@@ -263,7 +265,7 @@ describe('the tooltips of both windows (W1, D-180, D-189)', () => {
 
   it('a name has one only while it is cut short: what followTooltips.ts looks for is on the name in its row', () => {
     expect(read('shell/followTooltips.ts')).toContain("querySelector('[data-may-be-cut]')")
-    expect(COMPONENTS.filter((file) => read(file).includes('data-may-be-cut'))).toEqual(['components/TagNameField.tsx', 'pages/BareMenu.tsx', 'pages/PresetPanel.tsx', 'pages/TagPicker.tsx', 'pages/TagTitle.tsx', 'popout/PopOutCard.tsx', 'popout/PopOutPapers.tsx', 'shell/Sidebar.tsx'])
+    expect(COMPONENTS.filter((file) => read(file).includes('data-may-be-cut'))).toEqual(['components/TagNameField.tsx', 'pages/BareMenu.tsx', 'pages/PresetList.tsx', 'pages/PresetRow.tsx', 'pages/TagPicker.tsx', 'pages/TagTitle.tsx', 'popout/PopOutCard.tsx', 'popout/PopOutPapers.tsx', 'shell/Sidebar.tsx'])
     // The field a name is typed in has it only where it is told to: in the title, and not in New tag's.
     expect(COMPONENTS.filter((file) => /\bmayBeCut$/m.test(read(file)))).toEqual(['pages/TagTitle.tsx'])
   })
