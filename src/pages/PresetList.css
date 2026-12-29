@@ -194,11 +194,37 @@
 
 /* More than five show five and a half, and scroll (listPlace.ts has the same). */
 .presets-rows {
+  position: relative;
+  display: flex;
   flex: 0 1 auto;
+  flex-direction: column;
   min-height: 0;
   max-height: calc(5.5 * var(--presets-row));
   overflow-y: auto;
+
+  /* A row that changes places must not scroll the others. */
+  overflow-anchor: none;
   overscroll-behavior: contain;
+}
+
+/* A row can be dragged, and holding a finger on it lifts it: neither selects its text (dragNames.ts). */
+.presets-rows > .preset-row {
+  flex: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.presets-rows[data-dragging],
+.presets-rows[data-dragging] * {
+  cursor: grabbing;
+}
+
+/* The held one lies on top, on the card's color, until it has landed. */
+.presets-rows > [data-held] {
+  z-index: 3;
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-paper);
 }
 
 .presets-last {
@@ -476,6 +502,12 @@
 /* High-contrast colors (global.css). The tick alone marks the preset in use, and the ring the row with focus (D-195). */
 @media (forced-colors: active) {
   .presets:not(:focus-visible) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  /* A held row's shadow is gone. */
+  .presets-rows > [data-held] {
     outline: 1px solid CanvasText;
     outline-offset: -1px;
   }

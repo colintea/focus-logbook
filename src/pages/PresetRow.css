@@ -100,6 +100,21 @@
   }
 }
 
+/* While a row is dragged (dragNames.ts) all of them show their sessions, and only the held one is lit. */
+@media (hover: hover) {
+  .presets-rows[data-dragging] > .preset-row > .preset-change {
+    opacity: 0;
+  }
+
+  .presets-rows[data-dragging] > .preset-row .preset-sessions {
+    opacity: 1;
+  }
+
+  .presets-rows[data-dragging] > .preset-row:not([data-held]) > .preset-pick {
+    background-color: transparent;
+  }
+}
+
 /* Without a mouse both always show, side by side. */
 @media (hover: none) {
   .preset-row[data-changes='true'] > .preset-pick {

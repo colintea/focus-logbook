@@ -41,6 +41,7 @@ describe('high-contrast colors', () => {
     ['the card', '.card'],
     ['the notes', ".timer > .notes:is([data-shows='edge'], [data-shows='open'])"],
     ['the list of presets', '.presets:not(:focus-visible)'],
+    ['a preset’s row being dragged', '.presets-rows > [data-held]'],
     ['an open finished row', ".finished-row[data-open='true'] > .finished-top::before"],
     ['its paper', ".finished-row[data-open='true'] > .finished-paper"],
     ['Just this once', '.just-once'],

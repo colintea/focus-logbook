@@ -731,9 +731,18 @@ export function nextRow({ key, altKey, ctrlKey, metaKey }: RowKey, index: number
   }
 }
 
+/** Which way Alt with Up or Down moves the row with focus (D-195), or null for any other key. */
+export function moveKey({ key, altKey, ctrlKey, metaKey, shiftKey }: RowKey): 1 | -1 | null {
+  if (!altKey || ctrlKey || metaKey || shiftKey || (key !== 'ArrowUp' && key !== 'ArrowDown')) {
+    return null
+  }
+  return key === 'ArrowUp' ? -1 : 1
+}
+
 /** The parts of a keydown event that the list reads. */
 export interface RowKey {
   readonly key: string
+  readonly shiftKey: boolean
   readonly altKey: boolean
   readonly ctrlKey: boolean
   readonly metaKey: boolean

@@ -10,6 +10,7 @@ import {
   listView,
   menuView,
   movedAnnouncement,
+  moveKey,
   nextInMenu,
   nextNumber,
   nextRow,
@@ -598,7 +599,7 @@ describe('the list (L3, L5, L6)', () => {
 
   it('Up, Down, Home and End go over the rows and New preset, and stop at the ends (F1)', () => {
     const key = (name: string, index: number, held: Partial<Record<'altKey' | 'ctrlKey' | 'metaKey', boolean>> = {}) =>
-      nextRow({ key: name, altKey: false, ctrlKey: false, metaKey: false, ...held }, index, 4)
+      nextRow({ key: name, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...held }, index, 4)
     expect([key('ArrowDown', 0), key('ArrowDown', 3), key('ArrowUp', 1), key('ArrowUp', 0), key('Home', 2), key('End', 1)]).toEqual([1, 3, 0, 0, 0, 3])
     expect([key('ArrowLeft', 1), key('Enter', 1), key('ArrowDown', 1, { altKey: true }), key('ArrowUp', 1, { metaKey: true }), key('Home', 1, { ctrlKey: true })]).toEqual([null, null, null, null, null])
   })
@@ -780,6 +781,13 @@ describe('moving a preset (O3, O5)', () => {
     expect(app.said(() => move(app, 'Short', -1))).toBeNull()
     expect(app.said(() => move(app, 'Deep work', 1))).toBeNull()
     expect(app.names()).toEqual(['Short', 'Pomodoro', 'Deep work'])
+  })
+
+  it('only Alt with Up or Down is that key (O5)', () => {
+    const key = (name: string, held: Partial<Record<'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey', boolean>> = { altKey: true }) =>
+      moveKey({ key: name, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...held })
+    expect([key('ArrowUp'), key('ArrowDown'), key('ArrowLeft'), key('ArrowRight'), key('Home')]).toEqual([-1, 1, null, null, null])
+    expect([key('ArrowUp', {}), key('ArrowDown', { altKey: true, ctrlKey: true }), key('ArrowDown', { altKey: true, metaKey: true }), key('ArrowDown', { altKey: true, shiftKey: true })]).toEqual([null, null, null, null])
   })
 
   it('with one preset there is nowhere to move it; a preset that is gone moves nothing', () => {

@@ -1,9 +1,11 @@
 import { type ChangeEvent, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent, type Ref, type RefObject, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef } from 'react'
 import { BackIcon, PresetChevronIcon, StepIcon, TrashIcon } from '../components/icons.tsx'
 import { NEW_PRESET_NAME } from '../timer/presets.ts'
-import { type ListView, nextRow, type OnePresetView, PRESET_LIST_WORDS, type PresetButtonView, type PresetNumber, type PresetsEvent } from '../timer/presetList.ts'
+import { ASIDE_MS } from '../timer/namePlaces.ts'
+import { type ListView, moveKey, nextRow, type OnePresetView, PRESET_LIST_WORDS, type PresetButtonView, type PresetNumber, type PresetsEvent } from '../timer/presetList.ts'
 import { nameKey } from '../timer/taskName.ts'
 import { takeTagName } from '../timer/typedText.ts'
+import { dragNames, type NameDragging, slideRow } from './dragNames.ts'
 import { keepToLimit } from './fieldTyping.ts'
 import { PRESETS_GAP } from './listPlace.ts'
 import { NumberField } from './NumberField.tsx'
@@ -129,13 +131,68 @@ function focusOnRow(button: HTMLElement): void {
   keepInSight(button)
 }
 
-/** Scrolls the rows, and nothing else, as little as it takes for all of this one to show. */
+/** Scrolls the rows, and nothing else, as little as it takes for all of this one to show. By its place, for it can still be sliding there. */
 function keepInSight(button: Element): void {
-  const row = button.closest('.preset-row')?.getBoundingClientRect()
+  const row = button.closest<HTMLElement>('.preset-row')
   const rows = button.closest('.presets-rows')
-  if (row !== undefined && rows !== null) {
-    const { top, bottom } = rows.getBoundingClientRect()
-    rows.scrollTop += Math.min(0, row.top - top) + Math.max(0, row.bottom - bottom)
+  if (row !== null && rows !== null) {
+    const { offsetTop, offsetHeight } = row
+    rows.scrollTop = Math.max(offsetTop + offsetHeight - rows.clientHeight, Math.min(rows.scrollTop, offsetTop))
+  }
+}
+
+/**
+ * Lets the rows be dragged (dragNames.ts), and moved with Alt and Up or Down.
+ * Returns the ref for what holds them. A held row goes back by itself when the
+ * rows change: after a pick in the pop-out, say.
+ */
+function useMovingRows(list: ListView | null, showsRows: boolean, onEvent: (event: PresetsEvent) => void): { readonly rows: RefObject<HTMLDivElement | null>; readonly onMove: (event: PresetsEvent) => void } {
+  const rows = useRef<HTMLDivElement>(null)
+  const dragging = useRef<NameDragging | null>(null)
+  const interrupted = useRef<string | null>(null)
+  // Where the rows were before a move with the keyboard.
+  const places = useRef<ReadonlyMap<Element, number> | null>(null)
+  const onDrop = useEffectEvent((presetId: string, toIndex: number) => onEvent({ type: 'drop', presetId, toIndex }))
+  const onPutBack = useEffectEvent((presetId: string) => onEvent({ type: 'put_back', presetId }))
+
+  // They are in the page only while no preset shows in their place, and the presets can be read.
+  useEffect(() => {
+    if (!showsRows || rows.current === null) {
+      return undefined
+    }
+    const names = dragNames(rows.current, { onDrop: (presetId, toIndex) => onDrop(presetId, toIndex), onPutBack: (presetId) => onPutBack(presetId) })
+    dragging.current = names
+    return () => {
+      dragging.current = null
+      names.stop()
+    }
+  }, [showsRows])
+
+  // Which rows there are, in which order, and which one has the tick.
+  const order = (list?.rows ?? []).map(({ id, ticked }) => (ticked ? `${id} ticked` : id)).join()
+  useLayoutEffect(() => {
+    const presetId = interrupted.current
+    interrupted.current = null
+    if (presetId !== null) {
+      onPutBack(presetId)
+    }
+    const before = places.current
+    places.current = null
+    if (before !== null && document.activeElement !== null && rows.current?.contains(document.activeElement) === true) {
+      keepInSight(document.activeElement)
+    }
+    before?.forEach((top, row) => row instanceof HTMLElement && row.isConnected && slideRow(row, top - row.getBoundingClientRect().top, ASIDE_MS))
+    return () => {
+      interrupted.current = dragging.current?.interrupt() ?? null
+    }
+  }, [order])
+
+  return {
+    rows,
+    onMove: (event) => {
+      places.current = new Map([...(rows.current?.children ?? [])].map((row) => [row, row.getBoundingClientRect().top]))
+      onEvent(event)
+    },
   }
 }
 
@@ -154,6 +211,7 @@ export function PresetList({ ref, list, one, button, onEvent, onPressBeside }: P
   const back = useRef<HTMLButtonElement>(null)
   const nameField = useRef<HTMLInputElement>(null)
   const isUnread = list === null
+  const { rows, onMove } = useMovingRows(list, !isUnread && one === null, onEvent)
 
   // Before the first paint, so it never shows in the page's flow. Strict mode runs this twice.
   useLayoutEffect(() => {
@@ -218,6 +276,14 @@ export function PresetList({ ref, list, one, button, onEvent, onPressBeside }: P
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
     const { target } = event
+    const row = target instanceof Element ? target.closest<HTMLElement>('.preset-row') : null
+    const by = moveKey(event)
+    if (by !== null && row !== null) {
+      // At the ends too, where nothing moves.
+      event.preventDefault()
+      onMove({ type: 'move', presetId: row.dataset.preset ?? '', by })
+      return
+    }
     const all = [...(root.current?.querySelectorAll<HTMLElement>('.preset-pick, .presets-add') ?? [])]
     // From a pencil it goes to the next row, not to the next pencil.
     const at = all.findIndex((item) => target instanceof Node && (item.closest('.preset-row') ?? item).contains(target))
@@ -254,7 +320,7 @@ export function PresetList({ ref, list, one, button, onEvent, onPressBeside }: P
   } else {
     inside = (
       <div className="presets-list" role="group" aria-label={PRESET_LIST_WORDS.names}>
-        <div className="presets-rows">
+        <div ref={rows} className="presets-rows">
           {list.rows.map((row) => (
             <PresetRow key={row.id} row={row} onPick={() => onEvent({ type: 'pick', presetId: row.id })} onChange={() => onEvent({ type: 'change', presetId: row.id })} />
           ))}
