@@ -2,7 +2,7 @@ import { type ChangeEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardE
 import { flushSync } from 'react-dom'
 import { elementOf } from '../components/elementOf.ts'
 import { focusIsLost, pageTitleElement } from '../components/focus.ts'
-import { StopwatchIcon } from '../components/icons.tsx'
+import { SkipIcon, StopIcon, StopwatchIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PopOutCard, PopOutPreset } from '../popout/PopOutCard.tsx'
 import { PopOutNames } from '../popout/PopOutPapers.tsx'
@@ -20,9 +20,9 @@ import { timerPagePhase } from '../storage/sessionLog.ts'
 import { useSessionLog, useSessionLogActions, useSessionLogSource } from '../storage/useSessionLog.ts'
 import { actAs, actorNow } from '../timer/acting.ts'
 import { hasNote } from '../timer/cardNote.ts'
-import { type DotState, dotStates, formatClock, lengthName, modeName, progressLabel, sessionLabel, timerControls, upNext } from '../timer/display.ts'
+import { type DotState, dotStates, formatClock, lengthName, modeName, progressLabel, secondaryTooltip, sessionLabel, timerControls, upNext } from '../timer/display.ts'
 import { type NotesEvent, notesStep, notesTooltip, paperShows } from '../timer/notesPaper.ts'
-import { POP_OUT_WORDS, popOutDots } from '../timer/popOut.ts'
+import { popOutDots } from '../timer/popOut.ts'
 import { currentNames, type NamesEvent, namesStep, namesView } from '../timer/popOutNames.ts'
 import {
   currentPanel,
@@ -42,6 +42,7 @@ import { keyTargetOf, type OpensOnToday, shortcutFor } from '../timer/shortcuts.
 import {
   chosenTagName,
   currentTagPicker,
+  emptyTagTooltip,
   mostRows,
   runTagChoice,
   type TagPickerContext,
@@ -856,14 +857,16 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
     <SessionDot key={index} state={dot} size={isPopOut ? popOutDots(view).size : isBare ? 16 : 18} />
   ))
 
-  // Notes isn't one of the timer's own controls (data-timer-control, D-77). The other two are.
+  // The two beside the main button are only symbols (D-194). Notes isn't one of the timer's own controls (data-timer-control, D-77). The other two are.
+  const symbolSize = isPopOut ? 18 : 20
   const notesButton = (
     <NotesButton
       key="notes"
       ref={notesButtonElement}
       open={notes.open}
       written={written}
-      tooltip={isPopOut ? notesTooltip(keyboardShortcuts) : undefined}
+      size={symbolSize}
+      tooltip={notesTooltip(keyboardShortcuts)}
       onPress={() => dispatchNotes({ type: 'toggle', by: 'press' })}
     />
   )
@@ -872,22 +875,16 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
     <button
       key="secondary"
       type="button"
-      className={isBare ? 'card-button card-secondary bare-secondary' : 'card-button card-secondary'}
+      className="card-button card-secondary has-tooltip"
       data-timer-control=""
-      aria-label={secondary.action === 'skip' ? secondary.label : undefined}
+      aria-label={secondary.label}
       onClick={() => dispatch({ type: 'act', action: secondary.action })}
     >
-      {secondary.action !== 'skip' ? (
-        secondary.label
-      ) : isPopOut ? (
-        POP_OUT_WORDS.skip
-      ) : (
-        <>
-          {/* TimerPage.css shows one of them, by the window's width. Each is whole: in two parts, Chrome draws the second a fraction of a pixel off. */}
-          <span className="card-skip-wide">{secondary.label}</span>
-          <span className="card-skip-narrow">{POP_OUT_WORDS.skip}</span>
-        </>
-      )}
+      {secondary.action === 'skip' ? <SkipIcon size={symbolSize} /> : <StopIcon size={symbolSize} />}
+      {/* Its right edge in line with the button's: in distraction-free it would reach out of a narrow window. */}
+      <span className="tooltip tooltip-end" aria-hidden="true">
+        {secondaryTooltip(secondary, keyboardShortcuts)}
+      </span>
     </button>
   )
   // data-timer-primary: the shell finds it after Undo.
@@ -1004,6 +1001,7 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
                   ref={tagPickerHandle}
                   place="card"
                   pill={tagPill(tagName)}
+                  tooltip={emptyTagTooltip(keyboardShortcuts)}
                   picker={openPicker === null ? null : tagPickerView(openPicker, tagContext)}
                   most={mostRows(tagContext)}
                   onOpen={tagPicker.open}

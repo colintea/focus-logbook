@@ -69,19 +69,19 @@ function render({ tab }: RowTab, session: SessionRecord, { open = true, says = t
   )
 }
 
-/** The tag in the row: what it says, what it is called, and whether it has the color of one. */
-function tagIn(html: string): readonly [text: string, name: string, chosen: string] | null {
-  const [, chosen, name, text] = /<button type="button" class="row-tag" data-chosen="(\w+)" aria-label="([^"]*)"[^>]*><span class="row-tag-text">([^<]*)</.exec(html) ?? []
-  return text === undefined ? null : [text, name, chosen]
+/** The tag in the row: what it says, or null for the symbol alone, what it is called, and whether it has the color of one. */
+function tagIn(html: string): readonly [text: string | null, name: string, chosen: string] | null {
+  const [, chosen, name, inside] = /<button type="button" class="row-tag(?: has-tooltip)?" data-chosen="(\w+)" aria-label="([^"]*)"[^>]*>(.*?)<\/button>/.exec(html) ?? []
+  return inside === undefined ? null : [/<span class="row-tag-text">([^<]*)</.exec(inside)?.[1] ?? null, name, chosen]
 }
 
 describe('the tag in an open row (R1)', () => {
-  it('its name, or "Add a tag"; one that was deleted counts as none', async () => {
+  it('its name, or the symbol called "Add a tag" (D-194); one that was deleted counts as none', async () => {
     const tagged = of(WRITING)
     expect(tagIn(render(await tabWith(tagged), tagged))).toEqual(['Writing', 'Tag: Writing. Change tag', 'true'])
     const [none, gone] = [of(null), of(READING_DELETED)]
-    expect(tagIn(render(await tabWith(none), none))).toEqual(['Add a tag', 'Add a tag', 'false'])
-    expect(tagIn(render(await tabWith(gone), gone))).toEqual(['Add a tag', 'Add a tag', 'false'])
+    expect(tagIn(render(await tabWith(none), none))).toEqual([null, 'Add a tag', 'false'])
+    expect(tagIn(render(await tabWith(gone), gone))).toEqual([null, 'Add a tag', 'false'])
   })
 
   it('on a tag’s page too, where the list doesn’t tell the row its tag, and closed rows don’t say it', async () => {
@@ -115,6 +115,18 @@ describe('the tag in an open row (R1)', () => {
     await tabs.settle()
     expect(one.tab.log.getSnapshot().tags).toBeNull()
     expect(tagIn(render(one, session))).toEqual(['Writing', 'Tag: Writing. Change tag', 'true'])
+  })
+
+  it('while the tags can’t be read, "Tag" for one whose name was never read, and the symbol without one (D-194, E2)', async () => {
+    for (const [session, shown] of [
+      [of(WRITING), ['Tag', 'Tag: Tag. Change tag', 'true']],
+      [of(null), [null, 'Add a tag', 'false']],
+    ] as const) {
+      const one = await tabWith(session)
+      const snapshot = { ...one.tab.log.getSnapshot(), tags: null, lastReadTags: null }
+      const unread = { ...one, tab: { ...one.tab, log: { ...one.tab.log, getSnapshot: () => snapshot } } }
+      expect(tagIn(render(unread as RowTab, session))).toEqual(shown)
+    }
   })
 
   it('shows <b> in a tag’s name as it was typed', async () => {

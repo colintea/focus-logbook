@@ -6,16 +6,7 @@
 
 /* --- The Notes button on the card -------------------------------------------- */
 
-.card-notes {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 12px;
-  background-color: transparent;
-  color: var(--color-text-secondary);
-  font-weight: var(--font-weight-medium);
-}
-
+/* Its size is Stop's too (TimerPage.css). */
 .card-notes[aria-expanded='true'] {
   background-color: var(--color-hover);
 }
@@ -24,10 +15,6 @@
   .card-notes:hover {
     background-color: var(--color-hover);
   }
-}
-
-.card-notes-icon {
-  flex: none;
 }
 
 /* There is a note. */

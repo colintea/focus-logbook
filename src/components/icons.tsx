@@ -12,7 +12,7 @@ type IconProps = { className?: string }
  * 26 px beside the page's title, drawn on an 18-unit grid. Each has the line
  * weight the prototype gives it.
  */
-type PageIconProps = { size?: 15 | 18 | 26 }
+type PageIconProps = { size?: 15 | 16 | 18 | 20 | 26 }
 
 function PageIcon({ className, isBreak, size = 18, strokeWidth, children }: PageIconProps & IconProps & { isBreak?: boolean; strokeWidth: number; children: ReactNode }) {
   return (
@@ -70,6 +70,16 @@ export function TagPageIcon({ size }: PageIconProps) {
   )
 }
 
+/** No tag, on the card and in an open row, where it is all there is of the tag (D-194): the tag's picture, in the color of what it's in. */
+export function EmptyTagIcon() {
+  return (
+    <PageIcon size={16} strokeWidth={1.6}>
+      <path d="M2.5 3.5v5l7 7 6-6-7-7h-5a1 1 0 0 0-1 1z" />
+      <circle cx="6" cy="6.2" r=".9" fill="currentColor" />
+    </PageIcon>
+  )
+}
+
 /** Settings: two sliders. It takes the color of what it's in, so the sidebar's turns to the text color on the Settings page. */
 export function SettingsIcon({ className, size }: PageIconProps & IconProps) {
   return (
@@ -117,12 +127,40 @@ export function HalfYearIcon({ direction }: { direction: 'earlier' | 'later' }) 
   )
 }
 
-/** The Notes button: a sheet with three lines (handoff 4.4). 15 px in a finished row that has a note (4.5). */
+/** The Notes button: a sheet with three lines (handoff 4.4), 20 px, or 18 in the pop-out. 15 px in a finished row that has a note (4.5). */
 export function NotesIcon({ className, size }: IconProps & PageIconProps) {
   return (
     <PageIcon className={className} size={size} strokeWidth={1.6}>
       <rect x="3.5" y="2.5" width="11" height="13" rx="2" />
       <path d="M6.5 6.5h5M6.5 9.5h5M6.5 12.5h2.5" />
+    </PageIcon>
+  )
+}
+
+/** Stop: a filled square (handoff 3.5; D-194). 20 px, or 18 in the pop-out. */
+export function StopIcon({ size }: PageIconProps) {
+  return (
+    <PageIcon size={size} strokeWidth={1.6}>
+      <rect x="4.2" y="4.2" width="9.6" height="9.6" rx="2" fill="currentColor" stroke="none" />
+    </PageIcon>
+  )
+}
+
+/** Skip break: a filled triangle, and a line at its point (handoff 3.5; D-194). */
+export function SkipIcon({ size }: PageIconProps) {
+  return (
+    <PageIcon size={size} strokeWidth={1.8}>
+      <path d="M4 4.5v9c0 .6.6.9 1 .6l6.3-4.5c.4-.3.4-.9 0-1.2L5 3.9c-.4-.3-1 0-1 .6z" fill="currentColor" stroke="none" />
+      <path d="M13.9 4.4v9.2" />
+    </PageIcon>
+  )
+}
+
+/** Delete, for a finished session and for a preset: a trash can, 20 px (handoff 3.5; D-194). */
+export function TrashIcon() {
+  return (
+    <PageIcon size={20} strokeWidth={1.5}>
+      <path d="M3.4 5h11.2M7 4.8V3.6c0-.5.4-.9.9-.9h2.2c.5 0 .9.4.9.9v1.2M4.9 5.2l.6 8.8c.05.7.6 1.2 1.3 1.2h4.4c.7 0 1.25-.5 1.3-1.2l.6-8.8M7.7 8.2v4M10.3 8.2v4" />
     </PageIcon>
   )
 }

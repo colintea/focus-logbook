@@ -27,7 +27,7 @@ import type { TimerMode } from './validation.ts'
 
 /** The words of the pill and the picker (D-101, D-106 to D-108, D-186). The limit's are TAG_WORDS'. */
 export const TAG_PICKER_WORDS = {
-  /** The pill with no tag chosen, and its accessible name: the same words, so a speech-control user can say them (D-108). */
+  /** The accessible name of the pill with no tag chosen, which is only the symbol, and its tooltip (D-194). */
   addTag: 'Add a tag',
   /** A chosen tag whose name was never read (D-106). */
   unknownTag: 'Tag',
@@ -83,9 +83,9 @@ export function chosenTagName(tagId: string | null, tags: readonly Tag[] | null,
 
 /** What the pill on the card shows (D-101). */
 export interface TagPillView {
-  /** A tag is chosen: the accent's pill. Otherwise the quiet "Add a tag". */
+  /** A tag is chosen: the accent's pill, with its name. Otherwise only the symbol shows (D-194). */
   readonly chosen: boolean
-  /** "AZ-104 study", "Tag" or "Add a tag". */
+  /** "AZ-104 study" or "Tag"; without a tag "Add a tag", which only its tooltip shows. */
   readonly text: string
   /**
    * Its accessible name, which always contains `text` (WCAG 2.5.3, Label in
@@ -99,6 +99,11 @@ export function tagPill(name: string | null): TagPillView {
   return name === null
     ? { chosen: false, text: TAG_PICKER_WORDS.addTag, name: TAG_PICKER_WORDS.addTag }
     : { chosen: true, text: name, name: pillName(name) }
+}
+
+/** The tooltip of the pill on the card while it is only the symbol: with its key, unless the shortcuts are off (D-194). In a row it never has the key: T opens the card's list. */
+export function emptyTagTooltip(shortcutsOn: boolean): string {
+  return shortcutsOn ? `${TAG_PICKER_WORDS.addTag} (T)` : TAG_PICKER_WORDS.addTag
 }
 
 // --- The picker ------------------------------------------------------------

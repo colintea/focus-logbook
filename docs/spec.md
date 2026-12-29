@@ -1,7 +1,7 @@
 # Wellspent — Specification
 
 **App name:** Wellspent ("Time well spent.") · **Repo:** `focus-logbook` (public, GitHub) [D-38, D-146]
-**Version:** 1.83
+**Version:** 1.84
 **Last updated:** 2026-12-28
 **Status:** Phases 0, 1 and 2 complete (2026-12-08, 2026-12-19 and 2026-12-20), and the redesign is built (slices R1 to R12). Three changes to it come first (slices R13 to R15, D-193 to D-195), then phase 3; phase status is tracked in section 13.
 **Design:** `design/` in the repo: `wellspent-design-handoff.md` (called "the handoff" here), a working prototype and pictures of every screen. The same screens to click through: https://claude.ai/artifact/9GcZgvhuqmdRLCGAvpJvSp#page-final. The old canvas (https://claude.ai/artifact/LbW87gJySFaDAB9cd7ejDw) is kept as history.
@@ -244,6 +244,7 @@ Looks, words and behavior on screen are in the handoff. Each part below names it
 - **A new preset** starts at 25, 5, 4 and 15 and is picked at once. If nothing in it was changed, it goes away when you go back to the list, pick another or close the list, and the one you had is in use again, unless you picked another. Leaving the page, Use here in another tab and a reload close the list too. Until something in it changes it is never saved or handed over. The first change makes it yours, and so does starting a session with it. [D-177]
 - **Order:** a moved preset gets a number between its new neighbors, so only that one record changes. Presets from before version 6 of the database start in the order they were added. Dragging has a keyboard way: Alt with Up or Down while a row has focus. The order changes only in the list on the card, not in distraction-free's menu or in the pop-out. [D-75, D-151, D-195]
 - **Dragging** saves the order once, when you let go. It picks nothing, and the list stays open. Esc, or anything that closes the list, puts the row back where it was. On a touchscreen, hold a row for 0.4 seconds, then drag; moving sooner scrolls. [D-177, D-195]
+- **Known limitation, accepted:** presets can only be moved by dragging or with the keyboard. WCAG 2.5.7 also asks for a way with single presses, which matters most on a touchscreen. Only the order in the list depends on it. [D-195]
 - **Deleting:** any preset but the last one, in use or not. Deleting the one in use puts the first in the list in use. Undo: 3.8. [D-195]
 - **The preset in use** is remembered per device, in the in-progress timer record; it doesn't sync. A preset change and the timer record are saved together or not at all. [D-93]
 
@@ -274,7 +275,7 @@ Colors, type, sizes, motion and icons are in handoff 3.1 to 3.5. Colors are desi
   - **Nothing is see-through,** as with `prefers-contrast: more`: the page doesn't go quiet, and the buttons in distraction-free don't fade. [D-156, D-188]
 - **Quiet text** is the one exception to 4.5:1: at least 3:1, only while the clock runs. The test checks it by mixing the text into the background at the quiet opacity. The quiet opacity is 1 with `prefers-contrast: more`, and with the system's high-contrast colors. [D-156, D-190]
 - **Press areas:** on a touchscreen (`pointer: coarse`) at least 44 px. With a mouse, controls can be smaller, never under 24 px. [D-161] Known limitation: in an open finished session in a window up to 560 px wide, two lines share 52 px, so the name takes presses over 34 px and the tag over 36, so neither takes the other's. [D-191]
-- **Color is never the only signal** for a state. One accepted exception: in the pop-out, the blue note icon is the only sign that there's a note. [D-33, D-157]
+- **Color is never the only signal** for a state. One accepted exception: in the pop-out, and in distraction-free with the notes closed, the blue note icon is the only sign on screen that there's a note. Screen readers hear "Notes, has a note". [D-33, D-157, D-188]
 - **Names:** every control's spoken name includes the words on screen. A name that is cut short is still whole for screen readers. [D-108, D-109] The Notes button is "Notes, has a note" when there is one. [D-178] A button with only a symbol is called "Stop", "Skip break", "Add a tag", "Delete this session" or "Delete this preset". [D-194] In the presets, the pencil is "Change Short", and the arrow "Back to your presets". [D-195]
 - **No sideways scrolling** at 320 px wide (WCAG 1.4.10), even with a 24-character name without spaces, or with a tooltip showing. A message at the bottom shows whole, except one with a long task name, which stops after two lines. In a window under 796 px it can be as wide as the window, less 16 px on each side. [D-179] Menus stay at least 16 px from each edge of the window. [D-109, D-160]
 - **Tooltips** are only where they tell you something you can't see [D-180]: the grid's days, names that are cut short, the grid's arrows (with their reason when greyed), and buttons with only an icon. Buttons and fields with words on them have none; their keys are in Settings.

@@ -136,7 +136,7 @@ const SKIP_BREAK: TimerButtonFace = { action: 'skip', label: 'Skip break' }
  * The two buttons (spec 6.2). The main one starts, pauses or resumes. The
  * other is Stop during focus, once the session has started, or Skip break
  * during a break, before or after the break starts; the card shows it only
- * while it is enabled.
+ * while it is enabled, as a symbol whose spoken name is its label (D-194).
  */
 export function timerControls(view: Pick<TimerView, 'mode' | 'status'>): {
   readonly primary: TimerControl
@@ -155,6 +155,11 @@ export function timerControls(view: Pick<TimerView, 'mode' | 'status'>): {
     ? { ...STOP, enabled: view.status !== 'idle' }
     : { ...SKIP_BREAK, enabled: true }
   return { primary: { ...primary, enabled: true }, secondary }
+}
+
+/** The tooltip of Stop and of Skip break, which are only symbols (D-194): with the key they share, unless the shortcuts are off. */
+export function secondaryTooltip({ label }: Pick<TimerButtonFace, 'label'>, shortcutsOn: boolean): string {
+  return shortcutsOn ? `${label} (S)` : label
 }
 
 const FOCUS_ENDED: { readonly [O in FocusOutcome]: string } = {

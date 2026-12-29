@@ -5,7 +5,7 @@ import { useRowEditsSource } from '../storage/useRowEdits.ts'
 import { useSessionLog, useSessionLogSource } from '../storage/useSessionLog.ts'
 import { settingsInEffect } from '../timer/settings.ts'
 import { rowListKey } from '../timer/shortcuts.ts'
-import { currentTagPicker, mostRows, type TagPickerContext, type TagPickerFocus, tagPickerView, tagPill } from '../timer/tagPicker.ts'
+import { currentTagPicker, mostRows, TAG_PICKER_WORDS, type TagPickerContext, type TagPickerFocus, tagPickerView, tagPill } from '../timer/tagPicker.ts'
 import { TagPicker, type TagPickerHandle } from './TagPicker.tsx'
 import { useTagPicker } from './useTagPicker.ts'
 
@@ -78,6 +78,7 @@ export function RowTag({ id }: { readonly id: string }) {
       ref={handle}
       place="row"
       pill={tagPill(rowTag(chosen, { tags, lastReadTags }))}
+      tooltip={TAG_PICKER_WORDS.addTag} // Without the key: T opens the list on the card.
       picker={open === null ? null : tagPickerView(open, context)}
       most={mostRows(context)}
       onOpen={picker.open}

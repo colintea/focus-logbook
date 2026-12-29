@@ -405,12 +405,12 @@
   background-color: var(--color-break);
 }
 
-/* Delete ends at the paper's edge, so its word lines up with the strip. */
+/* The trash can's button ends 11 px past the strip, so the symbol in it lines up with that. */
 .presets-foot {
   display: flex;
   align-items: center;
   min-height: var(--size-hit);
-  margin: 2px -12px 0 0;
+  margin: 2px -11px 0 0;
 }
 
 /* Positioned, so the edge of the paper cuts off the words for screen readers in it too: closed, they would make the page longer. */
@@ -419,15 +419,39 @@
   flex: 1;
 }
 
+/* As a finished session's (FinishedList.css). Its tooltip is at its left, over the line. */
 .presets-delete {
-  min-height: var(--size-hit);
-  padding: 0 12px;
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   border: none;
   border-radius: 8px;
   background-color: transparent;
   color: var(--color-text-secondary);
-  font-weight: var(--font-weight-medium);
   cursor: pointer;
+}
+
+.presets-delete::before {
+  position: absolute;
+  inset: calc((100% - var(--size-hit)) / 2);
+  content: '';
+}
+
+.presets-delete-tooltip {
+  top: 4px;
+  right: calc(100% + var(--space-2));
+  bottom: auto;
+  left: auto;
+}
+
+.has-tooltip[data-tooltip-shown] > .presets-delete-tooltip::before {
+  inset: 0 auto 0 100%;
+  width: var(--space-2);
+  height: auto;
 }
 
 @media (hover: hover) {

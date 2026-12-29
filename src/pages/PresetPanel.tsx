@@ -1,5 +1,5 @@
 import { type ChangeEvent, type KeyboardEvent, type Ref, type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
-import { PresetChevronIcon, StepIcon } from '../components/icons.tsx'
+import { PresetChevronIcon, StepIcon, TrashIcon } from '../components/icons.tsx'
 import { NEW_PRESET_NAME } from '../timer/presets.ts'
 import { PANEL_WORDS, type PanelEvent, type PanelNumber, type PanelView, type PresetButtonView } from '../timer/presetPanel.ts'
 import { nameKey } from '../timer/taskName.ts'
@@ -129,8 +129,11 @@ export function PresetPanel({ open, view, nameField, onEvent }: PresetPanelProps
                   <span className="visually-hidden">{view.line.spoken}</span>
                 </p>
                 {view.canDelete && (
-                  <button type="button" className="presets-delete" onClick={() => onEvent({ type: 'delete' })}>
-                    {PANEL_WORDS.delete}
+                  <button type="button" className="presets-delete has-tooltip" aria-label={PANEL_WORDS.delete} onClick={() => onEvent({ type: 'delete' })}>
+                    <TrashIcon />
+                    <span className="tooltip presets-delete-tooltip" aria-hidden="true">
+                      {PANEL_WORDS.delete}
+                    </span>
                   </button>
                 )}
               </div>
