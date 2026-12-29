@@ -8,7 +8,7 @@
 //   xs      sessions finished since the page opened (w = task, g = tag, l = minutes, a = start, in minutes after midnight)
 //   notes   the living note for each task name; log = the copy saved with each finished session
 //   lens    the presets (f = focus, b = short break, l = long break, n = sessions before the long break)
-//   tray    presets panel open; sheet = notes open; zen = distraction-free; row = the open row in a list
+//   tray    the list of presets is open; edit = the one whose numbers are showing in it; sheet = notes open; zen = distraction-free; row = the open row in a list
 //   day     which sample day is showing: usual, first (nothing ever finished), morning (nothing finished yet today), lost (sessions can't be loaded)
 //   fix     names and tags you changed on finished sessions; gone = the ones you deleted
 //   back    how many half years back the History grid is; side = the sidebar is open in a narrow window
@@ -22,6 +22,7 @@ const LATER = { start: 'Next session', notesWritten: true, task: 'Draw the app i
 const SCREENS = {
   ready: {},
   presets: { trayOpen: true, customPreset: true },
+  'presets-edit': { trayOpen: true, customPreset: true, presetEdit: 'd' },
   'presets-many': { trayOpen: true, manyPresets: true },
   focus: { start: 'Focus' },
   notes: { start: 'Focus', notesWritten: true, notesOpen: true },
@@ -98,7 +99,7 @@ class Wellspent extends Screen {
           ? 'lost'
           : ({ 'First visit': 'first', 'New morning': 'morning', 'Not loading': 'lost' }[p.day] ?? 'usual'),
       bare = day === 'first' || (day === 'lost' && !gate && !stale);
-    const mine = 'Open with the name: time well spent.\n• Cut the second paragraph\n• Needs a screenshot of Today';
+    const mine = 'Open with the name: time well spent.\n• Cut the second paragraph\n• Needs a screenshot of the timer';
     const log = {
       'Today 10:25': 'Stopped at page 96.\nStart with the diagram next time.',
       'Today 9:35': 'The browser draws the top strip, so start below it.\n• Still clips when zoomed in',
@@ -131,6 +132,7 @@ class Wellspent extends Screen {
       ahead: p.day === 'Day ahead',
       trying: false,
       fix: {},
+      edit: p.presetEdit ?? '',
       gone: [],
       back: p.lookBack ? 1 : 0,
       side: p.side ?? false,
@@ -263,6 +265,7 @@ class Wellspent extends Screen {
     this.key = (e) => this.shortcut(e);
     this.away = (e) => {
       const s = this.S();
+      if (s.tray && !(e.target.closest && e.target.closest('.preset'))) this.put(this.shut(s));
       if ((s.pop || s.tagPop || s.menu) && !(e.target.closest && e.target.closest('[data-pop]'))) {
         if (s.pop === 'clock' && this.settleOnce) this.settleOnce();
         this.put({ pop: '', tagPop: false, menu: false, find: '' });
@@ -356,11 +359,7 @@ class Wellspent extends Screen {
       was = { m: 'paused', len: s.len, left: s.left, live: false };
     this.put({ m: 'ready', len, left: len, live: false, done: s.done % this.cur(s).n });
     if (run && s.left < s.len)
-      this.say(
-        "Sessions under 15 minutes aren't saved.",
-        (n) => (n.m === 'ready' ? { ...was, view: this.alone() ? n.view : 'today', tray: false } : {}),
-        true,
-      );
+      this.say("Sessions under 15 minutes aren't saved.", (n) => (n.m === 'ready' ? { ...was, view: n.view, tray: false } : {}), true);
   }
   // ---- this tab doesn't have the timer: take it from the other tab, or reload
   passGate() {
@@ -677,12 +676,18 @@ class Wellspent extends Screen {
       t = e.target,
       field = /^(INPUT|TEXTAREA)$/.test((t && t.tagName) || '');
     if (s.pop || s.tagPop || s.menu) this.put({ pop: '', tagPop: false, menu: false, find: '' });
+    // in the presets: first a number or name goes back to what it was, then one preset back to all of them, then the list closes
+    else if (s.tray && s.typing && this.wasNum) this.wasNum();
+    else if (s.tray && this.heldLen && this.heldLen.name !== (s.lens.find((x) => x.id === s.edit) ?? this.heldLen).name)
+      this.tune(s.edit, { name: this.heldLen.name });
+    else if (s.tray && s.edit) this.shutEdit();
+    else if (s.tray) this.toggleTray();
     else if (field) t.blur();
     else if (s.side) this.shutSide();
     else if (s.row) this.put({ row: '' });
     else if (s.quit) this.put({ quit: false, quitText: '' });
     else if (s.pNote || s.pTray) this.put({ pNote: false, pTray: false });
-    else if (s.sheet || s.tray) this.put({ sheet: false, ...this.shut(s) });
+    else if (s.sheet) this.put({ sheet: false });
     else if (s.zen) this.toggleZen();
     else return;
     e.preventDefault();
@@ -817,10 +822,11 @@ class Wellspent extends Screen {
     const id = had ? had.id : 'new' + this.k,
       lens = had ? s.lens : s.lens.concat({ id, name: '', ghost: this.ghost(s), f: 25, b: 5, l: 15, n: 4 });
     if (s.zen || s.view !== 'today') this.look('today', { lens });
-    this.put({ lens, tray: true, sheet: false, before: had ? s.before : s.preset });
+    this.put({ lens, tray: true, before: had ? s.before : s.preset });
     this.use(id);
+    this.put({ edit: id });
     setTimeout(() => {
-      const all = this.root ? this.root.querySelectorAll('.tray .pname') : [],
+      const all = this.root ? this.root.querySelectorAll('.plist .pname') : [],
         i = all[all.length - 1];
       if (i) i.focus({ preventScroll: true });
     }, 60);
@@ -866,7 +872,7 @@ class Wellspent extends Screen {
   }
   // ---- drag a preset's name to move it; the others slide out of its way
   tabs() {
-    return this.root ? [...this.root.querySelectorAll('.tray .tab[data-id]')] : [];
+    return this.root ? [...this.root.querySelectorAll('.plist .lrow[data-id]')] : [];
   }
   spotsOf() {
     const at = {};
@@ -900,15 +906,15 @@ class Wellspent extends Screen {
   }
   hold(e, id) {
     if (e.button || e.pointerType === 'touch' || this.S().lens.length < 2) return;
-    const x0 = e.clientX,
-      y0 = e.clientY,
-      r0 = e.currentTarget.getBoundingClientRect(),
-      grip = { x: x0 - r0.left, y: y0 - r0.top };
+    const y0 = e.clientY,
+      x0 = e.clientX,
+      grip = y0 - e.currentTarget.getBoundingClientRect().top,
+      box = e.currentTarget.closest('.lbox');
     let on = false,
-      px = x0,
       py = y0,
-      rest = null;
+      roll = 0;
     const mine = () => this.tabs().find((x) => x.dataset.id === id);
+    // the row stays inside the list and follows the pointer up and down only
     const follow = () => {
       this.tabs().forEach((x) => {
         if (x.dataset.id !== id && x.classList.contains('held')) {
@@ -920,25 +926,23 @@ class Wellspent extends Screen {
       if (!m) return;
       m.classList.add('held');
       m.style.transform = '';
-      const r = m.getBoundingClientRect();
-      m.style.transform = 'translate(' + (px - grip.x - r.left) + 'px,' + (py - grip.y - r.top) + 'px)';
+      const r = m.getBoundingClientRect(),
+        b = box.getBoundingClientRect();
+      m.style.transform = 'translateY(' + (Math.min(b.bottom - r.height, Math.max(b.top, py - grip)) - r.top) + 'px)';
     };
     const land = () => {
-      if (rest && Math.hypot(px - rest.x, py - rest.y) < 4) return;
-      const over = this.tabs().find((x) => {
-        if (x.dataset.id === id) return false;
-        const r = x.getBoundingClientRect();
-        return px >= r.left && px <= r.right && py >= r.top && py <= r.bottom;
-      });
+      const m = mine();
+      if (!m) return;
+      const h = m.getBoundingClientRect(),
+        mid = h.top + h.height / 2,
+        over = this.tabs().find((x) => {
+          if (x === m) return false;
+          const r = x.getBoundingClientRect();
+          return mid > r.top && mid < r.bottom;
+        });
       if (!over) return;
-      const list = this.S().lens,
-        from = list.findIndex((x) => x.id === id),
-        to = list.findIndex((x) => x.id === over.dataset.id),
-        r = over.getBoundingClientRect(),
-        past = px > r.left + r.width / 2;
-      if ((to > from && !past) || (to < from && past)) return;
-      const was = this.spotsOf();
-      rest = { x: px, y: py };
+      const to = this.S().lens.findIndex((x) => x.id === over.dataset.id),
+        was = this.spotsOf();
       if (this.move(id, to))
         requestAnimationFrame(() => {
           follow();
@@ -946,13 +950,23 @@ class Wellspent extends Screen {
         });
     };
     const go = (ev) => {
-      px = ev.clientX;
       py = ev.clientY;
       if (!on) {
-        if (Math.hypot(px - x0, py - y0) < 5) return;
+        if (Math.hypot(ev.clientX - x0, py - y0) < 5) return;
         on = true;
-        if (document.activeElement) document.activeElement.blur();
         this.root.classList.add('sorting');
+        // near an edge of a long list it scrolls
+        roll = setInterval(() => {
+          const b = box.getBoundingClientRect(),
+            d = py < b.top + 20 ? -5 : py > b.bottom - 20 ? 5 : 0,
+            was = box.scrollTop;
+          if (!d) return;
+          box.scrollTop += d;
+          if (box.scrollTop !== was) {
+            follow();
+            land();
+          }
+        }, 16);
       }
       ev.preventDefault();
       follow();
@@ -962,6 +976,7 @@ class Wellspent extends Screen {
       document.removeEventListener('pointermove', go);
       document.removeEventListener('pointerup', up);
       document.removeEventListener('pointercancel', up);
+      clearInterval(roll);
       if (!on) return;
       this.root.classList.remove('sorting');
       const m = mine(),
@@ -978,6 +993,7 @@ class Wellspent extends Screen {
       };
       document.addEventListener('click', stop, true);
       setTimeout(() => document.removeEventListener('click', stop, true), 0);
+      this.toRow(id);
     };
     document.addEventListener('pointermove', go);
     document.addEventListener('pointerup', up);
@@ -985,7 +1001,7 @@ class Wellspent extends Screen {
   }
   // Alt and an arrow key do the same from the keyboard
   nudge(e, id) {
-    const d = e.altKey && { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    const d = e.altKey && { ArrowUp: -1, ArrowDown: 1 }[e.key];
     if (!d) return;
     e.preventDefault();
     e.stopPropagation();
@@ -994,8 +1010,11 @@ class Wellspent extends Screen {
       requestAnimationFrame(() => {
         this.slide(was);
         const m = this.tabs().find((x) => x.dataset.id === id),
-          f = m && (m.querySelector('input') || m);
-        if (f) f.focus({ preventScroll: true });
+          f = m && m.querySelector('.item');
+        if (f) {
+          f.focus({ preventScroll: true });
+          f.scrollIntoView({ block: 'nearest' });
+        }
       });
   }
   setTheme(theme) {
@@ -1068,7 +1087,7 @@ class Wellspent extends Screen {
       ' ': () => this.go(),
       s: () => s.m !== 'ready' && this.stop(),
       d: () => this.toggleZen(),
-      n: () => (s.zen || s.view === 'today' ? this.toggleSheet() : today(() => this.toggleSheet())),
+      n: () => (s.zen || s.view === 'today' ? this.toggleSheet() : today(() => this.S().sheet || this.toggleSheet())),
       t: () =>
         !s.zen &&
         !s.m.startsWith('break') &&
@@ -1083,12 +1102,52 @@ class Wellspent extends Screen {
   shut(s) {
     const x = this.cur(s),
       old = s.lens.find((y) => y.id === s.before && y !== x);
-    if (!s.tray || !this.blank(x) || !old) return { tray: false };
-    return { tray: false, preset: old.id, lens: s.lens.filter((y) => y !== x), ...this.fit(s, old) };
+    if (!s.tray || !this.blank(x) || !old) return { tray: false, edit: '' };
+    return { tray: false, edit: '', preset: old.id, lens: s.lens.filter((y) => y !== x), ...this.fit(s, old) };
   }
+  // the list opens on the preset in use, so the arrow keys start there. However it closes, focus goes to the main button, so Space starts
   toggleTray() {
     const s = this.S();
-    this.put({ ...(s.tray ? this.shut(s) : { tray: true }), sheet: false, pop: '', tagPop: false });
+    this.put({ ...(s.tray ? this.shut(s) : { tray: true, edit: '' }), pop: '', tagPop: false, find: '' });
+    if (s.tray) this.toGo();
+    else this.toRow();
+  }
+  toRow(id) {
+    setTimeout(() => {
+      const at = id && this.S().lens.some((x) => x.id === id) ? id : this.cur(this.S()).id,
+        b = this.root && this.root.querySelector('.plist .lrow[data-id="' + at + '"] .item');
+      if (b) {
+        b.scrollIntoView({ block: 'nearest' });
+        b.focus({ preventScroll: true });
+      }
+    }, 30);
+  }
+  toGo() {
+    setTimeout(() => {
+      const b = this.root && this.root.querySelector('[data-m="go"]');
+      if (b) b.focus({ preventScroll: true });
+    }, 30);
+  }
+  // from one preset back to all of them. A new one you never touched goes away here too
+  shutEdit() {
+    const s = this.S(),
+      id = s.edit,
+      x = s.lens.find((y) => y.id === id);
+    this.put({ ...(x && this.blank(x) ? this.shut(s) : {}), tray: true, edit: '' });
+    this.toRow(id);
+  }
+  listKeys(e) {
+    const d = { ArrowDown: 1, ArrowUp: -1, Home: -99, End: 99 }[e.key];
+    if (!d || e.altKey || e.ctrlKey || e.metaKey) return;
+    const all = [...e.currentTarget.querySelectorAll('.lrow .item, .lnew')],
+      at = all.findIndex((x) => x.parentElement.contains(document.activeElement)),
+      to = all[Math.min(all.length - 1, Math.max(0, at + d))];
+    e.preventDefault();
+    e.stopPropagation();
+    if (to) {
+      to.focus({ preventScroll: true });
+      to.scrollIntoView({ block: 'nearest' });
+    }
   }
   toggleSheet() {
     const s = this.S();
@@ -1268,7 +1327,12 @@ class Wellspent extends Screen {
             e.target.blur();
           }
         },
-        pill: s.names[r.tag] ?? (r.tag && s.day === 'lost' ? 'Tag' : 'Add a tag'),
+        pill: s.names[r.tag] ?? 'Tag',
+        hasPill: !!r.tag && (!!s.names[r.tag] || s.day === 'lost'),
+        noPill: !r.tag || (!s.names[r.tag] && s.day !== 'lost'),
+        pillPad: s.names[r.tag] || (r.tag && s.day === 'lost') ? '0 10px' : '0 5px',
+        pillName: s.names[r.tag] ? 'Tag: ' + s.names[r.tag] + '. Change tag' : 'Add a tag',
+        pillTip: s.names[r.tag] ? '' : 'Add a tag',
         pillBg: s.names[r.tag] ? 'var(--soft)' : 'var(--hov)',
         pillInk: s.names[r.tag] ? 'var(--acc)' : 'var(--sub)',
         picking: s.tagPop === r.key,
@@ -1348,7 +1412,10 @@ class Wellspent extends Screen {
     });
     const shown = s.order.filter((id) => !s.quiet.includes(id)),
       q = s.find.trim(),
-      hits = (q ? s.order : shown).filter((id) => s.names[id].toLowerCase().includes(q.toLowerCase()));
+      starts = (id) => (s.names[id].toLowerCase().startsWith(q.toLowerCase()) ? 0 : 1),
+      hits = (q ? s.order : shown)
+        .filter((id) => s.names[id].toLowerCase().includes(q.toLowerCase()))
+        .sort((a, b) => (q ? starts(a) - starts(b) || s.names[a].localeCompare(s.names[b]) : 0));
     const held = typeof s.tagPop === 'string' ? (this.all(s).find((r) => r.key === s.tagPop) ?? {}).tag : s.tag,
       picks = hits.map((id) => ({ name: s.names[id], ink: 'var(--ink)', old: true, on: id === held, pick: () => this.pickTag(id) }));
     if (q && s.order.length < 30 && !s.order.some((id) => s.names[id].toLowerCase() === q.toLowerCase()))
@@ -1387,7 +1454,13 @@ class Wellspent extends Screen {
           this.put({ typing: { key, text: raw } });
           if (n >= lo && n <= hi) set(n);
         },
-        look: () => this.put({ hint: { key, id: key.slice(0, -1), text: lo + ' to ' + hi + (unit ? ' minutes' : ' sessions') } }),
+        look: () => {
+          this.wasNum = () => {
+            set(v);
+            this.put({ typing: null });
+          };
+          this.put({ hint: { key, id: key.slice(0, -1), text: lo + ' to ' + hi + (unit ? ' minutes' : ' sessions') } });
+        },
         done: () => {
           if (this.S().hint) this.put({ hint: null });
           const t = this.S().typing;
@@ -1436,11 +1509,28 @@ class Wellspent extends Screen {
           (v) => this.tune(x.id, { n: v }),
         );
       return {
-        tab: on && !s.once ? 'tab on' : 'h tab',
+        ticked: on && !s.once,
+        weight: on && !s.once ? 600 : 400,
+        short: x.n + ' × ' + x.f + ' min',
+        whole: (x.name || x.ghost || 'New preset').length > 17 ? x.name || x.ghost : '',
+        brief: told ? told + '.' : time + ' with breaks',
+        pickList: () => {
+          this.use(x.id);
+          this.put({ tray: false, edit: '' });
+          this.toGo();
+        },
         pickHere: () => {
           this.use(x.id);
           this.put({ pTray: false });
         },
+        change: () => {
+          this.put({ edit: x.id });
+          setTimeout(() => {
+            const b = this.root && this.root.querySelector('.plist .ico');
+            if (b) b.focus({ preventScroll: true });
+          }, 30);
+        },
+        changeAway: () => this.look('today', { tray: true, edit: x.id }),
         id: x.id,
         hold: (e) => this.hold(e, x.id),
         nudge: (e) => this.nudge(e, x.id),
@@ -1461,7 +1551,10 @@ class Wellspent extends Screen {
         l,
         n,
         nameKey: (e) => {
-          if (e.key === 'Enter') e.target.blur();
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.target.blur();
+          }
         },
         rhythm: rhythm(x),
         say: told ? told + '.' : sum,
@@ -1471,7 +1564,21 @@ class Wellspent extends Screen {
     const alone = this.alone(),
       size = /^(\d+)x(\d+)$/.exec(this.props.popSize ?? ''),
       papered = s.pNote || s.pTray;
+    const tagged = !!(s.names[s.tag] || (s.tag && !loaded));
+    const face = () => {
+      const f = s.gate ? 1 : Math.max(0, Math.min(1, s.left / (brk ? s.rest : s.len))),
+        r = 3.75,
+        a = (1 - f) * 2 * Math.PI,
+        at = (9 + r * Math.sin(a)).toFixed(2) + ' ' + (10.4 - r * Math.cos(a)).toFixed(2);
+      return f > 0.999
+        ? 'M9 6.65a3.75 3.75 0 1 1 0 7.5a3.75 3.75 0 1 1 0-7.5z'
+        : f < 0.004
+          ? 'M9 10.4z'
+          : 'M9 10.4L' + at + 'A' + r + ' ' + r + ' 0 ' + (f > 0.5 ? 1 : 0) + ' 1 9 6.65z';
+    };
     return {
+      dialInk: brk && !s.gate ? 'var(--brk)' : 'var(--sun)',
+      dialFace: face(),
       showApp: !alone && !s.door,
       popOn: s.popped,
       popOut: () => alone || this.put({ popped: !s.popped, pNote: false, pTray: false }),
@@ -1484,11 +1591,9 @@ class Wellspent extends Screen {
       pDotsClass: c.n > 5 ? 'pdots many' : 'pdots',
       pUndo: !!(s.toast && s.toast.short),
       pSteady: !(s.toast && s.toast.short),
-      pStop: brk ? 'Skip' : 'Stop',
-      pStopTip: tip(brk ? 'Skip the break' : 'Stop', 'S'),
       pNote: s.pNote,
       pNotes: () => this.popNotes(),
-      pNotesTip: tip(s.pNote ? 'Tuck the notes away' : 'Open the notes', 'N'),
+      pNotesTip: tip('Notes', 'N'),
       pNotesBg: s.pNote ? 'var(--hov)' : 'transparent',
       pNoteClass: s.pNote ? 'open' : '',
       pNoteRef: (el) => {
@@ -1497,7 +1602,6 @@ class Wellspent extends Screen {
       pNoteRows: Math.max(4, lines(note, 48)),
       pTray: s.pTray,
       pPresets: () => this.popPresets(),
-      pPresetTip: tip('Pick a preset', 'E'),
       pTrayClass: s.pTray ? 'open' : '',
       pLabelClass: s.m === 'ready' ? 'h plabel' : 'plabel gone',
       rootClass:
@@ -1809,7 +1913,11 @@ class Wellspent extends Screen {
       tagsWide: loaded ? '252px' : 'max-content',
       tagsFixed: !loaded,
       tagsOpen: loaded,
-      tagTip: tip('Pick a tag', 'T'),
+      hasPill: tagged,
+      noPill: !tagged,
+      pillPad: tagged ? '0 12px' : '0 6px',
+      pillName: tagged ? 'Tag: ' + (s.names[s.tag] ?? 'Tag') + '. Change tag' : 'Add a tag',
+      tagTip: tagged ? '' : tip('Add a tag', 'T'),
       tagPop: s.tagPop === true,
       cardPicking: s.tagPop === true,
       toggleTagPop: () => (s.tagPop === true ? this.put({ tagPop: false, find: '' }) : this.openTagPop()),
@@ -1843,11 +1951,12 @@ class Wellspent extends Screen {
         if (el) this.box = el;
       },
       sheet: s.sheet,
-      sheetClass: s.sheet ? 'sheet open' : written && !s.tray ? 'sheet peek' : 'sheet',
+      sheetClass: s.sheet ? 'sheet open' : written ? 'sheet peek' : 'sheet',
       slipClass: s.sheet ? 'slip open' : 'slip',
       notesInk: written ? 'var(--acc)' : 'var(--sub)',
       notesBg: s.sheet ? 'var(--hov)' : 'transparent',
-      notesTip: tip(s.sheet ? 'Tuck the notes away' : 'Open the notes', 'N'),
+      notesTip: tip('Notes', 'N'),
+      notesName: written ? 'Notes, has a note' : 'Notes',
       toggleSheet: () => this.toggleSheet(),
       clock,
       clockInk: brk ? 'var(--brk)' : 'var(--ink)',
@@ -1866,6 +1975,7 @@ class Wellspent extends Screen {
       sessionLabel: brk ? s.done + ' of ' + c.n + ' done' : 'Session ' + Math.min(s.done + 1, c.n) + ' of ' + c.n,
       showStop: s.m !== 'ready',
       stopLabel: brk ? 'Skip break' : 'Stop',
+      stopTip: tip(brk ? 'Skip break' : 'Stop', 'S'),
       stop: () => this.stop(),
       go: () => this.go(),
       goLabel: { ready: 'Start focus', focus: 'Pause', paused: 'Resume', breakReady: 'Start break', break: 'Pause', breakPaused: 'Resume' }[
@@ -1879,21 +1989,12 @@ class Wellspent extends Screen {
             if (this.onceBox) this.onceBox.focus({ preventScroll: true });
           }, 40);
       },
-      toggleLabel: () => this.toggleTray(),
-      labelOpen: s.tray,
       listInPop: listed,
       onceMargin: listed ? '6px 0' : '0',
-      oncePad: listed ? '36px' : '12px',
+      oncePad: listed ? '40px' : '12px',
       onceBorder: listed ? '1px 0' : '0',
-      trayClass: s.tray ? 'sheet tray open' : 'sheet tray',
-      editPresets: () => this.look('today', { tray: true, sheet: false }),
       presetName: s.once ? 'Just this once' : c.name || c.ghost || 'New preset',
-      presetTip: tip('Preset: ' + c.f + ' min focus, ' + c.b + ' min break, ' + c.l + ' min long break after ' + c.n + ' sessions', 'E'),
       labelClass: (s.m === 'ready' ? 'preset fade' : 'preset fade gone') + (s.tray ? ' turned' : ''),
-      presets: s.lens.map((x) => {
-        const on = !s.once && c.id === x.id;
-        return { name: x.name || x.ghost || 'New preset', desc: describe(x), on, weight: on ? 600 : 400, pick: () => this.use(x.id) };
-      }),
       onceText: once.text,
       onceRange: once.range.replace(' min', ' minutes'),
       onceType: once.type,
@@ -1913,7 +2014,20 @@ class Wellspent extends Screen {
       newPreset: () => this.addPreset(),
       // settings
       lengths,
-      cur: lengths.find((x) => x.on),
+      ed: lengths.find((x) => x.id === s.edit) ?? lengths.find((x) => x.on),
+      tray: s.tray,
+      listOpen: s.tray && s.m === 'ready',
+      choosing: !s.edit,
+      editing: !!s.edit,
+      listKeys: (e) => this.listKeys(e),
+      shutEdit: () => this.shutEdit(),
+      dropEdit: () => {
+        this.dropPreset(this.S().edit);
+        this.put({ edit: '' });
+        this.toRow();
+      },
+      toggleTray: () => this.toggleTray(),
+      dotsClass: c.n > 5 ? 'many' : '',
       addPreset: () => this.addPreset(),
       bellOn: s.bell === 'on',
       bellOff: s.bell === 'off',

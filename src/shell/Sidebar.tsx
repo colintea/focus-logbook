@@ -2,7 +2,7 @@ import { type MouseEvent, type ReactNode, type RefObject, useCallback, useId, us
 import { Link } from 'react-router'
 import { APP_NAME } from '../appName.ts'
 import { focusIsLost } from '../components/focus.ts'
-import { HistoryIcon, MoreTagsIcon, NewTagIcon, SettingsIcon, TagPageIcon, TodayIcon } from '../components/icons.tsx'
+import { HistoryIcon, MoreTagsIcon, NewTagIcon, SettingsIcon, StopwatchIcon, TagPageIcon } from '../components/icons.tsx'
 import { rowForFocus } from '../pages/openRow.ts'
 import { STATS_WORDS } from '../stats/statsPage.ts'
 import { SETTINGS_PAGE_WORDS } from '../timer/settingsPage.ts'
@@ -10,6 +10,7 @@ import { type NewTagEnd, NewTagField } from './NewTagField.tsx'
 import { PAGE_WORDS, PATHS } from './pages.ts'
 import { MORE, NEW_TAG, sidebarPlace } from './sidebarPlace.ts'
 import { type RowTime, SHELL_WORDS, type SidebarTag, type SidebarView } from './sidebarView.ts'
+import type { Stopwatch } from './stopwatch.ts'
 import './Sidebar.css'
 
 /** The sidebar's id, which the button that opens it as a panel names. */
@@ -120,6 +121,8 @@ function useRowFocusHeld(sidebar: RefObject<HTMLElement | null>, places: readonl
 
 export interface SidebarProps {
   readonly view: SidebarView
+  /** The one beside Focus, the same as in the page's title. */
+  readonly stopwatch: Stopwatch
   /** In a narrow window, the sidebar is open as a panel over the page. */
   readonly open: boolean
   /** Only the timer shows (D-188): it is out of sight and out of reach, also while it still slides away. */
@@ -135,13 +138,13 @@ export interface SidebarProps {
 }
 
 /**
- * The sidebar (handoff 4.1, 4.7, 4.14): the name, Today, History and the tags
+ * The sidebar (handoff 4.1, 4.7, 4.14): the name, Focus, History and the tags
  * with their times, New tag's field among them while it is open, the tags
  * tucked away under "Show 8 more", then New tag and Settings at the bottom.
  * What it shows comes from sidebarView.ts (D-69). Under 796 px it is a panel
  * (Sidebar.css), which the shell opens and closes.
  */
-export function Sidebar({ view, open, away, root, moreOpen, onMore, onPick, onOpenTag }: SidebarProps) {
+export function Sidebar({ view, stopwatch, open, away, root, moreOpen, onMore, onPick, onOpenTag }: SidebarProps) {
   const { tags, tucked } = view
   const moreId = useId()
   // Each New tag field has a number of its own, so the next one starts empty; null while there is none.
@@ -178,7 +181,7 @@ export function Sidebar({ view, open, away, root, moreOpen, onMore, onPick, onOp
     <nav ref={root} id={SIDEBAR_ID} className="sidebar" aria-label={SHELL_WORDS.navigation} data-open={open} inert={away}>
       <p className="sidebar-brand">{APP_NAME}</p>
       <ul className="sidebar-list">
-        <Row to={PATHS.today} icon={<TodayIcon />} name={PAGE_WORDS.today} {...view.today} onPress={onPress} />
+        <Row to={PATHS.today} icon={<StopwatchIcon {...stopwatch} />} name={PAGE_WORDS.today} {...view.today} onPress={onPress} />
         <Row to={PATHS.history} icon={<HistoryIcon />} name={STATS_WORDS.title} {...view.history} onPress={onPress} />
       </ul>
       {/* The one part that scrolls, with many tags or in a short window. */}

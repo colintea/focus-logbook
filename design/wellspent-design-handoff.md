@@ -2,7 +2,9 @@
 
 The redesign of the app now called Logbook. Finished December 22, 2026, and checked against spec 1.50 and the decisions log up to D-144. Updated the same day with the owner's answers (6.2), which are now part of the rules below.
 
-**Updated December 28, 2026, with every change agreed while building slices R1 to R12.** Each has its decision number. The prototype and the pictures weren't redrawn, so where one of them shows something else at such a number, this text is right.
+**Updated December 28, 2026, with every change agreed while building slices R1 to R12.** Each has its decision number.
+
+**Then changed the same day (D-193 to D-195):** the page is called Focus and has a stopwatch, the quiet buttons are symbols, and the presets are a small list. The prototype and the pictures are redrawn with these, and with the phone lists and tag list of D-191. Where one of them still shows something else at a decision number, this text is right.
 
 **This design is settled, and it wins.** For anything on screen, and how it behaves, follow this file and the prototype. If the spec, the decisions log or the current app says something else, that document is out of date. Fix it to match. Don't blend the two, and don't bring back what this design leaves out (listed at the end of section 1).
 
@@ -30,13 +32,12 @@ These parts of it are stand-ins:
 - Export and Change email don't do anything real, and Microsoft's sign-in page is skipped.
 - The chime is a placeholder. Keep yours (D-112).
 - Of its presets, only Pomodoro is yours. Short, Deep work, and all the tags, tasks and sessions are samples.
-- Tooltips are the browser's own, and on nearly every button. The app has its own, and only four kinds (3.6, D-180).
+- Tooltips are the browser's own. The app has its own, and only four kinds (3.6, D-180).
 - It matches task names letter for letter, and at every letter you type. The app ignores capitals and spaces at the ends, and matches only when you finish typing (4.4, D-147).
 - It never saves a note with a session that has no task name. The app does (4.4, D-147).
 - Its Undo is gone after exactly 7 seconds. The app's can be held and outlasted (4.11, D-152).
-- It lists tags in the order they were added. The app lists them A to Z (4.7).
-- Undo after an early stop opens Today. The app stays on your page (4.11, D-190).
-- N from another page closes notes that were open. The app opens them (4.10, D-190).
+- It lists tags in the order they were added until you type. The app lists them A to Z (4.7).
+- Its lists open downward only. The app opens them above when there is no room under (4.3, D-186).
 
 Contents: 1 What changes, 2 Decisions, 3 Look, 4 Behavior (4.15 other tabs, 4.16 accounts, 4.17 addresses), 5 Data, 6 What's left, 7 Slices, 8 Prompts
 
@@ -47,9 +48,9 @@ Contents: 1 What changes, 2 Decisions, 3 Look, 4 Behavior (4.15 other tabs, 4.16
 | Now | New |
 |---|---|
 | Logbook | Wellspent |
-| Timer page: big thin clock in an empty page | **Today**: the session is a card at the top of today's list of finished sessions |
+| Timer page: big thin clock in an empty page | **Focus**: the session is a card at the top of today's list of finished sessions |
 | A session has only a tag | A session also has a **task name** and can have a **note** |
-| Preset buttons on top, a pencil, and a New preset dialog | The preset's name sits on the card. Click it and presets slide out from under the card |
+| Preset buttons on top, a pencil, and a New preset dialog | The preset's name sits beside the dots. Click it for a small list of presets, where each can also be changed |
 | Stop always shown, greyed when there's nothing to stop | Stop shows only while there's something to stop |
 | Stop asks before throwing away a session under 15 minutes | It stops right away, and Undo brings the session back |
 | A saved session can't be changed | It can be renamed, retagged or deleted where it is. Its time and length can't change |
@@ -62,7 +63,7 @@ Contents: 1 What changes, 2 Decisions, 3 Look, 4 Behavior (4.15 other tabs, 4.16
 | "On this device" in the sidebar | Settings, under Your data |
 | "Not saving" in the sidebar | A quiet line under the card |
 | A strip of icons in a narrow window | The sidebar tucks behind a button |
-| Keys work on the Timer page: Space, E, S and T | They work on every page. New ones are N for notes and D for distraction-free, and E now opens presets |
+| Keys work on the Timer page: Space, E, S and T | They work on every page. New ones are N for notes and D for distraction-free, and E now opens the list of presets |
 | Nothing | **Distraction-free**: only the timer |
 | Pop-out: a round button and the time, plus an area that opens with a preset picker, a sound button and five numbers | The card on its own: task name, clock, dots, buttons and bar. Notes and presets slide out from under it |
 
@@ -87,7 +88,7 @@ The reasons, the alternatives and what each one replaces are in `decisions-log-a
 | D-147 | A session has a task name and a note. One living note per task, and each session keeps its own copy | Settled |
 | D-148 | A finished session's name, tag and note can change, and it can be deleted. Its times can't change | New |
 | D-149 | Stopping before 15 minutes offers Undo instead of asking first | New |
-| D-150 | Presets live under the card | Settled |
+| D-150 | Presets live on the card | Settled. D-195 makes the panel a small list |
 | D-151 | Up to 12 presets, in your own order | Settled |
 | D-152 | Deleting happens at once, with Undo | Settled |
 | D-153 | History replaces Stats | Settled. Its numbers and arrows are new |
@@ -128,7 +129,10 @@ The reasons, the alternatives and what each one replaces are in `decisions-log-a
 | D-188 | Distraction-free: trouble, touch, a long menu | Settled |
 | D-189 | The pop-out: Esc, long notes, low windows, one Undo | Settled |
 | D-190 | Keys on every page, high-contrast colors, and this update | Settled |
-| D-191 | Two-line lists on a phone, Skip, and a clearer tag list | Settled |
+| D-191 | Two-line lists on a phone, and a clearer tag list | Settled. Its "Skip" goes with D-194 |
+| D-193 | The page is called Focus, and its sign is a stopwatch that empties | Settled |
+| D-194 | Symbols for Notes, Stop, Skip break, an empty tag, and Delete on a session or preset | Settled |
+| D-195 | The preset's name sits beside the dots and opens a small list | Settled |
 
 ---
 
@@ -150,13 +154,13 @@ This is the whole palette. If a matching token exists in the app, change its val
 | `--ring` | outline | Empty dots, field borders, a switch that's off, disabled buttons | `#868d9c` | `#7b8598` |
 | `--hov` | hover | Hover, and the selected row in the sidebar | `rgba(30,38,60,.065)` | `rgba(222,230,255,.085)` |
 | `--acc` | focus | Focus, links, selected | `#2f62d9` | `#88acf6` |
-| `--soft` | focus-soft | Track behind the bar, tag pill, selected preset | `#e7edfc` | `#303a51` |
+| `--soft` | focus-soft | Track behind the bar, tag pill | `#e7edfc` | `#303a51` |
 | `--brk` | break | Break clock, bar and button | `#1a7a4c` | `#74c493` |
 | `--bsoft` | break-soft | Track behind the break bar | `#dcf0e5` | `#2c4438` |
 | `--on` | on-color | Text on a blue or green button | `#ffffff` | `#10151f` |
 | `--l1` `--l2` `--l3` | grid-1 to 3 | Grid levels (the fourth is `--acc`). Past days' bars use `--l2` | `#c3d3f6` `#93b0ee` `#5f88e3` | `#33456b` `#4b669e` `#6586cb` |
 | `--seg` `--thumb` | segment, segment-on | The Light, Dark, Auto control | `#eceef3` `#ffffff` | `#1a1d23` `#434957` |
-| `--sun` `--hist` | today, history | The Today and History icons only | `#d99000` `#0f8f86` | `#f0b73e` `#4cc4ba` |
+| `--sun` `--hist` | sun, history | The stopwatch and the History icon only | `#d99000` `#0f8f86` | `#f0b73e` `#4cc4ba` |
 | `--quiet` | quiet | Opacity of everything but the card while a session runs. Its text also turns `text-quiet`. It's `1` when the system asks for more contrast (`prefers-contrast: more`) or uses its own high-contrast colors | `.79` | `.6` |
 
 `--chrome` and `--chromeink` only draw a stand-in for the browser's strip on top of the pop-out. Leave them out of the app.
@@ -165,7 +169,7 @@ This is the whole palette. If a matching token exists in the app, change its val
 
 **The chosen theme** in the Light, Dark, Auto control is faint on purpose (1.2:1 and 1.9:1). It gets an outline when the system asks for more contrast (D-187).
 
-**High-contrast colors** (Windows' contrast themes, `forced-colors: active`): the browser drops every background and shadow, so what was only that gets an edge or a fill in the system's colors, and nothing moves for it. Edges: the card and its papers, an open row, lists, menus, tooltips, the message, the sidebar, the pop-out's card and the main button. Fills: the progress bar, the last 7 days, and a preset's strip. In the grid a square fills up from the bottom, by a quarter for each level. The page you're on, the preset in use and the highlighted tag get an outline (D-190). The tag on the card and in an open row gets an edge (D-191).
+**High-contrast colors** (Windows' contrast themes, `forced-colors: active`): the browser drops every background and shadow, so what was only that gets an edge or a fill in the system's colors, and nothing moves for it. Edges: the card and its papers, an open row, lists, menus, tooltips, the message, the sidebar, the pop-out's card and the main button. Fills: the progress bar, the last 7 days, and a preset's strip. In the grid a square fills up from the bottom, by a quarter for each level. The page you're on and the highlighted tag get an outline (D-190). In the list of presets the tick marks the one in use (D-195). The tag on the card and in an open row gets an edge (D-191), also when it's only the symbol (D-194).
 
 ### 3.2 Type
 
@@ -191,13 +195,15 @@ Inter, weights 400, 500, 600 and 700. Body is 15 px with a line height of 1.4. A
 - Card: radius 12, padding 20 20 16. The paper under it is inset 8 px on each side, with only its bottom corners rounded.
 - List rows are 42 px high and reach 10 px past the text on each side, radius 8. Up to 560 px wide they have two lines and are 52 px high (4.5, D-191).
 - Buttons are 44 px high with a radius of 9; Start focus is at least 112 px wide. Icon buttons are 44 by 44.
-- Progress bar 5 px on the card, 8 px in distraction-free. Dots are 18 px and 16 px.
+- Progress bar 5 px on the card, 8 px in distraction-free. Dots are 18 px and 16 px. With more than 5 sessions in a round the ones on the card are 15 px, 5 px apart, so the preset's name fits beside them (D-195).
+- **Symbols on their own** (D-194): drawn at 20 px in a 44 by 44 button, 18 px in a 36 by 36 one in the pop-out. The trash can is 20 px in a 36 by 36 button that presses as 44. The empty tag is 16 px in the 28 px pill.
 - The grid has 26 columns. In the full column the squares are 18 px, 5 px apart, with a radius of 4. In a narrow window they shrink with it (each is 3% of the width), so the grid never scrolls sideways. Its arrows are 36 by 36.
 - A message at the bottom: at most half the window's width beside the sidebar. Under 796 px it can be as wide as the window, less 16 px on each side. One with a task's name in it stops after two lines (D-179).
 - Narrow windows: under 796 px the sidebar is a panel 272 px wide, or 84% of a very small window, over a page dimmed with `rgba(10,14,26,.36)`.
-- Menus have a radius of 12 and rows of 40 to 42 px.
+- Menus have a radius of 12 and rows of 40 to 42 px. Highlights stay 6 px from a menu's edge.
+- **The list of presets** (D-195): 284 px wide, 6 px of padding, rows of 40 px, 8 px under the preset's name and 8 px left of it. Up to 560 px wide it spans the card, less 12 px on each side.
 - Pop-out: opens at 380 by 110 px, inside whatever frame the browser draws. Padding 12 and 14, task name 15 / 600, clock 36 / 600, buttons 36 px high, bar 4 px along the bottom edge. Dots are 14 px, or 10 px when a round has more than 5 sessions.
-- **Touchscreens** (`pointer: coarse`): every control has a press area of at least 44 px. With a mouse, rows keep the sizes above. The tag pill and the preset's name look 28 px high but press as 44 px everywhere.
+- **Touchscreens** (`pointer: coarse`): every control has a press area of at least 44 px. With a mouse, rows keep the sizes above. The tag pill and the preset's name look 28 px high but press as 44 px everywhere. One exception: in an open row up to 560 px wide the name presses over 34 px and the tag over 36, because the two lines are that close (D-191).
 - When the card shows a message instead of the timer (4.15), it has padding 24 20, a title of 18 / 600 and a line under it in `text-quiet`.
 - The signed-out page: 600 px in the middle of the window, title 40 / 700, or 32 on a phone. Messages before you're in sit in a card 560 px wide with a title of 20 / 700.
 - Shadows: `--sh` for the card, `--sh2` for papers and open rows. Values are at the top of `style.css`.
@@ -215,7 +221,9 @@ One easing for anything that moves: `cubic-bezier(.3,.75,.2,1)`. Nothing moves w
 | Into and out of distraction-free | The name, clock, bar, dots and buttons fly to their new places in .56s while the sidebar slides away and the rest fades |
 | A finished session joining the list | Drops in from the card, .5s |
 | Switching pages | .4s fade, and the page starts at the top |
-| Dragging a preset | The name follows the pointer, the others move aside in .24s |
+| Dragging a preset | The row follows the pointer up and down, the others move aside in .24s |
+| The list of presets | Opens and closes at once, like the tag list. The numbers and the pencil trade places in .15s |
+| The stopwatch | A step every second, with the clock. Gold to green and back in .45s |
 | The round strip | Blocks resize in .35s |
 | A message at the bottom | Rises 16 px and fades in, .35s |
 | Moving the grid back or forward | The squares change color in .3s and the list fades in over .4s |
@@ -224,24 +232,31 @@ One easing for anything that moves: `cubic-bezier(.3,.75,.2,1)`. Nothing moves w
 
 ### 3.5 Icons
 
-Each icon is defined once at the top of `prototype/index.html`: sun, history, tag, plus, minus, chevron, chevron-small, arrow, tick, more, play, note, focus-corners, sidebar, popout, sliders, done, sample-dots. Two more, back-to-tab and close, belong to the browser's strip on the pop-out. `sample-dots` is only for the sample card on the signed-out page.
+Each icon is defined once at the top of `prototype/index.html`: history, tag, plus, minus, chevron, chevron-small, arrow, tick, more, play, note, stop, skip, trash, pencil, back, focus-corners, sidebar, popout, sliders, done, sample-dots. Two more, back-to-tab and close, belong to the browser's strip on the pop-out. `sample-dots` is only for the sample card on the signed-out page.
+
+**The stopwatch** (D-193) is drawn where it's used, 18 px in the sidebar and 26 px in the page's title, because its face changes. In a box of 18 by 18, with lines of 1.5 and round ends:
+
+- Crown and side button: `M7.4 1.9h3.2M9 1.9v2.2M13.5 4.7l.9.9`. Case: a circle at 9, 10.4 with a radius of 5.9.
+- Face: a filled circle at the same center with a radius of 3.75. What's left of the session stays filled. With `f` as the part that's left and `a = (1 - f) × 2π`, it's `M9 10.4 L(9 + 3.75 sin a) (10.4 - 3.75 cos a) A3.75 3.75 0 (1 if f > 0.5, else 0) 1 9 6.65 Z`. Over 0.999 it's the whole circle, under 0.004 nothing.
+- Everything in it has one color: `--sun`, or `--brk` on a break.
 
 ### 3.6 Tooltips (D-180)
 
 - Only four kinds: the grid's days, names that are cut short, the grid's arrows, and buttons with only an icon. Everything with words on it has none.
 - With the mouse they wait 0.6 seconds and go when you press the button. With the keyboard they show at once. The grid's days don't wait. Esc closes them.
-- The distraction-free icon's has its key, "Distraction-free (D)", and so does the note icon in the pop-out, "Notes (N)", unless shortcuts are off (D-188, D-189).
+- An icon's tooltip has its key, unless shortcuts are off: "Distraction-free (D)", "Notes (N)", "Stop (S)", "Skip break (S)", "Add a tag (T)" (D-188, D-189, D-194). In an open row the empty tag says "Add a tag" without the key, because T is for the card. The trash can says "Delete this session" or "Delete this preset", the pencil "Change", and the arrow in the list of presets "Back".
 
 ---
 
 ## 4. Behavior
 
-Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` for dark or `&speed=real` for a real clock. Screens with a running session open frozen at 16:24; press Space twice to run the clock. Every screen also works in a narrow window.
+Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` for dark or `&speed=real` for a real clock. Screens with a running session open frozen at 16:24; press Space twice to run the clock. Every screen also works in a narrow window. The pictures at 390 are taken as a touchscreen. Two pictures have no screen of their own: `presets-pencil` has the pointer on a row of `presets`, and `bare-presets` is `ready` after pressing D and then E.
 
 | Screen | Shows |
 |---|---|
-| `ready` | Today, before a session |
-| `presets`, `presets-many` | Presets open, with three and with eight |
+| `ready` | Focus, before a session |
+| `presets`, `presets-many` | The list of presets, with three and with eight |
+| `presets-edit` | One preset being changed |
 | `focus`, `notes`, `notes-tucked` | Focus running: no note, note open, note tucked away |
 | `break` | Session done, break ready |
 | `stopped-early`, `stopped-late` | Just stopped: before 15 minutes, and after |
@@ -251,7 +266,7 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 | `history-earlier` | History, half a year back |
 | `history-ahead` | A session dated after today, on top of the list |
 | `session-edit` | A finished session open, with its tag list open |
-| `first-visit`, `history-first` | Before the first session ever: Today and History |
+| `first-visit`, `history-first` | Before the first session ever: Focus and History |
 | `new-morning` | Nothing finished yet today |
 | `not-loading` | Sessions can't be loaded. Try again works |
 | `not-saving`, `not-saved-yet`, `not-restored`, `ended-by-itself` | The other lines that can show under the card |
@@ -274,8 +289,10 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 
 ### 4.1 Sidebar
 
-- From the top: Wellspent, Today with today's total (blank until you finish something), History, the tags with their time today (blank if none), then New tag and the Settings icon at the bottom.
-- While a session or break is under way and you're on another page, Today shows the clock instead of the total.
+- From the top: Wellspent, Focus with today's total (blank until you finish something), History, the tags with their time today (blank if none), then New tag and the Settings icon at the bottom.
+- While a session or break is under way and you're on another page, Focus shows the clock instead of the total.
+- **The stopwatch** beside Focus, here and in the page's title, shows the session (D-193). Its face is full before one. As it runs, a hand sweeps clockwise from the top and what's left stays filled. It waits while paused. On a break it's green, from the moment the break is offered, and empties the same way. In a tab that doesn't have the timer it's full and gold. Screen readers skip it, because the clock says the same.
+- **The word Today** stays wherever it means the day: History's headings, the last bar, "Focus today to keep it going." The total in the page's header reads "1h 55m today". A session without a name still shows as "Focus" in lists.
 - Pop-out and distraction-free are two icon buttons at the top right of every page, unless this tab doesn't have the timer. The pop-out icon also goes when the tab with the timer is out of date (4.15).
 - Pressing the page you're on goes to its top. History and a tag's list also start over (D-183, D-186).
 - For narrow windows, see 4.14.
@@ -288,9 +305,11 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 - Enter keeps the name and Esc puts the old one back, both with focus on the main button. If the session ends while you're typing, the rest of the card turns into the break, but the field stays until you leave it (D-174).
 - A full name takes no more letters, and never loses its end. The same goes for tags, presets and notes (D-178, D-190).
 - A name too long for the card ends in "..." until you click it.
-- Under the name: the tag as a pill ("Add a tag" when empty), and the preset's name. The preset's name fades out once a session starts. Neither shows on a break.
+- Under the name: the tag as a pill. With no tag it's only the tag symbol in a small gray pill (D-194). It doesn't show on a break.
 - One dot per session in the round: filled with a check when done, blue outline for the current one, grey for the rest. Beside them "Session 2 of 4", or "2 of 4 done" on a break.
-- The main button reads Start focus, Pause, Resume, Start break, Pause, Resume. Beside it, Stop during focus or Skip break during a break. In a window up to 560 px wide it just says Skip (D-191).
+- **After that, the preset's name** (D-195), so it sits with the sessions it sets and not beside the tag. Longer than 150 px, it's cut short. It fades out once a session starts and then takes no room, so nothing else in the row moves. It doesn't show on a break.
+- The main button reads Start focus, Pause, Resume, Start break, Pause, Resume. It always has words.
+- **The buttons beside it are symbols** (D-194): the note, then a square for Stop during focus, or a triangle with a line for Skip break during a break. Their names for screen readers are the words: "Notes" or "Notes, has a note", "Stop", "Skip break", "Add a tag". The note is blue when there's a note.
 - **Stop before 15 minutes:** the timer goes back to a full session and nothing is saved. A message says "Sessions under 15 minutes aren't saved." with Undo, which brings the session back, paused where it was. The paused timer waits in memory only, so a reload or another tab taking over ends the chance to undo. So does an hour on pause (D-174).
 - **Stop from 15 minutes on:** the session is saved with the time you really did, like 18m. It joins the list, fills a dot and offers the break. There's no message.
 - On a break, the name turns into "Short break" or "Long break" in green with "Up next: Write landing page copy" under it. With no task name it says "Up next: session 3". The clock, bar and button are green.
@@ -299,26 +318,38 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 - Clicking the clock before a session, or before a break starts, opens "Just this once": the length in minutes for that one run, with the number selected. The limits show under it: 15 to 180 for focus, 1 to 30 for a short break, 5 to 60 for a long one. Enter or clicking away keeps it, and a number outside the limits is held to the nearest one.
 - Before a session, the preset's name then reads "Just this once" until that session finishes or you pick a preset. It stays after a Stop under 15 minutes (D-177). Esc puts the old length back.
 - After each step, keyboard focus goes to the main button (D-77), but never out of a field you're typing in, here or in the pop-out (D-120).
-- While the clock is running, the sidebar, the page header and the Finished list go quiet. Pointing at one or tabbing into it brings it back. Pausing brings everything back. Only on Today, and the buttons at the top and lines about trouble don't fade (D-175).
+- While the clock is running, the sidebar, the page header and the Finished today list go quiet. Pointing at one or tabbing into it brings it back. Pausing brings everything back. Only on Focus, and the buttons at the top and lines about trouble don't fade (D-175).
 
 ### 4.3 Presets
 
-- Click the preset's name, or press E, and the panel slides out from under the card. Do it again to close it. Opening presets closes notes, opening notes closes presets, and starting a session closes presets.
-- Names sit in a row and wrap onto more rows. Clicking one uses it right away: the clock, the dots and the numbers all follow.
-- The one in use is highlighted, and its name is a text field, so clicking it renames it.
+A small list, the same kind as the tag list (D-195).
+
+**The list**
+
+- Click the preset's name, or press E, and it opens under the name. With no room there it opens above, like the tag list (D-186). It floats over the page, so nothing moves, and open notes stay open.
+- The name, E, Esc or a press outside closes it. So does opening the notes or the tag list, starting a session, or going to another page.
+- Each row: a tick on the one in use, its name, and its sessions, like "4 × 25 min". Read out as it's written, so the spoken name has the words on screen.
+- Clicking a row uses that preset and closes the list. The clock and the dots follow, and focus goes to the main button, so Space starts (D-177). While "Just this once" is set, no row has a tick, and picking any row ends it.
+- With the pointer or keyboard focus on a row, a pencil takes the place of its numbers. Without a mouse (`hover: none`) both show. The pencil changes that preset without putting it in use.
+- "New preset" is last, under a line. At 12 presets it goes, here and in distraction-free.
+- With more than five rows it shows five and a half and scrolls: 220 px, or 242 on a touchscreen. It opens scrolled to the one in use.
+- **Keys.** It opens with focus on the preset in use. Up, Down, Home and End move, and stop at the ends. Enter or Space picks. Tab goes to the row's pencil.
+- **Order.** Drag a row up or down. It stays inside the list, which scrolls when you hold the row at its edge. Letting go picks nothing and leaves the list open, with focus on that row. From the keyboard, Alt with Up or Down moves the row. On a touchscreen, press and hold, then drag (D-177, not in the prototype).
+
+**Changing one**
+
+- The pencil turns the list into that one preset, in the same box: an arrow back, its name, four rows with minus and plus, a strip, and a trash can.
+- Changes count right away, with no Save or Cancel. If it's the preset in use, the clock and the dots change with it. If not, the card stays as it is.
 - Names have up to 24 characters, and no two are the same, ignoring capitals. An emptied name goes back to the old one. So does a taken one, with the message "You already have a preset called Short."
-- Names longer than 150 px are cut short in the row and shown in full when picked.
 - Four numbers, in this order: Focus 15 to 180 minutes, Short break 1 to 30, Sessions 2 to 8, Long break 5 to 60. New presets start at 25, 5, 4 and 15.
 - Minus and plus move minutes to the next multiple of 5, or by 1 below 5. Up and Down arrows do the same. Typing takes any whole number, and one outside the limits is held to the nearest limit when you leave the field.
-- While you're in a field, the line at the bottom shows its limits, like "15 to 180 minutes."
-- Changes count right away, with no Save or Cancel. Before a session, the clock shows the new length as you change it.
-- The strip shows one full round to scale, blue for focus and green for breaks. Under it: "4 sessions with breaks take 2h 10m."
-- Plus adds "New preset" (or "New preset 2"), picks it and puts the cursor in its name. If you don't touch it, it goes away when you pick another, or when you close the panel, which also brings back the one you had.
-- At 12 presets the plus goes away, here and in the distraction-free menu.
-- Drag a name to move it. From the keyboard, Alt with Left or Right moves the one in focus. On a touchscreen, press and hold, then drag (not in the prototype).
-- Delete removes the one in use and the first in the list takes over. Undo puts it back in the same place, and in use unless you picked another or started a session since (D-177). The last preset has no Delete.
-- After picking or deleting one, focus goes to the main button, so Space starts (D-177).
-- **While presets can't be read,** the panel is one line: "Presets can't be changed right now." "Just this once" still works (D-177).
+- The strip shows one full round to scale, blue for focus and green for breaks. Under it: "3h 20m with breaks". While you're in a number, that line shows its limits, like "15 to 180 minutes."
+- **Back** returns to the list, with focus on that preset's row.
+- **Esc** goes one step at a time: what you're typing goes back to what it was, then back to the list, then the list closes.
+- **New preset** adds "New preset" (or "New preset 2"), puts it in use and opens it here with the cursor in its name. If you don't touch it, it goes away when you go back or close the list, and the preset you had is in use again.
+- **The trash can** deletes it at once and returns to the list. "Deleted Short." has Undo. If it was in use, the first in the list takes over. Undo puts it back in the same place, and in use only if it was, and you haven't picked another or started a session since (D-177). The last preset has no trash can.
+
+**While presets can't be read,** the list is one line: "Presets can't be changed right now." "Just this once" still works (D-177).
 
 ### 4.4 Notes
 
@@ -334,7 +365,7 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 - **Two notes for one task** are both kept: the earlier one first, then an empty line, then the new one. That can be over 5,000 characters. Then nothing can be added until it's shorter again (D-172, D-178).
 - Editing a note in History changes that session's copy. If it's the task's newest session and the living note still matched it, the living note changes too.
 
-### 4.5 Lists of sessions (Today, History, tag pages)
+### 4.5 Lists of sessions (Focus, History, tag pages)
 
 - Newest first. Each row has a check, the task, its tag in quiet text, an icon if it has a note, the start time and the length. Tag pages leave out the tag. Long names wrap.
 - **In a window up to 560 px wide,** a row has two lines: the check, the name and, at the right, the length; under the name the start time, the tag and the note icon, 8 px apart. In an open row the tag is the pill, in the same place (D-191).
@@ -342,12 +373,13 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 - Click a row to open it in place. It lifts, and its note slides out, or an empty "Add a note". Only one row is open at a time.
 - **Rename.** In an open row, the name is a text field. Enter or clicking away keeps the change, Esc drops it, and an emptied name goes back to the old one.
 - **A row you're typing in stays** until you leave its field, also when it has to go: at midnight, or after a delete in another tab (D-179).
-- **Retag.** In an open row, the tag is a pill with the same list as on the card. On a tag's page, picking another tag takes the session off that page and says "Moved to Reading." with Undo, or "Tag removed." (D-186).
+- **Retag.** In an open row, the tag is a pill with the same list as on the card. With no tag it's the symbol, as there (D-194). On a tag's page, picking another tag takes the session off that page and says "Moved to Reading." with Undo, or "Tag removed." (D-186).
 - Both change only that session. If no other session has the old name and it isn't on the card, the task's living note moves to the new name.
-- **Delete** is at the bottom left of an open row. It happens at once and says "Deleted Reply to emails." with Undo. Totals, bars, the grid, streaks and tags all follow. The dots on the card don't change.
+- On Focus the list's heading is "Finished today".
+- **Delete** is a trash can at the bottom left of an open row (D-194). It happens at once and says "Deleted Reply to emails." with Undo. Totals, bars, the grid, streaks and tags all follow. The dots on the card don't change.
 - Deleting a task's last session deletes its living note too, unless that task is on the card. Undo brings back both.
-- An open row also offers "Work on this again", which puts the task and that session's own tag on the card, goes to Today, and opens its note if it has one. It's hidden for the task already on the card, while a session is under way, and in a tab that doesn't have the timer (D-172).
-- At midnight, Finished starts empty and the day's sessions move to Yesterday in History. A session that started before midnight goes there too, even if it ends after.
+- An open row also offers "Work on this again", which puts the task and that session's own tag on the card, goes to Focus, and opens its note if it has one. It's hidden for the task already on the card, while a session is under way, and in a tab that doesn't have the timer (D-172).
+- At midnight, Finished today starts empty and the day's sessions move to Yesterday in History. A session that started before midnight goes there too, even if it ends after.
 - A session you stopped, or that ended by itself, looks like any other.
 
 ### 4.6 History
@@ -371,20 +403,20 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 - **The grid:** a day after today is blank unless it has a session. Then it gets a normal square, tooltip and keyboard stop. The grid still ends with this week, so a session dated next week gets its square when that week starts. Until then it's only in the list.
 - **The bars** still end today, so they leave it out. The sentence counts it if its date is in this week, and the year's line if its date is in that year.
 - **The streak:** one dated 1 or 2 days ahead counts as today, so there's no reminder (D-127).
-- **Today** leaves it out: the Finished list, the total and the tags' times are only for today's date. When its date comes, it's under Today like the rest, and doesn't drop in.
+- **Focus** leaves it out: the Finished today list, the total and the tags' times are only for today's date. When its date comes, it's under Today like the rest, and doesn't drop in.
 - When you look at an earlier half year, it isn't in the list.
 
 ### 4.7 Tags
 
 - New tag opens a field in the sidebar list. Enter adds the tag and opens its page, clicking away adds it and stays where you are, and an empty field adds nothing. Esc adds nothing either (D-186).
 - Names have up to 24 characters. Adding one that already exists, ignoring capitals, goes to that tag instead.
-- Tag page: the name is the title, and you can click it to rename. An emptied name goes back to the old one. So does a taken one, with the message "You already have a tag called Reading." "Start a session" goes to Today with this tag set and the cursor in the task name; on a break it skips the break first (D-186). It's hidden while a session is under way, while tags can't be read, and in a tab that doesn't have the timer (D-172). In a window up to 560 px wide it has a row of its own (D-186). The ... menu has Rename and Delete tag.
+- Tag page: the name is the title, and you can click it to rename. An emptied name goes back to the old one. So does a taken one, with the message "You already have a tag called Reading." "Start a session" goes to Focus with this tag set and the cursor in the task name; on a break it skips the break first (D-186). It's hidden while a session is under way, while tags can't be read, and in a tab that doesn't have the timer (D-172). In a window up to 560 px wide it has a row of its own (D-186). The ... menu has Rename and Delete tag.
 - Under the title: "2h 5m this week, and 2 days in a row. 55h 25m in all." Without a streak of 2 days: "15m this week, 12h 5m in all." Then the 7 bars and this tag's sessions by day.
 - **A tag's streak before today counts** reads the same: "25m this week, and 3 days in a row. 23h 20m in all." Today's empty bar shows that today isn't in it yet. If the day ends without a session, the streak goes from the sentence.
-- **There's no "Focus today to keep it going." here.** You may already have focused today on something else, so it could be wrong, and a tag isn't something you need to use every day. Today and History keep that reminder.
+- **There's no "Focus today to keep it going." here.** You may already have focused today on something else, so it could be wrong, and a tag isn't something you need to use every day. Focus and History keep that reminder.
 - With nothing this week: "Nothing yet this week, and 3 days in a row. 23h 20m in all." Without a streak of 2 days: "Nothing yet this week, 12h 5m in all."
 - A tag you haven't used in the last 7 days says "2h 5m in all, last used October 14." and has no bars. The date has its year when it isn't this one (D-184). A new one says "Nothing here yet. Sessions you tag with Piano show up on this page."
-- Deleting a tag keeps its sessions in History without a tag. Undo gives them the tag back. If you're still on Today, where deleting takes you, it opens the tag's page again (D-186).
+- Deleting a tag keeps its sessions in History without a tag. Undo gives them the tag back. If you're still on Focus, where deleting takes you, it opens the tag's page again (D-186).
 - Tags are listed A to Z, in the sidebar and on the card.
 - Tags unused for a month (30 days) move under "Show 8 more". Using one brings it back, and the tag on the card never tucks away (D-186). A new tag doesn't tuck away before its first 30 days are over (D-169).
 - On the card, the pill or T opens "Find or add a tag". It lists your tags with a check on the current one, then "No tag" if there is one to take off (D-186). Typing also finds the tucked ones, and offers to add what you typed if there's no such tag. Tags that start with what you typed come first, then the others, both A to Z (D-191). Enter takes the highlighted one: the first match, or what the arrow keys chose. With nothing typed and no arrow key pressed, it closes the list and changes nothing (D-186).
@@ -392,7 +424,7 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 - With more than five rows it shows five and a half and scrolls, so you can see that there's more: 220 px, or 242 on a touchscreen (D-191).
 - 30 tags at most. At 30, New tag goes away, and the list on the card says "You can have up to 30 tags."
 - **While tags can't be read**, the tag on the card stays, and the list is one line: "Tags can't be changed right now." No search field and no tags. It opens and closes as usual, and works the same in a finished row.
-- The tag keeps the name it was last read with. If its name was never read, it says "Tag". With no tag chosen it still says "Add a tag".
+- The tag keeps the name it was last read with. If its name was never read, it says "Tag". With no tag chosen it's the symbol, as always (D-194).
 - In that case a tag's own page can't be renamed or deleted, and its options button goes.
 
 ### 4.8 Settings
@@ -417,22 +449,22 @@ In this order, all on one page:
 | Settings can't be read | "Some settings can't be changed right now." | Try again |
 | This tab is out of date | "Some settings can't be changed until you reload this tab." | Reload tab |
 | An older tab is holding up an update | "Some settings can't be changed until you close other Wellspent tabs." | None |
-| The tab with the timer is out of date | The same line as Today (4.15) | The same |
+| The tab with the timer is out of date | The same line as Focus (4.15) | The same |
 
 - **The two switches** show the last values read, or on if there are none. They turn into an outline: a 1.8 px ring and a 16 px knob, both in `outline`, with the knob on the same side as before. The shortcuts list under it stays as it was.
 - A press does nothing. Tab still reaches them, and screen readers hear the line as the reason (D-116).
-- Try again reads everything again, like on Today. It says "Loading your settings" while it tries. When it works, the line goes and the switches are back.
+- Try again reads everything again, like on Focus. It says "Loading your settings" while it tries. When it works, the line goes and the switches are back.
 - When the page first opens, nothing of this shows for half a second, so it doesn't flash.
 - If settings can be read but not saved, there's no line. The switch goes back and the message is the one in 4.11.
 
 ### 4.9 Distraction-free
 
 - D or the corner icon, from any page. The same again brings everything back.
-- Only the task name, clock, bar, dots and buttons. Notes open below the buttons. Skip break says Skip in a window up to 560 px wide (D-191).
+- Only the task name, clock, bar, dots and buttons. Notes open below the buttons. The buttons are the card's, symbols included (D-194).
 - With the clock running and the mouse still for 3 seconds, the buttons fade out. Moving the mouse or tabbing brings them back.
 - On a touchscreen they fade too. A tap on a faded button only brings them back, and presses nothing (D-188).
 - No line about trouble shows here. Messages at the bottom do, and Undo stays here (D-188).
-- E opens a small menu with the presets, "Just this once", New preset and Edit. Edit leaves distraction-free and opens the panel. A long menu stays under the bar and scrolls inside, 16 px from the bottom of the window (D-188).
+- E opens a small menu: the same rows as in 4.3, pencils included, then "Just this once" and New preset. A pencil or New preset leaves distraction-free and opens that preset under the card, as Edit did before. A long menu stays under the bar and scrolls inside, 16 px from the bottom of the window (D-188, D-195).
 
 ### 4.10 Keys
 
@@ -440,15 +472,15 @@ In this order, all on one page:
 |---|---|
 | Space | Start or pause |
 | S | Stop, or skip the break |
-| E | Open presets, only before a session |
+| E | Open or close the list of presets, only before a session |
 | T | Pick a tag, except on a break |
 | N | Open or close notes |
 | D | Distraction-free on or off |
-| Esc | Closes what's on top, one thing at a time: a menu, the field you're in, the sidebar in a narrow window, the open row, notes or presets, then distraction-free |
+| Esc | Closes what's on top, one thing at a time: a menu, the field you're in, the sidebar in a narrow window, the open row, notes or presets (4.3), then distraction-free |
 | Ctrl+Z or Cmd+Z | Undo, until your next change (4.11). In a text field it undoes your typing |
 
 - Off while you're typing in a field, with Ctrl, Alt or Cmd held, and when turned off in Settings. Esc and undo work even when they're turned off. Space on a focused button presses that button.
-- Space, S and D work on every page and stay there. From another page, E, T and N go to Today first. N always opens the notes then, also when they were open already (D-190). T does nothing in distraction-free.
+- Space, S and D work on every page and stay there. From another page, E, T and N go to Focus first. N always opens the notes then, also when they were open already (D-190). T does nothing in distraction-free.
 - While the tag list or the menu on a tag's page is open, no key reaches the timer. Esc closes it, and Ctrl+Z still works (D-190).
 
 ### 4.11 Messages at the bottom
@@ -466,9 +498,9 @@ In this order, all on one page:
 - Esc closes the notes or the names. Browsers don't count it for resizing, so the window can shrink only at the next click or key in it. Until then the card stays small at the top (D-189).
 - It's the same session as the main window. Anything you do in one shows in the other right away, including the task name and the text of a note.
 - What's open is separate. Notes can be open in the pop-out and closed in the main window.
-- Before a session, the preset's name sits beside the dots. Clicking it slides the preset names out from under the card, and picking one uses it and closes them. Changing a preset's numbers stays in the main window.
+- Before a session, the preset's name sits beside the dots. Clicking it slides the presets out from under the card, with the same rows as in 4.3: a tick, the name and "4 × 25 min", five and a half of them before it scrolls. Picking one uses it and closes them. There are no pencils and no New preset here. Changing one stays in the main window (D-195).
 - The note icon slides the note out and puts the cursor in it. It's blue when there's a note. That's the only sign here, and it's an accepted exception to the color rule (D-157).
-- The buttons are the card's, except that Skip break is just Skip.
+- The buttons are the card's, with the same symbols (D-194).
 - It opens at its own size, in the browser's usual place, every time (D-122).
 - The window grows to fit what slides out, then shrinks back. What slides out takes up to 251 px, 10 lines of a note, and the rest scrolls under the card (D-189). Always go back to the size it had before anything was open, not by an amount, or it creeps a little each time (D-121). Browsers only allow a pop-out to be resized right after a click or a key press in it, so don't resize it at any other time, like when a session ends.
 - Dragged taller than 245 px, it turns into the distraction-free layout: the name, a big clock, dots and buttons, all centered. Opening notes or presets brings the small layout back while they're open.
@@ -482,16 +514,16 @@ In this order, all on one page:
 
 ### 4.13 Empty days and trouble
 
-One quiet line, in the same place each time: under the card on Today, under the title on History and tag pages.
+One quiet line, in the same place each time: under the card on Focus, under the title on History and tag pages.
 
-| When | Today | History |
+| When | Focus | History |
 |---|---|---|
 | Nothing finished, ever | "Finished sessions show up here." | "Sessions of 15 minutes or more show up here." |
 | Nothing finished yet today, with a streak of 2 days or more | "3 days in a row. Focus today to keep it going." | The same reminder, after its first sentence |
 | Nothing finished yet today, no streak | Only the card | As usual |
 | Loading takes more than half a second | "Loading your sessions" | The same |
 | Sessions can't be loaded | "Your sessions can't be loaded right now." and Try again | The same |
-| The tab with the timer is out of date | See 4.15 | The same line as Today |
+| The tab with the timer is out of date | See 4.15 | The same line as Focus |
 | Nothing can be saved on this device | "Your sessions aren't being saved right now." and Try again | The same |
 | The last session couldn't be saved | "Your last session isn't saved yet. Keep this tab open." and Try again | The same |
 | The saved timer couldn't be read | "Couldn't restore your last timer." | Nothing |
@@ -503,8 +535,8 @@ One quiet line, in the same place each time: under the card on Today, under the 
 - A session that isn't saved yet isn't in the list or the total until it is. The `not-saved-yet` picture shows it in both (D-176).
 - The card waits until the saved timer has been read (D-88). It's normally too quick to notice.
 - The streak reminder goes away when a session dated today is saved, not while one is running (D-137).
-- Until something is finished, Today has no Finished heading and no total, in the header or the sidebar.
-- Someone new has no tags, so the sidebar shows only Today, History, New tag and Settings.
+- Until something is finished, Focus has no Finished today heading and no total, in the header or the sidebar.
+- Someone new has no tags, so the sidebar shows only Focus, History, New tag and Settings.
 - The timer works in every one of these. Sessions finished while the rest can't be loaded or saved are kept, and join them once that works again.
 - While sessions can't be loaded, the sidebar leaves out the tags and New tag. In a tab that went out of date it keeps the tags it last read, without their times.
 
@@ -512,9 +544,9 @@ One quiet line, in the same place each time: under the card on Today, under the 
 
 - Under 796 px wide, the sidebar tucks away. A button at the top left slides it over the page.
 - Opening it moves focus to the page you're on, and nothing behind it can be clicked or focused. Esc or a click beside it closes it and puts focus back on the button. Picking a page or a tag closes it too.
-- While a session or break is under way and you're on another page, its time sits beside the button. Clicking the time goes to Today.
+- While a session or break is under way and you're on another page, its time sits beside the button. Clicking the time goes to Focus.
 - Widening the window past 796 px brings the sidebar back as usual.
-- At phone widths, the clock drops under the task name. Up to 560 px, lists have two lines for each session (4.5), and Skip break says Skip, so the buttons fit on one line from 365 px (D-191).
+- At phone widths, the clock drops under the task name. Up to 560 px, lists have two lines for each session (4.5, D-191). The note, Stop or Skip break, and the main button fit on one line from 320 px, now that the first two are symbols (D-194). In that width the preset's name has a line of its own.
 - Nothing scrolls sideways, down to 320 px.
 - This is for small windows. The phone app gets its own design later.
 
@@ -530,7 +562,7 @@ One tab has the timer. In any other, this takes the timer's place on the card:
 | An older tab is holding up an update | "Close other Wellspent tabs to finish updating", "This one carries on by itself once they're closed." | None |
 
 - In the first two, the rest of the page works as usual, and nothing goes quiet when the other tab's clock runs.
-- In the last two, sessions can't be read. Today hides its list, and History says "Reload this tab to see your sessions." or "Close other Wellspent tabs to see your sessions." For Settings, see 4.8.
+- In the last two, sessions can't be read. Focus hides its list, and History says "Reload this tab to see your sessions." or "Close other Wellspent tabs to see your sessions." For Settings, see 4.8.
 - The pop-out and distraction-free icons are hidden, and the keys do nothing.
 - How tabs hand over the timer doesn't change (D-81, D-88, D-89, D-95).
 
@@ -545,7 +577,7 @@ One tab has the timer. In any other, this takes the timer's place on the card:
 - **Open a new tab** opens Wellspent in a new tab, which offers Use here. That moves the timer and everything unsaved (D-89). This tab then says "Reload this tab to use the timer here."
 - While the second line shows, closing or reloading this tab asks first, with the browser's own message.
 - The line doesn't fade while the clock runs.
-- Today hides its total and its list, except for sessions finished in this tab since. The pop-out closes and its icon goes. Distraction-free and all the keys still work.
+- Focus hides its total and its list, except for sessions finished in this tab since. The pop-out closes and its icon goes. Distraction-free and all the keys still work.
 
 ### 4.16 Accounts, for phase 3
 
@@ -573,7 +605,7 @@ These are words only, not drawn:
 
 | Page | Address | Browser tab, with no timer running |
 |---|---|---|
-| Today | `/` | Today · Wellspent |
+| Focus | `/` | Focus · Wellspent |
 | History | `/history` | History · Wellspent |
 | A tag | `/tag/ID` | Reading · Wellspent |
 | Settings | `/settings` | Settings · Wellspent |
@@ -581,7 +613,7 @@ These are words only, not drawn:
 
 - `/stats` goes to `/history`, and `/tags` goes to `/`, so old bookmarks work. A tag's address uses its ID, so renaming it doesn't break one.
 - While the timer runs or is paused, the title stays as it is now (D-68): `24:13 · Focus`.
-- Any other address, or a deleted tag's, says "Nothing here", "This page doesn't exist. It might be a tag you deleted." with Go to Today.
+- Any other address, or a deleted tag's, says "Nothing here", "This page doesn't exist. It might be a tag you deleted." with Go to Focus.
 
 ---
 
@@ -662,6 +694,14 @@ Each slice is one pull request into `main`, like the ones before it (D-45), and 
 | **R10 Distraction-free** | The bare timer and the way in and out | 4.9, 3.4 | `bare`, `bare-notes` | Works from every page, and with reduced motion |
 | **R11 Pop-out** | The card on its own, its notes and presets, resizing | 4.12, 3.3, 3.4 | `with-popout` and every `popout` screen | Both windows stay in step, and the old pop-out is gone |
 | **R12 Last pass** | Keys, screen readers, reduced motion, more contrast, old code removed | 4.10, all | All but the account screens | The spec, the app and this file agree (D-190) |
+
+**After R12** (December 28). Three small pull requests, in this order:
+
+| Slice | Build | Read | Match these screens | Done when |
+|---|---|---|---|---|
+| **R13 Focus** | The new name and words, and the stopwatch | 3.5, 4.1, 4.5, 4.17, D-193 | `ready`, `focus`, `break`, `history`, `other-tab` | No page, button or title says Today, and the days still do |
+| **R14 Symbols** | Notes, Stop, Skip break, the empty tag and the trash cans, in the app, distraction-free and the pop-out | 3.3, 3.5, 3.6, 4.2, 4.5, D-194 | `focus`, `break`, `first-visit`, `session-edit`, `bare`, `popout`, `popout-break` | Each has its name for screen readers and its tooltip with the key |
+| **R15 Presets** | The preset's name beside the dots, the list, changing one, order, the menu in distraction-free, the pop-out's rows | 4.2, 4.3, 4.9, 4.12, D-195 | `presets`, `presets-pencil`, `presets-edit`, `presets-many`, `bare-presets`, `popout-presets` | The old panel is gone, and every rule in 4.3 has a test |
 
 The account screens (4.16) go into phase 3's own slices, next to the sign-in and sync work.
 

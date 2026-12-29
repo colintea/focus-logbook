@@ -14,14 +14,14 @@ import { STATS_WORDS } from '../stats/statsPage.ts'
 import type { SessionLogSnapshot } from '../storage/sessionLog.ts'
 import { SETTINGS_PAGE_WORDS } from '../timer/settingsPage.ts'
 
-/** The words of the pages that have no module of their own. */
+/** The words of the pages that have no module of their own. The page at `/` is called Focus; in the code it keeps the name it had, today (D-193). */
 export const PAGE_WORDS = {
-  today: 'Today',
+  today: 'Focus',
   /** A tag's page while its name was never read (as the timer's pill says it, D-106). */
   unknownTag: STATS_WORDS.unknownTag,
   nothingHere: 'Nothing here',
   nothingHereLine: "This page doesn't exist. It might be a tag you deleted.",
-  goToToday: 'Go to Today',
+  goToToday: 'Go to Focus',
 } as const
 
 /** The addresses the app links to. */

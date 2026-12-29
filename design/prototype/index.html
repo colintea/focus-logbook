@@ -13,6 +13,7 @@
     <!-- Every icon, once. Size, stroke width and color are set where it's used. -->
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
       <symbol id="arrow" viewBox="0 0 18 18"><path d="M7 4.5l4.5 4.5L7 13.5" /></symbol>
+      <symbol id="back" viewBox="0 0 18 18"><path d="M11 4.5L6.5 9l4.5 4.5" /></symbol>
       <symbol id="back-to-tab" viewBox="0 0 16 16"><path d="M7 13H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v3M5 9.5V6h3.5M5 6l4 4" /></symbol>
       <symbol id="chevron" viewBox="0 0 18 18"><path d="M4.5 7l4.5 4.5L13.5 7" /></symbol>
       <symbol id="chevron-small" viewBox="0 0 18 18"><path d="M5 7.5l4 4 4-4" /></symbol>
@@ -36,6 +37,7 @@
         <rect x="3.5" y="2.5" width="11" height="13" rx="2" />
         <path d="M6.5 6.5h5M6.5 9.5h5M6.5 12.5h2.5" />
       </symbol>
+      <symbol id="pencil" viewBox="0 0 18 18"><path d="M11.7 3.7l2.6 2.6-7.8 7.8-3.2.6.6-3.2zM10.2 5.2l2.6 2.6" /></symbol>
       <symbol id="play" viewBox="0 0 16 16"><path d="M4 2.6v10.8a.8.8 0 0 0 1.2.7l8.6-5.4a.8.8 0 0 0 0-1.4L5.2 1.9a.8.8 0 0 0-1.2.7z" /></symbol>
       <symbol id="plus" viewBox="0 0 18 18"><path d="M9 4v10M4 9h10" /></symbol>
       <symbol id="popout" viewBox="0 0 20 20">
@@ -53,20 +55,24 @@
         <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
         <path d="M7.5 3.5v13" />
       </symbol>
+      <symbol id="skip" viewBox="0 0 18 18">
+        <path d="M4 4.5v9c0 .6.6.9 1 .6l6.3-4.5c.4-.3.4-.9 0-1.2L5 3.9c-.4-.3-1 0-1 .6z" fill="currentColor" stroke="none" />
+        <path d="M13.9 4.4v9.2" stroke-width="1.8" />
+      </symbol>
       <symbol id="sliders" viewBox="0 0 18 18">
         <path d="M2.5 5.5h7M14 5.5h1.5M2.5 12.5H4M8.5 12.5h7" />
         <circle cx="11.8" cy="5.5" r="2" />
         <circle cx="6.2" cy="12.5" r="2" />
       </symbol>
-      <symbol id="sun" viewBox="0 0 18 18">
-        <circle cx="9" cy="9" r="3.4" fill="var(--sun)" />
-        <path d="M9 1.6v1.6M9 14.8v1.6M1.6 9h1.6M14.8 9h1.6M3.8 3.8l1.1 1.1M13.1 13.1l1.1 1.1M3.8 14.2l1.1-1.1M13.1 4.9l1.1-1.1" />
-      </symbol>
+      <symbol id="stop" viewBox="0 0 18 18"><rect x="4.2" y="4.2" width="9.6" height="9.6" rx="2" fill="currentColor" stroke="none" /></symbol>
       <symbol id="tag" viewBox="0 0 18 18">
         <path d="M2.5 3.5v5l7 7 6-6-7-7h-5a1 1 0 0 0-1 1z" />
         <circle cx="6" cy="6.2" r=".9" fill="currentColor" />
       </symbol>
       <symbol id="tick" viewBox="0 0 18 18"><path d="M4.2 9.6l3.2 3.2 6.4-7" /></symbol>
+      <symbol id="trash" viewBox="0 0 18 18">
+        <path d="M3.4 5h11.2M7 4.8V3.6c0-.5.4-.9.9-.9h2.2c.5 0 .9.4.9.9v1.2M4.9 5.2l.6 8.8c.05.7.6 1.2 1.3 1.2h4.4c.7 0 1.25-.5 1.3-1.2l.6-8.8M7.7 8.2v4M10.3 8.2v4" />
+      </symbol>
     </svg>
     <!-- {{ name }} is filled in by app.js. x-if shows its contents when the test is true, x-for repeats them for each item. -->
     <template id="markup">
@@ -180,10 +186,24 @@
               onClick="{{ goToday }}"
               style="width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: 7px; text-align: left; background: {{ todayBg }}; font-weight: {{ todayWeight }}"
             >
-              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="var(--sun)" stroke-width="1.6" stroke-linecap="round">
-                <use href="#sun"></use>
+              <svg
+                aria-hidden="true"
+                width="18"
+                height="18"
+                viewBox="0 0 18 18"
+                fill="none"
+                stroke="{{ dialInk }}"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="dial"
+                style="flex: none"
+              >
+                <path d="M7.4 1.9h3.2M9 1.9v2.2M13.5 4.7l.9.9" />
+                <circle cx="9" cy="10.4" r="5.9" />
+                <path d="{{ dialFace }}" fill="{{ dialInk }}" stroke="none" />
               </svg>
-              <span style="flex: 1">Today</span>
+              <span style="flex: 1">Focus</span>
               <span style="font-size: 13px; font-weight: 400; color: var(--sub); font-variant-numeric: tabular-nums">{{ todaySide }}</span>
             </button>
             <button
@@ -437,7 +457,7 @@
                     <button
                       type="button"
                       class="h"
-                      title="Go to Today"
+                      title="Go to Focus"
                       onClick="{{ goToday }}"
                       style="min-height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: {{ tone }}; font-weight: 600; font-variant-numeric: tabular-nums"
                     >
@@ -494,11 +514,25 @@
                       color 0.45s;
                   "
                 >
-                  <svg aria-hidden="true" width="26" height="26" viewBox="0 0 18 18" fill="none" stroke="var(--sun)" stroke-width="1.6" stroke-linecap="round">
-                    <use href="#sun"></use>
+                  <svg
+                    aria-hidden="true"
+                    width="26"
+                    height="26"
+                    viewBox="0 0 18 18"
+                    fill="none"
+                    stroke="{{ dialInk }}"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    class="dial"
+                    style="flex: none"
+                  >
+                    <path d="M7.4 1.9h3.2M9 1.9v2.2M13.5 4.7l.9.9" />
+                    <circle cx="9" cy="10.4" r="5.9" />
+                    <path d="{{ dialFace }}" fill="{{ dialInk }}" stroke="none" />
                   </svg>
-                  <h1 style="margin: 0; font-size: 27px; font-weight: 700; letter-spacing: -0.02em">Today</h1>
-                  <x-if test="hasTotal"><span style="margin-left: auto; color: var(--sub)">{{ total }} focused</span></x-if>
+                  <h1 style="margin: 0; font-size: 27px; font-weight: 700; letter-spacing: -0.02em">Focus</h1>
+                  <x-if test="hasTotal"><span style="margin-left: auto; color: var(--sub)">{{ total }} today</span></x-if>
                 </header>
 
                 <section aria-label="Current session" class="now">
@@ -548,11 +582,28 @@
                                   type="button"
                                   class="pill"
                                   aria-expanded="{{ tagPop }}"
+                                  aria-label="{{ pillName }}"
                                   title="{{ tagTip }}"
                                   onClick="{{ toggleTagPop }}"
-                                  style="min-height: 28px; padding: 0 12px; border: 0; border-radius: 99px; background: {{ pillBg }}; color: {{ pillInk }}; font-size: 13px; font-weight: 500"
+                                  style="min-height: 28px; padding: {{ pillPad }}; display: inline-flex; align-items: center; border: 0; border-radius: 99px; background: {{ pillBg }}; color: {{ pillInk }}; font-size: 13px; font-weight: 500"
                                 >
-                                  {{ pill }}
+                                  <x-if test="hasPill">{{ pill }}</x-if>
+                                  <x-if test="noPill">
+                                    <svg
+                                      aria-hidden="true"
+                                      width="16"
+                                      height="16"
+                                      viewBox="0 0 18 18"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      stroke-width="1.6"
+                                      stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      style="flex: none"
+                                    >
+                                      <use href="#tag"></use>
+                                    </svg>
+                                  </x-if>
                                 </button>
                                 <x-if test="cardPicking">
                                   <div role="dialog" aria-label="Tag" class="pop" style="top: calc(100% + 6px); left: -6px; width: {{ tagsWide }}; padding: 6px">
@@ -570,102 +621,64 @@
                                         onKeyDown="{{ findKey }}"
                                         style="width: 100%; box-sizing: border-box; min-height: 40px; padding: 0 12px; border: 0; background: transparent"
                                       />
-                                      <div style="max-height: 212px; overflow-y: auto; padding-top: 6px; border-top: 1px solid var(--line)">
-                                        <x-for each="picks" as="p">
-                                          <button type="button" class="h item" onClick="{{ p.pick }}" style="color: {{ p.ink }}">
-                                            <x-if test="p.old">
-                                              <svg
-                                                aria-hidden="true"
-                                                width="18"
-                                                height="18"
-                                                viewBox="0 0 18 18"
-                                                fill="none"
-                                                stroke="currentColor"
-                                                stroke-width="1.5"
-                                                stroke-linejoin="round"
-                                                style="flex: none; color: var(--sub)"
-                                              >
-                                                <use href="#tag"></use>
-                                              </svg>
-                                            </x-if>
-                                            <x-if test="p.fresh">
-                                              <svg
-                                                aria-hidden="true"
-                                                width="18"
-                                                height="18"
-                                                viewBox="0 0 18 18"
-                                                fill="none"
-                                                stroke="currentColor"
-                                                stroke-width="1.6"
-                                                stroke-linecap="round"
-                                                stroke-linejoin="round"
-                                              >
-                                                <use href="#plus"></use>
-                                              </svg>
-                                            </x-if>
-                                            <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ p.name }}</span>
-                                            <x-if test="p.on">
-                                              <svg
-                                                aria-hidden="true"
-                                                width="18"
-                                                height="18"
-                                                viewBox="0 0 18 18"
-                                                fill="none"
-                                                stroke="currentColor"
-                                                stroke-width="1.8"
-                                                stroke-linecap="round"
-                                                stroke-linejoin="round"
-                                                style="flex: none; color: var(--acc)"
-                                              >
-                                                <use href="#tick"></use>
-                                              </svg>
-                                            </x-if>
-                                          </button>
-                                        </x-for>
+                                      <div style="padding-top: 6px; border-top: 1px solid var(--line)">
+                                        <div class="lbox">
+                                          <x-for each="picks" as="p">
+                                            <button type="button" class="h item" onClick="{{ p.pick }}" style="color: {{ p.ink }}">
+                                              <x-if test="p.old">
+                                                <svg
+                                                  aria-hidden="true"
+                                                  width="18"
+                                                  height="18"
+                                                  viewBox="0 0 18 18"
+                                                  fill="none"
+                                                  stroke="currentColor"
+                                                  stroke-width="1.5"
+                                                  stroke-linejoin="round"
+                                                  style="flex: none; color: var(--sub)"
+                                                >
+                                                  <use href="#tag"></use>
+                                                </svg>
+                                              </x-if>
+                                              <x-if test="p.fresh">
+                                                <svg
+                                                  aria-hidden="true"
+                                                  width="18"
+                                                  height="18"
+                                                  viewBox="0 0 18 18"
+                                                  fill="none"
+                                                  stroke="currentColor"
+                                                  stroke-width="1.6"
+                                                  stroke-linecap="round"
+                                                  stroke-linejoin="round"
+                                                >
+                                                  <use href="#plus"></use>
+                                                </svg>
+                                              </x-if>
+                                              <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ p.name }}</span>
+                                              <x-if test="p.on">
+                                                <svg
+                                                  aria-hidden="true"
+                                                  width="18"
+                                                  height="18"
+                                                  viewBox="0 0 18 18"
+                                                  fill="none"
+                                                  stroke="currentColor"
+                                                  stroke-width="1.8"
+                                                  stroke-linecap="round"
+                                                  stroke-linejoin="round"
+                                                  style="flex: none; color: var(--acc)"
+                                                >
+                                                  <use href="#tick"></use>
+                                                </svg>
+                                              </x-if>
+                                            </button>
+                                          </x-for>
+                                        </div>
                                       </div>
                                     </x-if>
                                   </div>
                                 </x-if>
-                              </div>
-                              <div data-pop="" class="{{ labelClass }}" style="position: relative">
-                                <button
-                                  type="button"
-                                  class="h"
-                                  aria-label="Preset: {{ presetName }}"
-                                  title="{{ presetTip }}"
-                                  aria-expanded="{{ labelOpen }}"
-                                  disabled="{{ locked }}"
-                                  onClick="{{ toggleLabel }}"
-                                  style="
-                                    min-height: 28px;
-                                    padding: 0 7px 0 9px;
-                                    display: inline-flex;
-                                    align-items: center;
-                                    gap: 3px;
-                                    border: 0;
-                                    border-radius: 99px;
-                                    background: transparent;
-                                    color: var(--sub);
-                                    font-size: 13px;
-                                    font-weight: 500;
-                                  "
-                                >
-                                  {{ presetName }}
-                                  <svg
-                                    aria-hidden="true"
-                                    width="14"
-                                    height="14"
-                                    viewBox="0 0 18 18"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="1.7"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    class="chev2"
-                                  >
-                                    <use href="#chevron-small"></use>
-                                  </svg>
-                                </button>
                               </div>
                             </div>
                           </x-if>
@@ -688,12 +701,34 @@
                             {{ clock }}
                           </button>
                           <x-if test="popClock">
-                            <div role="dialog" aria-label="Preset" class="pop" style="top: calc(100% + 4px); right: -8px; width: 292px; padding: 6px; letter-spacing: 0">
+                            <div role="dialog" aria-label="Preset" class="pop oncebox" style="top: calc(100% + 4px); right: -8px; width: 292px; padding: 6px; letter-spacing: 0">
                               <x-if test="listInPop">
-                                <x-for each="presets" as="p">
-                                  <button type="button" class="h item" onClick="{{ p.pick }}" style="min-height: 42px; padding: 0 12px 0 10px; gap: 8px">
-                                    <span style="flex: none; width: 18px; display: inline-flex">
-                                      <x-if test="p.on">
+                                <div role="group" aria-label="Preset" class="lbox" onKeyDown="{{ listKeys }}">
+                                  <x-for each="lengths" as="p">
+                                    <div class="lrow" data-id="{{ p.id }}">
+                                      <button type="button" class="h item" aria-pressed="{{ p.ticked }}" title="{{ p.whole }}" onClick="{{ p.pick }}">
+                                        <span style="flex: none; width: 18px; display: grid; color: var(--acc)">
+                                          <x-if test="p.ticked">
+                                            <svg
+                                              aria-hidden="true"
+                                              width="18"
+                                              height="18"
+                                              viewBox="0 0 18 18"
+                                              fill="none"
+                                              stroke="currentColor"
+                                              stroke-width="1.8"
+                                              stroke-linecap="round"
+                                              stroke-linejoin="round"
+                                              style="flex: none"
+                                            >
+                                              <use href="#tick"></use>
+                                            </svg>
+                                          </x-if>
+                                        </span>
+                                        <span class="lname" style="font-weight: {{ p.weight }}">{{ p.label }}</span>
+                                        <span class="hint lsum">{{ p.short }}</span>
+                                      </button>
+                                      <button type="button" class="h lmore" aria-label="Change {{ p.label }}" title="Change" onClick="{{ p.changeAway }}">
                                         <svg
                                           aria-hidden="true"
                                           width="18"
@@ -701,21 +736,17 @@
                                           viewBox="0 0 18 18"
                                           fill="none"
                                           stroke="currentColor"
-                                          stroke-width="1.8"
+                                          stroke-width="1.5"
                                           stroke-linecap="round"
                                           stroke-linejoin="round"
-                                          style="flex: none; color: var(--acc)"
+                                          style="flex: none"
                                         >
-                                          <use href="#tick"></use>
+                                          <use href="#pencil"></use>
                                         </svg>
-                                      </x-if>
-                                    </span>
-                                    <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: {{ p.weight }}">
-                                      {{ p.name }}
-                                    </span>
-                                    <span style="flex: none; font-size: 13px; color: var(--sub)">{{ p.desc }}</span>
-                                  </button>
-                                </x-for>
+                                      </button>
+                                    </div>
+                                  </x-for>
+                                </div>
                               </x-if>
                               <label
                                 style="display: flex; align-items: center; gap: 8px; min-height: 54px; margin: {{ onceMargin }}; padding: 0 12px 0 {{ oncePad }}; border: solid var(--line); border-width: {{ onceBorder }}"
@@ -746,27 +777,25 @@
                                 <span style="font-size: 13px; color: var(--sub)">min</span>
                               </label>
                               <x-if test="listInPop">
-                                <div style="display: flex; color: var(--acc); font-weight: 500">
-                                  <x-if test="canAdd">
-                                    <button type="button" class="h item" onClick="{{ newPreset }}" style="flex: 1; padding: 0 10px; gap: 8px">
-                                      <svg
-                                        aria-hidden="true"
-                                        width="18"
-                                        height="18"
-                                        viewBox="0 0 18 18"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        stroke-width="1.6"
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                      >
-                                        <use href="#plus"></use>
-                                      </svg>
-                                      New preset
-                                    </button>
-                                  </x-if>
-                                  <button type="button" class="h item" onClick="{{ editPresets }}" style="width: auto">Edit</button>
-                                </div>
+                                <x-if test="canAdd">
+                                  <button type="button" class="h item lnew" onClick="{{ newPreset }}" style="color: var(--sub)">
+                                    <svg
+                                      aria-hidden="true"
+                                      width="18"
+                                      height="18"
+                                      viewBox="0 0 18 18"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      stroke-width="1.6"
+                                      stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      style="flex: none"
+                                    >
+                                      <use href="#plus"></use>
+                                    </svg>
+                                    New preset
+                                  </button>
+                                </x-if>
                               </x-if>
                             </div>
                           </x-if>
@@ -784,8 +813,8 @@
                         <div style="height: 100%; width: {{ pct }}%; border-radius: 3px; background: {{ tone }}"></div>
                       </div>
                       <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 44px">
-                        <div style="flex: 1 0 auto; display: flex; align-items: center; gap: 10px">
-                          <div data-m="dots" role="img" aria-label="{{ sessionLabel }}" style="display: flex; gap: 7px">
+                        <div style="flex: 1 1 auto; min-width: 0; min-height: 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px">
+                          <div data-m="dots" class="{{ dotsClass }}" role="img" aria-label="{{ sessionLabel }}" style="display: flex; gap: 7px">
                             <x-for each="dots" as="d">
                               <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none">
                                 <circle cx="9" cy="9" r="7.6" fill="{{ d.fill }}" stroke="{{ d.stroke }}" stroke-width="1.6" />
@@ -793,43 +822,497 @@
                               </svg>
                             </x-for>
                           </div>
-                          <span class="fade" style="font-size: 13px; color: var(--sub)">{{ sessionLabel }}</span>
+                          <span class="fade count" style="font-size: 13px; color: var(--sub)">{{ sessionLabel }}</span>
+                          <x-if test="focusSide">
+                            <div data-pop="" class="{{ labelClass }}" style="position: relative">
+                              <button
+                                type="button"
+                                class="h"
+                                aria-label="Preset: {{ presetName }}"
+                                aria-expanded="{{ tray }}"
+                                disabled="{{ locked }}"
+                                onClick="{{ toggleTray }}"
+                                style="
+                                  min-height: 28px;
+                                  padding: 0 7px 0 9px;
+                                  display: inline-flex;
+                                  align-items: center;
+                                  gap: 3px;
+                                  border: 0;
+                                  border-radius: 99px;
+                                  background: transparent;
+                                  color: var(--sub);
+                                  font-size: 13px;
+                                  font-weight: 500;
+                                "
+                              >
+                                <span class="cut">{{ presetName }}</span>
+                                <svg
+                                  aria-hidden="true"
+                                  width="14"
+                                  height="14"
+                                  viewBox="0 0 18 18"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="1.7"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  class="chev2"
+                                >
+                                  <use href="#chevron-small"></use>
+                                </svg>
+                              </button>
+                              <x-if test="listOpen">
+                                <div role="dialog" aria-label="Presets" class="pop plist" style="top: calc(100% + 8px); left: -8px; width: 284px; padding: 6px">
+                                  <x-if test="choosing">
+                                    <div role="group" aria-label="Preset" onKeyDown="{{ listKeys }}">
+                                      <div class="lbox">
+                                        <x-for each="lengths" as="p">
+                                          <div class="lrow" data-id="{{ p.id }}" onPointerDown="{{ p.hold }}" onKeyDown="{{ p.nudge }}">
+                                            <button type="button" class="h item" aria-pressed="{{ p.ticked }}" title="{{ p.whole }}" onClick="{{ p.pickList }}">
+                                              <span style="flex: none; width: 18px; display: grid; color: var(--acc)">
+                                                <x-if test="p.ticked">
+                                                  <svg
+                                                    aria-hidden="true"
+                                                    width="18"
+                                                    height="18"
+                                                    viewBox="0 0 18 18"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    stroke-width="1.8"
+                                                    stroke-linecap="round"
+                                                    stroke-linejoin="round"
+                                                    style="flex: none"
+                                                  >
+                                                    <use href="#tick"></use>
+                                                  </svg>
+                                                </x-if>
+                                              </span>
+                                              <span class="lname" style="font-weight: {{ p.weight }}">{{ p.label }}</span>
+                                              <span class="hint lsum">{{ p.short }}</span>
+                                            </button>
+                                            <button type="button" class="h lmore" aria-label="Change {{ p.label }}" title="Change" onClick="{{ p.change }}">
+                                              <svg
+                                                aria-hidden="true"
+                                                width="18"
+                                                height="18"
+                                                viewBox="0 0 18 18"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                stroke-width="1.5"
+                                                stroke-linecap="round"
+                                                stroke-linejoin="round"
+                                                style="flex: none"
+                                              >
+                                                <use href="#pencil"></use>
+                                              </svg>
+                                            </button>
+                                          </div>
+                                        </x-for>
+                                      </div>
+                                      <x-if test="canAdd">
+                                        <div style="margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line)">
+                                          <x-if test="canAdd">
+                                            <button type="button" class="h item lnew" onClick="{{ addPreset }}" style="color: var(--sub)">
+                                              <svg
+                                                aria-hidden="true"
+                                                width="18"
+                                                height="18"
+                                                viewBox="0 0 18 18"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                stroke-width="1.6"
+                                                stroke-linecap="round"
+                                                stroke-linejoin="round"
+                                                style="flex: none"
+                                              >
+                                                <use href="#plus"></use>
+                                              </svg>
+                                              New preset
+                                            </button>
+                                          </x-if>
+                                        </div>
+                                      </x-if>
+                                    </div>
+                                  </x-if>
+                                  <x-if test="editing">
+                                    <div style="display: flex; align-items: center; gap: 2px">
+                                      <button
+                                        type="button"
+                                        class="h ico"
+                                        aria-label="Back to your presets"
+                                        title="Back"
+                                        onClick="{{ shutEdit }}"
+                                        style="
+                                          width: 36px;
+                                          height: 36px;
+                                          flex: none;
+                                          padding: 0;
+                                          display: grid;
+                                          place-items: center;
+                                          border: 0;
+                                          border-radius: 8px;
+                                          background: transparent;
+                                          color: var(--sub);
+                                          margin: 2px;
+                                        "
+                                      >
+                                        <svg
+                                          aria-hidden="true"
+                                          width="18"
+                                          height="18"
+                                          viewBox="0 0 18 18"
+                                          fill="none"
+                                          stroke="currentColor"
+                                          stroke-width="1.5"
+                                          stroke-linecap="round"
+                                          stroke-linejoin="round"
+                                          style="flex: none"
+                                        >
+                                          <use href="#back"></use>
+                                        </svg>
+                                      </button>
+                                      <span class="grow" data-v="{{ ed.label }}" style="min-width: 0; min-height: 40px; padding: 0 6px; display: inline-flex; align-items: center">
+                                        <input
+                                          class="t pname"
+                                          size="1"
+                                          aria-label="Preset name"
+                                          placeholder="{{ ed.label }}"
+                                          value="{{ ed.name }}"
+                                          onFocus="{{ ed.holdName }}"
+                                          onBlur="{{ ed.settle }}"
+                                          onChange="{{ ed.rename }}"
+                                          onKeyDown="{{ ed.nameKey }}"
+                                        />
+                                      </span>
+                                    </div>
+                                    <div style="padding: 0 12px 0 14px">
+                                      <div class="erow">
+                                        <span>Focus</span>
+                                        <div class="step" style="margin: 0 -8px 0 0">
+                                          <button type="button" class="h" aria-label="Less focus time" disabled="{{ ed.f.min }}" onClick="{{ ed.f.less }}">
+                                            <svg
+                                              aria-hidden="true"
+                                              width="18"
+                                              height="18"
+                                              viewBox="0 0 18 18"
+                                              fill="none"
+                                              stroke="currentColor"
+                                              stroke-width="1.6"
+                                              stroke-linecap="round"
+                                              stroke-linejoin="round"
+                                              style="flex: none"
+                                            >
+                                              <use href="#minus"></use>
+                                            </svg>
+                                          </button>
+                                          <label class="val">
+                                            <input
+                                              inputmode="numeric"
+                                              aria-label="Focus"
+                                              value="{{ ed.f.text }}"
+                                              onChange="{{ ed.f.type }}"
+                                              onFocus="{{ ed.f.look }}"
+                                              onBlur="{{ ed.f.done }}"
+                                              onKeyDown="{{ ed.f.keys }}"
+                                              style="width: {{ ed.f.w }}"
+                                            />
+                                            {{ ed.f.unit }}
+                                          </label>
+                                          <button type="button" class="h" aria-label="More focus time" disabled="{{ ed.f.max }}" onClick="{{ ed.f.more }}">
+                                            <svg
+                                              aria-hidden="true"
+                                              width="18"
+                                              height="18"
+                                              viewBox="0 0 18 18"
+                                              fill="none"
+                                              stroke="currentColor"
+                                              stroke-width="1.6"
+                                              stroke-linecap="round"
+                                              stroke-linejoin="round"
+                                              style="flex: none"
+                                            >
+                                              <use href="#plus"></use>
+                                            </svg>
+                                          </button>
+                                        </div>
+                                      </div>
+                                      <div class="erow">
+                                        <span>Short break</span>
+                                        <div class="step" style="margin: 0 -8px 0 0">
+                                          <button type="button" class="h" aria-label="Shorter break" disabled="{{ ed.b.min }}" onClick="{{ ed.b.less }}">
+                                            <svg
+                                              aria-hidden="true"
+                                              width="18"
+                                              height="18"
+                                              viewBox="0 0 18 18"
+                                              fill="none"
+                                              stroke="currentColor"
+                                              stroke-width="1.6"
+                                              stroke-linecap="round"
+                                              stroke-linejoin="round"
+                                              style="flex: none"
+                                            >
+                                              <use href="#minus"></use>
+                                            </svg>
+                                          </button>
+                                          <label class="val">
+                                            <input
+                                              inputmode="numeric"
+                                              aria-label="Short break"
+                                              value="{{ ed.b.text }}"
+                                              onChange="{{ ed.b.type }}"
+                                              onFocus="{{ ed.b.look }}"
+                                              onBlur="{{ ed.b.done }}"
+                                              onKeyDown="{{ ed.b.keys }}"
+                                              style="width: {{ ed.b.w }}"
+                                            />
+                                            {{ ed.b.unit }}
+                                          </label>
+                                          <button type="button" class="h" aria-label="Longer break" disabled="{{ ed.b.max }}" onClick="{{ ed.b.more }}">
+                                            <svg
+                                              aria-hidden="true"
+                                              width="18"
+                                              height="18"
+                                              viewBox="0 0 18 18"
+                                              fill="none"
+                                              stroke="currentColor"
+                                              stroke-width="1.6"
+                                              stroke-linecap="round"
+                                              stroke-linejoin="round"
+                                              style="flex: none"
+                                            >
+                                              <use href="#plus"></use>
+                                            </svg>
+                                          </button>
+                                        </div>
+                                      </div>
+                                      <div class="erow">
+                                        <span>Sessions</span>
+                                        <div class="step" style="margin: 0 -8px 0 0">
+                                          <button type="button" class="h" aria-label="Fewer sessions" disabled="{{ ed.n.min }}" onClick="{{ ed.n.less }}">
+                                            <svg
+                                              aria-hidden="true"
+                                              width="18"
+                                              height="18"
+                                              viewBox="0 0 18 18"
+                                              fill="none"
+                                              stroke="currentColor"
+                                              stroke-width="1.6"
+                                              stroke-linecap="round"
+                                              stroke-linejoin="round"
+                                              style="flex: none"
+                                            >
+                                              <use href="#minus"></use>
+                                            </svg>
+                                          </button>
+                                          <label class="val">
+                                            <input
+                                              inputmode="numeric"
+                                              aria-label="Sessions"
+                                              value="{{ ed.n.text }}"
+                                              onChange="{{ ed.n.type }}"
+                                              onFocus="{{ ed.n.look }}"
+                                              onBlur="{{ ed.n.done }}"
+                                              onKeyDown="{{ ed.n.keys }}"
+                                              style="width: {{ ed.n.w }}"
+                                            />
+                                            {{ ed.n.unit }}
+                                          </label>
+                                          <button type="button" class="h" aria-label="More sessions" disabled="{{ ed.n.max }}" onClick="{{ ed.n.more }}">
+                                            <svg
+                                              aria-hidden="true"
+                                              width="18"
+                                              height="18"
+                                              viewBox="0 0 18 18"
+                                              fill="none"
+                                              stroke="currentColor"
+                                              stroke-width="1.6"
+                                              stroke-linecap="round"
+                                              stroke-linejoin="round"
+                                              style="flex: none"
+                                            >
+                                              <use href="#plus"></use>
+                                            </svg>
+                                          </button>
+                                        </div>
+                                      </div>
+                                      <div class="erow">
+                                        <span>Long break</span>
+                                        <div class="step" style="margin: 0 -8px 0 0">
+                                          <button type="button" class="h" aria-label="Shorter long break" disabled="{{ ed.l.min }}" onClick="{{ ed.l.less }}">
+                                            <svg
+                                              aria-hidden="true"
+                                              width="18"
+                                              height="18"
+                                              viewBox="0 0 18 18"
+                                              fill="none"
+                                              stroke="currentColor"
+                                              stroke-width="1.6"
+                                              stroke-linecap="round"
+                                              stroke-linejoin="round"
+                                              style="flex: none"
+                                            >
+                                              <use href="#minus"></use>
+                                            </svg>
+                                          </button>
+                                          <label class="val">
+                                            <input
+                                              inputmode="numeric"
+                                              aria-label="Long break"
+                                              value="{{ ed.l.text }}"
+                                              onChange="{{ ed.l.type }}"
+                                              onFocus="{{ ed.l.look }}"
+                                              onBlur="{{ ed.l.done }}"
+                                              onKeyDown="{{ ed.l.keys }}"
+                                              style="width: {{ ed.l.w }}"
+                                            />
+                                            {{ ed.l.unit }}
+                                          </label>
+                                          <button type="button" class="h" aria-label="Longer long break" disabled="{{ ed.l.max }}" onClick="{{ ed.l.more }}">
+                                            <svg
+                                              aria-hidden="true"
+                                              width="18"
+                                              height="18"
+                                              viewBox="0 0 18 18"
+                                              fill="none"
+                                              stroke="currentColor"
+                                              stroke-width="1.6"
+                                              stroke-linecap="round"
+                                              stroke-linejoin="round"
+                                              style="flex: none"
+                                            >
+                                              <use href="#plus"></use>
+                                            </svg>
+                                          </button>
+                                        </div>
+                                      </div>
+                                      <div class="rhythm" aria-hidden="true" style="margin-top: 10px">
+                                        <x-for each="ed.rhythm" as="g"><i style="flex: {{ g.m }} 1 0px; height: {{ g.h }}px; background: {{ g.bg }}"></i></x-for>
+                                      </div>
+                                      <div style="display: flex; align-items: center; min-height: 44px; margin: 2px -6px 0 0">
+                                        <span class="hint" style="flex: 1">{{ ed.brief }}</span>
+                                        <x-if test="ed.spare">
+                                          <button
+                                            type="button"
+                                            class="h ico"
+                                            aria-label="Delete this preset"
+                                            title="Delete this preset"
+                                            onClick="{{ dropEdit }}"
+                                            style="
+                                              width: 36px;
+                                              height: 36px;
+                                              flex: none;
+                                              padding: 0;
+                                              display: grid;
+                                              place-items: center;
+                                              border: 0;
+                                              border-radius: 8px;
+                                              background: transparent;
+                                              color: var(--sub);
+                                            "
+                                          >
+                                            <svg
+                                              aria-hidden="true"
+                                              width="20"
+                                              height="20"
+                                              viewBox="0 0 18 18"
+                                              fill="none"
+                                              stroke="currentColor"
+                                              stroke-width="1.5"
+                                              stroke-linecap="round"
+                                              stroke-linejoin="round"
+                                              style="flex: none"
+                                            >
+                                              <use href="#trash"></use>
+                                            </svg>
+                                          </button>
+                                        </x-if>
+                                      </div>
+                                    </div>
+                                  </x-if>
+                                </div>
+                              </x-if>
+                            </div>
+                          </x-if>
                         </div>
                         <div style="display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-left: auto">
                           <button
                             data-m="notes"
                             type="button"
                             class="h"
+                            aria-label="{{ notesName }}"
                             aria-expanded="{{ sheet }}"
                             title="{{ notesTip }}"
                             onClick="{{ toggleSheet }}"
-                            style="min-height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 7px; border: 0; border-radius: 9px; background: {{ notesBg }}; color: var(--sub); font-weight: 500"
+                            style="width: 44px; min-height: 44px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 9px; background: {{ notesBg }}; color: {{ notesInk }}"
                           >
-                            <span style="display: inline-flex; color: {{ notesInk }}">
-                              <svg
-                                aria-hidden="true"
-                                width="18"
-                                height="18"
-                                viewBox="0 0 18 18"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="1.6"
-                                stroke-linecap="round"
-                                style="flex: none"
-                              >
-                                <use href="#note"></use>
-                              </svg>
-                            </span>
-                            Notes
+                            <svg
+                              aria-hidden="true"
+                              width="20"
+                              height="20"
+                              viewBox="0 0 18 18"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="1.6"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              style="flex: none"
+                            >
+                              <use href="#note"></use>
+                            </svg>
                           </button>
                           <x-if test="showStop">
                             <button
                               type="button"
                               class="h fade"
+                              aria-label="{{ stopLabel }}"
+                              title="{{ stopTip }}"
                               onClick="{{ stop }}"
-                              style="min-height: 44px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--sub); font-weight: 500"
+                              style="
+                                width: 44px;
+                                min-height: 44px;
+                                padding: 0;
+                                display: grid;
+                                place-items: center;
+                                border: 0;
+                                border-radius: 9px;
+                                background: transparent;
+                                color: var(--sub);
+                              "
                             >
-                              {{ stopLabel }}
+                              <x-if test="focusSide">
+                                <svg
+                                  aria-hidden="true"
+                                  width="20"
+                                  height="20"
+                                  viewBox="0 0 18 18"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="1.6"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  style="flex: none"
+                                >
+                                  <use href="#stop"></use>
+                                </svg>
+                              </x-if>
+                              <x-if test="breakSide">
+                                <svg
+                                  aria-hidden="true"
+                                  width="20"
+                                  height="20"
+                                  viewBox="0 0 18 18"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="1.6"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  style="flex: none"
+                                >
+                                  <use href="#skip"></use>
+                                </svg>
+                              </x-if>
                             </button>
                           </x-if>
                           <button
@@ -840,268 +1323,6 @@
                           >
                             {{ goLabel }}
                           </button>
-                        </div>
-                      </div>
-                    </div>
-                    <div class="{{ trayClass }}">
-                      <div class="roll">
-                        <div>
-                          <div style="padding: 12px 12px 6px">
-                            <div role="group" aria-label="Preset" style="display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0 -10px">
-                              <x-for each="lengths" as="p">
-                                <x-if test="p.off">
-                                  <button
-                                    type="button"
-                                    class="h tab"
-                                    data-id="{{ p.id }}"
-                                    aria-pressed="false"
-                                    title="{{ p.label }}"
-                                    onClick="{{ p.pick }}"
-                                    onPointerDown="{{ p.hold }}"
-                                    onKeyDown="{{ p.nudge }}"
-                                  >
-                                    <span class="cut">{{ p.label }}</span>
-                                  </button>
-                                </x-if>
-                                <x-if test="p.on">
-                                  <span class="tab on grow" data-id="{{ p.id }}" data-v="{{ p.label }}" onPointerDown="{{ p.hold }}" onKeyDown="{{ p.nudge }}">
-                                    <input
-                                      class="t pname"
-                                      size="1"
-                                      aria-label="Preset name"
-                                      onFocus="{{ p.holdName }}"
-                                      onBlur="{{ p.settle }}"
-                                      title="Click to rename, or drag to reorder"
-                                      placeholder="New preset"
-                                      value="{{ p.name }}"
-                                      onChange="{{ p.rename }}"
-                                      onKeyDown="{{ p.nameKey }}"
-                                    />
-                                  </span>
-                                </x-if>
-                              </x-for>
-                              <x-if test="canAdd">
-                                <button type="button" class="h tab" aria-label="New preset" title="New preset" onClick="{{ addPreset }}" style="padding: 0 9px; color: var(--acc)">
-                                  <svg
-                                    aria-hidden="true"
-                                    width="18"
-                                    height="18"
-                                    viewBox="0 0 18 18"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="1.6"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                  >
-                                    <use href="#plus"></use>
-                                  </svg>
-                                </button>
-                              </x-if>
-                            </div>
-                            <div class="quad">
-                              <div class="quadcell">
-                                <span class="hint">Focus</span>
-                                <div class="step">
-                                  <button type="button" class="h" aria-label="Less focus time" disabled="{{ cur.f.min }}" onClick="{{ cur.f.less }}">
-                                    <svg
-                                      aria-hidden="true"
-                                      width="18"
-                                      height="18"
-                                      viewBox="0 0 18 18"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      stroke-width="1.6"
-                                      stroke-linecap="round"
-                                      stroke-linejoin="round"
-                                    >
-                                      <use href="#minus"></use>
-                                    </svg>
-                                  </button>
-                                  <label class="val">
-                                    <input
-                                      inputmode="numeric"
-                                      aria-label="Focus"
-                                      value="{{ cur.f.text }}"
-                                      onChange="{{ cur.f.type }}"
-                                      onFocus="{{ cur.f.look }}"
-                                      onBlur="{{ cur.f.done }}"
-                                      onKeyDown="{{ cur.f.keys }}"
-                                      style="width: {{ cur.f.w }}"
-                                    />
-                                    {{ cur.f.unit }}
-                                  </label>
-                                  <button type="button" class="h" aria-label="More focus time" disabled="{{ cur.f.max }}" onClick="{{ cur.f.more }}">
-                                    <svg
-                                      aria-hidden="true"
-                                      width="18"
-                                      height="18"
-                                      viewBox="0 0 18 18"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      stroke-width="1.6"
-                                      stroke-linecap="round"
-                                      stroke-linejoin="round"
-                                    >
-                                      <use href="#plus"></use>
-                                    </svg>
-                                  </button>
-                                </div>
-                              </div>
-                              <div class="quadcell">
-                                <span class="hint">Short break</span>
-                                <div class="step">
-                                  <button type="button" class="h" aria-label="Shorter break" disabled="{{ cur.b.min }}" onClick="{{ cur.b.less }}">
-                                    <svg
-                                      aria-hidden="true"
-                                      width="18"
-                                      height="18"
-                                      viewBox="0 0 18 18"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      stroke-width="1.6"
-                                      stroke-linecap="round"
-                                      stroke-linejoin="round"
-                                    >
-                                      <use href="#minus"></use>
-                                    </svg>
-                                  </button>
-                                  <label class="val">
-                                    <input
-                                      inputmode="numeric"
-                                      aria-label="Short break"
-                                      value="{{ cur.b.text }}"
-                                      onChange="{{ cur.b.type }}"
-                                      onFocus="{{ cur.b.look }}"
-                                      onBlur="{{ cur.b.done }}"
-                                      onKeyDown="{{ cur.b.keys }}"
-                                      style="width: {{ cur.b.w }}"
-                                    />
-                                    {{ cur.b.unit }}
-                                  </label>
-                                  <button type="button" class="h" aria-label="Longer break" disabled="{{ cur.b.max }}" onClick="{{ cur.b.more }}">
-                                    <svg
-                                      aria-hidden="true"
-                                      width="18"
-                                      height="18"
-                                      viewBox="0 0 18 18"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      stroke-width="1.6"
-                                      stroke-linecap="round"
-                                      stroke-linejoin="round"
-                                    >
-                                      <use href="#plus"></use>
-                                    </svg>
-                                  </button>
-                                </div>
-                              </div>
-                              <div class="quadcell">
-                                <span class="hint">Sessions</span>
-                                <div class="step">
-                                  <button type="button" class="h" aria-label="Fewer sessions" disabled="{{ cur.n.min }}" onClick="{{ cur.n.less }}">
-                                    <svg
-                                      aria-hidden="true"
-                                      width="18"
-                                      height="18"
-                                      viewBox="0 0 18 18"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      stroke-width="1.6"
-                                      stroke-linecap="round"
-                                      stroke-linejoin="round"
-                                    >
-                                      <use href="#minus"></use>
-                                    </svg>
-                                  </button>
-                                  <label class="val">
-                                    <input
-                                      inputmode="numeric"
-                                      aria-label="Sessions"
-                                      value="{{ cur.n.text }}"
-                                      onChange="{{ cur.n.type }}"
-                                      onFocus="{{ cur.n.look }}"
-                                      onBlur="{{ cur.n.done }}"
-                                      onKeyDown="{{ cur.n.keys }}"
-                                      style="width: {{ cur.n.w }}"
-                                    />
-                                    {{ cur.n.unit }}
-                                  </label>
-                                  <button type="button" class="h" aria-label="More sessions" disabled="{{ cur.n.max }}" onClick="{{ cur.n.more }}">
-                                    <svg
-                                      aria-hidden="true"
-                                      width="18"
-                                      height="18"
-                                      viewBox="0 0 18 18"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      stroke-width="1.6"
-                                      stroke-linecap="round"
-                                      stroke-linejoin="round"
-                                    >
-                                      <use href="#plus"></use>
-                                    </svg>
-                                  </button>
-                                </div>
-                              </div>
-                              <div class="quadcell">
-                                <span class="hint">Long break</span>
-                                <div class="step">
-                                  <button type="button" class="h" aria-label="Shorter long break" disabled="{{ cur.l.min }}" onClick="{{ cur.l.less }}">
-                                    <svg
-                                      aria-hidden="true"
-                                      width="18"
-                                      height="18"
-                                      viewBox="0 0 18 18"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      stroke-width="1.6"
-                                      stroke-linecap="round"
-                                      stroke-linejoin="round"
-                                    >
-                                      <use href="#minus"></use>
-                                    </svg>
-                                  </button>
-                                  <label class="val">
-                                    <input
-                                      inputmode="numeric"
-                                      aria-label="Long break"
-                                      value="{{ cur.l.text }}"
-                                      onChange="{{ cur.l.type }}"
-                                      onFocus="{{ cur.l.look }}"
-                                      onBlur="{{ cur.l.done }}"
-                                      onKeyDown="{{ cur.l.keys }}"
-                                      style="width: {{ cur.l.w }}"
-                                    />
-                                    {{ cur.l.unit }}
-                                  </label>
-                                  <button type="button" class="h" aria-label="Longer long break" disabled="{{ cur.l.max }}" onClick="{{ cur.l.more }}">
-                                    <svg
-                                      aria-hidden="true"
-                                      width="18"
-                                      height="18"
-                                      viewBox="0 0 18 18"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      stroke-width="1.6"
-                                      stroke-linecap="round"
-                                      stroke-linejoin="round"
-                                    >
-                                      <use href="#plus"></use>
-                                    </svg>
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-                            <div style="margin-top: 14px">
-                              <div class="rhythm" aria-hidden="true">
-                                <x-for each="cur.rhythm" as="g"><i style="flex: {{ g.m }} 1 0px; height: {{ g.h }}px; background: {{ g.bg }}"></i></x-for>
-                              </div>
-                            </div>
-                            <div style="display: flex; align-items: center; min-height: 44px; margin: 2px -12px 0 0">
-                              <span class="hint" style="flex: 1">{{ cur.say }}</span>
-                              <x-if test="cur.spare"><button type="button" class="h link" onClick="{{ cur.drop }}" style="color: var(--sub)">Delete</button></x-if>
-                            </div>
-                          </div>
                         </div>
                       </div>
                     </div>
@@ -1142,7 +1363,7 @@
                         color 0.45s;
                     "
                   >
-                    <h2 style="margin: 0 0 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 15px; font-weight: 600">Finished</h2>
+                    <h2 style="margin: 0 0 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 15px; font-weight: 600">Finished today</h2>
                     <div class="{{ listClass }}">
                       <x-for each="log" as="r">
                         <div class="{{ r.cls }}">
@@ -1157,7 +1378,6 @@
                                     class="t"
                                     rows="1"
                                     aria-label="Task name"
-                                    title="Click to rename"
                                     value="{{ r.what }}"
                                     onFocus="{{ r.hold }}"
                                     onChange="{{ r.fixName }}"
@@ -1174,12 +1394,29 @@
                                       <button
                                         type="button"
                                         class="pill"
+                                        aria-label="{{ r.pillName }}"
+                                        title="{{ r.pillTip }}"
                                         aria-expanded="{{ r.picking }}"
-                                        title="Change the tag"
                                         onClick="{{ r.pickTag }}"
-                                        style="min-height: 24px; padding: 0 10px; border: 0; border-radius: 99px; background: {{ r.pillBg }}; color: {{ r.pillInk }}; font-size: 13px; font-weight: 500"
+                                        style="min-height: 24px; padding: {{ r.pillPad }}; display: inline-flex; align-items: center; border: 0; border-radius: 99px; background: {{ r.pillBg }}; color: {{ r.pillInk }}; font-size: 13px; font-weight: 500"
                                       >
-                                        {{ r.pill }}
+                                        <x-if test="r.hasPill">{{ r.pill }}</x-if>
+                                        <x-if test="r.noPill">
+                                          <svg
+                                            aria-hidden="true"
+                                            width="14"
+                                            height="14"
+                                            viewBox="0 0 18 18"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="1.6"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                            style="flex: none"
+                                          >
+                                            <use href="#tag"></use>
+                                          </svg>
+                                        </x-if>
                                       </button>
                                       <x-if test="r.picking">
                                         <div role="dialog" aria-label="Tag" class="pop" style="top: calc(100% + 6px); left: -6px; width: {{ tagsWide }}; padding: 6px">
@@ -1197,58 +1434,60 @@
                                               onKeyDown="{{ findKey }}"
                                               style="width: 100%; box-sizing: border-box; min-height: 40px; padding: 0 12px; border: 0; background: transparent"
                                             />
-                                            <div style="max-height: 212px; overflow-y: auto; padding-top: 6px; border-top: 1px solid var(--line)">
-                                              <x-for each="picks" as="p">
-                                                <button type="button" class="h item" onClick="{{ p.pick }}" style="color: {{ p.ink }}">
-                                                  <x-if test="p.old">
-                                                    <svg
-                                                      aria-hidden="true"
-                                                      width="18"
-                                                      height="18"
-                                                      viewBox="0 0 18 18"
-                                                      fill="none"
-                                                      stroke="currentColor"
-                                                      stroke-width="1.5"
-                                                      stroke-linejoin="round"
-                                                      style="flex: none; color: var(--sub)"
-                                                    >
-                                                      <use href="#tag"></use>
-                                                    </svg>
-                                                  </x-if>
-                                                  <x-if test="p.fresh">
-                                                    <svg
-                                                      aria-hidden="true"
-                                                      width="18"
-                                                      height="18"
-                                                      viewBox="0 0 18 18"
-                                                      fill="none"
-                                                      stroke="currentColor"
-                                                      stroke-width="1.6"
-                                                      stroke-linecap="round"
-                                                      stroke-linejoin="round"
-                                                    >
-                                                      <use href="#plus"></use>
-                                                    </svg>
-                                                  </x-if>
-                                                  <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ p.name }}</span>
-                                                  <x-if test="p.on">
-                                                    <svg
-                                                      aria-hidden="true"
-                                                      width="18"
-                                                      height="18"
-                                                      viewBox="0 0 18 18"
-                                                      fill="none"
-                                                      stroke="currentColor"
-                                                      stroke-width="1.8"
-                                                      stroke-linecap="round"
-                                                      stroke-linejoin="round"
-                                                      style="flex: none; color: var(--acc)"
-                                                    >
-                                                      <use href="#tick"></use>
-                                                    </svg>
-                                                  </x-if>
-                                                </button>
-                                              </x-for>
+                                            <div style="padding-top: 6px; border-top: 1px solid var(--line)">
+                                              <div class="lbox">
+                                                <x-for each="picks" as="p">
+                                                  <button type="button" class="h item" onClick="{{ p.pick }}" style="color: {{ p.ink }}">
+                                                    <x-if test="p.old">
+                                                      <svg
+                                                        aria-hidden="true"
+                                                        width="18"
+                                                        height="18"
+                                                        viewBox="0 0 18 18"
+                                                        fill="none"
+                                                        stroke="currentColor"
+                                                        stroke-width="1.5"
+                                                        stroke-linejoin="round"
+                                                        style="flex: none; color: var(--sub)"
+                                                      >
+                                                        <use href="#tag"></use>
+                                                      </svg>
+                                                    </x-if>
+                                                    <x-if test="p.fresh">
+                                                      <svg
+                                                        aria-hidden="true"
+                                                        width="18"
+                                                        height="18"
+                                                        viewBox="0 0 18 18"
+                                                        fill="none"
+                                                        stroke="currentColor"
+                                                        stroke-width="1.6"
+                                                        stroke-linecap="round"
+                                                        stroke-linejoin="round"
+                                                      >
+                                                        <use href="#plus"></use>
+                                                      </svg>
+                                                    </x-if>
+                                                    <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ p.name }}</span>
+                                                    <x-if test="p.on">
+                                                      <svg
+                                                        aria-hidden="true"
+                                                        width="18"
+                                                        height="18"
+                                                        viewBox="0 0 18 18"
+                                                        fill="none"
+                                                        stroke="currentColor"
+                                                        stroke-width="1.8"
+                                                        stroke-linecap="round"
+                                                        stroke-linejoin="round"
+                                                        style="flex: none; color: var(--acc)"
+                                                      >
+                                                        <use href="#tick"></use>
+                                                      </svg>
+                                                    </x-if>
+                                                  </button>
+                                                </x-for>
+                                              </div>
                                             </div>
                                           </x-if>
                                         </div>
@@ -1275,8 +1514,8 @@
                                 </span>
                               </x-if>
                             </span>
-                            <span style="font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums">{{ r.at }}</span>
-                            <span style="width: 40px; text-align: right; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums">{{ r.len }}</span>
+                            <span class="at">{{ r.at }}</span>
+                            <span class="len" style="width: 40px; text-align: right; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums">{{ r.len }}</span>
                           </div>
                           <div class="under">
                             <div class="roll">
@@ -1292,7 +1531,41 @@
                                   style="padding: 13px 12px 13px 32px; background: transparent; line-height: 1.55"
                                 ></textarea>
                                 <div style="display: flex; justify-content: space-between; margin-top: -8px; padding: 0 4px 4px 20px">
-                                  <button type="button" class="h link" onClick="{{ r.drop }}" style="color: var(--sub)">Delete</button>
+                                  <button
+                                    type="button"
+                                    class="h ico"
+                                    aria-label="Delete this session"
+                                    title="Delete this session"
+                                    onClick="{{ r.drop }}"
+                                    style="
+                                      width: 36px;
+                                      height: 36px;
+                                      flex: none;
+                                      padding: 0;
+                                      display: grid;
+                                      place-items: center;
+                                      border: 0;
+                                      border-radius: 8px;
+                                      background: transparent;
+                                      color: var(--sub);
+                                      margin: 4px 0;
+                                    "
+                                  >
+                                    <svg
+                                      aria-hidden="true"
+                                      width="20"
+                                      height="20"
+                                      viewBox="0 0 18 18"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      stroke-width="1.5"
+                                      stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      style="flex: none"
+                                    >
+                                      <use href="#trash"></use>
+                                    </svg>
+                                  </button>
                                   <x-if test="r.can"><button type="button" class="h link" onClick="{{ r.again }}">Work on this again</button></x-if>
                                 </div>
                               </div>
@@ -1532,7 +1805,6 @@
                                       class="t"
                                       rows="1"
                                       aria-label="Task name"
-                                      title="Click to rename"
                                       value="{{ r.what }}"
                                       onFocus="{{ r.hold }}"
                                       onChange="{{ r.fixName }}"
@@ -1549,12 +1821,29 @@
                                         <button
                                           type="button"
                                           class="pill"
+                                          aria-label="{{ r.pillName }}"
+                                          title="{{ r.pillTip }}"
                                           aria-expanded="{{ r.picking }}"
-                                          title="Change the tag"
                                           onClick="{{ r.pickTag }}"
-                                          style="min-height: 24px; padding: 0 10px; border: 0; border-radius: 99px; background: {{ r.pillBg }}; color: {{ r.pillInk }}; font-size: 13px; font-weight: 500"
+                                          style="min-height: 24px; padding: {{ r.pillPad }}; display: inline-flex; align-items: center; border: 0; border-radius: 99px; background: {{ r.pillBg }}; color: {{ r.pillInk }}; font-size: 13px; font-weight: 500"
                                         >
-                                          {{ r.pill }}
+                                          <x-if test="r.hasPill">{{ r.pill }}</x-if>
+                                          <x-if test="r.noPill">
+                                            <svg
+                                              aria-hidden="true"
+                                              width="14"
+                                              height="14"
+                                              viewBox="0 0 18 18"
+                                              fill="none"
+                                              stroke="currentColor"
+                                              stroke-width="1.6"
+                                              stroke-linecap="round"
+                                              stroke-linejoin="round"
+                                              style="flex: none"
+                                            >
+                                              <use href="#tag"></use>
+                                            </svg>
+                                          </x-if>
                                         </button>
                                         <x-if test="r.picking">
                                           <div role="dialog" aria-label="Tag" class="pop" style="top: calc(100% + 6px); left: -6px; width: {{ tagsWide }}; padding: 6px">
@@ -1572,58 +1861,60 @@
                                                 onKeyDown="{{ findKey }}"
                                                 style="width: 100%; box-sizing: border-box; min-height: 40px; padding: 0 12px; border: 0; background: transparent"
                                               />
-                                              <div style="max-height: 212px; overflow-y: auto; padding-top: 6px; border-top: 1px solid var(--line)">
-                                                <x-for each="picks" as="p">
-                                                  <button type="button" class="h item" onClick="{{ p.pick }}" style="color: {{ p.ink }}">
-                                                    <x-if test="p.old">
-                                                      <svg
-                                                        aria-hidden="true"
-                                                        width="18"
-                                                        height="18"
-                                                        viewBox="0 0 18 18"
-                                                        fill="none"
-                                                        stroke="currentColor"
-                                                        stroke-width="1.5"
-                                                        stroke-linejoin="round"
-                                                        style="flex: none; color: var(--sub)"
-                                                      >
-                                                        <use href="#tag"></use>
-                                                      </svg>
-                                                    </x-if>
-                                                    <x-if test="p.fresh">
-                                                      <svg
-                                                        aria-hidden="true"
-                                                        width="18"
-                                                        height="18"
-                                                        viewBox="0 0 18 18"
-                                                        fill="none"
-                                                        stroke="currentColor"
-                                                        stroke-width="1.6"
-                                                        stroke-linecap="round"
-                                                        stroke-linejoin="round"
-                                                      >
-                                                        <use href="#plus"></use>
-                                                      </svg>
-                                                    </x-if>
-                                                    <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ p.name }}</span>
-                                                    <x-if test="p.on">
-                                                      <svg
-                                                        aria-hidden="true"
-                                                        width="18"
-                                                        height="18"
-                                                        viewBox="0 0 18 18"
-                                                        fill="none"
-                                                        stroke="currentColor"
-                                                        stroke-width="1.8"
-                                                        stroke-linecap="round"
-                                                        stroke-linejoin="round"
-                                                        style="flex: none; color: var(--acc)"
-                                                      >
-                                                        <use href="#tick"></use>
-                                                      </svg>
-                                                    </x-if>
-                                                  </button>
-                                                </x-for>
+                                              <div style="padding-top: 6px; border-top: 1px solid var(--line)">
+                                                <div class="lbox">
+                                                  <x-for each="picks" as="p">
+                                                    <button type="button" class="h item" onClick="{{ p.pick }}" style="color: {{ p.ink }}">
+                                                      <x-if test="p.old">
+                                                        <svg
+                                                          aria-hidden="true"
+                                                          width="18"
+                                                          height="18"
+                                                          viewBox="0 0 18 18"
+                                                          fill="none"
+                                                          stroke="currentColor"
+                                                          stroke-width="1.5"
+                                                          stroke-linejoin="round"
+                                                          style="flex: none; color: var(--sub)"
+                                                        >
+                                                          <use href="#tag"></use>
+                                                        </svg>
+                                                      </x-if>
+                                                      <x-if test="p.fresh">
+                                                        <svg
+                                                          aria-hidden="true"
+                                                          width="18"
+                                                          height="18"
+                                                          viewBox="0 0 18 18"
+                                                          fill="none"
+                                                          stroke="currentColor"
+                                                          stroke-width="1.6"
+                                                          stroke-linecap="round"
+                                                          stroke-linejoin="round"
+                                                        >
+                                                          <use href="#plus"></use>
+                                                        </svg>
+                                                      </x-if>
+                                                      <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ p.name }}</span>
+                                                      <x-if test="p.on">
+                                                        <svg
+                                                          aria-hidden="true"
+                                                          width="18"
+                                                          height="18"
+                                                          viewBox="0 0 18 18"
+                                                          fill="none"
+                                                          stroke="currentColor"
+                                                          stroke-width="1.8"
+                                                          stroke-linecap="round"
+                                                          stroke-linejoin="round"
+                                                          style="flex: none; color: var(--acc)"
+                                                        >
+                                                          <use href="#tick"></use>
+                                                        </svg>
+                                                      </x-if>
+                                                    </button>
+                                                  </x-for>
+                                                </div>
                                               </div>
                                             </x-if>
                                           </div>
@@ -1650,8 +1941,8 @@
                                   </span>
                                 </x-if>
                               </span>
-                              <span style="font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums">{{ r.at }}</span>
-                              <span style="width: 40px; text-align: right; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums">{{ r.len }}</span>
+                              <span class="at">{{ r.at }}</span>
+                              <span class="len" style="width: 40px; text-align: right; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums">{{ r.len }}</span>
                             </div>
                             <div class="under">
                               <div class="roll">
@@ -1667,7 +1958,41 @@
                                     style="padding: 13px 12px 13px 32px; background: transparent; line-height: 1.55"
                                   ></textarea>
                                   <div style="display: flex; justify-content: space-between; margin-top: -8px; padding: 0 4px 4px 20px">
-                                    <button type="button" class="h link" onClick="{{ r.drop }}" style="color: var(--sub)">Delete</button>
+                                    <button
+                                      type="button"
+                                      class="h ico"
+                                      aria-label="Delete this session"
+                                      title="Delete this session"
+                                      onClick="{{ r.drop }}"
+                                      style="
+                                        width: 36px;
+                                        height: 36px;
+                                        flex: none;
+                                        padding: 0;
+                                        display: grid;
+                                        place-items: center;
+                                        border: 0;
+                                        border-radius: 8px;
+                                        background: transparent;
+                                        color: var(--sub);
+                                        margin: 4px 0;
+                                      "
+                                    >
+                                      <svg
+                                        aria-hidden="true"
+                                        width="20"
+                                        height="20"
+                                        viewBox="0 0 18 18"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="1.5"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        style="flex: none"
+                                      >
+                                        <use href="#trash"></use>
+                                      </svg>
+                                    </button>
                                     <x-if test="r.can"><button type="button" class="h link" onClick="{{ r.again }}">Work on this again</button></x-if>
                                   </div>
                                 </div>
@@ -1893,7 +2218,7 @@
                   <h1 style="margin: 0; font-size: 27px; font-weight: 700; letter-spacing: -0.02em">Nothing here</h1>
                 </header>
                 <p class="say">This page doesn't exist. It might be a tag you deleted.</p>
-                <button type="button" class="h link" onClick="{{ goToday }}" style="margin: 6px 0 0 -12px">Go to Today</button>
+                <button type="button" class="h link" onClick="{{ goToday }}" style="margin: 6px 0 0 -12px">Go to Focus</button>
               </div>
             </x-if>
             <x-if test="showPrivacy">
@@ -1973,12 +2298,39 @@
                     <div style="height: 100%; width: {{ pct }}%; border-radius: 4px; background: {{ tone }}"></div>
                   </div>
                   <x-if test="popClock">
-                    <div role="dialog" aria-label="Preset" class="pop" style="top: calc(100% + 10px); left: calc(50% - 146px); width: 292px; padding: 6px; letter-spacing: 0">
+                    <div
+                      role="dialog"
+                      aria-label="Preset"
+                      class="pop oncebox"
+                      style="top: calc(100% + 10px); left: calc(50% - 146px); width: 292px; padding: 6px; letter-spacing: 0"
+                    >
                       <x-if test="listInPop">
-                        <x-for each="presets" as="p">
-                          <button type="button" class="h item" onClick="{{ p.pick }}" style="min-height: 42px; padding: 0 12px 0 10px; gap: 8px">
-                            <span style="flex: none; width: 18px; display: inline-flex">
-                              <x-if test="p.on">
+                        <div role="group" aria-label="Preset" class="lbox" onKeyDown="{{ listKeys }}">
+                          <x-for each="lengths" as="p">
+                            <div class="lrow" data-id="{{ p.id }}">
+                              <button type="button" class="h item" aria-pressed="{{ p.ticked }}" title="{{ p.whole }}" onClick="{{ p.pick }}">
+                                <span style="flex: none; width: 18px; display: grid; color: var(--acc)">
+                                  <x-if test="p.ticked">
+                                    <svg
+                                      aria-hidden="true"
+                                      width="18"
+                                      height="18"
+                                      viewBox="0 0 18 18"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      stroke-width="1.8"
+                                      stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      style="flex: none"
+                                    >
+                                      <use href="#tick"></use>
+                                    </svg>
+                                  </x-if>
+                                </span>
+                                <span class="lname" style="font-weight: {{ p.weight }}">{{ p.label }}</span>
+                                <span class="hint lsum">{{ p.short }}</span>
+                              </button>
+                              <button type="button" class="h lmore" aria-label="Change {{ p.label }}" title="Change" onClick="{{ p.changeAway }}">
                                 <svg
                                   aria-hidden="true"
                                   width="18"
@@ -1986,19 +2338,17 @@
                                   viewBox="0 0 18 18"
                                   fill="none"
                                   stroke="currentColor"
-                                  stroke-width="1.8"
+                                  stroke-width="1.5"
                                   stroke-linecap="round"
                                   stroke-linejoin="round"
-                                  style="flex: none; color: var(--acc)"
+                                  style="flex: none"
                                 >
-                                  <use href="#tick"></use>
+                                  <use href="#pencil"></use>
                                 </svg>
-                              </x-if>
-                            </span>
-                            <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: {{ p.weight }}">{{ p.name }}</span>
-                            <span style="flex: none; font-size: 13px; color: var(--sub)">{{ p.desc }}</span>
-                          </button>
-                        </x-for>
+                              </button>
+                            </div>
+                          </x-for>
+                        </div>
                       </x-if>
                       <label
                         style="display: flex; align-items: center; gap: 8px; min-height: 54px; margin: {{ onceMargin }}; padding: 0 12px 0 {{ oncePad }}; border: solid var(--line); border-width: {{ onceBorder }}"
@@ -2029,27 +2379,25 @@
                         <span style="font-size: 13px; color: var(--sub)">min</span>
                       </label>
                       <x-if test="listInPop">
-                        <div style="display: flex; color: var(--acc); font-weight: 500">
-                          <x-if test="canAdd">
-                            <button type="button" class="h item" onClick="{{ newPreset }}" style="flex: 1; padding: 0 10px; gap: 8px">
-                              <svg
-                                aria-hidden="true"
-                                width="18"
-                                height="18"
-                                viewBox="0 0 18 18"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="1.6"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                              >
-                                <use href="#plus"></use>
-                              </svg>
-                              New preset
-                            </button>
-                          </x-if>
-                          <button type="button" class="h item" onClick="{{ editPresets }}" style="width: auto">Edit</button>
-                        </div>
+                        <x-if test="canAdd">
+                          <button type="button" class="h item lnew" onClick="{{ newPreset }}" style="color: var(--sub)">
+                            <svg
+                              aria-hidden="true"
+                              width="18"
+                              height="18"
+                              viewBox="0 0 18 18"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="1.6"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              style="flex: none"
+                            >
+                              <use href="#plus"></use>
+                            </svg>
+                            New preset
+                          </button>
+                        </x-if>
                       </x-if>
                     </div>
                   </x-if>
@@ -2070,27 +2418,26 @@
                       data-m="notes"
                       type="button"
                       class="h"
+                      aria-label="{{ notesName }}"
                       aria-expanded="{{ sheet }}"
                       title="{{ notesTip }}"
                       onClick="{{ toggleSheet }}"
-                      style="min-height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 7px; border: 0; border-radius: 9px; background: {{ notesBg }}; color: var(--sub); font-weight: 500"
+                      style="width: 44px; min-height: 44px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 9px; background: {{ notesBg }}; color: {{ notesInk }}"
                     >
-                      <span style="display: inline-flex; color: {{ notesInk }}">
-                        <svg
-                          aria-hidden="true"
-                          width="18"
-                          height="18"
-                          viewBox="0 0 18 18"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="1.6"
-                          stroke-linecap="round"
-                          style="flex: none"
-                        >
-                          <use href="#note"></use>
-                        </svg>
-                      </span>
-                      Notes
+                      <svg
+                        aria-hidden="true"
+                        width="20"
+                        height="20"
+                        viewBox="0 0 18 18"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.6"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        style="flex: none"
+                      >
+                        <use href="#note"></use>
+                      </svg>
                     </button>
                   </div>
                   <button
@@ -2106,10 +2453,53 @@
                       <button
                         type="button"
                         class="h"
+                        aria-label="{{ stopLabel }}"
+                        title="{{ stopTip }}"
                         onClick="{{ stop }}"
-                        style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 9px; background: transparent; color: var(--sub); font-weight: 500"
+                        style="
+                          width: 44px;
+                          min-height: 44px;
+                          padding: 0;
+                          display: grid;
+                          place-items: center;
+                          border: 0;
+                          border-radius: 9px;
+                          background: transparent;
+                          color: var(--sub);
+                        "
                       >
-                        {{ stopLabel }}
+                        <x-if test="focusSide">
+                          <svg
+                            aria-hidden="true"
+                            width="20"
+                            height="20"
+                            viewBox="0 0 18 18"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.6"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            style="flex: none"
+                          >
+                            <use href="#stop"></use>
+                          </svg>
+                        </x-if>
+                        <x-if test="breakSide">
+                          <svg
+                            aria-hidden="true"
+                            width="20"
+                            height="20"
+                            viewBox="0 0 18 18"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.6"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            style="flex: none"
+                          >
+                            <use href="#skip"></use>
+                          </svg>
+                        </x-if>
                       </button>
                     </x-if>
                   </div>
@@ -2179,7 +2569,6 @@
                         type="button"
                         class="{{ pLabelClass }}"
                         aria-label="Preset: {{ presetName }}"
-                        title="{{ pPresetTip }}"
                         aria-expanded="{{ pTray }}"
                         disabled="{{ locked }}"
                         onClick="{{ pPresets }}"
@@ -2226,7 +2615,49 @@
                         <use href="#note"></use>
                       </svg>
                     </button>
-                    <x-if test="showStop"><button type="button" class="h pbtn fade" title="{{ pStopTip }}" onClick="{{ stop }}">{{ pStop }}</button></x-if>
+                    <x-if test="showStop">
+                      <button
+                        type="button"
+                        class="h pbtn fade"
+                        aria-label="{{ stopLabel }}"
+                        title="{{ stopTip }}"
+                        onClick="{{ stop }}"
+                        style="width: 36px; padding: 0; display: grid; place-items: center"
+                      >
+                        <x-if test="focusSide">
+                          <svg
+                            aria-hidden="true"
+                            width="18"
+                            height="18"
+                            viewBox="0 0 18 18"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.6"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            style="flex: none"
+                          >
+                            <use href="#stop"></use>
+                          </svg>
+                        </x-if>
+                        <x-if test="breakSide">
+                          <svg
+                            aria-hidden="true"
+                            width="18"
+                            height="18"
+                            viewBox="0 0 18 18"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.6"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            style="flex: none"
+                          >
+                            <use href="#skip"></use>
+                          </svg>
+                        </x-if>
+                      </button>
+                    </x-if>
                     <button type="button" class="pgo" onClick="{{ go }}" style="background: {{ tone }}">{{ goLabel }}</button>
                   </div>
                 </div>
@@ -2245,12 +2676,35 @@
               <div class="{{ pTrayClass }}">
                 <div class="roll">
                   <div>
-                    <div role="group" aria-label="Preset" style="display: flex; flex-wrap: wrap; gap: 2px; padding: 8px 4px 9px">
-                      <x-for each="lengths" as="p">
-                        <button type="button" class="{{ p.tab }}" aria-pressed="{{ p.on }}" title="{{ p.label }}" onClick="{{ p.pickHere }}">
-                          <span class="cut">{{ p.label }}</span>
-                        </button>
-                      </x-for>
+                    <div role="group" aria-label="Preset" onKeyDown="{{ listKeys }}" style="padding: 6px">
+                      <div class="lbox">
+                        <x-for each="lengths" as="p">
+                          <div class="lrow bare" data-id="{{ p.id }}">
+                            <button type="button" class="h item" aria-pressed="{{ p.ticked }}" title="{{ p.whole }}" onClick="{{ p.pickHere }}">
+                              <span style="flex: none; width: 18px; display: grid; color: var(--acc)">
+                                <x-if test="p.ticked">
+                                  <svg
+                                    aria-hidden="true"
+                                    width="18"
+                                    height="18"
+                                    viewBox="0 0 18 18"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="1.8"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    style="flex: none"
+                                  >
+                                    <use href="#tick"></use>
+                                  </svg>
+                                </x-if>
+                              </span>
+                              <span class="lname" style="font-weight: {{ p.weight }}">{{ p.label }}</span>
+                              <span class="hint lsum">{{ p.short }}</span>
+                            </button>
+                          </div>
+                        </x-for>
+                      </div>
                     </div>
                   </div>
                 </div>

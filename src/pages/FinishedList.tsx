@@ -19,6 +19,9 @@ export interface FinishedListProps {
 
 const NO_ROWS: readonly FinishedRow[] = []
 
+/** The heading's id, which names the section: its words are there once (D-193). */
+const HEADING_ID = 'finished-heading'
+
 /**
  * The Finished list for what it is made from now (null: nothing), which also
  * knows what the list was before, so a row that joins can drop in. It follows
@@ -63,8 +66,8 @@ export function FinishedList({ ref, from, shown, card, onAgain }: FinishedListPr
     return null
   }
   return (
-    <section ref={root} className="finished" aria-label={FINISHED_WORDS.section} onFocus={look} onBlur={look}>
-      <h2 className="finished-heading">{FINISHED_WORDS.heading}</h2>
+    <section ref={root} className="finished" aria-labelledby={HEADING_ID} onFocus={look} onBlur={look}>
+      <h2 id={HEADING_ID} className="finished-heading">{FINISHED_WORDS.heading}</h2>
       <FinishedRows rows={listed} hasHours={list.hasHours} typed={typed} open={open} joined={list.joined} card={card} actions={actions} onDropped={onDropped} />
     </section>
   )

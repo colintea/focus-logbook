@@ -31,6 +31,7 @@ import { PickSaid } from './PickSaid.tsx'
 import { Sidebar } from './Sidebar.tsx'
 import { sidebarPlace } from './sidebarPlace.ts'
 import { runningClock, SHELL_WORDS, sidebarView } from './sidebarView.ts'
+import { stopwatchOf } from './stopwatch.ts'
 import { type TagsHere, TagsHereContext } from './tagsHere.ts'
 import { TopBar } from './TopBar.tsx'
 import { asksBeforeClosing, isPauseEndLine, LOADING_LINE_AFTER_MS, settingsLine, settingsWait, type SlowLoading, type TroubleLine, troubleLine } from './troubleLine.ts'
@@ -588,7 +589,7 @@ export function Shell() {
       </p>
       {/* The dimmed page behind the panel: a click on it closes the panel and does nothing else. Not a Tab stop; Esc is the keyboard's way. */}
       <button type="button" tabIndex={-1} className="sidebar-veil" aria-label={SHELL_WORDS.closeSidebar} data-open={panel.open} onClick={() => dispatch({ type: 'close' })} />
-      <Sidebar view={sidebarNow} open={panel.open} away={on} root={sidebar} moreOpen={moreOpen} onMore={onMore} onPick={() => dispatch({ type: 'close' })} onOpenTag={onOpenTag} />
+      <Sidebar view={sidebarNow} stopwatch={stopwatchOf(phase, snapshot.view)} open={panel.open} away={on} root={sidebar} moreOpen={moreOpen} onMore={onMore} onPick={() => dispatch({ type: 'close' })} onOpenTag={onOpenTag} />
       <div className="app-main" inert={panel.open}>
         <TopBar
           panelOpen={panel.open}

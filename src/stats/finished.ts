@@ -1,5 +1,5 @@
 /**
- * The Finished list on the Today page (spec 6.2; handoff 4.5; D-175): today's
+ * The Finished list on the Focus page (spec 6.2; handoff 4.5; D-175): today's
  * sessions as rows of words, and which of them have just joined. History's
  * list by day (sessionDays.ts) has the same rows. Pure functions: the
  * sessions, today's date, the tags and the locale are passed in, so every rule
@@ -20,9 +20,8 @@ import { formatTotal, spokenTotal } from './today.ts'
 
 /** The list's words. */
 export const FINISHED_WORDS = {
-  heading: 'Finished',
-  /** The section's accessible name. */
-  section: 'Finished today',
+  /** The list's heading, which is the section's accessible name too (D-193). */
+  heading: 'Finished today',
   /** The end of what a row with a note says to a screen reader. The icon says it on screen. */
   hasNote: 'has a note',
 } as const

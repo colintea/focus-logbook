@@ -91,11 +91,11 @@ export function spokenTotal(seconds: number): string {
 }
 
 /**
- * Today's total at the right of the Today page's title (handoff 4.2): "1h 55m
- * focused", read out as "1 hour 55 minutes focused". Null before the first
+ * Today's total at the right of the Focus page's title (handoff 4.1, D-193): "1h 55m
+ * today", read out as "1 hour 55 minutes today". Null before the first
  * finished session of the day, and while the sessions can't be read (D-82),
  * so a wrong number never shows.
  */
 export function headerTotal(seconds: number | null): { readonly text: string; readonly spoken: string } | null {
-  return seconds === null || seconds < 60 ? null : { text: `${formatTotal(seconds)} focused`, spoken: `${spokenTotal(seconds)} focused` }
+  return seconds === null || seconds < 60 ? null : { text: `${formatTotal(seconds)} today`, spoken: `${spokenTotal(seconds)} today` }
 }

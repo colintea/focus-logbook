@@ -14,10 +14,11 @@ type IconProps = { className?: string }
  */
 type PageIconProps = { size?: 15 | 18 | 26 }
 
-function PageIcon({ className, size = 18, strokeWidth, children }: PageIconProps & IconProps & { strokeWidth: number; children: ReactNode }) {
+function PageIcon({ className, isBreak, size = 18, strokeWidth, children }: PageIconProps & IconProps & { isBreak?: boolean; strokeWidth: number; children: ReactNode }) {
   return (
     <svg
       className={className}
+      data-break={isBreak}
       width={size}
       height={size}
       viewBox="0 0 18 18"
@@ -33,12 +34,19 @@ function PageIcon({ className, size = 18, strokeWidth, children }: PageIconProps
   )
 }
 
-/** Today: a sun with eight rays, in the today color (App.css). */
-export function TodayIcon({ size }: PageIconProps) {
+interface StopwatchIconProps extends PageIconProps {
+  readonly isBreak: boolean
+  /** The filled part of its face, or null for none (shell/stopwatch.ts). */
+  readonly face: string | null
+}
+
+/** Focus: a stopwatch, in the today color or on a break the break's (App.css). The hand is the edge of what is left on its face. */
+export function StopwatchIcon({ size, isBreak, face }: StopwatchIconProps) {
   return (
-    <PageIcon className="today-icon" size={size} strokeWidth={1.6}>
-      <circle cx="9" cy="9" r="3.4" fill="currentColor" />
-      <path d="M9 1.6v1.6M9 14.8v1.6M1.6 9h1.6M14.8 9h1.6M3.8 3.8l1.1 1.1M13.1 13.1l1.1 1.1M3.8 14.2l1.1-1.1M13.1 4.9l1.1-1.1" />
+    <PageIcon className="stopwatch-icon" isBreak={isBreak} size={size} strokeWidth={1.5}>
+      <path d="M7.4 1.9h3.2M9 1.9v2.2M13.5 4.7l.9.9" />
+      <circle cx="9" cy="10.4" r="5.9" />
+      {face !== null && <path d={face} fill="currentColor" stroke="none" />}
     </PageIcon>
   )
 }

@@ -84,19 +84,19 @@ describe('the clock of a session or break under way (handoff 4.1, 4.14, 4.17)', 
 
 describe('the browser tab’s title in each timer state (D-68, handoff 4.17)', () => {
   it.each([
-    ['ready', 'Today · Wellspent', 'History · Wellspent'],
+    ['ready', 'Focus · Wellspent', 'History · Wellspent'],
     ['running', '24:13 · Focus', '24:13 · Focus'],
     ['paused', 'Paused · 24:13 · Focus', 'Paused · 24:13 · Focus'],
-    ['break offered', 'Today · Wellspent', 'History · Wellspent'],
+    ['break offered', 'Focus · Wellspent', 'History · Wellspent'],
     ['break running', '4:00 · Short break', '4:00 · Short break'],
-  ] as const)('%s: %s on Today, %s on History', (state, today, history) => {
+  ] as const)('%s: %s on the Focus page, %s on History', (state, today, history) => {
     expect(browserTitle(TODAY_PAGE, clockOf(state))).toBe(today)
     expect(browserTitle({ kind: 'history' }, clockOf(state))).toBe(history)
   })
 
   it('a tab without the timer has the page’s name', () => {
     expect(browserTitle({ kind: 'history' }, clockOf('running', 'elsewhere'))).toBe('History · Wellspent')
-    expect(browserTitle(TODAY_PAGE, clockOf('running', 'elsewhere'))).toBe('Today · Wellspent')
+    expect(browserTitle(TODAY_PAGE, clockOf('running', 'elsewhere'))).toBe('Focus · Wellspent')
   })
 })
 

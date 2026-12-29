@@ -2,7 +2,7 @@ import { type ChangeEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardE
 import { flushSync } from 'react-dom'
 import { elementOf } from '../components/elementOf.ts'
 import { focusIsLost, pageTitleElement } from '../components/focus.ts'
-import { TodayIcon } from '../components/icons.tsx'
+import { StopwatchIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PopOutCard, PopOutPreset } from '../popout/PopOutCard.tsx'
 import { PopOutNames } from '../popout/PopOutPapers.tsx'
@@ -11,6 +11,7 @@ import { useIsBehind } from '../shell/behind.ts'
 import { cardMessage } from '../shell/cardMessage.ts'
 import { DISTRACTION_FREE_WORDS } from '../shell/distractionFree.ts'
 import { PAGE_WORDS } from '../shell/pages.ts'
+import { stopwatchOf } from '../shell/stopwatch.ts'
 import { useTagsHere } from '../shell/tagsHere.ts'
 import { NOTHING_SLOW, type SlowLoading } from '../shell/troubleLine.ts'
 import { TroubleRow } from '../shell/TroubleRow.tsx'
@@ -1086,9 +1087,10 @@ export interface TimerPageProps {
 const NOTES_CLOSED: NotesOpen = { open: false, set: () => undefined }
 
 /**
- * The Today page (spec 3.2, 6.2; handoff 4.2, 4.5, 4.13, 4.15): the day's
- * total beside the title, the session on its card, one line under it when
- * there is something to say, and the day's finished sessions. The card shows
+ * The Focus page (spec 3.2, 6.2; handoff 4.2, 4.5, 4.13, 4.15): the day's
+ * total beside the title, whose stopwatch empties with the session
+ * (stopwatch.ts), the session on its card, one line under it when there is
+ * something to say, and the day's finished sessions. The card shows
  * only while this tab runs the timer, and only once the saved timer has been
  * read (D-88); in a tab that doesn't run it, a message takes its place (D-81,
  * D-95, D-163). Which of these it is comes from the session log (src/storage),
@@ -1125,8 +1127,8 @@ export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED, arriving 
 
   return (
     <section className="timer" data-mode={ready ? view.mode : 'focus'} aria-labelledby="timer-heading">
-      <PageHeader title={PAGE_WORDS.today} icon={<TodayIcon size={26} />} titleId="timer-heading">
-        {/* All tags. Read as "1 hour 55 minutes focused", and not announced when it changes. */}
+      <PageHeader title={PAGE_WORDS.today} icon={<StopwatchIcon size={26} {...stopwatchOf(phase, view)} />} titleId="timer-heading">
+        {/* All tags. Read as "1 hour 55 minutes today", and not announced when it changes. */}
         {total !== null && (
           <p className="timer-today">
             <span aria-hidden="true">{total.text}</span>

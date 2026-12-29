@@ -16,7 +16,7 @@ const at = (path: string, log: Log = READ): ShownPage => pageAt(addressOf(path),
 
 describe('addresses (handoff 4.17)', () => {
   it.each([
-    ['/', 'today', 'Today'],
+    ['/', 'today', 'Focus'],
     ['/history', 'history', 'History'],
     ['/settings', 'settings', 'Settings'],
   ] as const)('%s is a page of its own, whatever has been read', (path, kind, name) => {
@@ -132,7 +132,7 @@ describe('a tag’s page with a row on it in use', () => {
 
 describe('the browser tab’s title', () => {
   it.each([
-    ['/', 'Today · Wellspent'],
+    ['/', 'Focus · Wellspent'],
     ['/history', 'History · Wellspent'],
     [PATHS.tag(AZ_104.id), 'AZ-104 study · Wellspent'],
     ['/settings', 'Settings · Wellspent'],
