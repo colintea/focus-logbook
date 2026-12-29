@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { AZ_104, tagRecord, WRITING } from '../testing/tags.ts'
 import { mostRows, type TagPicker as TagPickerState, type TagPickerContext, type TagPickerEvent, tagPickerStep, tagPickerView, tagPill } from '../timer/tagPicker.ts'
 import { MAX_TAGS, type Tag } from '../timer/tags.ts'
+import { ROWS_SHOWN } from './listPlace.ts'
 import { TagPicker, type TagPlace } from './TagPicker.tsx'
 
 // Handoff 4.7 (D-101, D-176, D-186): the tag and its list, on the card and in a
@@ -127,6 +128,24 @@ describe('the tag list', () => {
       expect(html.split('&lt;b&gt;Bold&lt;/b&gt;').length - 1).toBeGreaterThanOrEqual(3)
       expect(html).toContain('Add &quot;&lt;b&gt;new&lt;/b&gt;&quot;')
     }
+  })
+})
+
+describe('its size and place (D-191)', () => {
+  it('more than five and a half rows scroll, as listPlace.ts counts too, and a row is 40 px high, or 44 for a finger', () => {
+    expect(css.match(/max-height: calc\([\d.]+ \* [^;]*;/g)).toEqual([`max-height: calc(${ROWS_SHOWN} * var(--list-row));`])
+    expect(styleOf('.tag-picker')).toContain('--list-row: 2.5rem;')
+    expect(css).toMatch(/@media \(pointer: coarse\) \{[^@]*\.tag-picker \{\s*--list-row: var\(--size-hit\);\s*\}/)
+    // The field too: useListPlace.ts takes its height for a row's.
+    expect(styleOf('.tag-picker-field')).toContain('height: var(--list-row);')
+    expect(styleOf('.tag-picker-option,\n.tag-picker-limit')).toContain('min-height: var(--list-row);')
+    // And it has no size of its own.
+    expect(readFileSync(new URL('./useListPlace.ts', import.meta.url), 'utf8')).not.toMatch(/\d{2,}/)
+  })
+
+  it('it starts 6 px left of its tag, on the card and in a row, in every window', () => {
+    expect(css.match(/--list-start: [^;]*;/g)).toEqual(['--list-start: 6px;'])
+    expect(css).not.toMatch(/@media[^{]*width/)
   })
 })
 

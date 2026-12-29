@@ -26,7 +26,7 @@ export const POP_OUT_WORDS = {
   cardLabel: 'Timer',
   /** After an early stop, with Undo, where the dots were (D-149). */
   notSaved: 'Not saved',
-  /** Skip break, where there is little room. Its spoken name stays "Skip break". */
+  /** Skip break, where there is little room: here, and in a narrow window (TimerPage.tsx, D-191). Its spoken name stays "Skip break". */
   skip: 'Skip',
 } as const
 

@@ -873,10 +873,20 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
       type="button"
       className={isBare ? 'card-button card-secondary bare-secondary' : 'card-button card-secondary'}
       data-timer-control=""
-      aria-label={isPopOut && secondary.action === 'skip' ? secondary.label : undefined}
+      aria-label={secondary.action === 'skip' ? secondary.label : undefined}
       onClick={() => dispatch({ type: 'act', action: secondary.action })}
     >
-      {isPopOut && secondary.action === 'skip' ? POP_OUT_WORDS.skip : secondary.label}
+      {secondary.action !== 'skip' ? (
+        secondary.label
+      ) : isPopOut ? (
+        POP_OUT_WORDS.skip
+      ) : (
+        <>
+          {/* TimerPage.css shows one of them, by the window's width. Each is whole: in two parts, Chrome draws the second a fraction of a pixel off. */}
+          <span className="card-skip-wide">{secondary.label}</span>
+          <span className="card-skip-narrow">{POP_OUT_WORDS.skip}</span>
+        </>
+      )}
     </button>
   )
   // data-timer-primary: the shell finds it after Undo.

@@ -107,7 +107,6 @@ function TagList({ place, view, most, tag, root, field, onEvent, onOtherKey }: T
       aria-describedby={unreadable ? messageId : undefined}
       // With only the message, focus rests on the list itself.
       tabIndex={-1}
-      data-place={place}
       // Focus in the card's list counts as on the timer's controls (D-77, D-101). In a row it isn't one of them (D-186).
       data-timer-control={place === 'card' ? '' : undefined}
       onKeyDown={onKeyDown}

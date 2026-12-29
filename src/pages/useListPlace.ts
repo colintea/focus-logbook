@@ -1,14 +1,11 @@
 import { type RefObject, useEffectEvent, useLayoutEffect } from 'react'
-import { listPlace } from './listPlace.ts'
+import { listPlace, tallestList } from './listPlace.ts'
 
 /** The rows as they are when the list opens, and the most there can be. */
 export interface ListRows {
   readonly now: number
   readonly most: number
 }
-
-/** The rows never get higher than this together: then they scroll (TagPicker.css). */
-const ROWS_HEIGHT = 212
 
 /**
  * Puts the open tag list `listRef` under the tag or above it (listPlace.ts), before
@@ -25,10 +22,10 @@ export function useListPlace(tagRef: RefObject<HTMLElement | null>, listRef: Ref
     // As high as it wants to be, whatever room there is where it was.
     element.dataset.side = 'measured'
     const height = element.offsetHeight
-    const rowHeight = element.querySelector('input')?.offsetHeight ?? 0
-    const heightOf = (count: number): number => Math.min(ROWS_HEIGHT, count * rowHeight)
+    // The field is as high as a row.
+    const tallest = tallestList({ height, rowHeight: element.querySelector('input')?.offsetHeight ?? 0, ...rows })
     const { top, bottom } = tagRef.current.getBoundingClientRect()
-    const found = listPlace({ tagTop: top, tagBottom: bottom, opened: height, tallest: height - heightOf(rows.now) + heightOf(rows.most), windowHeight: window.innerHeight })
+    const found = listPlace({ tagTop: top, tagBottom: bottom, opened: height, tallest, windowHeight: window.innerHeight })
     element.dataset.side = found.side
     if (found.side === 'above') {
       element.style.setProperty('--list-up', `${found.up}px`)

@@ -21,6 +21,7 @@
 
 .finished-list {
   --length-width: 40px;
+  --drop: 42px;
 
   margin: 0;
   padding: 0;
@@ -97,7 +98,7 @@
 
 @keyframes finished-drop {
   from {
-    margin-top: -42px;
+    margin-top: calc(-1 * var(--drop));
     opacity: 0;
   }
 }
@@ -328,17 +329,6 @@
   }
 }
 
-/* In a narrow window the tag and the icon are always under the name. */
-@media (width <= 560px) {
-  .finished-words {
-    flex-wrap: wrap;
-  }
-
-  .finished-meta {
-    flex-basis: 100%;
-  }
-}
-
 /* A finger needs 44 px. The name gets them past its own line, so the row stays as high as it is. */
 @media (pointer: coarse) {
   .finished-top {
@@ -349,6 +339,90 @@
     inset: -12px 0;
     height: calc(100% + 24px);
     padding: 12px 2px 12px 0;
+  }
+}
+
+/*
+ * In a narrow window a row always has two lines (D-191): the check beside
+ * both, the name with the length at the right, and under the name the start
+ * time, the tag and the icon, 8 px apart, which may go on under the length.
+ * One line of name is 21 px and the other 24, as high as an open row's tag,
+ * so nothing moves when a row opens.
+ */
+@media (width <= 560px) {
+  .finished-list {
+    --drop: 52px;
+  }
+
+  .finished-top {
+    display: grid;
+    grid-template-rows: auto minmax(24px, auto);
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    gap: 0;
+    min-height: 52px;
+    padding: 4px 10px 3px;
+  }
+
+  /* No box of its own, so what is in it has a place among the others. Their positions keep them over the button. */
+  .finished-words {
+    display: contents;
+  }
+
+  .finished-name,
+  .finished-meta {
+    position: relative;
+  }
+
+  /* The odd pixel is under it, so it stands on whole ones. */
+  .finished-check {
+    grid-row: 1 / 3;
+    margin-bottom: 1px;
+  }
+
+  .finished-name {
+    grid-area: 1 / 2 / 2 / 4;
+    align-self: baseline;
+    margin-left: 12px;
+  }
+
+  .finished-name-field {
+    justify-self: start;
+  }
+
+  .finished-length {
+    grid-area: 1 / 4;
+    align-self: baseline;
+    margin-left: 12px;
+  }
+
+  .finished-start {
+    grid-area: 2 / 2;
+    margin-left: 12px;
+  }
+
+  .finished-meta,
+  .finished-row[data-open='true'] .finished-meta {
+    flex-wrap: nowrap;
+    grid-area: 2 / 3 / 3 / 5;
+    margin-left: 8px;
+  }
+
+  /* The tag takes presses to the row's lower edge, and none from the name above it. */
+  .finished-meta > .row-tag::before {
+    inset: 0 0 -3px;
+  }
+}
+
+/* With a finger the name gets more only above it, since the time under it opens and closes the row, and the tag only below it. */
+@media (width <= 560px) and (pointer: coarse) {
+  .finished-name-field > textarea {
+    inset: -12px 0 0;
+    height: calc(100% + 12px);
+    padding: 12px 2px 0 0;
+  }
+
+  .finished-meta > .row-tag::before {
+    inset: 0 0 -11px;
   }
 }
 
