@@ -466,7 +466,7 @@ describe('App', () => {
 
     // After the title. "1h 15m" is for the eye; screen readers get it in words.
     expect(header).toMatch(
-      /<\/h1><\/div><p class="timer-today"><span aria-hidden="true">1h 15m focused<\/span><span class="visually-hidden">1 hour 15 minutes focused<\/span><\/p><\/header>$/,
+      /<\/h1><\/div><p class="timer-today"><span aria-hidden="true">1h 15m today<\/span><span class="visually-hidden">1 hour 15 minutes today<\/span><\/p><\/header>$/,
     )
     expect(html).not.toContain(escaped(STORAGE_WORDS.saveFailed))
   })
@@ -689,7 +689,7 @@ describe('App', () => {
     const descriptionWith = async (settings: unknown[]) => {
       const timer = storeWithClock({ loaded: false })
       const html = renderTimerPage(timer.store, await startedLog(timer, { todaySeconds: 30 * 60, settings }))
-      expect(html).toContain('30m focused')
+      expect(html).toContain('30m today')
       return html.match(/<span id="card-preset-description" hidden="">([^<]*)<\/span>/)?.[1]
     }
     const holds = 'Preset: 25 min focus, 5 min break, 15 min long break after 4 sessions'
@@ -801,12 +801,12 @@ describe('App', () => {
     expect(html.match(/role="switch"[^>]*aria-checked="true"[^>]*aria-disabled="true"/g)).toHaveLength(2)
   })
 
-  it('shows "Nothing here" with a link to Today for unknown paths', () => {
+  it('shows "Nothing here" with a link to Focus for unknown paths', () => {
     const html = renderAt('/no-such-page')
 
     expect(html).toContain('<h1 class="page-title" tabindex="-1">Nothing here</h1>')
     expect(html).toContain(`<p class="page-say">${escaped("This page doesn't exist. It might be a tag you deleted.")}</p>`)
-    expect(html).toContain('<a class="page-link" href="/" data-discover="true">Go to Today</a>')
+    expect(html).toContain('<a class="page-link" href="/" data-discover="true">Go to Focus</a>')
   })
 })
 
@@ -814,7 +814,7 @@ describe('App', () => {
 describe('around the card (slice R3b)', () => {
   /** What shows under Today's title, in order: the card or the message in its place, the line, and the list with its rows. */
   function under(html: string): string[] {
-    const parts = html.matchAll(/<div class="(card(?: message-card)?)"|<p class="(trouble-words|timer-line)"[^>]*>(.*?)<\/p>|<h2 class="finished-heading">([^<]*)|<button type="button" class="finished-hit"[^>]* aria-label="([^"]*)"/g)
+    const parts = html.matchAll(/<div class="(card(?: message-card)?)"|<p class="(trouble-words|timer-line)"[^>]*>(.*?)<\/p>|<h2 id="finished-heading" class="finished-heading">([^<]*)|<button type="button" class="finished-hit"[^>]* aria-label="([^"]*)"/g)
     return [...parts].map(([, place, line, words, heading, row]) => place ?? heading ?? row ?? plain(`${line}: ${words}`))
   }
 
@@ -848,13 +848,13 @@ describe('around the card (slice R3b)', () => {
   }
 
   it('the list, under the card: its heading, and the newest first', async () => {
-    expect(under((await page({ sessions: TODAYS })).html)).toEqual(['card', 'Finished', ...ROWS])
+    expect(under((await page({ sessions: TODAYS })).html)).toEqual(['card', 'Finished today', ...ROWS])
   })
 
   it('a row for the eye: the check, the name and the tag, the start and the length; one button, closed, that says all of it once, nothing else to press or to Tab to, and none drops in when the page opens (O1, O2, O4)', async () => {
     const { html } = await page({ sessions: TODAYS })
     const list = html.match(/<section class="finished".*?<\/section>/)?.[0] ?? ''
-    expect(list).toMatch(/^<section class="finished" aria-label="Finished today"><h2 class="finished-heading">Finished<\/h2><ul class="finished-list" data-hours="false">/)
+    expect(list).toMatch(/^<section class="finished" aria-labelledby="finished-heading"><h2 id="finished-heading" class="finished-heading">Finished today<\/h2><ul class="finished-list" data-hours="false">/)
     expect(list).toContain(
       '<span class="finished-words" aria-hidden="true" data-wraps="true"><span class="finished-name">Choose the tag colors</span><span class="finished-meta"><span class="finished-tag">AZ-104 study</span></span></span>' +
         `<span class="finished-start tabular-nums" aria-hidden="true">${clockAt('2026-12-08T11:00:00.000Z')}</span>` +
@@ -897,7 +897,7 @@ describe('around the card (slice R3b)', () => {
   it('a message about trouble comes between the card and the list, and takes the place of either line (E4, S10)', async () => {
     const message = `trouble-words: ${STORAGE_WORDS.restoreFailed}`
     const broken = { savedTimer: { version: 999 } }
-    expect(under((await page({ ...broken, sessions: TODAYS })).html)).toEqual(['card', message, 'Finished', ...ROWS])
+    expect(under((await page({ ...broken, sessions: TODAYS })).html)).toEqual(['card', message, 'Finished today', ...ROWS])
     expect(under((await page({ ...broken, sessions: AT_RISK })).html)).toEqual(['card', message])
     expect(under((await page(broken)).html)).toEqual(['card', message])
   })
@@ -921,7 +921,7 @@ describe('around the card (slice R3b)', () => {
   })
 
   it('in a tab that waits: the message, then the list or the line', async () => {
-    expect(under((await page({ ...waiting(), sessions: TODAYS })).html)).toEqual(['card message-card', 'Finished', ...ROWS])
+    expect(under((await page({ ...waiting(), sessions: TODAYS })).html)).toEqual(['card message-card', 'Finished today', ...ROWS])
     expect(under((await page({ ...waiting(), sessions: AT_RISK })).html)).toEqual(['card message-card', REMINDER])
     expect(under((await page(waiting())).html)).toEqual(['card message-card', FIRST_VISIT])
   })
@@ -951,7 +951,7 @@ describe('around the card (slice R3b)', () => {
 describe('tabs and trouble on the page (slice R4)', () => {
   const TODAYS = [sessionOn('2026-12-08', { start: '2026-12-08T10:00:00.000Z', taskName: 'Write', tagId: AZ_104.id })]
   const AT_RISK = [sessionOn('2026-12-06'), sessionOn('2026-12-07')]
-  const TOTAL = '25m focused'
+  const TOTAL = '25m today'
   const FIRST_VISIT = 'Finished sessions show up here.'
   const REMINDER = '2 days in a row. Focus today to keep it going.'
   const NOT_SAVING = "Your sessions aren't being saved right now. [Try again]"
@@ -1073,7 +1073,7 @@ describe('tabs and trouble on the page (slice R4)', () => {
         </SessionLogContext>
       </TimerStoreContext>,
     )
-    expect(html).toContain('Today</h1></div></header><div class="trouble"><p class="trouble-words" tabindex="-1">Loading your sessions</p></div>')
+    expect(html).toContain('Focus</h1></div></header><div class="trouble"><p class="trouble-words" tabindex="-1">Loading your sessions</p></div>')
     expect(html).not.toMatch(/class="(card|timer-line|finished|timer-spinner)/)
   })
 
@@ -1387,7 +1387,7 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
     return { ...timer, log }
   }
 
-  it('the sidebar, from the top: Wellspent, Today with its total, History, the tags A to Z, New tag and Settings; real links, the current one marked', async () => {
+  it('the sidebar, from the top: Wellspent, Focus with today’s total, History, the tags A to Z, New tag and Settings; real links, the current one marked', async () => {
     const { store, log } = await tabWithTags()
     const sidebar = sidebarOf(renderShell('/history', store, log))
 
@@ -1397,7 +1397,7 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
     expect(linkTo(sidebar, '/history')).toContain('aria-current="page"')
     expect(sidebar.match(/aria-current/g)).toHaveLength(1)
     // The times: for the eye, and in words after the name for screen readers.
-    expect(sidebar).toContain('<span class="sidebar-name">Today</span><span class="sidebar-time tabular-nums"><span aria-hidden="true">1h 55m</span><span class="visually-hidden">, 1 hour 55 minutes</span></span></a>')
+    expect(sidebar).toContain('<span class="sidebar-name">Focus</span><span class="sidebar-time tabular-nums"><span aria-hidden="true">1h 55m</span><span class="visually-hidden">, 1 hour 55 minutes</span></span></a>')
     expect(sidebar).toContain('<span class="sidebar-name" data-may-be-cut="">AZ-104 study</span><span class="sidebar-time tabular-nums"><span aria-hidden="true">1h 15m</span><span class="visually-hidden">, 1 hour 15 minutes</span></span>')
     expect(sidebar).toContain('<span class="sidebar-name" data-may-be-cut="">Writing</span><span class="tooltip sidebar-tooltip" aria-hidden="true">Writing</span></a>')
     expect(linkTo(sidebar, '/settings')).toContain('aria-label="Settings"')
@@ -1409,15 +1409,45 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
     expect(sidebar).not.toMatch(/On this device|theme/)
   })
 
-  it('while a session runs, the clock is beside Today and beside the button on another page, and in neither on Today', async () => {
+  // D-193: the page is called Focus. Today is the day, and only the day.
+  it.each([
+    ['/', 'Focus · Wellspent', []],
+    ['/history', 'History · Wellspent', ['Today', 'Today', 'Today, 1 hour 55 minutes', 'Today, 1 hour 55 minutes']],
+    [tagPath, 'AZ-104 study · Wellspent', ['Today', 'Today', 'Today, 1 hour 15 minutes', 'Today, 1 hour 15 minutes']],
+    ['/settings', 'Settings · Wellspent', []],
+    ['/no-such-page', 'Nothing here · Wellspent', []],
+  ])('%s says Today only where it means the day: the list’s heading and the last bar, each shown and read out (W1, W5)', async (path, title, days) => {
+    const { store, clock, log } = await tabWithTags()
+    const said = (): string[] => {
+      const html = plain(renderShell(path, store, log))
+      return [...html.matchAll(/>([^<]+)<|(?:aria-label|placeholder|title)="([^"]*)"/g)].map(([, text, name]) => text ?? name).filter((words) => /\bToday\b/.test(words))
+    }
+    expect(browserTitle(pageAt(addressOf(path), log.getSnapshot()), null)).toBe(title)
+    expect(said().sort()).toEqual(days)
+    // Nor while a session runs, with the clock beside the sidebar's button.
+    store.act('start')
+    clock.now += 47_000
+    store.tick()
+    expect(said().sort()).toEqual(days)
+  })
+
+  it('the finished list has its words once: the heading names the section (W4)', async () => {
+    const { store, log } = await tabWithTags()
+    const page = pageOf(renderShell('/', store, log))
+    expect(page).toContain('<section class="finished" aria-labelledby="finished-heading"><h2 id="finished-heading" class="finished-heading">Finished today</h2>')
+    expect(page.match(/Finished today/g)).toHaveLength(1)
+    expect(page.match(/id="finished-heading"/g)).toHaveLength(1)
+  })
+
+  it('while a session runs, the clock is beside Focus and beside the button on another page, and in neither on the Focus page', async () => {
     const { store, clock, log } = await tabWithTags()
     store.act('start')
     clock.now += 47_000
     store.tick()
 
     const history = renderShell('/history', store, log)
-    expect(sidebarOf(history)).toContain('<span class="sidebar-name">Today</span><span class="sidebar-time tabular-nums"><span aria-hidden="true">24:13</span>')
-    expect(topBarOf(history)).toMatch(/<a class="top-clock tabular-nums" data-tone="focus" aria-label="24:13, Go to Today" href="\/"[^>]*>24:13</)
+    expect(sidebarOf(history)).toContain('<span class="sidebar-name">Focus</span><span class="sidebar-time tabular-nums"><span aria-hidden="true">24:13</span>')
+    expect(topBarOf(history)).toMatch(/<a class="top-clock tabular-nums" data-tone="focus" aria-label="24:13, Go to Focus" href="\/"[^>]*>24:13</)
     const today = renderShell('/', store, log)
     expect(sidebarOf(today)).toContain('<span aria-hidden="true">1h 55m</span>')
     expect(topBarOf(today)).not.toContain('top-clock')
@@ -1434,7 +1464,7 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
   })
 
   it.each([
-    ['/', 'Today', 'today-icon'],
+    ['/', 'Focus', 'today-icon'],
     ['/history', 'History', 'history-icon'],
     ['/settings', 'Settings', 'quiet-icon'],
     ['/no-such-page', 'Nothing here', null],

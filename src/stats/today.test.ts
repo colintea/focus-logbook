@@ -167,20 +167,20 @@ describe('number format from 100 hours: hours only (spec 5, D-127)', () => {
   })
 })
 
-// Handoff 4.2 (H1): at the right of the Today page's title.
+// Handoff 4.2 (H1): at the right of the Focus page's title.
 describe('headerTotal: today’s total beside the title', () => {
   it.each([
-    [15 * 60, '15m focused', '15 minutes focused'],
-    [115 * 60, '1h 55m focused', '1 hour 55 minutes focused'],
-    [60 * 60 + 59, '1h focused', '1 hour focused'],
-    [99 * 3600 + 59 * 60, '99h 59m focused', '99 hours 59 minutes focused'],
-    [100 * 3600, '100h focused', '100 hours focused'],
-    [100 * 3600 + 59 * 60, '100h focused', '100 hours focused'],
+    [15 * 60, '15m today', '15 minutes today'],
+    [115 * 60, '1h 55m today', '1 hour 55 minutes today'],
+    [60 * 60 + 59, '1h today', '1 hour today'],
+    [99 * 3600 + 59 * 60, '99h 59m today', '99 hours 59 minutes today'],
+    [100 * 3600, '100h today', '100 hours today'],
+    [100 * 3600 + 59 * 60, '100h today', '100 hours today'],
   ])('%i seconds → "%s", spoken "%s"', (seconds, text, spoken) => {
     expect(headerTotal(seconds)).toEqual({ text, spoken })
   })
 
-  it('is blank at zero, and while the sessions can’t be read: never "0m focused"', () => {
+  it('is blank at zero, and while the sessions can’t be read: never "0m today"', () => {
     expect(headerTotal(0)).toBeNull()
     expect(headerTotal(59)).toBeNull()
     expect(headerTotal(null)).toBeNull()

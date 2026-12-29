@@ -1086,7 +1086,7 @@ export interface TimerPageProps {
 const NOTES_CLOSED: NotesOpen = { open: false, set: () => undefined }
 
 /**
- * The Today page (spec 3.2, 6.2; handoff 4.2, 4.5, 4.13, 4.15): the day's
+ * The Focus page (spec 3.2, 6.2; handoff 4.2, 4.5, 4.13, 4.15): the day's
  * total beside the title, the session on its card, one line under it when
  * there is something to say, and the day's finished sessions. The card shows
  * only while this tab runs the timer, and only once the saved timer has been
@@ -1126,7 +1126,7 @@ export function TimerPage({ slow = NOTHING_SLOW, notes = NOTES_CLOSED, arriving 
   return (
     <section className="timer" data-mode={ready ? view.mode : 'focus'} aria-labelledby="timer-heading">
       <PageHeader title={PAGE_WORDS.today} icon={<TodayIcon size={26} />} titleId="timer-heading">
-        {/* All tags. Read as "1 hour 55 minutes focused", and not announced when it changes. */}
+        {/* All tags. Read as "1 hour 55 minutes today", and not announced when it changes. */}
         {total !== null && (
           <p className="timer-today">
             <span aria-hidden="true">{total.text}</span>
