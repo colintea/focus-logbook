@@ -954,7 +954,11 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
 
   if (isBare) {
     return (
-      <section className="bare" data-mode={view.mode} aria-label={DISTRACTION_FREE_WORDS.section} tabIndex={-1}>
+      <section className="bare" data-mode={view.mode} aria-labelledby="bare-heading" tabIndex={-1}>
+        {/* The page's own title can't be reached behind it (D-191). This one takes no focus: the section does. */}
+        <h1 id="bare-heading" className="visually-hidden">
+          {DISTRACTION_FREE_WORDS.section}
+        </h1>
         {taskName}
         <div className="bare-time">
           {timeElement}

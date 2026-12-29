@@ -278,8 +278,18 @@
   }
 }
 
-/* High-contrast colors (global.css). The highlighted row never has focus itself: the field does. */
+/* High-contrast colors (global.css). The tag is a button, so its edge is a shadow, chosen or not (D-191). The highlighted row never has focus itself: the field does. */
 @media (forced-colors: active) {
+  .card-tag,
+  .card-tag[data-chosen='true'],
+  .row-tag,
+  .row-tag[data-chosen='true'] {
+    background-color: ButtonFace;
+    box-shadow: inset 0 0 0 1px ButtonText;
+    color: ButtonText;
+    forced-color-adjust: none;
+  }
+
   .tag-picker:not(:focus-visible) {
     outline: 1px solid CanvasText;
     outline-offset: -1px;

@@ -1728,7 +1728,7 @@ describe('distraction-free (D-188)', () => {
   it('the same timer in a section of its own: no tag, no preset, no presets, and the dots as one image (P3, P12)', async () => {
     const timer = storeWithClock()
     const html = renderBare(timer.store, await startedLog(timer))
-    expect(html).toMatch(/^<section class="bare" data-mode="focus" aria-label="Current session" tabindex="-1">/)
+    expect(html).toMatch(/^<section class="bare" data-mode="focus" aria-labelledby="bare-heading" tabindex="-1">/)
     expect(html).toContain('role="img" aria-label="Session 1 of 4"')
     expect(html).not.toMatch(/tag-pill|card-preset|class="presets"|card-sessions-label/)
     expect(buttons(html)).toEqual(['Focus length 25:00', 'Notes', 'Start focus'])
@@ -1746,6 +1746,36 @@ describe('distraction-free (D-188)', () => {
     expect(html).toMatch(SKIP)
     expect(html).toContain('role="img" aria-label="1 of 4 done"')
     expect(html).toMatch(/<p class="card-break bare-name"[^>]*>Short break<\/p>/)
+  })
+
+  it('has one heading, "Current session", only for screen readers, which gives the section its name and takes no focus (D-191)', async () => {
+    const timer = storeWithClock()
+    const log = await startedLog(timer)
+    const steps = [
+      () => undefined, // Before a session, during one, paused, and on a break.
+      () => timer.store.act('start'),
+      () => timer.store.act('pause'),
+      () => {
+        timer.store.act('resume')
+        timer.clock.now += 26 * 60_000
+        timer.store.tick()
+      },
+    ]
+    for (const step of steps) {
+      step()
+      const html = renderBare(timer.store, log)
+      expect(html.match(/<h\d[^>]*>.*?<\/h\d>/g)).toEqual(['<h1 id="bare-heading" class="visually-hidden">Current session</h1>'])
+      expect(html.match(/Current session/g)).toHaveLength(1)
+    }
+    expect(timer.store.getSnapshot().view.mode).toBe('short_break')
+  })
+
+  it.each(['/', '/history', '/settings', '/nowhere'])('outside it the page’s own title is the only h1: %s (D-191)', async (address) => {
+    const timer = storeWithClock()
+    const html = renderShell(address, timer.store, await startedLog(timer))
+    expect(html.match(/<h1/g)).toHaveLength(1)
+    expect(html).toMatch(/<h1 [^>]*class="page-title" tabindex="-1">/)
+    expect(html).not.toContain('Current session')
   })
 
   it('from 100 minutes up the clock is marked as long, so it fits (S2)', async () => {
