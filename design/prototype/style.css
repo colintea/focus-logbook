@@ -73,7 +73,7 @@ body {
   text-decoration: none;
 }
 .ws .h:not(:disabled):hover {
-  background: var(--hov);
+  background: var(--hov) !important;
 }
 .ws :focus-visible {
   outline: 2px solid var(--acc);
@@ -731,26 +731,17 @@ body {
   .ws .preset .pop {
     left: 12px !important;
     right: 12px;
-    top: 94px !important;
+    top: auto !important;
+    margin-top: 8px;
     width: auto !important;
   }
 }
-.ws .tab {
-  min-height: 36px;
-  padding: 0 10px;
-  display: inline-flex;
-  align-items: center;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  font-weight: 500;
-  color: var(--sub);
-}
-.ws .tab.on {
-  background: var(--soft);
-  color: var(--acc);
-  font-weight: 600;
-  cursor: text;
+@media (max-width: 526px) {
+  .ws .now .oncebox {
+    right: auto !important;
+    left: -8px;
+    max-width: calc(100vw - 48px);
+  }
 }
 .ws .grow {
   position: relative;
@@ -782,52 +773,144 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ws .tab.held {
-  position: relative;
-  z-index: 3;
-  background: var(--card) !important;
-  box-shadow: var(--sh2);
-  cursor: grabbing;
-}
-.ws .tab.held.on {
-  background: var(--soft) !important;
-}
-.ws.sorting,
-.ws.sorting * {
-  cursor: grabbing !important;
-  user-select: none;
-}
-.ws .quad {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px 8px;
-  margin-top: 12px;
-}
-.ws .quadcell {
-  min-width: 0;
-}
-.ws .quad .step {
-  margin: 0 0 0 -11px;
-}
-.ws .quad .step button {
-  width: 36px;
-  height: 40px;
-}
-.ws .quad .val {
-  width: 68px;
-}
 .ws .turned .chev2 {
   transform: rotate(180deg);
 }
 .ws .chev2 {
   transition: transform 0.3s var(--ease);
 }
-@media (max-width: 560px) {
-  .ws .quad {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.ws .dial {
+  transition: stroke 0.45s;
+}
+.ws .ico {
+  position: relative;
+}
+.ws .ico::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+.ws .many {
+  gap: 5px !important;
+}
+.ws .many svg {
+  width: 15px;
+  height: 15px;
+}
+.ws .preset.gone {
+  position: absolute !important;
+}
+.ws .card .preset {
+  margin-left: -9px;
+}
+.ws .count {
+  margin-right: 9px;
+}
+.ws .lbox {
+  max-height: 220px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ws .lrow {
+  position: relative;
+  display: flex;
+  border-radius: 8px;
+}
+.ws .lrow .item {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+}
+.ws .lname {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws .lsum {
+  white-space: nowrap;
+  transition: opacity 0.15s;
+}
+.ws .lmore {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sub);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.ws .lrow:hover .lmore,
+.ws .lrow:has(:focus-visible) .lmore {
+  opacity: 1;
+}
+.ws .lrow:not(.bare):hover .lsum,
+.ws .lrow:not(.bare):has(:focus-visible) .lsum {
+  opacity: 0;
+}
+.ws.sorting .lmore {
+  opacity: 0 !important;
+}
+.ws.sorting .lsum {
+  opacity: 1 !important;
+}
+.ws .lrow.held {
+  z-index: 3;
+  background: var(--card);
+  box-shadow: var(--sh2);
+}
+.ws.sorting,
+.ws.sorting * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+.ws.sorting .lrow:not(.held) .h {
+  background: transparent !important;
+}
+.ws .erow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+}
+.ws .erow .step button {
+  height: 40px;
+}
+.ws .popw .lrow .item {
+  padding: 0 8px;
+}
+@media (hover: none) {
+  .ws .lrow:not(.bare) .item {
+    padding-right: 0;
+    gap: 8px;
   }
-  .ws .quad .val {
-    width: 86px;
+  .ws .lmore {
+    opacity: 1;
+    position: static;
+    width: 44px;
+    height: 44px;
+    flex: none;
+  }
+  .ws .lrow:not(.bare):hover .lsum,
+  .ws .lrow:not(.bare):has(:focus-visible) .lsum {
+    opacity: 1;
+  }
+}
+@media (pointer: coarse) {
+  .ws .lbox {
+    max-height: 242px;
+  }
+  .ws .erow {
+    min-height: 44px;
   }
 }
 .ws {
@@ -1028,9 +1111,6 @@ html:has(.ws.alone.dark) {
 }
 .ws .plabel[aria-expanded='true'] .chev2 {
   transform: rotate(180deg);
-}
-.ws .pbody .tab.on {
-  cursor: pointer;
 }
 @container (max-width:339px) {
   .ws .plabel,
@@ -1257,12 +1337,65 @@ html:has(.ws.alone.dark) {
 .ws .veil {
   display: none;
 }
+.ws .at {
+  font-size: 13px;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
 @media (max-width: 560px) {
-  .ws .wraps .meta {
-    flex-basis: 100%;
+  .ws .top {
+    display: grid;
+    grid-template-columns: 18px auto minmax(0, 1fr) auto;
+    gap: 1px 8px;
+    min-height: 52px;
+    padding-block: 6px;
   }
+  .ws .top > svg {
+    grid-row: 1/3;
+  }
+  .ws .words {
+    display: contents;
+  }
+  .ws .what,
+  .ws .name {
+    grid-area: 1/2/2/4;
+    margin-left: 4px;
+    position: relative;
+  }
+  .ws .what {
+    pointer-events: none;
+  }
+  .ws .name {
+    justify-self: start;
+    max-width: calc(100% + 6px);
+    margin-right: -6px;
+  }
+  .ws .at {
+    grid-area: 2/2;
+    margin-left: 4px;
+  }
+  .ws .meta {
+    grid-area: 2/3/3/5;
+    position: relative;
+    pointer-events: none;
+  }
+  .ws .meta [data-pop] {
+    pointer-events: auto;
+  }
+  .ws .len {
+    grid-area: 1/4;
+    width: auto !important;
+  }
+  .ws .row.open > .top {
+    row-gap: 5px;
+  }
+  .ws .toast {
+    width: max-content;
+  }
+}
+@media (max-width: 400px) {
   .ws .meta .pop {
-    left: -46px !important;
+    width: min(252px, calc(100vw - 130px)) !important;
   }
 }
 @media (max-width: 795px) {
@@ -1541,7 +1674,6 @@ html:has(.ws.alone.dark) {
   }
   .ws .item,
   .ws .seg button,
-  .ws .tab,
   .ws .pbtn,
   .ws .pgo,
   .ws .toast button,
@@ -1549,8 +1681,7 @@ html:has(.ws.alone.dark) {
     min-height: 44px !important;
   }
   .ws .arrow,
-  .ws .step button,
-  .ws .tray .tab[aria-label] {
+  .ws .step button {
     min-width: 44px !important;
   }
   .ws .arrow,
@@ -1564,7 +1695,7 @@ html:has(.ws.alone.dark) {
   .ws .top .pill::before {
     inset: -11px 0;
   }
-  .ws .card input.t {
+  .ws .card input.t:not(.pname) {
     padding: 12px 0 8px !important;
     margin: -12px 0 -8px;
   }

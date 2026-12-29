@@ -16,6 +16,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Drawn since:** all but the last one. The tab running the timer going out of date, and the tag and its list while tags can't be read (D-170); a session dated after today (D-181); a tag's streak at risk (D-184); Settings while settings can't be read (D-185).
 - **Also changes the handoff:** when "Start a session" and "Work on this again" are hidden (D-172), what the task name's field does on Enter, on Esc and when a session ends (D-174), what happens to a preset change that can't be saved (D-177), what Enter does in the tag list before you type (D-186), which keys Settings lists (D-187), touch, a wide clock and a long menu in distraction-free (D-188), and how tall the pop-out gets and what it does in a low or narrow window (D-189).
 - **Since D-190,** the changes to the handoff are written into the handoff itself, each with its number, so there is no list of exceptions any more.
+- **Changed by D-193:** the page is called Focus. Where an entry before D-193, here or in the older log, says Today for the page, it means Focus. Today as the day stays.
 
 ### D-146 The name becomes Wellspent
 - **What:** Wellspent, as in time well spent. Only words on screen change. The repo (`focus-logbook`), the database (`logbook`) and the names of storage keys, locks and channels stay, because a renamed database would leave everyone's sessions behind. The name is kept in one place in the code. The sign-in tenant's name and domain count as words on screen (D-141).
@@ -55,12 +56,14 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** You pick a preset right as you start, and it works the way notes do.
 - **Alternatives:** Presets as rows in Settings; buttons above the card; a page where each preset reads like a sentence; a page where presets share a timeline.
 - **Extended by D-177:** "Just this once", new presets, focus, and presets that can't be saved or read.
+- **Changed by D-195:** a small list takes the place of the panel, and the preset's name sits beside the dots. "Just this once" stays as it is.
 
 ### D-151 Up to 12 presets, in your own order
 - **What:** 12 instead of 8. Drag a name to move it, or Alt with the arrow keys. The order is saved and syncs. At 12 the plus goes away. Pomodoro keeps its fixed ID and its rules (D-91).
 - **Why:** 12 names fit in three rows, which is where it starts to feel crowded.
 - **Alternatives:** 8, in the order they were added; no limit.
 - **Extended by D-177:** dragging on a touchscreen, and what is read out after a move.
+- **Changed by D-195:** a row is dragged up or down in the list, or moved with Alt and Up or Down.
 
 ### D-152 Deleting happens at once, with Undo
 - **What:** Tags, presets and sessions go right away, with a message and Undo. Undo puts back only that one thing. Two things still ask first, because they can't be undone: deleting an account, and deleting a device's sessions at the first sign-in. [4.11]
@@ -111,6 +114,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Keep the slim bar and its expanded section (D-117, D-118) in the new colors.
 - **Accepted exception (2026-12-22):** in the pop-out, the note icon turning blue is the only sign that there's a note, and the blue and the grey are almost equally bright (about 1.1:1). That goes against our rule that color is never the only signal (D-33, WCAG 1.4.1). Kept as designed: opening the note shows it, and on the main card the paper's edge shows too. Alternative: an empty page icon without a note, and lines on it with one.
 - **Extended by D-189:** how tall it gets, Esc, low and narrow windows, and Undo.
+- **Changed by D-194 and D-195:** its buttons are symbols too, and its presets are the rows of the list.
 
 ### D-158 Keys work on every page
 - **What:** Space, S, E, T, N (notes) and D (distraction-free) work everywhere; E, T and N go to Today first. E now opens presets instead of editing the time. Esc closes what's on top, one thing at a time. The guards in D-75 stay, and the switch in Settings turns off all six (D-76). Keys are listed in Settings and in tooltips. [4.10]
@@ -118,6 +122,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** The Timer page only (D-75).
 - **Extended by D-188:** D works on every page from R10 on, the others from R12.
 - **Extended by D-190:** what each key does on the other pages.
+- **Changed by D-195:** E opens the list with focus in it.
 
 ### D-159 No footer; the streak is in History, with a reminder until the day's first session
 - **What:** Today's total is in the page's header and beside Today in the sidebar. The streak is in History, from 2 days up. Until a session dated today is saved, Today and History say "3 days in a row. Focus today to keep it going." [4.6, 4.13]
@@ -130,12 +135,14 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** The card gets the room, and tags need their names.
 - **Alternatives:** The strip of icons (D-56).
 - **Extended by D-191:** up to 560 px, finished sessions have two lines, and Skip break says "Skip".
+- **Changed by D-194:** Skip break is a symbol at every width, so "Skip" goes.
 
 ### D-161 The 44 px rule is for touchscreens
 - **What:** On a touchscreen (`pointer: coarse`) every control has a press area of at least 44 px. With a mouse, rows can be shorter: 37 px in the sidebar, 42 px in lists. [3.3]
 - **Why:** The rule is about fingers. WCAG 2.2 asks for 24 px at level AA (2.5.8); 44 px is level AAA (2.5.5).
 - **Alternatives:** 44 px everywhere, which makes the sidebar and every list longer.
 - **Known limitation (PR #32 review):** in a 320 px window, a tag long enough to push the preset onto its own row leaves both of them 37 to 38 px high for a press, not 44. The rows are 2 px apart in the design. At 375 px and up, only 24 very wide letters do that.
+- **Changed by D-195:** the preset's name isn't beside the tag any more, so this case goes.
 
 ### D-162 One quiet line says when something is wrong or empty
 - **What:** It's always in the same place: under the card on Today, under the title on other pages. Where trying again can help, it has a Try again button. A change that can't be saved goes back, and the message at the bottom says so. Empty pages get one line too, and there's no welcome tour. The timer works in every one of these. [4.13]
@@ -155,11 +162,13 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **What:** `/` is Today, `/history`, `/tag/ID`, `/settings`, `/privacy`. `/stats` goes to `/history`, and `/tags` goes to `/`. [4.17]
 - **Why:** Old bookmarks keep working.
 - **Alternatives:** Keep the old addresses under new page names.
+- **Changed by D-193:** `/` is Focus, and its tab says "Focus · Wellspent".
 
 ### D-165 New colors and type
 - **What:** White and dark grey pages, blue for focus, green for breaks, amber and teal for the two page icons. The clock is 60 px semibold on the card. Every text pair passes 4.5:1 and every progress, outline and greyed-out pair passes 3:1, in both themes. Quiet text is the one exception (D-156). [3.1, 3.2]
 - **Why:** The card needs a page that's quieter than it is.
 - **Alternatives:** Keep the D-79 palette.
+- **Changed by D-193:** amber is the stopwatch's color now. On a break it's green.
 
 ### D-166 The account screens are designed before phase 3 builds them
 - **What:** Signed out, waking up, beta is full, adding a device's sessions, account settings, deleting an account, and privacy. They belong to phase 3's slices, not the redesign's. [4.16]
@@ -190,6 +199,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Changed by D-171:** a tag that was changed in the last 30 days doesn't tuck away either, whatever its sessions.
 - **Changed by D-177:** after picking or deleting a preset, or Undo of that, focus goes to the main button.
 - **Extended by D-178:** a note without a task name that you're still typing in when the break ends.
+- **Changed by D-195:** after deleting a preset, focus goes to the row of the one in use.
 
 ### D-170 The tab with the timer goes out of date, and tags that can't be read
 - **What:** The last two screens slice R4 was waiting for. [4.7, 4.13, 4.15]
@@ -210,6 +220,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Found by:** listing what the spec lets a person see that the design didn't show (D-145).
 - **Refined by D-172:** which line shows when Try again finds a newer database, and what counts as unsaved.
 - **Extended by D-185:** the line of the tab with the timer shows on Settings too.
+- **Changed by D-194:** with no tag chosen it's the symbol, not the words.
 
 ### D-171 Two small rules: a read that fails later, and when a tag tucks away
 - **What:** Two places where the documents disagreed.
@@ -296,6 +307,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Built in:** R3b. Reaches the repo with R3b's docs commit.
 - **Changed by D-179:** a session that was changed since it was saved doesn't drop in, so one that comes back with Undo doesn't either.
 - **Looked at again in D-190:** the sidebar that stays bright after a click and Space stays as it is.
+- **Changed by D-193:** the list's heading is "Finished today".
 
 ### D-176 Trouble lines: which one shows, what Try again does, and a saved timer that can't be read
 - **What:** The rules slice R4 needed that the design and the spec didn't have.
@@ -344,6 +356,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Known limitation (PR #32 review):** the saved timer doesn't say that a running session's length was for just this once, so after a reload it's worked out by comparing with the preset. If the preset was changed to the same number, an early Stop then leaves the preset's length on the card.
 - **As built (PR #32 review):** plus selects the words "New preset" in the name's field. The prototype shows them as a gray hint in an empty field. Typing does the same in both.
 - **Changed by D-180:** the tooltips on the preset's name on the card and on the preset in use go. The one on a name that is cut short stays.
+- **Changed by D-195:** any preset can be changed or deleted, not only the one in use. After a delete or a drag the list stays open, with focus in it. Alt goes with Up and Down, so on a Mac nothing moves while you type a name. The words when E opens or closes the panel go.
 
 ### D-178 Notes on the card: two that are kept as one, a name that waits, and what the break writes
 - **What:** The rules slice R6a needed where the documents disagreed or said nothing.
@@ -373,6 +386,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Built in:** R6a. Reaches the repo with R6a's docs commit.
 - **Changed by D-180:** the Notes button has no tooltip.
 - **Extended by D-190:** a full preset name keeps its end too.
+- **Changed by D-194 and D-195:** the Notes button is a symbol and has a tooltip again. Opening the presets leaves the notes open.
 
 ### D-179 Finished rows: when a change counts, Undo, and a row you're typing in
 - **What:** The rules slice R6b needed.
@@ -406,6 +420,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Known limitation:** the keys are only in Settings now, and nothing on screen says that a preset can be renamed or dragged.
 - **Asked for by me** while trying slice R6a, 2026-12-23.
 - **Built in:** its own small PR, before R6b. Later slices build no tooltips but these four kinds, whatever the prototype shows. The old pop-out keeps its own until R11.
+- **Changed by D-194:** Notes, Stop, Skip break, an empty tag and the trash cans have only an icon now, so by this rule they have a tooltip.
 
 ### D-181 A session dated after today goes by its own date
 - **What:** It happens for a few hours after you fly west, or when the device's clock was wrong. Nothing on screen explains it. [4.6]
@@ -539,6 +554,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Found while planning R8b (2026-12-27):** since R8a, a tag's page goes when its tag is deleted in another tab, also while you're typing in a session there. D-179 says that row stays. R8b fixes it.
 - **Changed by D-191:** while you type, the tags that start with your text come first. The list shows five and a half rows, and in a narrow window it starts in line with a row's tag.
 - **As built (PR #44):** the list opens under the tag only if it still fits there once typing has brought up as many tags as there can be. So with tags tucked away it sometimes opens above, though what it shows at first would fit under. After a move off a tag's page the next row stays closed, as after a delete. The prototype opens it.
+- **Changed by D-195:** opening the tag list in a row closes the presets too. They float over the page now, so the row doesn't move.
 
 ### D-187 Settings: the list of keys, the chosen theme, and focus after Turn on
 - **What:** The rules slice R9 needed where the design left something out or the documents disagreed.
@@ -596,6 +612,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Known limitation (PR #46 review):** after Ctrl+Z there, a screen reader may hear nothing, because focus stays where it is. On the pages focus moves to what came back. For R12.
 - **Fixed by D-190:** "Undone" is read out.
 - **Extended by D-191:** a heading for screen readers, and "Skip" in a narrow window.
+- **Changed by D-194 and D-195:** the buttons are symbols, and the menu has the list's rows with their pencils. Edit goes.
 
 ### D-189 The pop-out: Esc, long notes, low windows, and one Undo for both windows
 - **What:** The rules slice R11 needed where the design left something out. [3.3, 3.4, 4.12]
@@ -626,6 +643,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
   - **After a drag,** the window's own size is read once the browser is done with it. While a drag goes on, Chrome changes the page's size first and the size with the frame a step later, so what it says in between is a mix of old and new.
   - **Known limitation:** in a very wide window (over about 800 px on a 1440 by 900 screen) a long note makes it narrower while it is open, because of the quarter of the screen above. Closed, it has its own size again.
   - **Known limitation, as in D-161:** on a touchscreen, preset names that take more than one row press as 37 to 41 px high, not 44. The rows are 2 px apart in the design.
+- **Changed by D-194 and D-195:** the buttons are symbols, and the presets are rows, 44 px high on a touchscreen. So the last known limitation above goes.
 
 ### D-190 The last pass: keys on every page, what is read out, and high-contrast colors
 - **What:** The rules slice R12 needed where the design and the spec left something open. [3.1, 4.7, 4.10, 4.11]
@@ -660,6 +678,8 @@ Format: what we chose, why, alternatives considered. Numbers match references in
   - Icons and dots keep the colors of the theme picked in Settings. With Dark picked and a light high-contrast theme they are faint (1.8 to 2.4:1). With Auto it doesn't happen.
 - **Found by:** the reviews of R3a to R11, and slice R12 planning, with a rough build in Chrome.
 - **Built in:** R12. Reaches the repo with R12's docs commit.
+- **Changed by D-195:** E from another page puts focus on the preset in use, not on the page's title. So Space picks that preset, and the Space after it starts.
+- **Since D-193 to D-195** the prototype and the pictures are redrawn, with D-191 too.
 
 ### D-191 Two-line lists on a phone, Skip, and a clearer tag list
 - **What:** three changes to the design, from comparing the built app with it. [4.2, 4.5, 4.7, 4.9, 4.14]
@@ -677,9 +697,14 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** The prototype leaves out AM and PM. With them, "Write landing page copy" didn't fit on one line at 390 px, and at 320 px even the tag broke in two. On a break the main button had a line to itself, and in distraction-free "Skip break" broke in two. The tag list ended exactly under its fifth row, so it looked complete, and Enter took a tag that only has the letter in the middle.
 - **Alternatives:** For the list: leave out AM and PM, which is wrong for a 12-hour clock; smaller text. For Skip: an icon, which says less. For the tag list: 220 px everywhere, as the review suggested, but that is exactly five rows on a touchscreen. For the heading: the task's name, which can be empty and turns into "Short break".
 - **Known limitation, accepted:** under 365 px wide, "Start break" still goes on a line of its own. It fits on every iPhone since 2017 at the normal zoom, but not at 360 px, as many Android phones have.
+- **As built (PR #49):**
+  - On a touchscreen, in an open row up to 560 px wide, the name takes presses over 34 px and the tag over 36, not 44 (D-161). The two lines are too close for more without one taking the other's presses. My choice; WCAG 2.5.8 asks for 24.
+  - A row is as high open as closed, and nothing in it moves by more than the 2 px it always lifts.
+  - With keyboard focus on a row's tag there, the ring touches the lowest letters of the name above it. Accepted.
 - **Refines** D-101, D-107 and D-186 (the order in the list), D-160 (lists in a narrow window), D-188 and D-190.
 - **Found by:** a comparison of the app with the design (365a171, before R11 and R12), checked here on 9b6e398 with a rough build in Chrome. Its high-contrast CSS isn't used: R12 had fixed the same things already, and its shades of gray would undo the grid's quarters (D-190).
 - **Built in:** a small PR after R12. Reaches the repo with its docs commit.
+- **Changed by D-194:** "Skip" goes, because Skip break is a symbol at every width. The known limitation under 365 px goes with it: the buttons fit on one line down to 320 px.
 
 ### D-192 The README is brought up to date before phase 3
 - **What:** A docs PR gives the README the app's name, what it does, its real status, and pictures of the app with sample data. This changes D-138, which left it for phase 5. Phase 5 still adds the architecture diagram, the security write-up and `docs/manual-test-checklist.md`.
@@ -688,3 +713,53 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Rules for it:** it says plainly that nothing runs on Azure yet, and it keeps what is planned apart from what is built. The pictures are of sample data in a throwaway browser profile.
 - **Known limitation:** from phase 3 on, a change to a screen in a picture means taking that picture again.
 - **Built in:** its own PR, after D-191's, so the pictures show the new lists.
+- **Later than planned (2026-12-28):** it waits for R13 to R15, so the pictures show the new screens.
+
+### D-193 The page is called Focus, and its sign is a stopwatch that empties
+- **What:** Today becomes Focus, in the sidebar, the title, the browser tab and "Go to Focus". The sun becomes a golden stopwatch. Its face is full before a session. A hand sweeps clockwise from the top and what's left stays filled. On a break it's green. The total reads "1h 55m today" and the list's heading "Finished today". The address stays `/`. [3.5, 4.1, 4.5, 4.17]
+- **Why:** The page is where you focus, and the list under the card is only part of it. With the stopwatch in the sidebar, every page shows how far the session is. "Focused" beside a title that says Focus said it twice.
+- **Stated defaults:** While paused, the face waits. In a tab without the timer it's full and gold. Screen readers skip it, because the clock says the same. Today stays where it means the day. A session without a name still shows as "Focus".
+- **Added while checking it (2026-12-28):**
+  - **With reduced motion** it still steps every second, like the clock and the bar. Only the fade between gold and green goes.
+  - **A theme that changes on the device** shows at once in it too (D-187). A plain fade of its color would bring back the slow change there.
+  - **Its gold in light** is 2.6:1 on the page and 2.4:1 on the sidebar, about 2:1 while they're quiet, as the sun's was. The clock says the same in words, so WCAG 1.4.11 doesn't ask 3:1 of it, as with the bars of the last 7 days (D-134).
+  - **In a window under 796 px** the sidebar is tucked away. There the clock beside its button shows the session on the other pages, as before.
+- **Alternatives:** The sun and Today, as before; a stopwatch that doesn't move, which says less for the same space.
+- **Changes** D-145 (the page's name), D-164 (the title at `/`), D-165 (what amber is for) and D-175 (the list's heading).
+- **Asked for by me,** 2026-12-28, and drawn in the design chat.
+- **Built in:** R13. Reaches the repo with R13's docs commit.
+
+### D-194 Symbols for the quiet buttons
+- **What:** Notes, Stop, Skip break and an empty tag, on the card and in an open row, are only symbols, in the app, in distraction-free and in the pop-out. Delete on a finished session and on a preset is a trash can. The main button keeps its words, and so do a tag you picked, "Work on this again", "Delete tag" in the menu and Delete account. [3.3, 3.5, 3.6, 4.2, 4.5]
+- **Why:** The card has one thing to press at a time, and its words now belong to that button alone. It also makes room: the buttons fit on one line down to 320 px.
+- **Stated defaults:** Each has a tooltip with its key, by D-180's rule for buttons with only an icon. Its name for screen readers is the word it had.
+- **Added while checking it (2026-12-28), from the prototype:**
+  - **The trash cans** are called "Delete this session" and "Delete this preset", for screen readers and in the tooltip. Until now both were just "Delete".
+  - **The empty tag in an open row** has no key in its tooltip, only "Add a tag". T opens the list on the card.
+- **Alternatives:** Symbols on the main button too, which makes the most important button the hardest to read; words as before.
+- **Known limitation:** a touchscreen has no tooltips, so someone new has to know the symbols there or try them. Stop before 15 minutes and both deletes can be undone. Stop after that saves the session. Skip break can't be undone.
+- **Replaces** the "Skip" of D-191, so also of D-160 and D-188. **Changes** D-157 and D-189 (the pop-out's buttons), D-170 (an empty tag while tags can't be read), D-178 (the Notes button) and D-180 (which buttons have a tooltip).
+- **Asked for by me,** 2026-12-28.
+- **Built in:** R14. Reaches the repo with R13's docs commit.
+
+### D-195 The preset's name sits beside the dots and opens a small list
+- **What:** The name moves from the tag to the end of "Session 2 of 4". It opens a list like the tag list: a tick, the name, "4 × 25 min", and New preset at the end. Clicking a row uses that preset and closes the list. A pencil on the row changes that preset in the same box, in use or not. Distraction-free and the pop-out show the same rows. [3.3, 4.2, 4.3, 4.9, 4.12]
+- **Why:** Beside the tag, with the tag now a symbol, it looked like one control. Beside the dots it's with the sessions it sets. The panel showed four numbers every time you only wanted another preset. Now picking is one press, and the numbers show when you ask for them.
+- **Stated defaults:**
+  - It floats over the page, so open notes stay open. Before, presets and notes closed each other.
+  - It opens with focus on the preset in use. Up, Down, Home and End move, Alt with Up or Down reorders, and Tab goes to the pencil.
+  - Esc goes back one step at a time: what you're typing, the one preset, the list.
+  - Without a mouse the pencils always show.
+  - In distraction-free, a pencil or New preset leaves it and opens that preset under the card, as Edit did (D-188).
+  - The pop-out has no pencils and no New preset, as before.
+- **Added while checking it (2026-12-28), from the prototype:**
+  - **Closed with E, Esc or the preset's name,** focus goes to the main button, so the next Space starts.
+  - **A press beside the list** closes it and does what it's on, so Start focus starts at once. The tag list only closes (D-78).
+  - **The order** changes only in the list on the card, not in distraction-free's menu or the pop-out.
+  - **In high-contrast colors** the tick marks the preset in use, so its outline (D-190) goes. The list has the edge of every list.
+  - **E isn't read out any more,** because focus goes into the list, or to the main button, and that is read. This one is mine, by the rule that each thing is said once (D-190).
+- **Alternatives:** The same panel, calmer; one sentence with the numbers in it; presets side by side as tiles.
+- **Known limitation:** the pencil shows only with the pointer or keyboard focus on a row, so with a mouse nothing says beforehand that a preset can be changed. That row hides its "4 × 25 min" meanwhile.
+- **Changes** D-150, D-151, D-157, D-158, D-161, D-169, D-177, D-178, D-186, D-188, D-189 and D-190.
+- **Asked for by me,** 2026-12-28.
+- **Built in:** R15. Reaches the repo with R13's docs commit.
