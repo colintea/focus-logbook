@@ -226,13 +226,18 @@ describe('the tooltips of both windows (W1, D-180, D-189)', () => {
     const triggers = COMPONENTS.flatMap((file) => [...read(file).matchAll(HAS_TOOLTIP)].map(([, name]) => `${file}: ${name.trim()}`))
     expect(triggers).toEqual([
       'pages/BareMenu.tsx: bare-menu-item bare-menu-preset', // A preset's name in distraction-free's menu, only while it is cut short (D-188).
+      'pages/FinishedRow.tsx: finished-delete', // Only an icon: the trash can (D-194).
       'pages/HistoryPage.tsx: history-arrow', // The grid's two arrows, with where they go, or why they can't.
-      'pages/NotesPaper.tsx: card-button card-notes', // Only an icon, and only in the pop-out: Notes (D-189).
+      'pages/NotesPaper.tsx: card-button card-notes', // Only an icon: Notes (D-189, D-194).
       'pages/PresetPanel.tsx: presets-name presets-add', // Only an icon: a new preset.
+      'pages/PresetPanel.tsx: presets-delete', // Only an icon: the trash can (D-194).
       'pages/PresetPanel.tsx: presets-name', // A name, only while it is cut short.
       'pages/TagOptions.tsx: tag-options-button', // Only an icon: the three dots.
       'pages/TagPicker.tsx: tag-picker-option', // A tag's name in the tag list, only while it is cut short (D-186).
+      'pages/TagPicker.tsx: card-tag', // Only an icon, without a tag: Add a tag (D-194).
+      'pages/TagPicker.tsx: row-tag', // The same in a finished session's row.
       'pages/TagTitle.tsx: page-title tag-title', // A name, only while it is cut short, and not with the cursor in it (B9).
+      'pages/TimerPage.tsx: card-button card-secondary', // Only an icon: Stop, or Skip break (D-194).
       'popout/PopOutCard.tsx: popout-preset', // The preset's name in the pop-out, only while it is cut short (D-189).
       'popout/PopOutPapers.tsx: popout-pick', // A preset's name among those that slide out, only while it is cut short (D-189).
       'shell/Sidebar.tsx: sidebar-row', // A tag's name, only while it is cut short.
@@ -244,9 +249,9 @@ describe('the tooltips of both windows (W1, D-180, D-189)', () => {
   })
 
   it('have no other way in: a tooltip without its button, a class put together, or the browser’s own', () => {
-    // One tooltip for each of those above, and the grid's days, which have their own (D-126).
+    // One tooltip for each of those above, though the tag's two places share theirs, and the grid's days, which have their own (D-126).
     const tooltips = COMPONENTS.flatMap((file) => [...read(file).matchAll(/className="(tooltip|[\w-]+-tooltip)[ "]/g)].map(([, name]) => `${file}: ${name}`)).filter((found) => !found.endsWith('has-tooltip'))
-    expect(tooltips).toHaveLength(16)
+    expect(tooltips).toHaveLength(20)
     expect(tooltips.filter((found) => !found.endsWith(': tooltip'))).toEqual(['pages/HeatGrid.tsx: heat-tooltip'])
     for (const file of COMPONENTS) {
       const code = read(file)

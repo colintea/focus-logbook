@@ -22,7 +22,8 @@ export const ROW_WORDS = {
   noteHint: 'Add a note',
   /** The note's field, for screen readers. */
   noteOf: (name: string): string => `Note for ${name}`,
-  delete: 'Delete',
+  /** The trash can's name and tooltip (D-194). */
+  delete: 'Delete this session',
   again: 'Work on this again',
 } as const
 

@@ -106,7 +106,7 @@ describe('a closed row', () => {
 describe('an open row', () => {
   it('is its button, the name, the tag, the note, Delete and Work on this again, in that order (N1, T1, D1, W1; D-186)', () => {
     const html = render()
-    expect(controls(html)).toEqual([ROW.spoken, 'Task name', 'Add a tag', 'Note for Reply to emails', 'Delete', 'Work on this again'])
+    expect(controls(html)).toEqual([ROW.spoken, 'Task name', 'Add a tag', 'Note for Reply to emails', 'Delete this session', 'Work on this again'])
     expect(html).toContain('aria-expanded="true"')
     expect(html).not.toContain('inert')
     expect(parts(html).paper).toContain('placeholder="Add a note"')
@@ -114,12 +114,12 @@ describe('an open row', () => {
 
   it('has its tag as a button instead of the quiet text, and doesn’t say the note’s icon a second time (R1)', () => {
     const { top } = parts(render())
-    expect(top).toMatch(/<span class="finished-meta"><button type="button" class="row-tag"[^>]*>.*<\/button><svg class="finished-note-icon"[^>]*aria-hidden="true"/)
+    expect(top).toMatch(/<span class="finished-meta"><button type="button" class="row-tag has-tooltip"[^>]*>.*<\/button><svg class="finished-note-icon"[^>]*aria-hidden="true"/)
     expect(top).not.toMatch(/finished-tag|<span class="finished-meta" aria-hidden/)
     // The name's field and the tag are heard, so what holds them isn't hidden.
     expect(top).toMatch(/<span class="finished-words" data-wraps="true">/)
     // Without a tag or a note too, where a closed row has nothing there.
-    expect(render({ row: { tag: null, note: '' } })).toMatch(/<span class="finished-meta"><button type="button" class="row-tag"[^>]*><span class="row-tag-text">Add a tag<\/span><\/button><\/span>/)
+    expect(render({ row: { tag: null, note: '' } })).toMatch(/<span class="finished-meta"><button type="button" class="row-tag has-tooltip"[^>]*><svg.*?<\/svg><span class="tooltip tooltip-below" aria-hidden="true">Add a tag<\/span><\/button><\/span>/)
   })
 
   it('a session without a name has "Focus" in its field, and there is no task to work on (N4, W3)', () => {
@@ -130,7 +130,7 @@ describe('an open row', () => {
 
   it('Work on this again is hidden for the task on the card, while a session runs, and without the timer (W3)', () => {
     for (const where of [{ onCard: 'reply to EMAILS' }, { running: true }, { hasTimer: false }]) {
-      expect(controls(render(where))).toEqual([ROW.spoken, 'Task name', 'Add a tag', 'Note for Reply to emails', 'Delete'])
+      expect(controls(render(where))).toEqual([ROW.spoken, 'Task name', 'Add a tag', 'Note for Reply to emails', 'Delete this session'])
     }
     // Also once another name is typed over it.
     expect(controls(render({ typed: { name: 'Write' } }))).not.toContain('Work on this again')
@@ -146,8 +146,17 @@ describe('an open row', () => {
     expect(render({ typed })).toMatch(/<textarea[^>]*aria-label="Note for Answer emails"[^>]*>Ask Dana first<\/textarea>/)
   })
 
-  it('has no tooltips (D-180)', () => {
-    expect(render()).not.toMatch(/title=|tooltip/)
+  it('has two tooltips, one for each symbol without words: neither has a key (D-194)', () => {
+    const html = render()
+    expect([...html.matchAll(/<span class="tooltip[^>]*aria-hidden="true">([^<]*)</g)].map(([, words]) => words)).toEqual(['Add a tag', 'Delete this session'])
+    expect(html).not.toContain('title=')
+    expect(render({ open: false })).not.toContain('tooltip')
+  })
+
+  it('Delete is a trash can of 20 px without words, called "Delete this session"; "Work on this again" keeps its words (T1, T2, T4)', () => {
+    const html = render()
+    expect(html).toMatch(/<button type="button" class="finished-delete has-tooltip" aria-label="Delete this session"><svg width="20" height="20"(?:(?!<\/svg>).)*<\/svg><span class="tooltip finished-delete-tooltip" aria-hidden="true">Delete this session<\/span><\/button>/)
+    expect(html).toMatch(/<button type="button" class="finished-button">Work on this again<\/button>/)
   })
 
   it('shows <b> and <script> in a name, a tag and a note as they were typed', () => {

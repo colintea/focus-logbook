@@ -5,7 +5,7 @@
  */
 
 /*
- * Words on a fill, no icon. It looks the same on hover, so only the hand cursor
+ * Its name on a fill, or only the symbol without a tag (D-194). It looks the same on hover, so only the hand cursor
  * says it can be pressed, and it takes a press past its edges (::before).
  *
  * A name wider than the card, a long one without spaces in a narrow window,
@@ -61,6 +61,16 @@
   inset: calc((100% - var(--size-hit)) / 2) 0;
 }
 
+/* Only the symbol: a circle. */
+.card-tag[data-chosen='false'] {
+  padding: 4px 6px;
+}
+
+.card-tag > svg,
+.row-tag > svg {
+  flex: none;
+}
+
 /* In a row it is 24 px tall, and takes a press 42 px tall, or 46 with a finger: as high as a closed row. */
 .row-tag {
   min-height: 1.5rem;
@@ -70,6 +80,11 @@
 
 .row-tag::before {
   inset: -9px 0;
+}
+
+/* Only the symbol: 26 px wide. */
+.row-tag[data-chosen='false'] {
+  padding: 0 5px;
 }
 
 /*
@@ -273,6 +288,17 @@
     inset: -11px 0;
   }
 
+  /* The symbol alone is 28 px wide, and 26 in a row. The rest goes to the left on the card, as the preset's name is 2 px to its right, and to the right in a row, away from the name. */
+  .card-tag[data-chosen='false']::before {
+    right: -2px;
+    left: -14px;
+  }
+
+  .row-tag[data-chosen='false']::before,
+  .finished-meta > .row-tag[data-chosen='false']::before {
+    right: -18px;
+  }
+
   .tag-picker {
     --list-row: var(--size-hit);
   }
@@ -288,6 +314,11 @@
     box-shadow: inset 0 0 0 1px ButtonText;
     color: ButtonText;
     forced-color-adjust: none;
+  }
+
+  .card-tag > .tooltip,
+  .row-tag > .tooltip {
+    forced-color-adjust: auto;
   }
 
   .tag-picker:not(:focus-visible) {

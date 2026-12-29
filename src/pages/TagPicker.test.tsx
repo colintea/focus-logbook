@@ -35,7 +35,7 @@ function openList({ place = 'card', tags = TAGS, chosen = AZ_104 }: Shown = {}, 
 
 function render(place: TagPlace, chosen: Tag | null, picker: ReturnType<typeof tagPickerView> | null, most = 0): string {
   return renderToString(
-    <TagPicker ref={null} place={place} pill={tagPill(chosen?.name ?? null)} picker={picker} most={most} onOpen={() => undefined} onEvent={() => undefined} />,
+    <TagPicker ref={null} place={place} pill={tagPill(chosen?.name ?? null)} tooltip="Add a tag (T)" picker={picker} most={most} onOpen={() => undefined} onEvent={() => undefined} />,
   )
 }
 
@@ -169,8 +169,47 @@ describe('on the card and in a row', () => {
     expect(render('row', AZ_104, null)).toBe(
       '<button type="button" class="row-tag" data-chosen="true" aria-label="Tag: AZ-104 study. Change tag" aria-haspopup="dialog" aria-expanded="false"><span class="row-tag-text">AZ-104 study</span></button>',
     )
-    expect(render('row', null, null)).toMatch(/data-chosen="false".*>Add a tag</)
     expect(openList({ place: 'row' })).toMatch(/class="row-tag"[^>]*aria-expanded="true" aria-controls="row-tag-picker"/)
+  })
+
+  it('without a tag it is the symbol at 16 px, called "Add a tag", with its tooltip below it; with one it has no tooltip (D-194: E1, E2, I1, I4)', () => {
+    for (const place of ['card', 'row'] as const) {
+      const none = render(place, null, null)
+      expect(none).toMatch(new RegExp(`^<button type="button" class="${place}-tag has-tooltip" data-chosen="false" aria-label="Add a tag"[^>]*><svg width="16" height="16"(?:(?!</svg>).)*</svg><span class="tooltip tooltip-below" aria-hidden="true">Add a tag \\(T\\)</span></button>$`))
+      expect(none).not.toContain(`${place}-tag-text`)
+      // "Tag" is what one is called whose name was never read (D-106).
+      for (const tag of [AZ_104, { ...AZ_104, name: 'Tag' }]) {
+        const chosen = render(place, tag, null)
+        expect(chosen).toContain(`<span class="${place}-tag-text">${tag.name}</span></button>`)
+        expect(chosen).not.toMatch(/tooltip|<svg/)
+      }
+    }
+  })
+
+  it('the symbol is 28 by 28 px on the card and 26 by 24 in a row (E1)', () => {
+    // 16 px and what is around it.
+    expect(css).toMatch(/\.card-tag\[data-chosen='false'\] \{[^}]*padding: 4px 6px;/)
+    expect(css).toMatch(/\.row-tag\[data-chosen='false'\] \{[^}]*padding: 0 5px;/)
+  })
+
+  it('a finger gets 44 px in width: to the left on the card, off the preset’s name, and to the right in a row (E3)', () => {
+    const coarse = /@media \(pointer: coarse\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? ''
+    const card = /\.card-tag\[data-chosen='false'\]::before \{\s*right: -(\d+)px;\s*left: -(\d+)px;/.exec(coarse)?.slice(1).map(Number) ?? []
+    expect(card).toEqual([2, 14])
+    expect(card.reduce((sum, more) => sum + more, 28)).toBe(44)
+    // Two selectors: the second wins over the one FinishedList.css has for a narrow window.
+    const row = /\.row-tag\[data-chosen='false'\]::before,\s*\.finished-meta > \.row-tag\[data-chosen='false'\]::before \{\s*right: -(\d+)px;\s*\}/.exec(coarse)?.[1]
+    expect(26 + Number(row)).toBe(44)
+  })
+
+  it('in high-contrast colors the symbol has the edge that tags have (H1, D-191)', () => {
+    const forced = /@media \(forced-colors: active\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? ''
+    const [, selectors, body] = /^\s*([^{}]*)\{([^}]*box-shadow: inset 0 0 0 1px ButtonText;[^}]*)\}/.exec(forced) ?? []
+    // Without [data-chosen='true'], so an empty one too.
+    expect(selectors?.split(',').map((one) => one.trim())).toEqual(expect.arrayContaining(['.card-tag', '.row-tag']))
+    expect(body).toContain('forced-color-adjust: none;')
+    // And nothing takes it from the empty one.
+    expect(forced).not.toContain("data-chosen='false'")
   })
 
   it('both take their own presses in a row, where the words let them through to the button under it', () => {

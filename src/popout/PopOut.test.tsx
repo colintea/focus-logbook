@@ -79,12 +79,12 @@ describe('the card in the pop-out (C1, C5)', () => {
   it('running: Pause and Stop, and the preset’s name can’t be reached', () => {
     const page = popOut()
     page.store.act('start')
-    expect(page.buttons()).toEqual(['Notes ()', 'Stop', 'Pause'])
+    expect(page.buttons()).toEqual(['Notes ()', 'Stop ()', 'Pause'])
     page.store.act('pause')
-    expect(page.buttons()).toEqual(['Notes ()', 'Stop', 'Resume'])
+    expect(page.buttons()).toEqual(['Notes ()', 'Stop ()', 'Resume'])
   })
 
-  it('a break: its name, what is done, and Skip, which says "Skip break" to screen readers', () => {
+  it('a break: its name, what is done, and Skip break, a symbol like Notes (D-194)', () => {
     const page = popOut()
     page.store.act('start')
     page.passes(25)
@@ -92,7 +92,7 @@ describe('the card in the pop-out (C1, C5)', () => {
     expect(html).toMatch(/data-mode="short_break"/)
     expect(html).toMatch(/<p class="card-break popout-name"[^>]*>Short break<\/p>/)
     expect(html).toContain('role="img" aria-label="1 of 4 done"')
-    expect(page.buttons()).toEqual(['Notes ()', 'Skip break (Skip)', 'Start break'])
+    expect(page.buttons()).toEqual(['Notes ()', 'Skip break ()', 'Start break'])
   })
 
   it('Notes says that there is a note, and has its key in its tooltip', () => {

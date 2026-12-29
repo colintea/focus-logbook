@@ -241,7 +241,7 @@
   margin-left: auto;
 }
 
-/* As wide as their words, with no icons. Keyboard focus gets the ring from global.css. */
+/* The main button is as wide as its words. Keyboard focus gets the ring from global.css. */
 .card-button {
   min-height: var(--size-hit);
   border: none;
@@ -258,31 +258,22 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/* The two beside it are only symbols, in a square: Notes (NotesPaper.css), and Stop or Skip break (handoff 3.3; D-194). */
+.card-notes,
 .card-secondary {
-  padding: 0 14px;
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--size-hit);
+  padding: 0;
   background-color: transparent;
   color: var(--color-text-secondary);
-  font-weight: var(--font-weight-medium);
 }
 
 @media (hover: hover) {
   .card-secondary:hover {
     background-color: var(--color-hover);
-  }
-}
-
-/* In a narrow window Skip break just says "Skip", here and in distraction-free (D-191). Its spoken name is its own (TimerPage.tsx). */
-.card-skip-narrow {
-  display: none;
-}
-
-@media (width <= 560px) {
-  .card-skip-wide {
-    display: none;
-  }
-
-  .card-skip-narrow {
-    display: inline;
   }
 }
 

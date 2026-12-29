@@ -1,5 +1,5 @@
 import { type ChangeEvent, type KeyboardEvent, type PointerEvent, type Ref, type RefObject, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react'
-import { NewTagIcon, TagPageIcon, TickIcon } from '../components/icons.tsx'
+import { EmptyTagIcon, NewTagIcon, TagPageIcon, TickIcon } from '../components/icons.tsx'
 import { useTopLayerPopover } from '../components/useTopLayerPopover.ts'
 import { HIGHLIGHT_MOVED } from '../shell/followTooltips.ts'
 import type { PickerListEvent } from '../timer/pickerList.ts'
@@ -13,7 +13,6 @@ import './TagPicker.css'
 export type TagPlace = 'card' | 'row'
 
 const PANEL_IDS = { card: 'tag-picker', row: 'row-tag-picker' } as const
-const TAG_CLASSES = { card: 'card-tag', row: 'row-tag' } as const
 
 /** What the page asks of the tag and its list: to move keyboard focus to one of them (D-101, D-107). */
 export interface TagPickerHandle {
@@ -184,6 +183,8 @@ function TagList({ place, view, most, tag, root, field, onEvent, onOtherKey }: T
 export interface TagPickerProps extends Pick<TagListProps, 'place' | 'most' | 'onEvent' | 'onOtherKey'> {
   readonly ref: Ref<TagPickerHandle>
   readonly pill: TagPillView
+  /** Without a tag it is only a symbol, and this is its tooltip (D-194). */
+  readonly tooltip: string
   /** What the open list shows, or null while it is closed. */
   readonly picker: TagPickerView | null
   /** A press on the tag. */
@@ -200,7 +201,7 @@ export interface TagPickerProps extends Pick<TagListProps, 'place' | 'most' | 'o
  * On the card, both carry data-timer-control: focus on either counts as on
  * the timer's controls, so after a timer step it moves to Start/Pause (D-77).
  */
-export function TagPicker({ ref, place, pill, picker, most, onOpen, onEvent, onOtherKey }: TagPickerProps) {
+export function TagPicker({ ref, place, pill, tooltip, picker, most, onOpen, onEvent, onOtherKey }: TagPickerProps) {
   const tag = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
@@ -213,23 +214,39 @@ export function TagPicker({ ref, place, pill, picker, most, onOpen, onEvent, onO
     },
   }))
 
+  const { chosen } = pill
+  const button = {
+    ref: tag,
+    'data-chosen': chosen,
+    'aria-label': pill.name,
+    'aria-haspopup': 'dialog',
+    'aria-expanded': picker !== null,
+    'aria-controls': picker !== null ? PANEL_IDS[place] : undefined,
+    'data-timer-control': place === 'card' ? '' : undefined,
+    onClick: onOpen,
+  } as const
+  // Under it: above, it would lie over the task's name.
+  const symbol = !chosen && (
+    <>
+      <EmptyTagIcon />
+      <span className="tooltip tooltip-below" aria-hidden="true">
+        {tooltip}
+      </span>
+    </>
+  )
+
   return (
     <>
-      <button
-        ref={tag}
-        type="button"
-        className={TAG_CLASSES[place]}
-        data-chosen={pill.chosen}
-        aria-label={pill.name}
-        aria-haspopup="dialog"
-        aria-expanded={picker !== null}
-        aria-controls={picker !== null ? PANEL_IDS[place] : undefined}
-        data-timer-control={place === 'card' ? '' : undefined}
-        onClick={onOpen}
-      >
-        {/* Its own element, so a name wider than the card can break inside (D-109). */}
-        <span className={`${TAG_CLASSES[place]}-text`}>{pill.text}</span>
-      </button>
+      {/* A name is in its own element, so one wider than the card can break inside (D-109). */}
+      {place === 'card' ? (
+        <button type="button" className={chosen ? 'card-tag' : 'card-tag has-tooltip'} {...button}>
+          {symbol || <span className="card-tag-text">{pill.text}</span>}
+        </button>
+      ) : (
+        <button type="button" className={chosen ? 'row-tag' : 'row-tag has-tooltip'} {...button}>
+          {symbol || <span className="row-tag-text">{pill.text}</span>}
+        </button>
+      )}
       {picker !== null && <TagList place={place} view={picker} most={most} tag={tag} root={list} field={field} onEvent={onEvent} onOtherKey={onOtherKey} />}
     </>
   )

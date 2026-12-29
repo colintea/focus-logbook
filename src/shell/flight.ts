@@ -248,7 +248,7 @@ export function moveIn(before: Before | null, isToday: boolean): void {
   moveSidebar(before.sidebar, true)
   if (isToday) {
     fly(before.spots)
-    fadeIn(document.querySelectorAll('.bare-secondary'), ON_CARD)
+    fadeIn(document.querySelectorAll('.bare .card-secondary'), ON_CARD)
   } else {
     fadeIn(document.querySelectorAll('.bare'), { duration: COMES_MS, easing: 'ease' })
   }

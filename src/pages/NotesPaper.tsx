@@ -15,23 +15,24 @@ export interface NotesButtonProps {
   readonly open: boolean
   /** There is a note: the icon is blue. */
   readonly written: boolean
-  /** In the pop-out it is only the icon, and this is its tooltip (D-189). */
-  readonly tooltip?: string
+  /** 20 px, or 18 in the pop-out. */
+  readonly size: 18 | 20
+  readonly tooltip: string
   readonly onPress: () => void
 }
 
 /**
- * The Notes button on the card (handoff 4.2, 4.4; D-178). It isn't one of the
- * timer's own controls (no data-timer-control): a session that ends leaves
- * focus on it (D-77).
+ * The Notes button (handoff 4.2, 4.4; D-178, D-194): only a symbol, on the
+ * card, in distraction-free and in the pop-out. It isn't one of the timer's
+ * own controls (no data-timer-control): a session that ends leaves focus on it
+ * (D-77).
  */
-export function NotesButton({ ref, open, written, tooltip, onPress }: NotesButtonProps) {
-  const hasWord = tooltip === undefined
+export function NotesButton({ ref, open, written, size, tooltip, onPress }: NotesButtonProps) {
   return (
     <button
       ref={ref}
       type="button"
-      className={hasWord ? 'card-button card-notes' : 'card-button card-notes has-tooltip'}
+      className="card-button card-notes has-tooltip"
       data-written={written}
       aria-label={notesButtonName(written)}
       aria-expanded={open}
@@ -39,14 +40,10 @@ export function NotesButton({ ref, open, written, tooltip, onPress }: NotesButto
       data-flies="notes"
       onClick={onPress}
     >
-      <NotesIcon className="card-notes-icon" />
-      {hasWord ? (
-        NOTES_WORDS.notes
-      ) : (
-        <span className="tooltip" aria-hidden="true">
-          {tooltip}
-        </span>
-      )}
+      <NotesIcon className="card-notes-icon" size={size} />
+      <span className="tooltip" aria-hidden="true">
+        {tooltip}
+      </span>
     </button>
   )
 }

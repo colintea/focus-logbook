@@ -9,7 +9,7 @@
  */
 
 export const NOTES_WORDS = {
-  /** The button, and the field for screen readers. */
+  /** The button and the field, for screen readers. */
   notes: 'Notes',
   /** The button's spoken name when there is a note (D-178). */
   written: 'Notes, has a note',
@@ -23,7 +23,7 @@ export function notesButtonName(written: boolean): string {
   return written ? NOTES_WORDS.written : NOTES_WORDS.notes
 }
 
-/** The button's tooltip in the pop-out, where it is only an icon: with its key, unless the shortcuts are off (D-189). */
+/** The button's tooltip, since it is only a symbol: with its key, unless the shortcuts are off (D-189, D-194). */
 export function notesTooltip(shortcutsOn: boolean): string {
   return shortcutsOn ? `${NOTES_WORDS.notes} (N)` : NOTES_WORDS.notes
 }

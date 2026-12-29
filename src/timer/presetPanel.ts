@@ -33,7 +33,8 @@ export const PANEL_WORDS = {
   /** The field that is the name of the preset in use. */
   nameField: 'Preset name',
   add: 'New preset',
-  delete: 'Delete',
+  /** The trash can's name and tooltip (D-194). */
+  delete: 'Delete this preset',
   minutes: 'min',
   /** The panel, in place of everything else, while the presets can't be read. */
   unread: "Presets can't be changed right now.",

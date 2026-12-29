@@ -319,11 +319,44 @@
   cursor: pointer;
 }
 
+/* A trash can (D-194), as high with its margins as the button beside it. It takes presses over all of that, and as wide. */
 .finished-delete {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: 4px 0;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background-color: transparent;
   color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.finished-delete::before {
+  position: absolute;
+  inset: calc((100% - var(--size-hit)) / 2);
+  content: '';
+}
+
+/* At its right, where there is nothing: above it, it would lie over the note. */
+.finished-delete-tooltip {
+  top: 4px;
+  bottom: auto;
+  left: calc(100% + var(--space-2));
+}
+
+.has-tooltip[data-tooltip-shown] > .finished-delete-tooltip::before {
+  inset: 0 100% 0 auto;
+  width: var(--space-2);
+  height: auto;
 }
 
 @media (hover: hover) {
+  .finished-delete:hover,
   .finished-button:hover {
     background-color: var(--color-hover);
   }
@@ -405,6 +438,19 @@
     flex-wrap: nowrap;
     grid-area: 2 / 3 / 3 / 5;
     margin-left: 8px;
+  }
+
+  /* Above the trash can after all: at its right is Work on this again. */
+  .finished-delete-tooltip {
+    top: auto;
+    bottom: calc(100% + var(--space-2));
+    left: 0;
+  }
+
+  .has-tooltip[data-tooltip-shown] > .finished-delete-tooltip::before {
+    inset: 100% 0 auto;
+    width: auto;
+    height: var(--space-2);
   }
 
   /* The tag takes presses to the row's lower edge, and none from the name above it. */

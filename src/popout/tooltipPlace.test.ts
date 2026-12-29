@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TOOLTIP_EDGE, TOOLTIP_GAP, tooltipPlace } from './tooltipPlace.ts'
+import { type Box, placeTooltip, TOOLTIP_EDGE, TOOLTIP_GAP, tooltipPlace } from './tooltipPlace.ts'
 
 // Where the pop-out's tooltips go (spec 6.3, 6.5; D-189, T1). That they are as
 // large as this says, and that nothing scrolls for them, is checked in a real
@@ -21,6 +21,59 @@ describe('the icon’s tooltip (T1)', () => {
 
   it('also where the left has no room for it, in the tall layout of a narrow window', () => {
     expect(tooltipPlace({ left: 76, top: 180, width: 36, height: 36 }, NOTES, { width: 340, height: 245 }, 'icon')).toEqual({ left: 56, top: 144, side: 'above' })
+  })
+})
+
+describe('beside another button (D-194, I3)', () => {
+  /** The bottom row at 380 by 110, during a session: Notes, Stop and Pause. */
+  const [NOTE, STOP, PAUSE]: readonly Box[] = [
+    { left: 204, top: 58, width: 36, height: 36 },
+    { left: 242, top: 58, width: 36, height: 36 },
+    { left: 284, top: 58, width: 82, height: 36 },
+  ]
+  const WINDOW = { width: 380, height: 110 }
+
+  it('Stop’s goes above it, off the Notes button at its left; the one of Notes stays at its left, where there is nothing', () => {
+    expect(tooltipPlace(STOP, { width: 66, height: 26 }, WINDOW, 'icon', [NOTE, PAUSE])).toEqual({ left: 227, top: 24, side: 'above' })
+    expect(tooltipPlace(NOTE, { width: 75, height: 26 }, WINDOW, 'icon', [STOP, PAUSE]).side).toBe('left')
+  })
+
+  it('and beside the button above it, in the tall layout after an early stop: as little as it must', () => {
+    const undo = { left: 200, top: 190, width: 50, height: 32 }
+    const stop = { left: 237, top: 221, width: 36, height: 36 }
+    const at = tooltipPlace(stop, { width: 66, height: 26 }, { width: 380, height: 300 }, 'icon', [undo, { left: 130, top: 221, width: 100, height: 36 }])
+    expect(at).toEqual({ left: 250, top: 187, side: 'above' })
+  })
+
+  it('covers no other button of the row, for each of its symbols, in any window it can have', () => {
+    for (let width = 290; width <= 700; width += 5) {
+      const shift = width - 380
+      const row = [NOTE, STOP, PAUSE].map((box) => ({ ...box, left: box.left + shift }))
+      for (const [button, size] of [[row[0], 75], [row[1], 66], [row[1], 103]] as const) {
+        const others = row.filter((box) => box !== button)
+        const { left, top } = tooltipPlace(button, { width: size, height: 26 }, { width, height: 110 }, 'icon', others)
+        for (const other of others) {
+          expect(left >= other.left + other.width || left + size <= other.left || top >= other.top + other.height || top + 26 <= other.top, `${size} at ${width}`).toBe(true)
+        }
+      }
+    }
+  })
+
+  it('it asks the page for the buttons that can be pressed, and leaves out its own and those that aren’t shown', () => {
+    const rect = (box: Box) => ({ getBoundingClientRect: () => box })
+    const tooltip = { style: { left: '', top: '' }, dataset: {} as Record<string, string>, ...rect({ left: 0, top: 0, width: 66, height: 26 }) }
+    const stop = { ...rect(STOP), querySelector: (what: string) => (what === '.tooltip' ? tooltip : null) }
+    const asked: string[] = []
+    const place = (...buttons: readonly object[]): string | undefined => {
+      const page = { querySelectorAll: (what: string) => (asked.push(what), buttons) }
+      placeTooltip({ innerWidth: 380, innerHeight: 110, document: page } as unknown as Window, stop as unknown as Element)
+      return tooltip.dataset.side
+    }
+    expect(place(stop)).toBe('left')
+    expect(place(stop, rect({ left: 0, top: 0, width: 0, height: 0 }))).toBe('left')
+    expect(place(stop, rect(NOTE), rect(PAUSE))).toBe('above')
+    expect(tooltip.style).toEqual({ left: '227px', top: '24px' })
+    expect(new Set(asked)).toEqual(new Set(['button:not([inert], [inert] *)']))
   })
 })
 

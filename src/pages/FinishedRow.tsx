@@ -1,5 +1,5 @@
 import { type ChangeEvent, type FocusEvent, type KeyboardEvent, memo, useCallback, useEffect, useId, useMemo, useState } from 'react'
-import { NotesIcon } from '../components/icons.tsx'
+import { NotesIcon, TrashIcon } from '../components/icons.tsx'
 import type { FinishedRow as FinishedRowView } from '../stats/finished.ts'
 import type { TypedInRow } from '../storage/rowEdits.ts'
 import { useRowEditsSource } from '../storage/useRowEdits.ts'
@@ -221,8 +221,11 @@ export const FinishedRow = memo(function FinishedRow({ row, typed, open, joined,
                 onEscape={() => onBackToRow(id)}
               />
               <div className="finished-buttons">
-                <button type="button" className="finished-button finished-delete" onClick={() => onDelete(id)}>
-                  {ROW_WORDS.delete}
+                <button type="button" className="finished-delete has-tooltip" aria-label={ROW_WORDS.delete} onClick={() => onDelete(id)}>
+                  <TrashIcon />
+                  <span className="tooltip finished-delete-tooltip" aria-hidden="true">
+                    {ROW_WORDS.delete}
+                  </span>
                 </button>
                 {canWorkOnAgain(shown, card) && (
                   <button type="button" className="finished-button" onClick={() => onAgain(id)}>

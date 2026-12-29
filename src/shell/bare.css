@@ -180,31 +180,8 @@ button.bare-clock {
   font-size: 1rem; /* 16 px */
 }
 
-.bare-secondary {
+.bare .card-secondary {
   justify-self: start;
-  padding: 0 16px;
-}
-
-/*
- * In a narrow window they don't all fit around the middle, so the row is in
- * the middle as a whole, of what the scrollbar leaves: 100vw - 100% is that
- * bar twice, and the 24 px at the sides.
- */
-@container (max-width: 335px) {
-  .bare-buttons {
-    margin-left: calc((24px + 100% - 100vw) / 2);
-  }
-}
-
-/* Only at 320 px with a scrollbar beside it. */
-@container (max-width: 295px) {
-  .bare-buttons {
-    gap: 6px;
-  }
-
-  .bare .card-notes {
-    padding: 0 8px;
-  }
 }
 
 /* 44 px for a finger. The space above and below the name moves nothing. */
