@@ -233,26 +233,35 @@ export function TagPicker({ ref, place, pill, tooltip, picker, most, onOpen, onE
     'data-timer-control': place === 'card' ? '' : undefined,
     onClick: onOpen,
   } as const
-  // Under it: above, it would lie over the task's name.
-  const symbol = !chosen && (
-    <>
-      <EmptyTagIcon />
-      <span className="tooltip tooltip-below" aria-hidden="true">
-        {tooltip}
-      </span>
-    </>
-  )
-
   return (
     <>
       {/* A name is in its own element, so one wider than the card can break inside (D-109). */}
       {place === 'card' ? (
         <button type="button" className={chosen ? 'card-tag' : 'card-tag has-tooltip'} {...button}>
-          {symbol || <span className="card-tag-text">{pill.text}</span>}
+          {chosen ? (
+            <span className="card-tag-text">{pill.text}</span>
+          ) : (
+            <>
+              <EmptyTagIcon />
+              <span className="tooltip card-tag-tooltip" aria-hidden="true">
+                {tooltip}
+              </span>
+            </>
+          )}
         </button>
       ) : (
         <button type="button" className={chosen ? 'row-tag' : 'row-tag has-tooltip'} {...button}>
-          {symbol || <span className="row-tag-text">{pill.text}</span>}
+          {chosen ? (
+            <span className="row-tag-text">{pill.text}</span>
+          ) : (
+            <>
+              <EmptyTagIcon />
+              {/* Under it: above, it would lie over the task's name. */}
+              <span className="tooltip tooltip-below" aria-hidden="true">
+                {tooltip}
+              </span>
+            </>
+          )}
         </button>
       )}
       {picker !== null && <TagList place={place} view={picker} most={most} tag={tag} root={list} field={field} onEvent={onEvent} onOtherKey={onOtherKey} />}

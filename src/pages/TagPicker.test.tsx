@@ -172,10 +172,14 @@ describe('on the card and in a row', () => {
     expect(openList({ place: 'row' })).toMatch(/class="row-tag"[^>]*aria-expanded="true" aria-controls="row-tag-picker"/)
   })
 
-  it('without a tag it is the symbol at 16 px, called "Add a tag", with its tooltip below it; with one it has no tooltip (D-194: E1, E2, I1, I4)', () => {
-    for (const place of ['card', 'row'] as const) {
+  it('on the card the symbol’s tooltip is at its right, level with it (T4)', () => {
+    expect(styleOf('.card-tag-tooltip')).toMatch(/top: 50%;[^}]*left: calc\(100% \+ var\(--space-2\)\);\s*translate: 0 -50%;/)
+  })
+
+  it('without a tag it is the symbol at 16 px, called "Add a tag", with its tooltip at its right on the card and below it in a row; with one it has no tooltip (D-194: E1, E2, I1, I4; D-195: T4)', () => {
+    for (const [place, at] of [['card', 'card-tag-tooltip'], ['row', 'tooltip-below']] as const) {
       const none = render(place, null, null)
-      expect(none).toMatch(new RegExp(`^<button type="button" class="${place}-tag has-tooltip" data-chosen="false" aria-label="Add a tag"[^>]*><svg width="16" height="16"(?:(?!</svg>).)*</svg><span class="tooltip tooltip-below" aria-hidden="true">Add a tag \\(T\\)</span></button>$`))
+      expect(none).toMatch(new RegExp(`^<button type="button" class="${place}-tag has-tooltip" data-chosen="false" aria-label="Add a tag"[^>]*><svg width="16" height="16"(?:(?!</svg>).)*</svg><span class="tooltip ${at}" aria-hidden="true">Add a tag \\(T\\)</span></button>$`))
       expect(none).not.toContain(`${place}-tag-text`)
       // "Tag" is what one is called whose name was never read (D-106).
       for (const tag of [AZ_104, { ...AZ_104, name: 'Tag' }]) {

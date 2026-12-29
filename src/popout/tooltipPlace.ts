@@ -2,11 +2,12 @@
  * Where a tooltip goes in the pop-out (spec 6.3, 6.5; D-189): the window is
  * barely larger than what is in it, so each tooltip is placed by itself, whole
  * inside it, and covers as little as it can. The one of an icon goes at its
- * left, and above it in a narrow window, or where the left has no room or
- * another button: a press on a tooltip only hides it, so it would take that
- * button's (D-194). So the one of Stop and Skip break is always above, since
- * Notes or the main button is at their left. The one of a name that is cut
- * short goes below it, or above it. When one shows is up to shell/tooltips.ts.
+ * left, and above it in a narrow window, or where the left has no room, another
+ * button or the clock: a press on a tooltip only hides it, so it would take that
+ * button's, and the clock stays in sight (D-194). So the one of Stop and Skip
+ * break is always above, since Notes or the main button is at their left. The
+ * one of a name that is cut short goes below it, or above it. When one shows is
+ * up to shell/tooltips.ts.
  */
 
 export interface Box {
@@ -33,6 +34,9 @@ export const TOOLTIP_EDGE = 4
 
 /** Under this width an icon's tooltip goes above it: at its left it would cover the dots, or what is there after an early stop. */
 export const ICON_ABOVE_UNDER = 340
+
+/** What no tooltip lies over (D-194). */
+const KEPT_OFF = '.popout-clock, button:not([inert], [inert] *)'
 
 function between(value: number, least: number, most: number): number {
   return Math.max(least, Math.min(value, most))
@@ -61,7 +65,7 @@ export function tooltipPlace(
     if (window.width >= ICON_ABOVE_UNDER && left >= TOOLTIP_EDGE && !covers({ left, top: level, width, height }, others)) {
       return { left, top: level, side: 'left' }
     }
-    // Over its middle, or as little beside that as keeps it off what is above it: Undo, in the tall layout.
+    // Over its middle, or as little beside that as keeps it off what is above it: the clock, or Undo in the tall layout.
     const top = between(above, TOOLTIP_EDGE, mostTop)
     const middle = between(button.left + (button.width - width) / 2, TOOLTIP_EDGE, mostLeft)
     const beside = others.flatMap((other) => [other.left - width, other.left + other.width]).filter((at) => at >= TOOLTIP_EDGE && at <= mostLeft)
@@ -83,8 +87,8 @@ export function placeTooltip(own: Window, button: Element): void {
   tooltip.style.top = '0px'
   const box = tooltip.getBoundingClientRect()
   const kind = button.querySelector('[data-may-be-cut]') === null ? 'icon' : 'name'
-  // The ones that can be pressed. Without a size it isn't shown in this layout.
-  const others = [...own.document.querySelectorAll('button:not([inert], [inert] *)')]
+  // The clock, and the buttons that can be pressed. Without a size it isn't shown in this layout.
+  const others = [...own.document.querySelectorAll(KEPT_OFF)]
     .filter((other) => other !== button)
     .map((other) => other.getBoundingClientRect())
     .filter(({ width, height }) => width > 0 && height > 0)

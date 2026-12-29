@@ -335,7 +335,7 @@ describe('App', () => {
   it('puts the tag symbol under the name with no tag chosen: named "Add a tag", a timer control that opens a closed dialog (D-101, D-108, D-194)', () => {
     const html = renderTimerPage(storeWithClock().store)
     expect(html).toMatch(
-      /<button type="button" class="card-tag has-tooltip" data-chosen="false" aria-label="Add a tag" aria-haspopup="dialog" aria-expanded="false" data-timer-control=""><svg width="16" height="16"(?:(?!<\/svg>).)*<\/svg><span class="tooltip tooltip-below" aria-hidden="true">Add a tag \(T\)<\/span><\/button>/,
+      /<button type="button" class="card-tag has-tooltip" data-chosen="false" aria-label="Add a tag" aria-haspopup="dialog" aria-expanded="false" data-timer-control=""><svg width="16" height="16"(?:(?!<\/svg>).)*<\/svg><span class="tooltip card-tag-tooltip" aria-hidden="true">Add a tag \(T\)<\/span><\/button>/,
     )
     // The picker is in the page only while it is open.
     expect(html).not.toContain('class="tag-picker"')

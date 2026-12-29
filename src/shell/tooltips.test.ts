@@ -249,9 +249,9 @@ describe('the tooltips of both windows (W1, D-180, D-189)', () => {
   })
 
   it('have no other way in: a tooltip without its button, a class put together, or the browser’s own', () => {
-    // One tooltip for each of those above, though the tag's two places share theirs, and the grid's days, which have their own (D-126).
+    // One tooltip for each of those above, and the grid’s days, which have their own (D-126).
     const tooltips = COMPONENTS.flatMap((file) => [...read(file).matchAll(/className="(tooltip|[\w-]+-tooltip)[ "]/g)].map(([, name]) => `${file}: ${name}`)).filter((found) => !found.endsWith('has-tooltip'))
-    expect(tooltips).toHaveLength(20)
+    expect(tooltips).toHaveLength(21)
     expect(tooltips.filter((found) => !found.endsWith(': tooltip'))).toEqual(['pages/HeatGrid.tsx: heat-tooltip'])
     for (const file of COMPONENTS) {
       const code = read(file)
