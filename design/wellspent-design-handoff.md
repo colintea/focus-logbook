@@ -128,6 +128,7 @@ The reasons, the alternatives and what each one replaces are in `decisions-log-a
 | D-188 | Distraction-free: trouble, touch, a long menu | Settled |
 | D-189 | The pop-out: Esc, long notes, low windows, one Undo | Settled |
 | D-190 | Keys on every page, high-contrast colors, and this update | Settled |
+| D-191 | Two-line lists on a phone, Skip, and a clearer tag list | Settled |
 
 ---
 
@@ -164,7 +165,7 @@ This is the whole palette. If a matching token exists in the app, change its val
 
 **The chosen theme** in the Light, Dark, Auto control is faint on purpose (1.2:1 and 1.9:1). It gets an outline when the system asks for more contrast (D-187).
 
-**High-contrast colors** (Windows' contrast themes, `forced-colors: active`): the browser drops every background and shadow, so what was only that gets an edge or a fill in the system's colors, and nothing moves for it. Edges: the card and its papers, an open row, lists, menus, tooltips, the message, the sidebar, the pop-out's card and the main button. Fills: the progress bar, the last 7 days, and a preset's strip. In the grid a square fills up from the bottom, by a quarter for each level. The page you're on, the preset in use and the highlighted tag get an outline (D-190).
+**High-contrast colors** (Windows' contrast themes, `forced-colors: active`): the browser drops every background and shadow, so what was only that gets an edge or a fill in the system's colors, and nothing moves for it. Edges: the card and its papers, an open row, lists, menus, tooltips, the message, the sidebar, the pop-out's card and the main button. Fills: the progress bar, the last 7 days, and a preset's strip. In the grid a square fills up from the bottom, by a quarter for each level. The page you're on, the preset in use and the highlighted tag get an outline (D-190). The tag on the card and in an open row gets an edge (D-191).
 
 ### 3.2 Type
 
@@ -188,7 +189,7 @@ Inter, weights 400, 500, 600 and 700. Body is 15 px with a line height of 1.4. A
 - Sidebar 236 px wide, full height, stays put while the page scrolls. Rows are 37 px high with a corner radius of 7.
 - Page column 640 px: 600 for content plus 20 on each side. The card fills all 640, so its text lines up with the page's.
 - Card: radius 12, padding 20 20 16. The paper under it is inset 8 px on each side, with only its bottom corners rounded.
-- List rows are 42 px high and reach 10 px past the text on each side, radius 8.
+- List rows are 42 px high and reach 10 px past the text on each side, radius 8. Up to 560 px wide they have two lines and are 52 px high (4.5, D-191).
 - Buttons are 44 px high with a radius of 9; Start focus is at least 112 px wide. Icon buttons are 44 by 44.
 - Progress bar 5 px on the card, 8 px in distraction-free. Dots are 18 px and 16 px.
 - The grid has 26 columns. In the full column the squares are 18 px, 5 px apart, with a radius of 4. In a narrow window they shrink with it (each is 3% of the width), so the grid never scrolls sideways. Its arrows are 36 by 36.
@@ -289,7 +290,7 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 - A name too long for the card ends in "..." until you click it.
 - Under the name: the tag as a pill ("Add a tag" when empty), and the preset's name. The preset's name fades out once a session starts. Neither shows on a break.
 - One dot per session in the round: filled with a check when done, blue outline for the current one, grey for the rest. Beside them "Session 2 of 4", or "2 of 4 done" on a break.
-- The main button reads Start focus, Pause, Resume, Start break, Pause, Resume. Beside it, Stop during focus or Skip break during a break.
+- The main button reads Start focus, Pause, Resume, Start break, Pause, Resume. Beside it, Stop during focus or Skip break during a break. In a window up to 560 px wide it just says Skip (D-191).
 - **Stop before 15 minutes:** the timer goes back to a full session and nothing is saved. A message says "Sessions under 15 minutes aren't saved." with Undo, which brings the session back, paused where it was. The paused timer waits in memory only, so a reload or another tab taking over ends the chance to undo. So does an hour on pause (D-174).
 - **Stop from 15 minutes on:** the session is saved with the time you really did, like 18m. It joins the list, fills a dot and offers the break. There's no message.
 - On a break, the name turns into "Short break" or "Long break" in green with "Up next: Write landing page copy" under it. With no task name it says "Up next: session 3". The clock, bar and button are green.
@@ -336,6 +337,7 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 ### 4.5 Lists of sessions (Today, History, tag pages)
 
 - Newest first. Each row has a check, the task, its tag in quiet text, an icon if it has a note, the start time and the length. Tag pages leave out the tag. Long names wrap.
+- **In a window up to 560 px wide,** a row has two lines: the check, the name and, at the right, the length; under the name the start time, the tag and the note icon, 8 px apart. In an open row the tag is the pill, in the same place (D-191).
 - Start times follow the device's format, like 1:40 PM or 13:40. The prototype leaves out AM and PM. A time is in the time zone the session started in. An hour or more reads `1h 30m` (D-175).
 - Click a row to open it in place. It lifts, and its note slides out, or an empty "Add a note". Only one row is open at a time.
 - **Rename.** In an open row, the name is a text field. Enter or clicking away keeps the change, Esc drops it, and an emptied name goes back to the old one.
@@ -385,8 +387,9 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 - Deleting a tag keeps its sessions in History without a tag. Undo gives them the tag back. If you're still on Today, where deleting takes you, it opens the tag's page again (D-186).
 - Tags are listed A to Z, in the sidebar and on the card.
 - Tags unused for a month (30 days) move under "Show 8 more". Using one brings it back, and the tag on the card never tucks away (D-186). A new tag doesn't tuck away before its first 30 days are over (D-169).
-- On the card, the pill or T opens "Find or add a tag". It lists your tags with a check on the current one, then "No tag" if there is one to take off (D-186). Typing also finds the tucked ones, and offers to add what you typed if there's no such tag. Enter takes the highlighted one: the first match, or what the arrow keys chose. With nothing typed and no arrow key pressed, it closes the list and changes nothing (D-186).
-- With no room under the tag, the list opens above it (D-186).
+- On the card, the pill or T opens "Find or add a tag". It lists your tags with a check on the current one, then "No tag" if there is one to take off (D-186). Typing also finds the tucked ones, and offers to add what you typed if there's no such tag. Tags that start with what you typed come first, then the others, both A to Z (D-191). Enter takes the highlighted one: the first match, or what the arrow keys chose. With nothing typed and no arrow key pressed, it closes the list and changes nothing (D-186).
+- With no room under the tag, the list opens above it (D-186). It starts 6 px left of the tag, on the card and in a row.
+- With more than five rows it shows five and a half and scrolls, so you can see that there's more: 220 px, or 242 on a touchscreen (D-191).
 - 30 tags at most. At 30, New tag goes away, and the list on the card says "You can have up to 30 tags."
 - **While tags can't be read**, the tag on the card stays, and the list is one line: "Tags can't be changed right now." No search field and no tags. It opens and closes as usual, and works the same in a finished row.
 - The tag keeps the name it was last read with. If its name was never read, it says "Tag". With no tag chosen it still says "Add a tag".
@@ -425,7 +428,7 @@ In this order, all on one page:
 ### 4.9 Distraction-free
 
 - D or the corner icon, from any page. The same again brings everything back.
-- Only the task name, clock, bar, dots and buttons. Notes open below the buttons.
+- Only the task name, clock, bar, dots and buttons. Notes open below the buttons. Skip break says Skip in a window up to 560 px wide (D-191).
 - With the clock running and the mouse still for 3 seconds, the buttons fade out. Moving the mouse or tabbing brings them back.
 - On a touchscreen they fade too. A tap on a faded button only brings them back, and presses nothing (D-188).
 - No line about trouble shows here. Messages at the bottom do, and Undo stays here (D-188).
@@ -446,7 +449,7 @@ In this order, all on one page:
 
 - Off while you're typing in a field, with Ctrl, Alt or Cmd held, and when turned off in Settings. Esc and undo work even when they're turned off. Space on a focused button presses that button.
 - Space, S and D work on every page and stay there. From another page, E, T and N go to Today first. N always opens the notes then, also when they were open already (D-190). T does nothing in distraction-free.
-- While the tag list or the menu on a tag's page is open, no other key does anything (D-190).
+- While the tag list or the menu on a tag's page is open, no key reaches the timer. Esc closes it, and Ctrl+Z still works (D-190).
 
 ### 4.11 Messages at the bottom
 
@@ -511,7 +514,7 @@ One quiet line, in the same place each time: under the card on Today, under the 
 - Opening it moves focus to the page you're on, and nothing behind it can be clicked or focused. Esc or a click beside it closes it and puts focus back on the button. Picking a page or a tag closes it too.
 - While a session or break is under way and you're on another page, its time sits beside the button. Clicking the time goes to Today.
 - Widening the window past 796 px brings the sidebar back as usual.
-- At phone widths, the clock drops under the task name, and in lists the tag and note icon move under the name.
+- At phone widths, the clock drops under the task name. Up to 560 px, lists have two lines for each session (4.5), and Skip break says Skip, so the buttons fit on one line from 365 px (D-191).
 - Nothing scrolls sideways, down to 320 px.
 - This is for small windows. The phone app gets its own design later.
 

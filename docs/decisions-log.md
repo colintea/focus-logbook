@@ -129,6 +129,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **What:** Under 796 px wide it tucks behind a button at the top left. Down to 320 px, nothing scrolls sideways. [4.14]
 - **Why:** The card gets the room, and tags need their names.
 - **Alternatives:** The strip of icons (D-56).
+- **Extended by D-191:** up to 560 px, finished sessions have two lines, and Skip break says "Skip".
 
 ### D-161 The 44 px rule is for touchscreens
 - **What:** On a touchscreen (`pointer: coarse`) every control has a press area of at least 44 px. With a mouse, rows can be shorter: 37 px in the sidebar, 42 px in lists. [3.3]
@@ -536,6 +537,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
   - A timer step doesn't close the list in a row. Only the one on the card.
   - A pick in a session that was deleted in another tab is saved in it, without a message.
 - **Found while planning R8b (2026-12-27):** since R8a, a tag's page goes when its tag is deleted in another tab, also while you're typing in a session there. D-179 says that row stays. R8b fixes it.
+- **Changed by D-191:** while you type, the tags that start with your text come first. The list shows five and a half rows, and in a narrow window it starts in line with a row's tag.
 - **As built (PR #44):** the list opens under the tag only if it still fits there once typing has brought up as many tags as there can be. So with tags tucked away it sometimes opens above, though what it shows at first would fit under. After a move off a tag's page the next row stays closed, as after a delete. The prototype opens it.
 
 ### D-187 Settings: the list of keys, the chosen theme, and focus after Turn on
@@ -593,6 +595,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
   - Under about 380 px the main button sits a little right of the middle, as in the prototype. At 320 px with a scrollbar the buttons are closer together, because they wouldn't fit otherwise.
 - **Known limitation (PR #46 review):** after Ctrl+Z there, a screen reader may hear nothing, because focus stays where it is. On the pages focus moves to what came back. For R12.
 - **Fixed by D-190:** "Undone" is read out.
+- **Extended by D-191:** a heading for screen readers, and "Skip" in a narrow window.
 
 ### D-189 The pop-out: Esc, long notes, low windows, and one Undo for both windows
 - **What:** The rules slice R11 needed where the design left something out. [3.3, 3.4, 4.12]
@@ -644,6 +647,44 @@ Format: what we chose, why, alternatives considered. Numbers match references in
   - **High-contrast colors drop gradients too,** and count as more contrast: nothing goes quiet or fades (D-156, D-188).
 - **Why:** For Undo: every other Undo stays where you are, but for a tag deleted from its own page. For the colors: on `main` the progress bar, the week's bars, the grid, the preset strip and all edges were gone, so History showed almost nothing. For the name: a reload kept it in 6 of 6 tries once the server took 0.1 seconds, and closing the tab lost it in 6 of 6.
 - **Alternatives:** For Undo: open Today, as in the prototype. For the grid: only empty or full, which loses the levels. For the name: save it separately while you type, which puts names in a second place that sign-out has to clear too. For the handoff: leave it as it was and keep the list of exceptions in the spec.
+- **As built (PR #48):**
+  - Space on one of History's greyed arrows does nothing, like a preset's minus or plus at its limit (D-177). Pressing once too often must not start the timer.
+  - When the clock at the top of a narrow window goes while focus is on it, focus moves to the page's title.
+  - The timer's own words about an hour on pause wait 1 second for the line. If saving takes longer than that, both can be read out.
+- **Clarified (PR #48):** the handoff (4.10) said that no other key does anything while the menu on a tag's page is open. Only the timer's keys do nothing there; Ctrl+Z still works, as in spec 6.6.
 - **Known limitation:** a line about trouble, the one about an hour on pause included, is read out again each time you come back to a page that shows it.
+- **Extended by D-191:** the tag on the card and in an open row gets an edge too.
+- **Known limitations, accepted (PR #48 review):**
+  - Holding T down types t's into the tag list's field, since slice 9b. Nothing is saved without Enter. N has a guard against this, because what it types is a note.
+  - In a narrow window, Shift+Tab within about 0.3 seconds after the sidebar starts to close loses focus. Older than R12.
+  - Icons and dots keep the colors of the theme picked in Settings. With Dark picked and a light high-contrast theme they are faint (1.8 to 2.4:1). With Auto it doesn't happen.
 - **Found by:** the reviews of R3a to R11, and slice R12 planning, with a rough build in Chrome.
 - **Built in:** R12. Reaches the repo with R12's docs commit.
+
+### D-191 Two-line lists on a phone, Skip, and a clearer tag list
+- **What:** three changes to the design, from comparing the built app with it. [4.2, 4.5, 4.7, 4.9, 4.14]
+  - **Finished sessions, up to 560 px wide,** always have two lines. First the name, with the length at the right. Under it the start time, then the tag, then the note's icon. On Today, in History and on tag pages. Wider windows don't change.
+  - **Skip break, up to 560 px wide,** just says "Skip", as in the pop-out. In distraction-free too. Screen readers still hear "Skip break".
+  - **The tag list** shows five and a half rows before it scrolls, so you can see that there's more. While you type, the tags that start with your text come first, then the others that have it somewhere. Both are A to Z. So "g" finds Garden first, then Design.
+- **Stated defaults:**
+  - **"Starts with"** means the start of the whole name, compared as names always are, ignoring capitals. "app" still finds "Wellspent app", among the others.
+  - **The highlight** is still on the first row, so Enter takes Garden. The row that adds a tag is still the last one.
+  - **Five and a half rows** are 220 px with a mouse and 242 on a touchscreen, where a row is 44 px high.
+  - **The list in a finished session** starts in line with its tag, as on the card, in a narrow window too. Until now it started 24 px from the window's edge there, because the tag was at the left.
+- **With it, two things that slice R12 left:**
+  - **A heading in distraction-free,** only for screen readers: "Current session", the words the timer already has there (D-188). The page's own title is out of reach then, so there was none.
+  - **An edge around the tag** in high-contrast colors, on the card and in an open row (D-190). It was only a background.
+- **Why:** The prototype leaves out AM and PM. With them, "Write landing page copy" didn't fit on one line at 390 px, and at 320 px even the tag broke in two. On a break the main button had a line to itself, and in distraction-free "Skip break" broke in two. The tag list ended exactly under its fifth row, so it looked complete, and Enter took a tag that only has the letter in the middle.
+- **Alternatives:** For the list: leave out AM and PM, which is wrong for a 12-hour clock; smaller text. For Skip: an icon, which says less. For the tag list: 220 px everywhere, as the review suggested, but that is exactly five rows on a touchscreen. For the heading: the task's name, which can be empty and turns into "Short break".
+- **Known limitation, accepted:** under 365 px wide, "Start break" still goes on a line of its own. It fits on every iPhone since 2017 at the normal zoom, but not at 360 px, as many Android phones have.
+- **Refines** D-101, D-107 and D-186 (the order in the list), D-160 (lists in a narrow window), D-188 and D-190.
+- **Found by:** a comparison of the app with the design (365a171, before R11 and R12), checked here on 9b6e398 with a rough build in Chrome. Its high-contrast CSS isn't used: R12 had fixed the same things already, and its shades of gray would undo the grid's quarters (D-190).
+- **Built in:** a small PR after R12. Reaches the repo with its docs commit.
+
+### D-192 The README is brought up to date before phase 3
+- **What:** A docs PR gives the README the app's name, what it does, its real status, and pictures of the app with sample data. This changes D-138, which left it for phase 5. Phase 5 still adds the architecture diagram, the security write-up and `docs/manual-test-checklist.md`.
+- **Why:** It's the first thing someone looking at the portfolio sees, and it still says Logbook and "Phase 1 in progress". The redesign is done, so the pictures stay right for a while.
+- **Alternatives:** Wait for phase 5 (D-138), with a wrong README all through phases 3 and 4.
+- **Rules for it:** it says plainly that nothing runs on Azure yet, and it keeps what is planned apart from what is built. The pictures are of sample data in a throwaway browser profile.
+- **Known limitation:** from phase 3 on, a change to a screen in a picture means taking that picture again.
+- **Built in:** its own PR, after D-191's, so the pictures show the new lists.
