@@ -234,6 +234,54 @@ describe('the rows (D-101, D-186)', () => {
   })
 })
 
+describe('the order while typing (D-191)', () => {
+  const [DESIGN, GARDEN, READING] = [tagRecord(21, 'Design'), tagRecord(22, 'Garden'), tagRecord(23, 'Reading')]
+  const four = context({ tags: tagsInUse([WRITING, READING, GARDEN, DESIGN], 'en') })
+
+  it('the tags that start with the text come first, then the others that contain it, both A–Z, and Add stays last', () => {
+    expect(rowsAfter(four, OPEN, typed('g'))).toEqual(['› Garden', 'Design', 'Reading', 'Writing', 'Add "g"'])
+    expect(rowsAfter(context({ tags: tagsInUse([tagRecord(31, 'Rust'), tagRecord(32, 'Art'), tagRecord(33, 'Reading'), tagRecord(34, 'Chores')], 'en') }), OPEN, typed('r'))).toEqual([
+      '› Reading',
+      'Rust',
+      'Art',
+      'Chores',
+      'Add "r"',
+    ])
+  })
+
+  it('the highlight is on the first of them, also when it was on another row, and Enter picks it', () => {
+    expect(pickerAfter(four, OPEN, typed('g')).highlight).toBe(GARDEN.id)
+    expect(pickerAfter(four, OPEN, typed('d'), typed('g')).highlight).toBe(GARDEN.id)
+    expect(pickerAfter(four, OPEN, DOWN, typed('g')).highlight).toBe(GARDEN.id)
+    expect(lastStep(four, OPEN, typed('g'), ENTER).command).toEqual({ type: 'choose', tagId: GARDEN.id, announcement: 'Garden chosen' })
+  })
+
+  it('"GAR", " gar" and "gar " start Garden: names are compared as they always are', () => {
+    const both = context({ tags: tagsInUse([GARDEN, tagRecord(24, 'Cigars')], 'en') })
+    for (const text of ['gar', 'GAR', ' gar', 'gar ']) {
+      expect(rowsAfter(both, OPEN, typed(text)).slice(0, 2)).toEqual(['› Garden', 'Cigars'])
+    }
+    // An "é" typed as two characters starts a name stored with one.
+    const cafes = context({ tags: tagsInUse([tagRecord(25, '\u00c9tude'), tagRecord(26, 'Caf\u00e9')], 'en') })
+    expect(rowsAfter(cafes, OPEN, typed('e\u0301')).slice(0, 2)).toEqual(['› \u00c9tude', 'Caf\u00e9'])
+  })
+
+  it('the start is the start of the whole name: "app" finds "Wellspent app" among the others', () => {
+    const apps = context({ tags: tagsInUse([tagRecord(27, 'Wellspent app'), tagRecord(28, 'Zapping'), tagRecord(29, 'Apples')], 'en') })
+    expect(rowsAfter(apps, OPEN, typed('app'))).toEqual(['› Apples', 'Wellspent app', 'Zapping', 'Add "app"'])
+    expect(rowsAfter(context({ tags: [tagRecord(27, 'Wellspent app')] }), OPEN, typed('app'))).toEqual(['› Wellspent app', 'Add "app"'])
+  })
+
+  it('a name that is exactly the text comes first', () => {
+    const exact = context({ tags: tagsInUse([tagRecord(41, 'A study'), tagRecord(42, 'Study'), tagRecord(43, 'Study group')], 'en') })
+    expect(rowsAfter(exact, OPEN, typed('study'))).toEqual(['› Study', 'Study group', 'A study'])
+  })
+
+  it('with nothing typed they are A–Z, as before', () => {
+    expect(rowsAfter(four, OPEN)).toEqual(['Design', 'Garden', 'Reading', 'Writing'])
+  })
+})
+
 describe('at 30 tags (L4)', () => {
   const atLimit = context({ tags: THIRTY, chosen: THIRTY[3].id })
 
@@ -280,7 +328,9 @@ describe('the highlight (D-107, D-186)', () => {
 
   it('while typing, is on the first match, or on Add when nothing matches; with the field emptied, on nothing again (L6)', () => {
     const on = context({ chosen: WRITING.id })
-    expect(pickerAfter(on, OPEN, typed('s')).highlight).toBe(AZ_104.id)
+    // "SC-300 study" starts with it, "AZ-104 study" only contains it (D-191).
+    expect(pickerAfter(on, OPEN, typed('s')).highlight).toBe(SC_300.id)
+    expect(pickerAfter(on, OPEN, typed('study')).highlight).toBe(AZ_104.id)
     expect(pickerAfter(on, OPEN, typed('sc')).highlight).toBe(SC_300.id)
     expect(pickerAfter(on, OPEN, typed('Spanish')).highlight).toBe(CREATE_KEY)
     expect(pickerAfter(on, OPEN, typed('Spanish'), typed('')).highlight).toBeNull()

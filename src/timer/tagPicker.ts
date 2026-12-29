@@ -179,9 +179,10 @@ type Row = Omit<TagPickerRow, 'highlighted'>
 /**
  * The rows, before the highlight (D-101, D-186). With nothing typed: the tags
  * A–Z that aren't tucked away, the current one in any case, then "No tag" if
- * there is a tag to take off. While typing: every tag whose name contains the
- * text, ignoring case (names.ts), then the row that adds one, unless a tag has
- * exactly that name or there are 30. None while the tags can't be read (D-106).
+ * there is a tag to take off. While typing: the tags whose name starts with the
+ * text, then the others that contain it, both A–Z and ignoring case (names.ts,
+ * D-191), then the row that adds one, unless a tag has exactly that name or
+ * there are 30. None while the tags can't be read (D-106).
  */
 function rowsOf({ text }: Pick<TagPicker, 'text'>, context: TagPickerContext): readonly Row[] {
   const { tags, isTucked } = context

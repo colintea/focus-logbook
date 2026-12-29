@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LIST_EDGE, LIST_GAP, type ListPlace, listPlace, type ListSizes } from './listPlace.ts'
+import { LIST_EDGE, LIST_GAP, type ListPlace, listPlace, type ListSizes, ROWS_SHOWN, tallestList } from './listPlace.ts'
 
 // Where the tag list opens (D-186): slice R8b's checks P1 and P2. The styles put
 // it there (TagPicker.css), and a headless browser checks that they do.
@@ -12,6 +12,28 @@ function edges(place: ListPlace, { tagTop, tagBottom, windowHeight }: ListSizes,
   const [top, most] = place.side === 'below' ? [tagBottom + LIST_GAP, windowHeight - LIST_EDGE - tagBottom - LIST_GAP] : [tagTop - place.up, place.maxHeight]
   return [top, top + Math.min(height, most)]
 }
+
+describe('how high the list can get (D-191)', () => {
+  /** What is around the rows: the field, the hairline and the padding. */
+  const AROUND = 59
+  /** With so many rows, as it opens. */
+  const heightWith = (count: number, rowHeight: number): number => AROUND + Math.min(5.5, count) * rowHeight
+
+  it.each([
+    ['a mouse', 40, 220],
+    ['a finger', 44, 242],
+  ])('with %s five rows show whole, and from six on five and a half', (_, rowHeight, five) => {
+    expect(ROWS_SHOWN * rowHeight).toBe(five)
+    for (const now of [0, 1, 4, 5, 6, 31]) {
+      const tallest = (most: number): number => tallestList({ height: heightWith(now, rowHeight), rowHeight, now, most }) - AROUND
+      expect([1, 4, 5, 6, 7, 31].map(tallest)).toEqual([rowHeight, 4 * rowHeight, 5 * rowHeight, five, five, five])
+    }
+  })
+
+  it('the one line, which has no rows, stays as high as it is', () => {
+    expect(tallestList({ height: 53, rowHeight: 0, now: 0, most: 1 })).toBe(53)
+  })
+})
 
 describe('where the tag list opens (P1, P2)', () => {
   it('under the tag, while all of it fits there', () => {

@@ -271,6 +271,21 @@
   }
 }
 
+/* In a narrow window Skip break just says "Skip", here and in distraction-free (D-191). Its spoken name is its own (TimerPage.tsx). */
+.card-skip-narrow {
+  display: none;
+}
+
+@media (width <= 560px) {
+  .card-skip-wide {
+    display: none;
+  }
+
+  .card-skip-narrow {
+    display: inline;
+  }
+}
+
 /* What is wrong, 16 px under the card (TroubleRow.css), or where the card will be while it is loading. */
 .timer > .trouble {
   margin-top: var(--space-4);

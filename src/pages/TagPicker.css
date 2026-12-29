@@ -81,6 +81,7 @@
 .tag-picker {
   --list-width: min(15.75rem, 100% - var(--space-7));
   --list-start: 6px;
+  --list-row: 2.5rem; /* 40 px: the field, and each row */
 
   width: var(--list-width);
   max-height: calc(100vh - var(--space-7));
@@ -138,7 +139,7 @@
 .tag-picker-field {
   flex: none;
   width: 100%;
-  height: 2.5rem; /* 40 px */
+  height: var(--list-row);
   padding: 0 12px;
   border: none;
   outline: none;
@@ -152,12 +153,12 @@
   opacity: 1;
 }
 
-/* A hairline under the field, then the rows: more than 212 px of them scroll. */
+/* A hairline under the field, then the rows. More than five show five and a half, and scroll (D-191; listPlace.ts has the same). */
 .tag-picker-rows {
   box-sizing: content-box;
   flex: 0 1 auto;
   min-height: 0;
-  max-height: 212px;
+  max-height: calc(5.5 * var(--list-row));
   padding-top: 6px;
   overflow-y: auto;
   border-top: 1px solid var(--color-line);
@@ -174,7 +175,7 @@
 .tag-picker-limit {
   display: flex;
   align-items: center;
-  min-height: 2.5rem; /* 40 px */
+  min-height: var(--list-row);
   padding: 0 12px;
 }
 
@@ -266,31 +267,29 @@
   white-space: nowrap;
 }
 
-/* In a narrow window a row's tag is under its name (FinishedList.css), and its list starts 24 px from the window's edge. */
-@media (width <= 560px) {
-  .tag-picker[data-place='row'] {
-    --list-start: 46px;
-  }
-}
-
 /* A finger needs 44 px. */
 @media (pointer: coarse) {
   .row-tag::before {
     inset: -11px 0;
   }
 
-  .tag-picker-field {
-    height: var(--size-hit);
-  }
-
-  .tag-picker-option,
-  .tag-picker-limit {
-    min-height: var(--size-hit);
+  .tag-picker {
+    --list-row: var(--size-hit);
   }
 }
 
-/* High-contrast colors (global.css). The highlighted row never has focus itself: the field does. */
+/* High-contrast colors (global.css). The tag is a button, so its edge is a shadow, chosen or not (D-191). The highlighted row never has focus itself: the field does. */
 @media (forced-colors: active) {
+  .card-tag,
+  .card-tag[data-chosen='true'],
+  .row-tag,
+  .row-tag[data-chosen='true'] {
+    background-color: ButtonFace;
+    box-shadow: inset 0 0 0 1px ButtonText;
+    color: ButtonText;
+    forced-color-adjust: none;
+  }
+
   .tag-picker:not(:focus-visible) {
     outline: 1px solid CanvasText;
     outline-offset: -1px;

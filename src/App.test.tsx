@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { renderToString } from 'react-dom/server'
 import { StaticRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -267,9 +268,12 @@ function upNextLine(html: string): string | null {
 /** The words on the card's buttons, in order: only the ones that show. */
 function buttonsOf(html: string): string[] {
   const row = html.match(/<div class="card-buttons">(.*?)<\/div>/)?.[1] ?? ''
-  // Without the icon of the Notes button.
-  return [...row.replace(/<svg.*?<\/svg>/g, '').matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1])
+  // Without the icon of the Notes button. Skip break as it is in a wide window (D-191).
+  return [...row.replace(/<svg.*?<\/svg>|<span class="card-skip-narrow">.*?<\/span>/g, '').matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(([, inside]) => inside.replace(/<[^>]+>/g, ''))
 }
+
+/** Skip break as it is drawn, on the card and in distraction-free (D-191). */
+const SKIP = /<button type="button" class="card-button card-secondary(?: bare-secondary)?" data-timer-control="" aria-label="Skip break"><span class="card-skip-wide">Skip break<\/span><span class="card-skip-narrow">Skip<\/span><\/button>/
 
 /** The states of the card's dots, in order. */
 function dotsOf(html: string): string[] {
@@ -1219,6 +1223,24 @@ describe('the card, in every timer state', () => {
     expect(card(store)).toEqual({ tone: 'focus', name: '', under: 'Add a tag', time: '25:00', dots: 'done current todo todo | Session 2 of 4', buttons: ['Notes', 'Start focus'] })
   })
 
+  it('Skip break just says Skip in a narrow window, by the styles alone, and its spoken name stays (D-191)', () => {
+    const timer = storeWithClock()
+    run(timer)
+    for (const change of [() => undefined, () => timer.store.act('start'), () => timer.store.act('pause')]) {
+      change()
+      expect(renderTimerPage(timer.store)).toMatch(SKIP)
+    }
+    const css = readFileSync(new URL('./pages/TimerPage.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\n\.card-skip-narrow \{\s*display: none;\s*\}\s*@media \(width <= 560px\) \{\s*\.card-skip-wide \{\s*display: none;\s*\}\s*\.card-skip-narrow \{\s*display: inline;\s*\}\s*\}/)
+    expect(css.match(/card-skip-/g)).toHaveLength(3)
+  })
+
+  it('no other button says anything but its own words', () => {
+    const { store } = storeWithClock()
+    store.act('start')
+    expect(renderTimerPage(store)).toMatch(/<button type="button" class="card-button card-secondary" data-timer-control="">Stop<\/button>/)
+  })
+
   it('the long break after four sessions, and session 1 again after it', () => {
     const timer = storeWithClock()
     const { store } = timer
@@ -1666,7 +1688,7 @@ describe('distraction-free (D-188)', () => {
       </TimerStoreContext>,
     )
   }
-  const buttons = (html: string): string[] => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(([, inside]) => inside.replace(/<[^>]+>/g, ''))
+  const buttons = (html: string): string[] => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(([, inside]) => inside.replace(/<span class="card-skip-narrow">.*?<\/span>|<[^>]+>/g, ''))
 
   it.each(['/', '/history', '/settings', '/nowhere'])('the icon is on every page with the timer: %s (P1)', async (address) => {
     const timer = storeWithClock()
@@ -1706,7 +1728,7 @@ describe('distraction-free (D-188)', () => {
   it('the same timer in a section of its own: no tag, no preset, no presets, and the dots as one image (P3, P12)', async () => {
     const timer = storeWithClock()
     const html = renderBare(timer.store, await startedLog(timer))
-    expect(html).toMatch(/^<section class="bare" data-mode="focus" aria-label="Current session" tabindex="-1">/)
+    expect(html).toMatch(/^<section class="bare" data-mode="focus" aria-labelledby="bare-heading" tabindex="-1">/)
     expect(html).toContain('role="img" aria-label="Session 1 of 4"')
     expect(html).not.toMatch(/tag-pill|card-preset|class="presets"|card-sessions-label/)
     expect(buttons(html)).toEqual(['Focus length 25:00', 'Notes', 'Start focus'])
@@ -1721,8 +1743,39 @@ describe('distraction-free (D-188)', () => {
     timer.store.tick()
     const html = renderBare(timer.store, log)
     expect(buttons(html)).toEqual(['Short break length 05:00', 'Notes', 'Start break', 'Skip break'])
+    expect(html).toMatch(SKIP)
     expect(html).toContain('role="img" aria-label="1 of 4 done"')
     expect(html).toMatch(/<p class="card-break bare-name"[^>]*>Short break<\/p>/)
+  })
+
+  it('has one heading, "Current session", only for screen readers, which gives the section its name and takes no focus (D-191)', async () => {
+    const timer = storeWithClock()
+    const log = await startedLog(timer)
+    const steps = [
+      () => undefined, // Before a session, during one, paused, and on a break.
+      () => timer.store.act('start'),
+      () => timer.store.act('pause'),
+      () => {
+        timer.store.act('resume')
+        timer.clock.now += 26 * 60_000
+        timer.store.tick()
+      },
+    ]
+    for (const step of steps) {
+      step()
+      const html = renderBare(timer.store, log)
+      expect(html.match(/<h\d[^>]*>.*?<\/h\d>/g)).toEqual(['<h1 id="bare-heading" class="visually-hidden">Current session</h1>'])
+      expect(html.match(/Current session/g)).toHaveLength(1)
+    }
+    expect(timer.store.getSnapshot().view.mode).toBe('short_break')
+  })
+
+  it.each(['/', '/history', '/settings', '/nowhere'])('outside it the page’s own title is the only h1: %s (D-191)', async (address) => {
+    const timer = storeWithClock()
+    const html = renderShell(address, timer.store, await startedLog(timer))
+    expect(html.match(/<h1/g)).toHaveLength(1)
+    expect(html).toMatch(/<h1 [^>]*class="page-title" tabindex="-1">/)
+    expect(html).not.toContain('Current session')
   })
 
   it('from 100 minutes up the clock is marked as long, so it fits (S2)', async () => {

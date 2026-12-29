@@ -65,6 +65,10 @@ describe('high-contrast colors', () => {
     expect(forced(selector)).toEqual({ 'background-color': 'ButtonFace', 'box-shadow': 'inset 0 0 0 1px ButtonText', color: 'ButtonText', 'forced-color-adjust': 'none' })
   })
 
+  it.each(['.card-tag', ".card-tag[data-chosen='true']", '.row-tag', ".row-tag[data-chosen='true']"])('%s has its edge as a shadow too, on the card and in an open row, chosen or not (D-191)', (selector) => {
+    expect(forced(selector)).toEqual({ 'background-color': 'ButtonFace', 'box-shadow': 'inset 0 0 0 1px ButtonText', color: 'ButtonText', 'forced-color-adjust': 'none' })
+  })
+
   it('the bar is filled on a track with an edge (H2)', () => {
     expect(forced('.card-bar')).toEqual({ outline: '1px solid CanvasText' })
     expect(forced('.card-bar-fill')).toEqual({ 'background-color': 'Highlight' })
@@ -112,7 +116,7 @@ describe('high-contrast colors', () => {
 
   it('no control has an outline as its edge, where its ring would be (H5)', () => {
     const outlined = FORCED.filter(({ style }) => 'outline' in style).flatMap(({ selectors }) => selectors)
-    const controls = ['.card-primary', '.message-card-button', '.sidebar-row', '.sidebar-settings', '.popout-pick', '.heat-day']
+    const controls = ['.card-primary', '.card-tag', '.row-tag', '.message-card-button', '.sidebar-row', '.sidebar-settings', '.popout-pick', '.heat-day']
     expect(outlined.filter((selector) => controls.some((control) => selector.startsWith(control)) && !selector.includes(':focus-visible'))).toEqual([])
   })
 

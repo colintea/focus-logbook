@@ -79,3 +79,8 @@ export function sameName(a: string, b: string): boolean {
 export function nameIncludes(name: string, text: string): boolean {
   return nameKey(name).includes(nameKey(text))
 }
+
+/** Whether `name` starts with `text`, compared the same way: "gar" starts "Garden" (D-191). */
+export function nameStartsWith(name: string, text: string): boolean {
+  return nameKey(name).startsWith(nameKey(text))
+}

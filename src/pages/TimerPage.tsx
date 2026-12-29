@@ -873,10 +873,20 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
       type="button"
       className={isBare ? 'card-button card-secondary bare-secondary' : 'card-button card-secondary'}
       data-timer-control=""
-      aria-label={isPopOut && secondary.action === 'skip' ? secondary.label : undefined}
+      aria-label={secondary.action === 'skip' ? secondary.label : undefined}
       onClick={() => dispatch({ type: 'act', action: secondary.action })}
     >
-      {isPopOut && secondary.action === 'skip' ? POP_OUT_WORDS.skip : secondary.label}
+      {secondary.action !== 'skip' ? (
+        secondary.label
+      ) : isPopOut ? (
+        POP_OUT_WORDS.skip
+      ) : (
+        <>
+          {/* TimerPage.css shows one of them, by the window's width. Each is whole: in two parts, Chrome draws the second a fraction of a pixel off. */}
+          <span className="card-skip-wide">{secondary.label}</span>
+          <span className="card-skip-narrow">{POP_OUT_WORDS.skip}</span>
+        </>
+      )}
     </button>
   )
   // data-timer-primary: the shell finds it after Undo.
@@ -944,7 +954,11 @@ export function TimerScreen({ layout, notes, onDistractionFree, onPresets, own, 
 
   if (isBare) {
     return (
-      <section className="bare" data-mode={view.mode} aria-label={DISTRACTION_FREE_WORDS.section} tabIndex={-1}>
+      <section className="bare" data-mode={view.mode} aria-labelledby="bare-heading" tabIndex={-1}>
+        {/* The page's own title can't be reached behind it (D-191). This one takes no focus: the section does. */}
+        <h1 id="bare-heading" className="visually-hidden">
+          {DISTRACTION_FREE_WORDS.section}
+        </h1>
         {taskName}
         <div className="bare-time">
           {timeElement}

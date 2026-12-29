@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { FinishedRow as FinishedRowView } from '../stats/finished.ts'
@@ -156,5 +157,38 @@ describe('an open row', () => {
       expect(html).not.toMatch(/<b>|<script|<i>/)
       expect(html).toContain('&lt;b&gt;bold&lt;/b&gt;&lt;script&gt;')
     }
+  })
+})
+
+describe('up to 560 px (D-191)', () => {
+  const css = readFileSync(new URL('./FinishedList.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  /** What `selector` gets there, alone or among others. */
+  function narrow(selector: string): string {
+    const block = /\n@media \(width <= 560px\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? ''
+    return [...block.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selectors]) => selectors.split(',').some((one) => one.trim() === selector)).map(([, , body]) => body).join('')
+  }
+
+  it('two lines, 52 px high: the name and the length, then the start time, and the tag with the icon, also in an open row', () => {
+    expect(narrow('.finished-top')).toMatch(/display: grid;[^}]*min-height: 52px;/)
+    expect(narrow('.finished-name')).toContain('grid-area: 1 / 2 / 2 / 4;')
+    expect(narrow('.finished-length')).toContain('grid-area: 1 / 4;')
+    expect(narrow('.finished-start')).toContain('grid-area: 2 / 2;')
+    for (const meta of ['.finished-meta', ".finished-row[data-open='true'] .finished-meta"]) {
+      expect(narrow(meta)).toContain('grid-area: 2 / 3 / 3 / 5;')
+      expect(narrow(meta)).toContain('flex-wrap: nowrap;')
+    }
+  })
+
+  it('the box around the name and the tag is gone, so they lie over the button themselves (P4)', () => {
+    expect(narrow('.finished-words')).toContain('display: contents;')
+    expect(narrow('.finished-name')).toContain('position: relative;')
+    expect(narrow('.finished-meta')).toContain('position: relative;')
+  })
+
+  it('the tag takes no press from the name above it, with a mouse or a finger (P3)', () => {
+    const insets = [...css.matchAll(/\.finished-meta > \.row-tag::before \{\s*inset: ([^;]*);/g)].map(([, inset]) => inset)
+    expect(insets).toEqual(['0 0 -3px', '0 0 -11px'])
+    // Nor does the name's field, reaching up for a finger, take one from the time under it.
+    expect(css).toMatch(/@media \(width <= 560px\) and \(pointer: coarse\) \{\s*\.finished-name-field > textarea \{\s*inset: -12px 0 0;/)
   })
 })

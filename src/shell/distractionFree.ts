@@ -16,7 +16,7 @@ export const DISTRACTION_FREE_WORDS = {
   /** The icon at the top right: outside, and once you are in. */
   enter: 'Distraction-free',
   leave: 'Show everything',
-  /** The timer as a whole, for screen readers. */
+  /** The timer as a whole, for screen readers: its heading, and so its name (D-191). */
   section: 'Current session',
   /** Read out after D or Esc. */
   on: 'Distraction-free on',

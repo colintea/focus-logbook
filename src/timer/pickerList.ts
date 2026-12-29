@@ -1,12 +1,13 @@
 /**
- * What the tag list (tagPicker.ts) does with its rows (D-101, D-107, D-186):
- * which tags a typed text finds, where the highlight stands when rows come and
- * go, how Up and Down move it, and the events of its field and its rows.
+ * What the tag list (tagPicker.ts) does with its rows (D-101, D-107, D-186,
+ * D-191): which tags a typed text finds and in what order, where the highlight
+ * stands when rows come and go, how Up and Down move it, and the events of its
+ * field and its rows.
  *
  * Pure, like the reducer that uses it (D-69).
  */
 
-import { nameIncludes, sameName } from './names.ts'
+import { nameIncludes, nameStartsWith, sameName } from './names.ts'
 
 /** What the field and the list report: typing, Up and Down, Enter, a press on a row, and the ways to close (D-101, D-107). */
 export type PickerListEvent =
@@ -20,7 +21,7 @@ export type PickerListEvent =
   | { readonly type: 'close'; readonly how: 'escape' | 'tab' | 'outside' }
 
 export interface FoundItems<Item> {
-  /** The ones whose name contains the text, ignoring case, in their order. */
+  /** The ones whose name starts with the text, then the others that contain it, ignoring case, both in their order (D-191). */
   readonly found: readonly Item[]
   /** One of them has exactly that name, so it can't be added. */
   readonly isNamed: boolean
@@ -28,7 +29,9 @@ export interface FoundItems<Item> {
 
 /** What `typed` finds, compared as names are: a match anywhere, ignoring case and the spaces at its ends (names.ts). */
 export function itemsFound<Item extends { readonly name: string }>(items: readonly Item[], typed: string): FoundItems<Item> {
-  return { found: items.filter(({ name }) => nameIncludes(name, typed)), isNamed: items.some(({ name }) => sameName(name, typed)) }
+  const starting = items.filter(({ name }) => nameStartsWith(name, typed))
+  const others = items.filter(({ name }) => nameIncludes(name, typed) && !nameStartsWith(name, typed))
+  return { found: [...starting, ...others], isNamed: items.some(({ name }) => sameName(name, typed)) }
 }
 
 interface Keyed {
