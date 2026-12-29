@@ -613,6 +613,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Fixed by D-190:** "Undone" is read out.
 - **Extended by D-191:** a heading for screen readers, and "Skip" in a narrow window.
 - **Changed by D-194 and D-195:** the buttons are symbols, and the menu has the list's rows with their pencils. Edit goes.
+- **Accepted exception (2026-12-28):** with the notes closed, the note icon's blue is the only sign on screen that there's a note, as in the pop-out (D-157), because the paper's edge doesn't show here. That goes against our rule that color is never the only signal (D-33, WCAG 1.4.1). It's been so since R10. Opening the note shows it, and screen readers hear "Notes, has a note". Reaches the repo with R14's docs commit.
 
 ### D-189 The pop-out: Esc, long notes, low windows, and one Undo for both windows
 - **What:** The rules slice R11 needed where the design left something out. [3.3, 3.4, 4.12]
@@ -728,6 +729,10 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Changes** D-145 (the page's name), D-164 (the title at `/`), D-165 (what amber is for) and D-175 (the list's heading).
 - **Asked for by me,** 2026-12-28, and drawn in the design chat.
 - **Built in:** R13. Reaches the repo with R13's docs commit.
+- **As built (PR #50):**
+  - Under 0.4% left the face is empty, as in the handoff. That is the last 43 seconds of 180 minutes, but what is left there would be about a seventh of a pixel wide, so nobody can see the difference.
+  - After a reload during a break the stopwatch starts gold and fades to green in the first half second, because it's gold until the saved timer has been read. Accepted.
+  - `design/wellspent-update-r13-r15.md` has the first version of D-193 to D-195. The entries here are the right ones.
 
 ### D-194 Symbols for the quiet buttons
 - **What:** Notes, Stop, Skip break and an empty tag, on the card and in an open row, are only symbols, in the app, in distraction-free and in the pop-out. Delete on a finished session and on a preset is a trash can. The main button keeps its words, and so do a tag you picked, "Work on this again", "Delete tag" in the menu and Delete account. [3.3, 3.5, 3.6, 4.2, 4.5]
@@ -760,6 +765,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
   - **E isn't read out any more,** because focus goes into the list, or to the main button, and that is read. This one is mine, by the rule that each thing is said once (D-190).
 - **Alternatives:** The same panel, calmer; one sentence with the numbers in it; presets side by side as tiles.
 - **Known limitation:** the pencil shows only with the pointer or keyboard focus on a row, so with a mouse nothing says beforehand that a preset can be changed. That row hides its "4 × 25 min" meanwhile.
+- **Known limitation, accepted (2026-12-28):** presets can only be moved by dragging or with the keyboard. WCAG 2.5.7 (AA) also asks for a way with single presses, which matters most on a touchscreen. It's been so since R5 (D-151). Accepted because only the order in the list depends on it. Alternative: "Move up" and "Move down", which would have to be designed first. Reaches the repo with R14's docs commit.
 - **Changes** D-150, D-151, D-157, D-158, D-161, D-169, D-177, D-178, D-186, D-188, D-189 and D-190.
 - **Asked for by me,** 2026-12-28.
 - **Built in:** R15. Reaches the repo with R13's docs commit.
