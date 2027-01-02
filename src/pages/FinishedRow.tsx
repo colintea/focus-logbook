@@ -60,11 +60,11 @@ function isSameRow(before: FinishedRowProps, now: FinishedRowProps): boolean {
 /**
  * One finished session (handoff 4.5; D-179, D-186): a row that opens in place,
  * with its name and its note to write in, its tag to change (RowTag.tsx),
- * Delete, and Work on this again. What its fields do and when that is saved
+ * Delete on its own line (D-198), and Work on this again under the note. What its fields do and when that is saved
  * comes from storage/rowEdits.ts, its words from openRow.ts.
  *
- * The button lies under the whole row, so a press anywhere but on the name and
- * the tag opens or closes it, and it says all of the row at once: what you see
+ * The button lies under the whole row, so a press anywhere but on the name, the
+ * tag and the trash can opens or closes it, and it says all of the row at once: what you see
  * is hidden from screen readers. A closed row has nothing under it. The paper
  * comes into the page when the row opens, and slides out from the start
  * (@starting-style, FinishedList.css); while it slides back in, nothing in it
@@ -195,10 +195,20 @@ export const FinishedRow = memo(function FinishedRow({ row, typed, open, joined,
           {(open || row.tag !== null || isWritten(shown.note)) && (
             <span className="finished-meta">
               {open ? <RowTag id={id} /> : row.tag !== null && <span className="finished-tag">{row.tag}</span>}
-              {isWritten(shown.note) && <NotesIcon className="finished-note-icon" size={15} />}
+              {/* Not while the note itself is under it (D-198). */}
+              {!open && isWritten(shown.note) && <NotesIcon className="finished-note-icon" size={15} />}
             </span>
           )}
         </span>
+        {/* Here in the page too, so Tab goes from the tag to it, and then to the note. */}
+        {open && (
+          <button type="button" className="finished-delete has-tooltip" aria-label={ROW_WORDS.delete} onClick={() => onDelete(id)}>
+            <TrashIcon />
+            <span className="tooltip tooltip-end" aria-hidden="true">
+              {ROW_WORDS.delete}
+            </span>
+          </button>
+        )}
         <span className="finished-start tabular-nums" aria-hidden="true">
           {row.start}
         </span>
@@ -220,19 +230,13 @@ export const FinishedRow = memo(function FinishedRow({ row, typed, open, joined,
                 onLeave={(event) => (event === undefined ? leaveWithPage() : rows.leaveNote(id))}
                 onEscape={() => onBackToRow(id)}
               />
-              <div className="finished-buttons">
-                <button type="button" className="finished-delete has-tooltip" aria-label={ROW_WORDS.delete} onClick={() => onDelete(id)}>
-                  <TrashIcon />
-                  <span className="tooltip finished-delete-tooltip" aria-hidden="true">
-                    {ROW_WORDS.delete}
-                  </span>
-                </button>
-                {canWorkOnAgain(shown, card) && (
+              {canWorkOnAgain(shown, card) && (
+                <div className="finished-buttons">
                   <button type="button" className="finished-button" onClick={() => onAgain(id)}>
                     {ROW_WORDS.again}
                   </button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

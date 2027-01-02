@@ -115,7 +115,7 @@
   stroke: var(--color-surface);
 }
 
-/* What is in the row lets presses through to the button, all but the name's field and, open, the tag (TagPicker.css). */
+/* What is in the row lets presses through to the button, all but the name's field and, open, the tag (TagPicker.css) and the trash can. */
 .finished-check,
 .finished-words,
 .finished-start,
@@ -157,19 +157,10 @@
   gap: 8px;
 }
 
-/* Beside a long tag in a narrow window there is no room for the icon: then it goes under it. */
-.finished-row[data-open='true'] .finished-meta {
-  flex-wrap: wrap;
-}
-
+/* Only in a closed row (D-198). */
 .finished-note-icon {
   flex: none;
   color: var(--color-text-secondary);
-  transition: color 0.25s;
-}
-
-.finished-row[data-open='true'] .finished-note-icon {
-  color: var(--color-accent);
 }
 
 /*
@@ -251,6 +242,52 @@
   white-space: nowrap;
 }
 
+/*
+ * The trash can (D-198), only in an open row: its symbol 12 px left of the start
+ * time, as far as everything here is apart. The 8 px around the symbol take no
+ * room, and it takes presses over 44 px: over the spaces beside it, and no
+ * further.
+ */
+.finished-delete {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: -8px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background-color: transparent;
+  cursor: pointer;
+}
+
+.finished-delete::before {
+  position: absolute;
+  inset: calc((100% - var(--size-hit)) / 2);
+  content: '';
+  translate: var(--press-shift, 0);
+}
+
+/* Inside its edge: further out, the ring would touch the start time. */
+.finished-delete:focus-visible {
+  outline-offset: -2px;
+}
+
+/* It fades in as its row opens, and its symbol answers the mouse (symbols.css). */
+.finished-top > .finished-delete {
+  transition:
+    opacity 0.14s ease,
+    --pointed 0.15s;
+}
+
+@starting-style {
+  .finished-top > .finished-delete {
+    opacity: 0;
+  }
+}
+
 /* --- What slides out from under an open row ---------------------------------- */
 
 /* 8 px in from the row, which covers its first 10 px. While it slides back in, nothing in it can be focused (inert); then it leaves the page. */
@@ -301,11 +338,12 @@
   --note-padding: 13px 12px 13px 32px;
 }
 
+/* Work on this again. Without it the paper ends with the note. */
 .finished-buttons {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   margin-top: -8px;
-  padding: 0 4px 4px 20px;
+  padding: 0 4px 4px;
 }
 
 .finished-button {
@@ -317,41 +355,6 @@
   color: var(--color-accent);
   font-weight: var(--font-weight-medium);
   cursor: pointer;
-}
-
-/* A trash can (D-194), as high with its margins as the button beside it. It takes presses over all of that, and as wide. */
-.finished-delete {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  margin: 4px 0;
-  padding: 0;
-  border: none;
-  border-radius: 8px;
-  background-color: transparent;
-  cursor: pointer;
-}
-
-.finished-delete::before {
-  position: absolute;
-  inset: calc((100% - var(--size-hit)) / 2);
-  content: '';
-}
-
-/* At its right, where there is nothing: above it, it would lie over the note. */
-.finished-delete-tooltip {
-  top: 4px;
-  bottom: auto;
-  left: calc(100% + var(--space-2));
-}
-
-.has-tooltip[data-tooltip-shown] > .finished-delete-tooltip::before {
-  inset: 0 100% 0 auto;
-  width: var(--space-2);
-  height: auto;
 }
 
 @media (hover: hover) {
@@ -376,7 +379,8 @@
 /*
  * In a narrow window a row always has two lines (D-191): the check beside
  * both, the name with the length at the right, and under the name the start
- * time, the tag and the icon, 8 px apart, which may go on under the length.
+ * time, the tag and the icon, 8 px apart, which may go on under the length. In
+ * an open row the trash can is at the end of that line instead of the icon.
  * One line of name is 21 px and the other 24, as high as an open row's tag,
  * so nothing moves when a row opens.
  */
@@ -438,17 +442,23 @@
     margin-left: 8px;
   }
 
-  /* Above the trash can after all: at its right is Work on this again. */
-  .finished-delete-tooltip {
-    top: auto;
-    bottom: calc(100% + var(--space-2));
-    left: 0;
+  /*
+   * In the tag's own place, at its end, where the tag leaves it 30 px: as a
+   * column of its own it would take its width from a tag that goes on under the
+   * length, and from the name. It takes presses from there on, and not 2 px of
+   * the tag too; and over the length, which isn't a button, and 6 px of the
+   * paper, above the note's letters.
+   */
+  .finished-row[data-open='true'] .finished-meta {
+    padding-right: 30px;
   }
 
-  .has-tooltip[data-tooltip-shown] > .finished-delete-tooltip::before {
-    inset: 100% 0 auto;
-    width: auto;
-    height: var(--space-2);
+  .finished-delete {
+    --press-shift: 2px -1px;
+
+    grid-area: 2 / 3 / 3 / 5;
+    align-self: center;
+    justify-self: end;
   }
 
   /* The tag takes presses to the row's lower edge, and none from the name above it. */

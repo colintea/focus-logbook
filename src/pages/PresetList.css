@@ -449,7 +449,7 @@
   line-height: 1.45;
 }
 
-/* At its left, over the line, as a finished session's (FinishedList.css). */
+/* At its left, over the line: above it, it would lie over the strip. */
 .presets-delete-tooltip {
   top: 4px;
   right: calc(100% + var(--space-2));
