@@ -1,67 +1,126 @@
-# Logbook
+# Wellspent
 
 [![CI](https://github.com/colintea/focus-logbook/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/colintea/focus-logbook/actions/workflows/ci.yml?query=branch%3Amain)
 
-A logbook for your focus.
+Time well spent. A focus timer that remembers what you worked on.
 
-## About
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/focus-dark.png">
+  <img src="docs/screenshots/focus-light.png" width="1200" alt="The Focus page before a session. A card shows the task &quot;Study for AZ-104&quot; with its tag, a 25:00 clock, a blue note icon and a Start focus button. Under it is a list of the four sessions finished today, 1 hour 33 minutes in all. A sidebar lists Focus, History and five tags.">
+</picture>
+</p>
 
-Logbook is a focus tracker in development. The plan: a Pomodoro-style timer records your focus sessions, and stats show how much focused time you log over days, weeks and years.
+## What it is
 
-It is also a portfolio project for cloud administration, identity and access management (IAM) and IT operations. The backend will be hosted on Azure in a later phase.
+Wellspent is a Pomodoro timer for the browser. You say what you're working on and start the clock, and each finished session is kept with its name, tag and note. History then shows where your focus time went, by day, by week and over half a year.
+
+It's also my portfolio project for cloud administration, identity and access management (IAM) and IT operations, so how it's built, secured and run matters as much as what it does.
+
+The repo is still called `focus-logbook`, from before the app was named Wellspent.
 
 ## Status
 
-**Phase 1 in progress.** The timer runs in the browser, with focus sessions and breaks, time editing and keyboard shortcuts. Counted sessions (15 minutes or more) are saved in this browser, and the timer footer shows Today's total. A running timer survives a reload, and with Logbook open in several tabs, one tab runs the timer. The phase plan is in the [spec](docs/spec.md) (section 13, "Platforms and roadmap").
+**Nothing runs on Azure yet, and there's no live demo.** You can [run it locally](#run-it-locally).
 
-**Where your data lives:** in this browser only (IndexedDB), until sync arrives with accounts in phase 3.
+| Part | Status |
+| --- | --- |
+| The web app: timer, tags, notes, History, pop-out | Built |
+| Accounts and sync: Microsoft Entra External ID, an API in TypeScript, SQL | Next |
+| Azure: Container Apps, Azure SQL, Key Vault, managed identities, Terraform, monitoring | Planned |
+| Architecture diagram, security write-up, practice incident | Planned |
 
-## Prerequisites
+The full plan is in the [spec, section 13](docs/spec.md#13-platforms-and-roadmap).
 
-- [Node.js](https://nodejs.org/) 26, as set in [`.nvmrc`](.nvmrc) (use the latest 26.x release). `package.json` requires Node 26 or newer.
-- npm (included with Node.js).
+## What it does
 
-## Run locally
+- A session can have a name, a tag and a note, and each finished one keeps its note.
+- Presets for the lengths you use often, and a length for just this once.
+- Undo after deleting a session, tag or preset, after stopping in the first 15 minutes, and after moving a session off a tag's page.
+- History: the week, half a year at a glance, and every session.
+- A page for each tag.
+- Distraction-free: only the timer.
+- The pop-out: a small window that stays on top (Chrome and Edge 116+, Firefox 151+; not in Safari).
+- Keyboard shortcuts, light and dark themes, and built to work with screen readers.
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/history-dark.png">
+  <img src="docs/screenshots/history-light.png" width="1200" alt="The History page. It says 2 hours 23 minutes this week and 9 days in a row. Under that are a bar chart of the last seven days, a grid of July to December 2026 with a darker or brighter square for a day with more focus time, the year's total of 219 hours in 430 sessions, and the start of the list of sessions.">
+</picture>
+</p>
+
+<p>
+  <img src="docs/screenshots/phone.png" width="150" align="top" alt="The Focus page in a phone-sized window: the same card with the clock under the task's name, and today's four sessions on two lines each.">
+  <img src="docs/screenshots/distraction-free.png" width="300" align="top" alt="Distraction-free in the dark theme: only the task's name, a large clock at 16:23, a progress bar, four dots, and the buttons for the note, Pause and Stop.">
+  <img src="docs/screenshots/pop-out.png" width="260" align="top" alt="The pop-out window: a small card with the task's name, the clock at 16:23, four dots, the buttons for the note, Stop and Pause, and a progress bar along the bottom.">
+</p>
+
+The pictures show sample data.
+
+## How it's run today
+
+- **Protected `main`, with no bypass, for me too.** Every change is a pull request with a passing check ([ruleset](https://github.com/colintea/focus-logbook/rules/29054598)).
+- **The check** runs lint, types, tests and the build. Its token is read-only, and its actions are pinned to full commit hashes ([ci.yml](.github/workflows/ci.yml)).
+- **Updates:** Dependabot proposes them every month and skips releases newer than 7 days, and I review them ([dependabot.yml](.github/dependabot.yml)).
+- **Decisions:** every decision is written down with its reasons and its alternatives ([decisions log](docs/decisions-log.md)), and the [spec](docs/spec.md) says what each rule is.
+- **Untrusted input:** free text and stored data are treated as untrusted. Task names and notes never go in a console warning or a notification ([spec, section 9](docs/spec.md#9-security-requirements)).
+- **Ready for a strict Content Security Policy:** there are no inline scripts and nothing is loaded from other hosts ([index.html](index.html)), so one can be turned on in Azure.
+
+I plan each change, make the decisions and review the result. Claude Code writes most of the code, by the rules in [CLAUDE.md](CLAUDE.md).
+
+## Planned for Azure and identity
+
+None of this is built yet. The plan:
+
+- **Sign-in** with Microsoft Entra External ID.
+- **Step-up MFA:** an emailed code before exporting data, changing the email or deleting the account.
+- **Authorization:** the API will take the user from the validated token, never from the request.
+- **Secrets:** managed identities, and no secrets in code.
+- **Access:** least privilege for people and for the app.
+- **Cost:** a budget alert before any other Azure resource.
+
+The details are in the spec: [users and access](docs/spec.md#2-users-and-access), [security](docs/spec.md#9-security-requirements) and [architecture](docs/spec.md#10-architecture-and-tech-stack).
+
+## Your data
+
+Until there are accounts, your sessions are in this browser only. Clearing the browser's data erases them.
+
+## Run it locally
+
+You need [Node.js](https://nodejs.org/) 26, as set in [`.nvmrc`](.nvmrc), and npm, which comes with it.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Then open the local URL that Vite prints (by default http://localhost:5173).
+Then open the address that Vite prints (by default http://localhost:5173).
 
 ## Scripts
 
-| Command              | What it does                                                         |
-| -------------------- | -------------------------------------------------------------------- |
-| `npm run dev`        | Start the Vite dev server with hot reload.                           |
-| `npm run build`      | Type-check, then build the production bundle into `dist/`.           |
-| `npm run preview`    | Serve the production build from `dist/` locally.                     |
-| `npm run lint`       | Lint the code with Oxlint.                                           |
-| `npm run typecheck`  | Type-check all TypeScript projects without emitting files.           |
-| `npm test`           | Run the tests once with Vitest.                                      |
-| `npm run test:watch` | Run Vitest in watch mode, re-running tests when files change.        |
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start the Vite dev server with hot reload. |
+| `npm run build` | Type-check, then build the production bundle into `dist/`. |
+| `npm run preview` | Serve the production build from `dist/` locally. |
+| `npm run lint` | Lint the code with Oxlint. |
+| `npm run typecheck` | Type-check all TypeScript projects without emitting files. |
+| `npm test` | Run the tests once with Vitest. |
+| `npm run test:watch` | Run Vitest in watch mode, re-running tests when files change. |
 
-## Design tokens and themes
+## Colors and themes
 
-- **Where the tokens live:** every color, plus spacing, radius and the type scale, is a CSS custom property in [`src/styles/tokens.css`](src/styles/tokens.css). Light values are on `:root`, dark values on `:root[data-theme="dark"]`. Components use the tokens, never hard-coded colors, so every screen supports both themes.
-- **Contrast is tested:** [`src/styles/contrast.test.ts`](src/styles/contrast.test.ts) reads the tokens and fails CI if any text/background pair drops below 4.5:1 (WCAG AA) in either theme.
-- **How the theme is chosen:** [`public/theme-init.js`](public/theme-init.js) runs in the page `<head>` before anything is drawn. It uses the choice saved by the sun/moon toggle if there is one, otherwise the device's light/dark setting, and sets `data-theme` on `<html>`. Until you choose a theme, the app follows changes to the device setting live.
-- **Why localStorage:** the choice is saved under the key `logbook.theme` in this browser only; it isn't synced. localStorage can be read instantly, before the first paint. IndexedDB answers asynchronously, so a dark-theme user would see a white flash on every reload. The script is a file rather than an inline `<script>`, so a strict Content Security Policy stays possible ([D-53](docs/decisions-log-before-redesign.md)).
-
-## How changes reach main
-
-- Every change starts on a feature branch and is opened as a pull request to `main`.
-- The [`ci` check](.github/workflows/ci.yml) must pass: lint (warnings fail the check), typecheck, tests and build.
-- Pull requests are squash-merged, so each one lands on `main` as a single commit.
-- `main` is protected by a repository ruleset with no bypass, including for admins: no direct pushes, force pushes or deletion.
-- [Dependabot](.github/dependabot.yml) proposes monthly grouped updates for npm and GitHub Actions; they go through the same `ci` check and are reviewed before merging.
+- **One file:** every color is a token in [`src/styles/tokens.css`](src/styles/tokens.css), with a light and a dark value.
+- **Contrast is tested:** [`contrast.test.ts`](src/styles/contrast.test.ts) fails the check if text drops below 4.5:1, or progress bars, outlines and switches below 3:1, in either theme. Text that goes quiet while the clock runs has to keep 3:1.
+- **Light, Dark or Auto** is picked in Settings. Auto follows the device.
+- **Why localStorage:** the choice is saved there, as `logbook.theme`, because it can be read before the first paint. From IndexedDB it would come too late, and a dark page would flash white on every reload.
 
 ## Documentation
 
-- [Specification](docs/spec.md): the source of truth for features, rules and architecture.
-- [Decisions log](docs/decisions-log.md): what was decided, why, and the alternatives considered, from the redesign on (D-145 and later).
-- [Decisions log: before the redesign](docs/decisions-log-before-redesign.md): the same for D-01 to D-144.
+- [Spec](docs/spec.md): how time is kept, which sessions count, security and architecture.
+- [Decisions log](docs/decisions-log.md): from the redesign on. The earlier ones are in the [log before the redesign](docs/decisions-log-before-redesign.md).
+- [`design/`](design/): the [handoff](design/wellspent-design-handoff.md), which decides what's on screen, a [prototype](design/prototype/) and [its pictures](design/screens/).
 
 ## License
 
