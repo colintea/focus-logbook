@@ -308,7 +308,7 @@ describe('App', () => {
     // A server render is the first render: nothing has been read yet.
     const html = renderAt('/')
 
-    expect(html).toContain('<p class="sidebar-brand">Wellspent</p>')
+    expect(html).toContain('<p class="sidebar-brand"><img src="/favicon.svg" alt="" width="20" height="20"/>Wellspent</p>')
     expect(html).toContain('<section class="timer" data-mode="focus" aria-labelledby="timer-heading">')
     expect(html).not.toContain('role="timer"')
     expect(html).not.toContain('25:00')
@@ -1380,7 +1380,7 @@ describe('the shell around every page (handoff 4.1, 4.14, 4.17)', () => {
     const { store, log } = await tabWithTags()
     const sidebar = sidebarOf(renderShell('/history', store, log))
 
-    expect(sidebar).toContain('<nav id="sidebar" class="sidebar" aria-label="Main" data-open="false"><p class="sidebar-brand">Wellspent</p>')
+    expect(sidebar).toContain('<nav id="sidebar" class="sidebar" aria-label="Main" data-open="false"><p class="sidebar-brand"><img src="/favicon.svg" alt="" width="20" height="20"/>Wellspent</p>')
     const links = [...sidebar.matchAll(/<a\b[^>]*href="([^"]*)"/g)].map((match) => match[1])
     expect(links).toEqual(['/', '/history', tagPath, `/tag/${WRITING.id}`, '/settings'])
     expect(linkTo(sidebar, '/history')).toContain('aria-current="page"')
