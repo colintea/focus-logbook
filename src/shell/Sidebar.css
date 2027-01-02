@@ -264,19 +264,17 @@
   width: var(--size-hit);
   height: var(--size-hit);
   border-radius: 7px;
-  color: var(--color-text-secondary);
 }
 
+/* Its box is in symbols.css. */
 .sidebar-settings[aria-current='page'] {
-  background-color: var(--color-hover);
-  color: var(--color-text);
+  --symbol: var(--color-text);
 }
 
 @media (hover: hover) {
   .sidebar-row:hover,
   .sidebar-more-button:hover,
-  .sidebar-new-tag:hover,
-  .sidebar-settings:hover {
+  .sidebar-new-tag:hover {
     background-color: var(--color-hover);
   }
 }

@@ -29,6 +29,7 @@ const COLOR_TOKENS = [
   'border-strong',
   'hover',
   'accent',
+  'accent-strong',
   'on-accent',
   'accent-tint',
   'break',
@@ -102,6 +103,8 @@ function withHover(foregrounds: readonly ColorToken[], backgrounds: readonly Col
 const TEXT_CHECKS: readonly Check[] = [
   ...withHover(['text', 'text-secondary'], ['bg', 'sidebar', 'surface', 'paper']),
   ...withHover(['accent', 'break'], ['bg', 'surface']),
+  // The blue note icon while you point at it, on the card and in distraction-free (D-197), and over its box while the note is open.
+  ...withHover(['accent-strong'], ['surface', 'bg']),
   // New preset, in the list of presets (handoff 4.3).
   ...withHover(['accent'], ['paper']),
   // The notes (D-178) are among the pairs above: the note and its hint are `text` and `text-secondary` on `paper`, the

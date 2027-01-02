@@ -7,6 +7,7 @@
 /* Inter, self-hosted and bundled with the app: no third-party font requests (D-55). */
 @import '@fontsource-variable/inter';
 @import './tokens.css';
+@import './symbols.css';
 
 *,
 *::before,
@@ -21,6 +22,9 @@ body {
   font-family: var(--font-sans);
   font-size: var(--font-size-md);
   line-height: var(--line-height-normal);
+
+  /* Words are no field: the text cursor shows only where you can type, which the browser does by itself (D-197). Text can still be selected. */
+  cursor: default;
 }
 
 h1,

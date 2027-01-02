@@ -332,7 +332,6 @@
   border: none;
   border-radius: 8px;
   background-color: transparent;
-  color: var(--color-text-secondary);
   cursor: pointer;
 }
 
@@ -356,7 +355,6 @@
 }
 
 @media (hover: hover) {
-  .finished-delete:hover,
   .finished-button:hover {
     background-color: var(--color-hover);
   }

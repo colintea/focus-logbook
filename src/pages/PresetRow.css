@@ -81,10 +81,15 @@
   border: none;
   border-radius: 8px;
   background-color: transparent;
-  color: var(--color-text-secondary);
   opacity: 0;
   cursor: pointer;
-  transition: opacity 0.15s;
+}
+
+/* Its symbol's own (symbols.css), and the change of places with the sessions. */
+.preset-row > .preset-change {
+  transition:
+    opacity 0.15s,
+    --pointed 0.15s;
 }
 
 /* Inside the row, where the edge of what scrolls can't cut it off. */
@@ -103,8 +108,7 @@
 }
 
 @media (hover: hover) {
-  .preset-pick:hover,
-  .preset-change:hover {
+  .preset-pick:hover {
     background-color: var(--color-hover);
   }
 

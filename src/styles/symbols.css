@@ -1,0 +1,70 @@
+/*
+ * The buttons with only a symbol, all of them, so they answer the mouse the
+ * same way (handoff 3.3, 3.4; D-197): the symbol turns from --symbol to the
+ * color of the text and grows by a tenth. Only what is drawn grows, so nothing
+ * moves. There is no box behind it: that means something is open, or that
+ * you're here (below). A new button like these belongs in the list, which
+ * symbolButtons.test.ts checks. The empty tag isn't in it, because it is a pill.
+ *
+ * --pointed goes from 0 to 1 and both follow it, so it is the only thing that
+ * takes time: a change of theme from the device still shows at once (D-187).
+ * With reduced motion it is there at once, and nothing grows. A button with a
+ * transition of its own names --pointed in it too, in a rule that wins over
+ * this one wherever the build puts it.
+ */
+@property --pointed {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+:is(
+  .top-button,
+  .sidebar-settings,
+  .card-notes,
+  .card-secondary,
+  .finished-delete,
+  .preset-change,
+  .presets-back,
+  .presets-delete,
+  .presets-step-button,
+  .history-arrow,
+  .tag-options-button
+) {
+  --symbol: var(--color-text-secondary);
+
+  color: color-mix(in srgb, var(--color-text) calc(var(--pointed) * 100%), var(--symbol));
+  transition: --pointed 0.15s;
+
+  /* Positioned, so it is drawn over its box. */
+  & > svg {
+    position: relative;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    & > svg {
+      transform: scale(calc(1 + var(--pointed) * 0.1));
+    }
+  }
+
+  @media (hover: hover) {
+    &:not([aria-disabled='true']):hover {
+      --pointed: 1;
+    }
+  }
+}
+
+/*
+ * What it opens is open, or you're on its page: a box of 32 px, or 28 in the
+ * pop-out (PopOut.css), whether the mouse is on it or not. Each of these is
+ * positioned, and has no other ::before.
+ */
+:is(.top-button, .card-notes, .tag-options-button)[aria-expanded='true']::before,
+.top-button[data-open='true']::before,
+.sidebar-settings[aria-current='page']::before {
+  position: absolute;
+  inset: calc((100% - var(--symbol-box, 2rem)) / 2);
+  border-radius: 8px;
+  background-color: var(--color-hover);
+  content: '';
+}

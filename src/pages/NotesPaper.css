@@ -6,20 +6,11 @@
 
 /* --- The Notes button on the card -------------------------------------------- */
 
-/* Its size is Stop's too (TimerPage.css). */
-.card-notes[aria-expanded='true'] {
-  background-color: var(--color-hover);
-}
+/* Its size is Stop's too (TimerPage.css), and its box while the note is open is in symbols.css. */
 
-@media (hover: hover) {
-  .card-notes:hover {
-    background-color: var(--color-hover);
-  }
-}
-
-/* There is a note. */
+/* There is a note: blue, and a stronger blue while you point at it (D-197; --pointed is in symbols.css). */
 .card-notes[data-written='true'] > .card-notes-icon {
-  color: var(--color-accent);
+  color: color-mix(in srgb, var(--color-accent-strong) calc(var(--pointed) * 100%), var(--color-accent));
 }
 
 /* --- The paper --------------------------------------------------------------- */
