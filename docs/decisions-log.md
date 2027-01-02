@@ -723,6 +723,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Built in:** its own PR, after D-191's, so the pictures show the new lists.
 - **Later than planned (2026-12-28):** it waits for R13 to R15, so the pictures show the new screens.
 - **Later again (2027-01-02):** it also waits for R16 and R17, so the pictures show the new icon.
+- **How it's built (my choice, 2027-01-02):** the README says in one line that I plan, decide and review, and that Claude Code writes most of the code. The repo shows it anyway, in `CLAUDE.md` and in the pull requests, so it's better said than found. Alternatives: only a link to `CLAUDE.md`; not mentioning it.
 
 ### D-193 The page is called Focus, and its sign is a stopwatch that empties
 - **What:** Today becomes Focus, in the sidebar, the title, the browser tab and "Go to Focus". The sun becomes a golden stopwatch. Its face is full before a session. A hand sweeps clockwise from the top and what's left stays filled. On a break it's green. The total reads "1h 55m today" and the list's heading "Finished today". The address stays `/`. [3.5, 4.1, 4.5, 4.17]
@@ -821,6 +822,11 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Seen while planning R17:** emptying the note in a break empties the copy of the session that just ended too, because what you write in a break goes to that session (D-178). The sessions before it keep theirs. It was like that before, and it stays.
 - **Checked with:** a rough build in Chrome: 4 sessions with one name; writing in the break; another task in between; an emptied note; no name.
 - **Built in:** R17. Reaches the repo with R16's docs commit.
+- **As built (PR #55):**
+  - **A session that ends while you're still typing another name** gets no note, because it isn't known yet whose note it is. Once you finish that name in the break, a note that comes along to it goes to the session too.
+  - **Known limitation, accepted:** an earlier task's own note doesn't. The card shows it, and that session stays without. Rare, because Enter, Start and another window coming to the front all finish the name. It was like that before.
+  - After a reload in which the notes can't be read either, a session gets no copy until they can. The words stay on the card.
+  - A waiting name that is looked up during a break: if something was written since, the session that just ended gets the task's whole note, as before.
 
 ### D-197 What the mouse shows: a stronger icon instead of a box, and a text cursor only where you can type
 - **What:** two things. [3.1, 3.3, 3.4]
