@@ -141,6 +141,7 @@ The reasons, the alternatives and what each one replaces are in `decisions-log-a
 | D-197 | Pointing at a symbol makes it stronger and larger, with no box. The text cursor shows only where you can type | Settled |
 | D-198 | The trash can is on the session's own line | Settled |
 | D-199 | The app's icon: two ticks that make a W, on gold | Settled |
+| D-201 | A session's trash can ignores the mouse and touch for half a second after its row opens | Settled |
 
 ---
 
@@ -205,8 +206,8 @@ Inter, weights 400, 500, 600 and 700. Body is 15 px with a line height of 1.4. A
 - List rows are 42 px high and reach 10 px past the text on each side, radius 8. Up to 560 px wide they have two lines and are 52 px high (4.5, D-191).
 - Buttons are 44 px high with a radius of 9; Start focus is at least 112 px wide. Icon buttons are 44 by 44.
 - Progress bar 5 px on the card, 8 px in distraction-free. Dots are 18 px and 16 px. With more than 5 sessions in a round the ones on the card are 15 px, 5 px apart, so the preset's name fits beside them (D-195).
-- **Symbols on their own** (D-194): drawn at 20 px in a 44 by 44 button, 18 px in a 36 by 36 one in the pop-out. The trash can is 20 px in a 36 by 36 button that presses as 44. The empty tag is 16 px in the 28 px pill.
-- **Pointing at a symbol** (D-197): it turns from `text-quiet` to `text` and grows by a tenth, 20 to 22 px, or 18 to 20 in the pop-out. The blue note icon turns `focus-strong`. There's no box behind it. This goes for every button with only a symbol: the two at the top right, the sidebar's button, Settings, the card's, both trash cans, the pencil, Back, minus and plus, History's arrows and the ... on a tag's page. The empty tag is a pill and keeps its gray hover. A greyed-out button doesn't change, and nothing does on a touchscreen.
+- **Symbols on their own** (D-194): drawn at 20 px in a 44 by 44 button, 18 px in a 36 by 36 one in the pop-out. Settings, the pencil, Back, minus and plus, and History's arrows are 18 px in the app too. The trash can is 20 px in a 36 by 36 button that presses as 44. The empty tag is 16 px in the 28 px pill.
+- **Pointing at a symbol** (D-197): it turns from `text-quiet` to `text` and grows by a tenth: 20 to 22 px, and the ones of 18 px to 19.8. The blue note icon turns `focus-strong`. There's no box behind it. This goes for every button with only a symbol: the two at the top right, the sidebar's button, Settings, the card's, both trash cans, the pencil, Back, minus and plus, History's arrows and the ... on a tag's page. The empty tag is a pill and keeps its gray hover. A greyed-out button doesn't change, and nothing does on a touchscreen.
 - **A box behind a symbol** means it's open, or that you're here: 32 by 32 with a radius of 8, in `hover`, 28 by 28 in the pop-out. Behind Notes, the sidebar's button, the pop-out's button and the ... while theirs is open, and behind Settings on its page (D-197).
 - **The mouse pointer** is a text cursor only over fields you can type in, and the normal one over all other words, page titles included (D-197).
 - The grid has 26 columns. In the full column the squares are 18 px, 5 px apart, with a radius of 4. In a narrow window they shrink with it (each is 3% of the width), so the grid never scrolls sideways. Its arrows are 36 by 36.
@@ -397,7 +398,7 @@ A small list, the same kind as the tag list (D-195).
 - **Retag.** In an open row, the tag is a pill with the same list as on the card. With no tag it's the symbol, as there (D-194). On a tag's page, picking another tag takes the session off that page and says "Moved to Reading." with Undo, or "Tag removed." (D-186).
 - Both change only that session. If no other session has the old name and it isn't on the card, the task's living note moves to the new name.
 - On Focus the list's heading is "Finished today".
-- **Delete** is a trash can on the line of an open row, 12 px left of the start time (D-198). Up to 560 px wide it's at the right end of the second line, in line with the length. The time and the length don't move for it. The paper below has only the note, and "Work on this again" at the right. It happens at once and says "Deleted Reply to emails." with Undo. Totals, bars, the grid, streaks and tags all follow. The dots on the card don't change.
+- **Delete** is a trash can on the line of an open row, 12 px left of the start time (D-198). Up to 560 px wide it's at the right end of the second line, in line with the length. The time and the length don't move for it. For the first half second after the row opens it ignores the mouse and touch, so a double-click on a row only opens it (D-201). The paper below has only the note, and "Work on this again" at the right. It happens at once and says "Deleted Reply to emails." with Undo. Totals, bars, the grid, streaks and tags all follow. The dots on the card don't change.
 - Deleting a task's last session deletes its living note too, unless that task is on the card. Undo brings back both.
 - An open row also offers "Work on this again", which puts the task and that session's own tag on the card, goes to Focus, and opens its note if it has one. It's hidden for the task already on the card, while a session is under way, and in a tab that doesn't have the timer (D-172).
 - At midnight, Finished today starts empty and the day's sessions move to Yesterday in History. A session that started before midnight goes there too, even if it ends after.
@@ -728,7 +729,7 @@ Each slice is one pull request into `main`, like the ones before it (D-45), and 
 
 | Slice | Build | Read | Match these screens | Done when |
 |---|---|---|---|---|
-| **R16 Pointing, trash can, icon** | The stronger symbol and its box, the text cursor, the trash can on the session's line, the app's icon | 3.1, 3.3 to 3.6, 4.1, 4.5, 4.12, D-197 to D-199 | The text, not the pictures | No symbol has a box unless something is open, and nothing in a row moves when it opens |
+| **R16 Pointing, trash can, icon** | The stronger symbol and its box, the text cursor, the trash can on the session's line, the app's icon | 3.1, 3.3 to 3.6, 4.1, 4.5, 4.12, D-197 to D-199, D-201 | The text, not the pictures | No symbol has a box unless something is open, and nothing in a row moves when it opens |
 | **R17 Notes** | A copy of the note with every session | 4.4, D-196 | | Four sessions in a row with one note have four copies |
 
 Then the README (D-192).

@@ -32,8 +32,11 @@ export interface LivingNote {
   readonly updatedAt: string
   /**
    * The ID of the session that has a copy of exactly this text, or null
-   * (D-178): how the app knows whether the note changed since the last copy.
-   * Comparing texts isn't enough, since an old session's copy can be edited.
+   * (D-178): how the app knows, also after a reload, which session gets what
+   * is written in its break, and when a note without a name can be emptied.
+   * Comparing texts isn't enough, since an old session's copy can be edited,
+   * and several sessions can have the same one. A session with a task name gets
+   * its copy whatever this says (D-196).
    * In memory it can also be the session this text goes to with the next save
    * (writeNote, cardNote.ts); the save decides, and stores the truth.
    */

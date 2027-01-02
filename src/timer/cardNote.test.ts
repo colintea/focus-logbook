@@ -13,7 +13,7 @@ import { createTimerStore } from './timerStore.ts'
 // Spec 3.5, 3.7 and 14, "Task names and notes" (D-147, D-169, D-172, D-178):
 // whose note is on the card, what a name that waits does, what each session
 // copies, and a note without a name. All of it on the timer store, without
-// storage. The numbers are slice R6a's checks.
+// storage. The numbers are slice R6a's checks; K1 to K10 are slice R17's (D-196).
 
 const MINUTE = 60_000
 /** Tuesday 2026-12-08, 09:00 in Toronto (14:00 UTC). */
@@ -193,8 +193,8 @@ describe('whose note is on the card', () => {
     const page = card({ sessions })
     page.enter('Write')
     expect(page.note()).toBe('newer')
-    // That session has exactly this text, so the next one copies nothing (C2).
-    expect(page.session().note).toBe('')
+    // That session has exactly this text already, and the next one gets it too (C2, D-196).
+    expect(page.session().note).toBe('newer')
 
     const emptied = card({ sessions, notes: [noteOf('Write', '')] })
     emptied.enter('Write')
@@ -334,7 +334,7 @@ describe('a name that waits, because the sessions or the notes can not be read',
     page.write('Slides\npage 40')
     expect(page.session()).toMatchObject({ taskName: 'Read', note: 'page 40' })
     page.press('skip')
-    expect(page.session().note).toBe('')
+    expect(page.session().note).toBe('page 40')
     page.readable({ sessions: [earlierSession('Write')] })
     expect([page.note(), page.noteOf('write')]).toEqual(['page 40', 'Slides'])
   })
@@ -355,13 +355,13 @@ describe('a name that waits, because the sessions or the notes can not be read',
 })
 
 describe('each session’s copy', () => {
-  it('has the note as it ends, if it has text and changed since the last copy (C1, C2)', () => {
+  it('has the note as it ends, if it has text, changed since the last copy or not (C1, C2, D-196)', () => {
     const page = card()
     page.enter('Write')
     page.write('Slides')
     expect(page.session().note).toBe('Slides')
     page.press('skip')
-    expect(page.session().note).toBe('')
+    expect(page.session().note).toBe('Slides')
     page.press('skip')
     page.write('Slides!')
     expect(page.session().note).toBe('Slides!')
@@ -423,6 +423,137 @@ describe('each session’s copy', () => {
     page.type('Read')
     page.passes(25)
     expect(page.records()).toMatchObject([{ taskName: 'Read', note: '' }])
+  })
+})
+
+describe('a copy with every session that has a task name (D-196)', () => {
+  /** What each session that ended here has as its note, in order. */
+  const copies = (page: ReturnType<typeof card>): readonly string[] => page.records().map(({ note }) => note)
+
+  it('four in a row without typing have four copies, and the living note says the last one has it (K1, K8)', () => {
+    const page = card()
+    page.enter('Write')
+    page.write('Slides')
+    page.leave()
+    for (let count = 1; count <= 4; count++) {
+      const { id } = page.session()
+      expect(copies(page)).toEqual(Array.from({ length: count }, () => 'Slides'))
+      expect(page.state().notes).toMatchObject([{ text: 'Slides', copiedTo: id }])
+      page.press('skip')
+    }
+  })
+
+  it('also after a session of another task in between, and after an hour on pause (K2)', () => {
+    const page = card({ sessions: [earlierSession('Read')], notes: [noteOf('Read', 'Pages')] })
+    page.enter('Write')
+    page.write('Slides')
+    page.session()
+    page.press('skip')
+    page.enter('Read')
+    page.session()
+    page.press('skip')
+    page.enter('Write')
+    page.session()
+    page.press('skip')
+    page.press('start')
+    page.passes(20)
+    page.press('pause')
+    page.passes(60)
+    expect(page.records()).toMatchObject([
+      { taskName: 'Write', note: 'Slides' },
+      { taskName: 'Read', note: 'Pages' },
+      { taskName: 'Write', note: 'Slides' },
+      { taskName: 'Write', note: 'Slides', outcome: 'auto_ended' },
+    ])
+  })
+
+  it.each(['', ' ', '  \n'])('a note that says %j gets none under a name either, also after an earlier session had a copy (K3)', (text) => {
+    const page = card()
+    page.enter('Write')
+    page.write(text)
+    expect(page.session().note).toBe('')
+    page.press('skip')
+    page.write('Slides')
+    page.leave()
+    page.session()
+    page.press('skip')
+    page.write(text)
+    page.leave()
+    page.session()
+    expect(copies(page)).toEqual(['', 'Slides', ''])
+  })
+
+  it('one under 15 minutes copies nothing and leaves the note as it is, with the session that has it (K4)', () => {
+    const page = card()
+    page.enter('Write')
+    page.write('Slides')
+    page.leave()
+    const { id } = page.session()
+    page.press('skip')
+    const { notes } = page.state()
+    page.press('start')
+    page.passes(14)
+    page.press('stop')
+    expect(page.records()).toHaveLength(1)
+    expect(page.state().notes).toBe(notes)
+    expect(notes).toMatchObject([{ text: 'Slides', copiedTo: id }])
+    page.session()
+    expect(copies(page)).toEqual(['Slides', 'Slides'])
+  })
+
+  it('without a name, a second session while you are still in the note gets none (K5)', () => {
+    const page = card()
+    page.write('Loose')
+    const { id } = page.session()
+    page.press('skip')
+    page.session()
+    expect(copies(page)).toEqual(['Loose', ''])
+    expect(page.state().notes).toMatchObject([{ key: '', text: 'Loose', copiedTo: id }])
+  })
+
+  it('while a name waits, two sessions get what was written since, and the words are in its note once (K6)', () => {
+    const page = card({ notes: [noteOf('Write', 'Slides'), noteOf('Read', 'Pages')], sessions: [earlierSession('Write'), earlierSession('Read')] })
+    page.enter('Write')
+    page.saved = null
+    page.enter('Read')
+    page.write('Slides\npage 40')
+    page.leave()
+    page.session()
+    page.press('skip')
+    page.session()
+    expect(page.records()).toMatchObject([
+      { taskName: 'Read', note: 'page 40' },
+      { taskName: 'Read', note: 'page 40' },
+    ])
+    page.readable({ sessions: [earlierSession('Write'), earlierSession('Read')] })
+    expect([page.note(), page.noteOf('write')]).toEqual(['Pages\n\npage 40', 'Slides'])
+  })
+
+  it('while a name waits with nothing written since, neither of two sessions gets the old task’s words (K6)', () => {
+    const page = card({ notes: [noteOf('Write', 'Slides')], sessions: [earlierSession('Write')] })
+    page.enter('Write')
+    page.saved = null
+    page.enter('Read')
+    page.session()
+    page.press('skip')
+    page.session()
+    expect(copies(page)).toEqual(['', ''])
+  })
+
+  it('one that ends while another name is being typed gets none, also when the task before it has copies (K7)', () => {
+    const page = card()
+    page.enter('Write')
+    page.write('Slides')
+    page.leave()
+    page.session()
+    page.press('skip')
+    page.press('start')
+    page.type('Read')
+    page.passes(25)
+    expect(page.records()).toMatchObject([
+      { taskName: 'Write', note: 'Slides' },
+      { taskName: 'Read', note: '' },
+    ])
   })
 })
 

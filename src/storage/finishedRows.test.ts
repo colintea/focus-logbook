@@ -228,13 +228,13 @@ describe('writing in a row’s note (L3, L4, L7, C7)', () => {
     }
     expect(pair.card.note()).toBe(onCard ? 'Slides done' : '')
     expect(await noteWhenEntered(pair, 'Write')).toBe('Slides done')
-    // The next session without writing gets no copy (L7).
+    // And the next session gets it like that, without any writing (L7, D-196).
     await tabs.finish(pair.card)
-    expect(pair.card.session('Write')).toMatchObject({ note: '' })
+    expect(pair.card.session('Write')).toMatchObject({ note: 'Slides done' })
   })
 
   it.each(WHERE.flatMap(([where, open]) => ON_CARD.map(([place, onCard]) => ({ where, open, place, onCard }))))(
-    'an older session’s changes only itself, the task $place, $where, and the next one without writing gets no copy',
+    'an older session’s changes only itself, the task $place, $where, and the next one gets the task’s note',
     async ({ open, onCard }) => {
       const { newest, older, sessions, notes } = tasks('several')
       await seed({ sessions, notes })
@@ -250,7 +250,7 @@ describe('writing in a row’s note (L3, L4, L7, C7)', () => {
       expect(await storedNote('Write')).toEqual(living)
       expect(await noteWhenEntered(pair, 'Write')).toBe('Slides')
       await tabs.finish(pair.card)
-      expect(pair.card.session('Write')).toMatchObject({ note: '' })
+      expect(pair.card.session('Write')).toMatchObject({ note: 'Slides' })
     },
   )
 
@@ -335,6 +335,80 @@ describe('writing in a row’s note (L3, L4, L7, C7)', () => {
   })
 })
 
+describe('four sessions with the same note (slice R17, K10; D-196)', () => {
+  it.each(WHERE.flatMap(([where, open]) => ON_CARD.map(([place, onCard]) => ({ where, open, place, onCard }))))(
+    'an edit of the second changes only that one, and one of the newest the living note too, the task $place, $where; with the fourth deleted, the third is the newest',
+    async ({ open, onCard }) => {
+      await seed({ sessions: [session('Plan', {}, YESTERDAY)] })
+      const pair = await open()
+      pair.card.enter('Write')
+      pair.card.write('Slides')
+      for (let count = 0; count < 4; count++) {
+        await tabs.finish(pair.card)
+      }
+      const ids = (pair.rows.tab.log.getSnapshot().sessions ?? [])
+        .filter(({ taskName }) => taskName === 'Write')
+        .toSorted((a, b) => a.startedAt.localeCompare(b.startedAt))
+        .map(({ id }) => id)
+      expect(ids).toHaveLength(4)
+      const [, second, third, fourth] = ids
+      if (!onCard) {
+        pair.card.enter('Plan')
+        await tabs.settle()
+      }
+      /** The four sessions, the living note with the session that has it, and the card. */
+      const all = async () => {
+        const living = await storedNote('Write')
+        return { four: (await Promise.all(ids.map(storedSession))).map((stored) => stored.note), living: living?.text, copiedTo: living?.copiedTo, card: pair.card.note() }
+      }
+      const edit = async (id: string, text: string): Promise<void> => {
+        pair.rows.writeInRow(id, text)
+        pair.rows.rows.leaveNote(id)
+        pair.rows.rows.hold(null)
+        await tabs.settle()
+      }
+      const card = (text: string): string => (onCard ? text : '')
+      expect(await all()).toEqual({ four: ['Slides', 'Slides', 'Slides', 'Slides'], living: 'Slides', copiedTo: fourth, card: card('Slides') })
+
+      await edit(second, ' two')
+      expect(await all()).toEqual({ four: ['Slides', 'Slides two', 'Slides', 'Slides'], living: 'Slides', copiedTo: fourth, card: card('Slides') })
+
+      await edit(fourth, ' four')
+      expect(await all()).toEqual({ four: ['Slides', 'Slides two', 'Slides', 'Slides four'], living: 'Slides four', copiedTo: fourth, card: card('Slides four') })
+
+      // The third says something else than the living note by now, so that one stays (D-179).
+      expect(await pair.rows.rows.remove(fourth)).toBe(true)
+      await edit(third, ' three')
+      expect(await all()).toEqual({ four: ['Slides', 'Slides two', 'Slides three', 'Slides four'], living: 'Slides four', copiedTo: fourth, card: card('Slides four') })
+    },
+  )
+
+  it.each(WHERE.flatMap(([where, open]) => ON_CARD.map(([place, onCard]) => ({ where, open, place, onCard }))))(
+    'the fourth deleted with its note unchanged, then an edit of the third: the living note follows, the task $place, $where',
+    async ({ open, onCard }) => {
+      const four = [1, 2, 3, 4].map((day) => session('Write', { note: 'Slides' }, `2026-12-0${day}`))
+      const [first, second, third, fourth] = four
+      await seed({ sessions: [...four, session('Plan', {}, YESTERDAY)], notes: [note('Write', 'Slides', fourth.id)] })
+      const pair = await open()
+      pair.card.enter(onCard ? 'Write' : 'Plan')
+      await tabs.settle()
+      expect(await pair.rows.rows.remove(fourth.id)).toBe(true)
+      await tabs.settle()
+      expect(await storedNote('Write')).toMatchObject({ text: 'Slides' })
+
+      pair.rows.writeInRow(third.id, ' three')
+      pair.rows.rows.leaveNote(third.id)
+      await tabs.settle()
+      expect([await storedSession(first.id), await storedSession(second.id)]).toEqual([first, second])
+      expect(await storedSession(third.id)).toMatchObject({ note: 'Slides three' })
+      expect(await storedSession(fourth.id)).toMatchObject({ note: 'Slides', deleted: true })
+      expect(await storedNote('Write')).toMatchObject({ text: 'Slides three', copiedTo: third.id })
+      expect(pair.card.note()).toBe(onCard ? 'Slides three' : '')
+      expect(await noteWhenEntered(pair, 'Write')).toBe('Slides three')
+    },
+  )
+})
+
 describe('a delete, and Undo (L5, L6, L7, M2, C7)', () => {
   it.each(CASES)('$count, the task $place, $where: the note goes with the last session only, and not from the card; Undo brings back both', async ({ open, count, onCard }) => {
     const { newest, sessions, notes } = tasks(count)
@@ -361,9 +435,9 @@ describe('a delete, and Undo (L5, L6, L7, M2, C7)', () => {
     expect(await storedSession(newest.id)).toEqual({ ...before, changedAt: gone.changedAt })
     expect(await storedNote('Write')).toMatchObject({ text: 'Slides', copiedTo: living?.copiedTo })
     expect(await noteWhenEntered(pair, 'Write')).toBe('Slides')
-    // It was copied to that session already (L7).
+    // That session has it, and the next one gets it too (L7, D-196).
     await tabs.finish(pair.card)
-    expect(pair.card.session('Write')).toMatchObject({ note: '' })
+    expect(pair.card.session('Write')).toMatchObject({ note: 'Slides' })
   })
 
   it.each(WHERE)('%s: with another session left, its note stays the task’s also when it never had a living one', async (_where, open) => {
