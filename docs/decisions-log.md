@@ -816,8 +816,9 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Alternatives:** Empty the note after every session, so each one starts fresh. Then the note can't be picked up again the next day, which is what it's for (D-147). Keep the old rule, and say in the list that the note didn't change.
 - **Known limitation:** taking a line out of the note doesn't take it out of the sessions that already have a copy. To remove something everywhere, each session has to be opened.
 - **For phase 3:** the same words are now stored several times. So question 5 in spec 15 (does deleting a session also erase its words?) and D-167 (how names and notes are protected) weigh more, and so does what Export and deleting an account have to cover. The size doesn't matter: a full note is about 5 KB.
-- **Changes** D-147 and D-178 (when a session gets a copy). The living note still remembers which session has its last copy, because a change in that session's note goes to the living one too.
+- **Changes** D-147 and D-178 (when a session gets a copy). The living note still remembers which session has its last copy: that is how the app knows, also after a reload, which session gets what you write in its break, and when a note without a name can be emptied.
 - **Asked for by me,** 2027-01-02, after trying R15.
+- **Seen while planning R17:** emptying the note in a break empties the copy of the session that just ended too, because what you write in a break goes to that session (D-178). The sessions before it keep theirs. It was like that before, and it stays.
 - **Checked with:** a rough build in Chrome: 4 sessions with one name; writing in the break; another task in between; an emptied note; no name.
 - **Built in:** R17. Reaches the repo with R16's docs commit.
 
@@ -830,13 +831,14 @@ Format: what we chose, why, alternatives considered. Numbers match references in
   - **Which buttons:** every one with only a symbol: the top right, the menu button, Settings, Notes, Stop, Skip break, both trash cans, the pencil, Back, plus and minus, History's arrows and the "..." on a tag's page. Buttons and rows with words keep their gray hover, and so does the empty tag, because it's a pill.
   - **The blue note icon** gets a stronger blue: a new color, `#1c45a6` in light and `#bfd3fc` in dark, 8.6:1 and 8.9:1 on the card.
   - **With reduced motion** it only changes color. A greyed-out button doesn't change. On a touchscreen nothing changes, because nothing hovers.
-  - **In the pop-out** the symbol goes from 18 to 20 px and the box is 28 px.
+  - **In the pop-out** the symbol goes from 18 to 19.8 px and the box is 28 px.
   - **Press areas** don't change. Text can still be selected.
 - **Alternatives:** the same box, smaller (32 px); the box as it was.
 - **Known limitation:** in the system's high-contrast colors the box doesn't show, as before. What is open can be seen beside it, and screen readers hear it.
 - **Changes** D-165 (one more color) and D-194 (the gray behind the symbols).
 - **Asked for by me,** 2027-01-02, and chosen from drawings in both themes.
 - **Built in:** R16. Reaches the repo with R16's docs commit.
+- **As built (PR #54):** Settings, the pencil, Back, minus and plus, and History's arrows are drawn at 18 px in the app too, so they grow to 19.8.
 
 ### D-198 The trash can is on the session's own line
 - **What:** In an open finished session, the trash can is on its first line, just left of the start time. In a window up to 560 px wide it's at the right end of the second line, under the length. The paper under it holds only the note, and "Work on this again" at the right. [4.5]
@@ -853,6 +855,11 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Changes** D-191 (the note icon in an open row) and D-194 (where the trash can and its tooltip are).
 - **Asked for by me,** 2027-01-02, and chosen from drawings.
 - **Built in:** R16. Reaches the repo with R16's docs commit.
+- **As built (PR #54):**
+  - Above 560 px, the last 2 px of a name that fills its line belong to the trash can. No letter is there, only room for the cursor.
+  - A tag of 24 × "W" can take one more line when its row opens on wider phones too, at 375 px for example, and not only at 320.
+  - At 320 px its tooltip can cover the end of the name's last line, as well as the length.
+- **Extended by D-201:** it ignores the mouse and touch for half a second after its row opens.
 
 ### D-199 The app's icon: two ticks that make a W, on gold
 - **What:** Two ticks side by side make the W of Wellspent, dark on gold. It's in the sidebar beside the name, 20 px, and in the browser's tab. The app itself stays blue. [3.5, 4.1]
@@ -888,3 +895,13 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Changes** D-08, D-148 and D-168, for my own data only.
 - **Asked for by me,** 2027-01-02.
 - **Built in:** its own small step after the README, outside the public repo.
+
+### D-201 The trash can waits half a second after its row opens
+- **What:** For the first 500 ms after a finished session's row opens, its trash can ignores a press by mouse or touch. The row stays open, and focus doesn't move to the trash can. The keyboard always works, and after half a second everything does. [4.5]
+- **Why:** Since D-198 the trash can comes where the row was just pressed: left of the start time, or at the right end of the second line on a phone. So the second press of a double-click landed on it and deleted the session. Undo was there, but you may not notice that anything is gone.
+- **Stated default:** it doesn't take focus from such a press either. With only the press ignored, Space right after the double-click still deleted the session.
+- **Alternatives:** Ignore only the second click of a double-click. That worked in Chrome too, but it depends on how each browser counts clicks. Ask before deleting: Undo is there for that (D-152). Put the trash can back under the note (D-198 says why not).
+- **Known limitation:** the unit tests cover the rule, but not that the row uses it, because nothing in the repo's tests can press a button. Only a browser check sees that.
+- **Found by:** the review of PR #54, with a double-click in Chrome. All tests passed, because every check pressed once, on a row that was already open.
+- **Extends** D-198.
+- **Built in:** R16 (PR #54). Reaches the repo with R17's docs commit.
