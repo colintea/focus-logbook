@@ -10,9 +10,9 @@
  * saves it (noteSaving.ts).
  *
  * A note that moves, changes together with its session or comes back keeps the
- * session it was last copied to (copiedTo, D-178): so the next session without
- * writing gets no copy, and what is written later in the break still goes to
- * the session that ended.
+ * session it was last copied to (copiedTo, D-178): so what is written later in
+ * the break still goes to the session that ended, and to none before it that
+ * has the same words.
  *
  * A session without a name has no task, so "the other sessions without one"
  * say nothing about the note written without a name. That one belongs to a

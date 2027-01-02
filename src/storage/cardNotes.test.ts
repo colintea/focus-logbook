@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { type IDBPDatabase, openDB } from 'idb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { finishedList } from '../stats/finished.ts'
 import { FakeChannels, FakeLocks, FakeTimeouts } from '../testing/fakeTabs.ts'
 import { type Clock, DAY, HOUR, MINUTE, openTab, sessionOn, type Tab, toronto } from '../testing/logHarness.ts'
 import { ADDED_AT, asVersion4 } from '../testing/presets.ts'
@@ -22,7 +23,7 @@ import { type OpenEvents, savingTrouble } from './sessionLog.ts'
 // reads (spec 3.5, 3.7, 8.1, 9 and 14; D-147, D-169, D-172, D-178). The
 // numbers are the slice's checks. What the rules do without storage is in
 // timer/cardNote.test.ts and timer/noteSaving.test.ts, and random runs of all
-// of it in notesRandom.test.ts.
+// of it in notesRandom.test.ts. K1 to K11 are slice R17's checks (D-196).
 
 const READING = tagRecord(4, 'Reading')
 
@@ -374,8 +375,8 @@ describe('one save (V5, V6)', () => {
 
     await tryAgain(card)
     expect(await storedNotes()).toEqual({ write: 'one two' })
-    // The second session had nothing new to copy.
-    expect(await storedSessions()).toMatchObject([{ note: 'one two' }, { note: '' }])
+    // The second session has the same note, though nothing was written in it (D-196).
+    expect(await storedSessions()).toMatchObject([{ note: 'one two' }, { note: 'one two' }])
     expect(savingTrouble(card.tab.log.getSnapshot())).toBeNull()
   })
 
@@ -576,6 +577,27 @@ describe('a name that waits (W1 to W6)', () => {
     const next = await move(card)
     await tryAgain(next)
     expect(next.state()).toMatchObject({ noteName: 'Read', waiting: null, tagId: null })
+  })
+
+  it.each(PLACES)('with the sessions unread, two sessions each get what was written since, %s in between; once they can be read, the words are in the new task’s note once (K6)', async (_place, move) => {
+    const card = await waitingCard({ readsFail: true })
+    card.enter('Read')
+    card.write(' new')
+    card.leave()
+    await finish(card)
+    const next = await move(card)
+    next.press('skip')
+    await finish(next)
+    expect((await storedSessions()).slice(2)).toMatchObject([
+      { taskName: 'Read', note: 'new' },
+      { taskName: 'Read', note: 'new' },
+    ])
+    await tryAgain(next)
+    expect(next.state()).toMatchObject({ noteName: 'Read', waiting: null })
+    expect(next.note()).toBe(`${READ}\n\nnew`)
+    expect(await storedNotes()).toEqual({ write: WRITE, read: `${READ}\n\nnew` })
+    // Looked up in the second one's break, so that one goes on with the task's whole note, as before (B1).
+    expect((await storedSessions()).slice(2)).toMatchObject([{ note: 'new' }, { note: `${READ}\n\nnew` }])
   })
 
   it('is looked up in the tab that takes the timer, if that one can read them', async () => {
@@ -833,9 +855,9 @@ describe('a tab that couldn’t read the notes only adds to a stored one (W6)', 
 
 describe('the copy of a session that ended while the app was closed (C5)', () => {
   it.each([
-    ['under a name', 'Write'],
-    ['without one', ''],
-  ])('gets the note as it was saved, %s', async (_name, name) => {
+    ['under a name', 'Write', 'Slides'],
+    ['without one', '', ''],
+  ])('gets the note as it was saved, %s', async (_name, name, nextCopy) => {
     const card = await openedCard()
     card.enter(name)
     card.press('start')
@@ -845,10 +867,10 @@ describe('the copy of a session that ended while the app was closed (C5)', () =>
     clock.now += 40 * MINUTE
     const next = await openedCard()
     expect(await storedSessions()).toMatchObject([{ taskName: name, note: 'Slides', outcome: 'completed' }])
-    // Another session copies nothing: nothing changed since (C1).
+    // Nothing changed since: another session gets the same note under a name, and none without one (C1, D-196).
     next.press('skip')
     await finish(next)
-    expect((await storedSessions()).map((record) => record.note)).toEqual(['Slides', ''])
+    expect((await storedSessions()).map((record) => record.note)).toEqual(['Slides', nextCopy])
   })
 })
 
@@ -874,7 +896,7 @@ async function changeElsewhere(other: Card, id: string, change: SessionChange): 
 
 describe('a session in which nothing was written (C2)', () => {
   it.each(CHANGES.flatMap((change) => PLACES.map(([place, move]) => [...change, place, move] as const)))(
-    'gets no copy, also after the one that has it was %s in another tab',
+    'gets the note too, also after the one that has it was %s in another tab',
     async (_how, change, left, _place, move) => {
       const card = await openedCard()
       card.enter('Write')
@@ -890,17 +912,187 @@ describe('a session in which nothing was written (C2)', () => {
       await finish(next)
       expect(await storedSessions()).toMatchObject([
         { id, ...left },
-        { taskName: 'Write', note: '' },
+        { taskName: 'Write', note: 'one' },
       ])
-      // The task keeps its note, and it is copied again once something is written.
+      // The task keeps its note, and what is written later is in the next copy only.
       expect(await storedNotes()).toEqual({ write: 'one' })
       next.press('skip')
       next.write(' two')
       next.leave()
       await finish(next)
-      expect((await storedSessions()).map((record) => record.note)).toEqual([left.note, '', 'one two'])
+      expect((await storedSessions()).map((record) => record.note)).toEqual([left.note, 'one', 'one two'])
     },
   )
+})
+
+describe('a copy with every session that has a task name (D-196)', () => {
+  const copies = async (): Promise<readonly string[]> => (await storedSessions()).map((record) => record.note)
+
+  /** Four sessions of "Write" with "Slides" typed once. The fourth's break is on offer. */
+  async function fourSessions(): Promise<Card> {
+    const card = await openedCard()
+    card.enter('Write')
+    card.write('Slides')
+    card.leave()
+    for (let count = 0; count < 4; count++) {
+      card.press('skip')
+      await finish(card)
+    }
+    expect(await copies()).toEqual(['Slides', 'Slides', 'Slides', 'Slides'])
+    return card
+  }
+
+  it('four in a row have four copies, and a row each with its note in the finished list; sessions from before aren’t filled in (K1, K11)', async () => {
+    const before = session('Write', {}, '2026-12-09')
+    await seed({ sessions: [before], notes: [note('Write', 'Slides')] })
+    const card = await openedCard()
+    card.enter('Write')
+    for (let count = 0; count < 4; count++) {
+      card.press('skip')
+      await finish(card)
+    }
+    const [first, ...four] = await storedSessions()
+    expect(first).toEqual(before)
+    expect(four).toMatchObject(Array.from({ length: 4 }, () => ({ taskName: 'Write', note: 'Slides' })))
+    expect(await storedNote('Write')).toMatchObject({ text: 'Slides', copiedTo: four[3].id })
+
+    const { sessions } = card.tab.log.getSnapshot()
+    const list = finishedList(null, { sessions, today: '2026-12-10', tags: [], lastReadTags: [], locale: 'en-US' })
+    expect(list?.rows.map(({ id, name, note: shown }) => ({ id, name, shown }))).toEqual(four.toReversed().map(({ id }) => ({ id, name: 'Write', shown: 'Slides' })))
+    expect(list?.rows.every(({ spoken }) => spoken.endsWith('has a note'))).toBe(true)
+  })
+
+  it.each(PLACES)('with a session of another task in between, and %s before the next one (K2)', async (_place, move) => {
+    await seed({ sessions: [session('Read')], notes: [note('Read', 'Pages')] })
+    const card = await openedCard()
+    card.enter('Write')
+    card.write('Slides')
+    await finish(card)
+    card.press('skip')
+    card.enter('Read')
+    await finish(card)
+    card.press('skip')
+    card.enter('Write')
+    const next = await move(card)
+    await finish(next)
+    expect((await storedSessions()).slice(1)).toMatchObject([
+      { taskName: 'Write', note: 'Slides' },
+      { taskName: 'Read', note: 'Pages' },
+      { taskName: 'Write', note: 'Slides' },
+    ])
+  })
+
+  it.each([
+    ['at zero', 'completed', false],
+    ['after an hour on pause', 'auto_ended', true],
+  ] as const)('one that ended %s while the app was closed, after a session that has the same text (K2)', async (_how, outcome, paused) => {
+    const card = await openedCard()
+    card.enter('Write')
+    card.write('Slides')
+    card.leave()
+    await finish(card)
+    card.press('skip')
+    card.press('start')
+    passes(20 * MINUTE)
+    if (paused) {
+      card.press('pause')
+    }
+    await settle()
+    close(card)
+    clock.now += 2 * HOUR
+    const next = await openedCard()
+    const [first, second] = await storedSessions()
+    expect([first, second]).toMatchObject([{ note: 'Slides' }, { note: 'Slides', outcome }])
+    expect(await storedNote('Write')).toMatchObject({ copiedTo: second.id })
+    expect(next.note()).toBe('Slides')
+  })
+
+  it('one that ends after an hour on pause, with the app open (K2)', async () => {
+    const card = await fourSessions()
+    card.press('skip')
+    card.press('start')
+    passes(20 * MINUTE)
+    card.press('pause')
+    passes(HOUR)
+    await settle()
+    expect((await storedSessions())[4]).toMatchObject({ note: 'Slides', outcome: 'auto_ended' })
+  })
+
+  it('a note emptied after a copy was made, or with only spaces left: the next session has none, the one before keeps its own (K3)', async () => {
+    const card = await openedCard()
+    card.enter('Write')
+    card.write('Slides')
+    await finish(card)
+    card.press('skip')
+    for (const text of ['', ' \n']) {
+      card.write('')
+      card.tab.timer.setNote(text)
+      card.leave()
+      await finish(card)
+      card.press('skip')
+    }
+    expect(await copies()).toEqual(['Slides', '', ''])
+  })
+
+  it('without a name, a second session while you are still in the note gets none, and the words stay with the first (K5)', async () => {
+    const card = await openedCard()
+    card.write('Loose')
+    await finish(card)
+    card.press('skip')
+    await finish(card)
+    expect(await copies()).toEqual(['Loose', ''])
+    card.press('skip')
+    card.leave()
+    await settle()
+    expect(card.note()).toBe('')
+    expect(await copies()).toEqual(['Loose', ''])
+  })
+
+  it.each(PLACES)('what is written in the fourth’s break goes to that one only, with %s in the middle, and so does emptying it; the next session has none then (K8, K9)', async (_place, move) => {
+    const card = await fourSessions()
+    const { id } = (await storedSessions())[3]
+    card.write(' done')
+    await settle()
+    expect(await copies()).toEqual(['Slides', 'Slides', 'Slides', 'Slides done'])
+    const next = await move(card)
+    expect(next.state().follows).toBe(id)
+    next.write(' now')
+    await settle()
+    expect(await copies()).toEqual(['Slides', 'Slides', 'Slides', 'Slides done now'])
+    expect(await storedNote('Write')).toMatchObject({ text: 'Slides done now', copiedTo: id })
+
+    next.tab.timer.setNote('')
+    next.leave()
+    await settle()
+    expect(await copies()).toEqual(['Slides', 'Slides', 'Slides', ''])
+    expect(await storedNotes()).toEqual({ write: '' })
+    next.press('skip')
+    await finish(next)
+    expect(await copies()).toEqual(['Slides', 'Slides', 'Slides', '', ''])
+  })
+
+  it.each(PLACES)('with nothing written in the break before %s, what is written after it still goes to the fourth only (K8, K9)', async (_place, move) => {
+    const next = await move(await fourSessions())
+    next.write(' done')
+    await settle()
+    expect(await copies()).toEqual(['Slides', 'Slides', 'Slides', 'Slides done'])
+  })
+
+  it('also when the fourth still waits to be saved (K9)', async () => {
+    const card = await openedCard()
+    card.enter('Write')
+    card.write('Slides')
+    card.leave()
+    await finish(card)
+    card.storage.trouble.savesFail = true
+    card.press('skip')
+    await finish(card)
+    card.write(' done')
+    await settle()
+    expect(await copies()).toEqual(['Slides'])
+    await tryAgain(card)
+    expect(await copies()).toEqual(['Slides', 'Slides done'])
+  })
 })
 
 describe('writing in a break (B1 to B5)', () => {
@@ -936,7 +1128,7 @@ describe('writing in a break (B1 to B5)', () => {
       expect(await storedNotes()).toEqual({ write: words.join(' ') })
     }
     expect(card.tab.timer.getSnapshot().view).toMatchObject({ mode: 'short_break', status: 'running' })
-    // The next session has nothing new, and what is written after it starts is its own.
+    // What is written after the next session starts is its own.
     card.leave()
     card.press('skip')
     card.press('start')
@@ -1369,7 +1561,7 @@ describe('names and notes never reach the console (P2)', () => {
 })
 
 describe('the next day', () => {
-  it('the name and its note are still there, and the first session copies the note only if it changed (C1, D-100)', async () => {
+  it('the name and its note are still there, and the first session gets the note, changed or not (C1, D-100, D-196)', async () => {
     const card = await openedCard()
     card.enter('Write')
     card.write('one')
@@ -1379,6 +1571,6 @@ describe('the next day', () => {
     expect(next.tab.timer.getSnapshot().view).toMatchObject({ mode: 'focus', status: 'idle' })
     expect(next.note()).toBe('one')
     await finish(next)
-    expect((await storedSessions()).map((record) => record.note)).toEqual(['one', ''])
+    expect((await storedSessions()).map((record) => record.note)).toEqual(['one', 'one'])
   })
 })

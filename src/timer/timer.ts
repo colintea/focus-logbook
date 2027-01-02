@@ -389,7 +389,7 @@ function staysInNote(state: TimerState, context: TimerContext): boolean {
  * the break that is due (D-61). One that auto-ended is not: its 60-minute
  * pause counts as that break, so a fresh focus timer follows (D-65).
  *
- * A counted session gets its copy of the note on the card (D-178), and what
+ * A counted session gets its copy of the note on the card (D-196), and what
  * is written in its break goes to it too. One under 15 minutes copies nothing
  * and leaves the note alone.
  */

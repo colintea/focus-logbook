@@ -249,6 +249,8 @@
 .popout .card-secondary {
   width: 36px;
   padding: 0;
+
+  --symbol-box: 1.75rem; /* 28 px */
 }
 
 .popout .card-primary {

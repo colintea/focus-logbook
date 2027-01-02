@@ -114,20 +114,14 @@
   border: none;
   border-radius: var(--radius-md);
   background-color: transparent;
-  color: var(--color-text-secondary);
   cursor: pointer;
 }
 
 /* At the end: greyed, still focusable, with its reason as the tooltip. */
 .history-arrow[aria-disabled='true'] {
-  color: var(--color-text-inactive);
-  cursor: default;
-}
+  --symbol: var(--color-text-inactive);
 
-@media (hover: hover) {
-  .history-arrow:not([aria-disabled='true']):hover {
-    background-color: var(--color-hover);
-  }
+  cursor: default;
 }
 
 @media (pointer: coarse) {
