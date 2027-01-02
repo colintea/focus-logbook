@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FinishedRow } from '../stats/finished.ts'
 import type { TimerView } from '../timer/timer.ts'
-import { canWorkOnAgain, type CardForRows, heightOpenAdds, rowForFocus, rowShown, type RowSizes, scrollToShow } from './openRow.ts'
+import { canWorkOnAgain, type CardForRows, heightOpenAdds, rowForFocus, rowShown, type RowSizes, scrollToShow, trashTakesPress } from './openRow.ts'
 
 // An open row's rules (slice R6b; spec 6.8, handoff 4.5; D-172, D-179). The
 // numbers in the names are the brief's checks. What needs a real page (that
@@ -89,6 +89,21 @@ describe('where focus goes when a row leaves the list (F2)', () => {
     // Midnight: the held row was the last one of yesterday, and nothing is left.
     expect(rowForFocus(['b', 'a'], 'b', [])).toBeNull()
     expect(rowForFocus([], 'a', ['b'])).toBeNull()
+  })
+})
+
+describe('a press on the trash can just after its row opens (D-201)', () => {
+  it('by mouse or touch does nothing for the first 500 ms: it can be the second of a double-click', () => {
+    for (const detail of [1, 2]) {
+      expect(trashTakesPress({ detail, msOpen: 0 })).toBe(false)
+      expect(trashTakesPress({ detail, msOpen: 499 })).toBe(false)
+      expect(trashTakesPress({ detail, msOpen: 500 })).toBe(true)
+    }
+  })
+
+  it('by keyboard always deletes', () => {
+    expect(trashTakesPress({ detail: 0, msOpen: 0 })).toBe(true)
+    expect(trashTakesPress({ detail: 0, msOpen: 500 })).toBe(true)
   })
 })
 

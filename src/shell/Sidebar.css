@@ -19,9 +19,13 @@
   background-color: var(--color-sidebar);
 }
 
+/* The app's icon (D-199), 20 px and 9 px before the name: its middle is above the other icons', which are 18 px and start at 10, and the name starts where theirs do. */
 .sidebar-brand {
+  display: flex;
   flex: none;
-  padding: 0 10px 18px;
+  gap: 9px;
+  align-items: center;
+  padding: 0 10px 18px 9px;
   font-weight: var(--font-weight-bold);
   letter-spacing: -0.01em;
 }
@@ -264,19 +268,17 @@
   width: var(--size-hit);
   height: var(--size-hit);
   border-radius: 7px;
-  color: var(--color-text-secondary);
 }
 
+/* Its box is in symbols.css. */
 .sidebar-settings[aria-current='page'] {
-  background-color: var(--color-hover);
-  color: var(--color-text);
+  --symbol: var(--color-text);
 }
 
 @media (hover: hover) {
   .sidebar-row:hover,
   .sidebar-more-button:hover,
-  .sidebar-new-tag:hover,
-  .sidebar-settings:hover {
+  .sidebar-new-tag:hover {
     background-color: var(--color-hover);
   }
 }

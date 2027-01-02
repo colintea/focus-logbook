@@ -94,7 +94,6 @@
   border: none;
   border-radius: var(--radius-md);
   background-color: transparent;
-  color: var(--color-text-secondary);
   cursor: pointer;
 }
 
@@ -131,7 +130,7 @@
 }
 
 @media (hover: hover) {
-  :is(.tag-start-button, .tag-options-button, .tag-menu-item):hover {
+  :is(.tag-start-button, .tag-menu-item):hover {
     background-color: var(--color-hover);
   }
 }

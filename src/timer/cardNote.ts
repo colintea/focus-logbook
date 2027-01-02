@@ -132,12 +132,15 @@ export function noteOfCard(state: Pick<NotesOnCard, 'taskName' | 'noteName' | 'w
 }
 
 /**
- * The copy a session that ends now gets, or null for none (D-147, D-178): the
- * note has text, and it changed since the last copy.
+ * The copy a session that ends now gets, or null for none. With a task name it
+ * is the note as it is, whether or not a session has exactly that text already
+ * (D-196). A note without a name goes with one session only, so there it has to
+ * have changed since the last copy (D-169). One without text is no note.
  */
 export function copyForSession(state: Pick<NotesOnCard, 'taskName' | 'noteName' | 'waiting' | 'notes'>): string | null {
   const note = noteOfCard(state)
-  return note !== null && note.copiedTo === null && isWritten(note.text) ? note.text : null
+  const isDue = note !== null && (trimName(state.taskName) !== '' || note.copiedTo === null)
+  return isDue && isWritten(note.text) ? note.text : null
 }
 
 /** The session `sessionId` has a copy of exactly what the note on the card says, of what belongs to its name. */

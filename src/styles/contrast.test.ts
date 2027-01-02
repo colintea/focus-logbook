@@ -29,6 +29,7 @@ const COLOR_TOKENS = [
   'border-strong',
   'hover',
   'accent',
+  'accent-strong',
   'on-accent',
   'accent-tint',
   'break',
@@ -102,13 +103,15 @@ function withHover(foregrounds: readonly ColorToken[], backgrounds: readonly Col
 const TEXT_CHECKS: readonly Check[] = [
   ...withHover(['text', 'text-secondary'], ['bg', 'sidebar', 'surface', 'paper']),
   ...withHover(['accent', 'break'], ['bg', 'surface']),
+  // The blue note icon while you point at it, on the card and in distraction-free (D-197), and over its box while the note is open.
+  ...withHover(['accent-strong'], ['surface', 'bg']),
   // New preset, in the list of presets (handoff 4.3).
   ...withHover(['accent'], ['paper']),
   // The notes (D-178) are among the pairs above: the note and its hint are `text` and `text-secondary` on `paper`, the
   // Notes button `text-secondary` on `surface`, and its icon `accent` there, both with the hover color over it too.
   // So is a finished row (D-179): its name `text` on `bg`, its tag, its start and its note's icon `text-secondary`, with
-  // the hover color over it too; open, all of it on `surface`, the name's field with the hover color, and the icon
-  // `accent`; and on the `paper` under it the note, Delete (`text-secondary`) and Work on this again (`accent`).
+  // the hover color over it too; open, all of it on `surface`, the trash can `text-secondary` and the name's field with
+  // the hover color; and on the `paper` under it the note and Work on this again (`accent`).
   // And so is the tag list (D-186), all of it on `surface`, with the hover color over it on a row under the mouse or
   // highlighted: names `text`, "No tag" and the limit `text-secondary`, Add and the check `accent`. The tag that opens
   // it is `text-secondary` on the hover color, or `accent` on `accent-tint`, on the card and in an open row alike.
@@ -182,7 +185,6 @@ const QUIET_PLACES: readonly (readonly [place: string, on: Layers, ink?: ColorTo
   // An open row in the Finished list, and what slid out from under it. On a break, Work on this again is there too.
   ['on an open row', 'surface'],
   ["on an open row's paper", 'paper'],
-  ["on an open row, its note's icon", 'surface', 'accent'],
   ["on an open row's paper, Work on this again", 'paper', 'accent'],
 ]
 

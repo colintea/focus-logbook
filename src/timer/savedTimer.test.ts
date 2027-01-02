@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { asVersion1, asVersion2, asVersion3, asVersion4, DEEP_WORK, DEEP_WORK_LENGTHS, ONLY_POMODORO, POMODORO_AND_DEEP_WORK, POMODORO_PRESET } from '../testing/presets.ts'
 import { AZ_104, READING_DELETED, WRITING } from '../testing/tags.ts'
 import { POMODORO, POMODORO_ID } from './defaults.ts'
+import { livingNote } from './notes.ts'
 import type { Preset } from './presets.ts'
 import type { Tag } from './tags.ts'
 import {
@@ -906,6 +907,15 @@ describe('endSavedTimer: a saved timer ended at the moment another session was s
       stretches: [{ start: iso(start), end: iso(start + 20 * MINUTE) }],
       outcome: 'stopped_early',
     })
+  })
+
+  it('it gets the task’s note as stored, also if a session has that text already; without a name only if none has (D-196, K2, K5)', () => {
+    const copied = '00000000-0000-4000-8000-000000000001'
+    const noteAtEnd = (state: TimerState, copiedTo: string | null) =>
+      endSavedTimer({ savedAt: start, state: savedPart(state) }, start + 20 * MINUTE, () => 'new-id', [livingNote(state.taskName, 'Slides', start, copiedTo)])?.note
+    expect([noteAtEnd(running, null), noteAtEnd(running, copied)]).toEqual(['Slides', 'Slides'])
+    const nameless = { ...running, taskName: '', noteName: '' }
+    expect([noteAtEnd(nameless, null), noteAtEnd(nameless, copied)]).toEqual(['Slides', ''])
   })
 
   it('it counts from 15:00, not at 14:59 (D-07)', () => {

@@ -39,6 +39,7 @@ The first part of the [decisions log](decisions-log.md), from 2026-12-07 to 2026
 - **Why:** Keeps data trustworthy and makes sync much simpler: devices can never disagree about a session.
 - **Alternatives:** Allow manual entry/edits with guardrails (later list).
 - **Changed by D-148 (redesign):** a session's name, tag and note can change, and it can be deleted. Its times can't change, and there's still no adding by hand.
+- **One exception, D-200:** my own focus times from TickTick come in once, by a script.
 
 ### D-09 Optional tags, one per session, stats filterable by tag
 - **Why:** Cheap to add now, awkward to add later (old sessions would have no tag). Mirrors TickTick linking focus to tasks.

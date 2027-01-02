@@ -292,13 +292,6 @@
   width: var(--size-hit);
   padding: 0;
   background-color: transparent;
-  color: var(--color-text-secondary);
-}
-
-@media (hover: hover) {
-  .card-secondary:hover {
-    background-color: var(--color-hover);
-  }
 }
 
 /* What is wrong, 16 px under the card (TroubleRow.css), or where the card will be while it is loading. */

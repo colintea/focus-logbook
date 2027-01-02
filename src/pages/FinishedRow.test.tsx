@@ -104,17 +104,18 @@ describe('a closed row', () => {
 })
 
 describe('an open row', () => {
-  it('is its button, the name, the tag, the note, Delete and Work on this again, in that order (N1, T1, D1, W1; D-186)', () => {
+  it('is its button, the name, the tag, Delete, the note and Work on this again, in that order, as on screen (N1, T1, D1, W1; D-186, D-198)', () => {
     const html = render()
-    expect(controls(html)).toEqual([ROW.spoken, 'Task name', 'Add a tag', 'Note for Reply to emails', 'Delete this session', 'Work on this again'])
+    expect(controls(html)).toEqual([ROW.spoken, 'Task name', 'Add a tag', 'Delete this session', 'Note for Reply to emails', 'Work on this again'])
     expect(html).toContain('aria-expanded="true"')
     expect(html).not.toContain('inert')
     expect(parts(html).paper).toContain('placeholder="Add a note"')
   })
 
-  it('has its tag as a button instead of the quiet text, and doesn’t say the note’s icon a second time (R1)', () => {
+  it('has its tag as a button instead of the quiet text, and no icon for its note, which is right under it (R1, D-198)', () => {
     const { top } = parts(render())
-    expect(top).toMatch(/<span class="finished-meta"><button type="button" class="row-tag has-tooltip"[^>]*>.*<\/button><svg class="finished-note-icon"[^>]*aria-hidden="true"/)
+    expect(top).toMatch(/<span class="finished-meta"><button type="button" class="row-tag has-tooltip"(?:(?!<\/button>).)*<\/button><\/span><\/span>/)
+    expect(top).not.toContain('finished-note-icon')
     expect(top).not.toMatch(/finished-tag|<span class="finished-meta" aria-hidden/)
     // The name's field and the tag are heard, so what holds them isn't hidden.
     expect(top).toMatch(/<span class="finished-words" data-wraps="true">/)
@@ -130,7 +131,9 @@ describe('an open row', () => {
 
   it('Work on this again is hidden for the task on the card, while a session runs, and without the timer (W3)', () => {
     for (const where of [{ onCard: 'reply to EMAILS' }, { running: true }, { hasTimer: false }]) {
-      expect(controls(render(where))).toEqual([ROW.spoken, 'Task name', 'Add a tag', 'Note for Reply to emails', 'Delete this session'])
+      expect(controls(render(where))).toEqual([ROW.spoken, 'Task name', 'Add a tag', 'Delete this session', 'Note for Reply to emails'])
+      // And there is no empty line in its place: the paper ends with the note.
+      expect(parts(render(where)).paper).toMatch(/<\/textarea><\/div><\/div><\/div><\/div><\/li>$/)
     }
     // Also once another name is typed over it.
     expect(controls(render({ typed: { name: 'Write' } }))).not.toContain('Work on this again')
@@ -153,10 +156,13 @@ describe('an open row', () => {
     expect(render({ open: false })).not.toContain('tooltip')
   })
 
-  it('Delete is a trash can of 20 px without words, called "Delete this session"; "Work on this again" keeps its words (T1, T2, T4)', () => {
-    const html = render()
-    expect(html).toMatch(/<button type="button" class="finished-delete has-tooltip" aria-label="Delete this session"><svg width="20" height="20"(?:(?!<\/svg>).)*<\/svg><span class="tooltip finished-delete-tooltip" aria-hidden="true">Delete this session<\/span><\/button>/)
-    expect(html).toMatch(/<button type="button" class="finished-button">Work on this again<\/button>/)
+  it('Delete is a trash can of 20 px without words, called "Delete this session", just before the start time; "Work on this again" keeps its words, and is alone under the note (T1, T2, T4, D-198)', () => {
+    const { top, paper } = parts(render())
+    expect(top).toMatch(
+      /<button type="button" class="finished-delete has-tooltip" aria-label="Delete this session"><svg width="20" height="20"(?:(?!<\/svg>).)*<\/svg><span class="tooltip tooltip-end" aria-hidden="true">Delete this session<\/span><\/button><span class="finished-start /,
+    )
+    expect(paper).toMatch(/<div class="finished-buttons"><button type="button" class="finished-button">Work on this again<\/button><\/div>/)
+    expect(paper).not.toContain('Delete')
   })
 
   it('shows <b> and <script> in a name, a tag and a note as they were typed', () => {
@@ -169,8 +175,56 @@ describe('an open row', () => {
   })
 })
 
+describe('open and closed, with and without each part (D-198)', () => {
+  const some = { note: [ROW.note, ''], tag: [ROW.tag, null], again: [true, false] } as const
+  const rows = some.note.flatMap((note) => some.tag.flatMap((tag) => some.again.map((again) => ({ note, tag, again }))))
+
+  it.each(rows)('note "$note", tag $tag, Work on this again: $again', ({ note, tag, again }) => {
+    const where = { row: { note, tag }, onCard: again ? 'Write' : ROW.name }
+    const closed = render({ open: false, ...where })
+    const open = render(where)
+    // Closed: the icon of a note, and nothing to press but the row.
+    expect(controls(closed)).toEqual([ROW.spoken])
+    expect(closed.includes('finished-note-icon')).toBe(note !== '')
+    expect(closed.includes('<span class="finished-tag">')).toBe(tag !== null)
+    expect(closed).not.toMatch(/finished-delete|finished-paper|finished-buttons/)
+    // Open: the trash can whatever there is, and no icon.
+    expect(controls(open)).toEqual([ROW.spoken, 'Task name', 'Add a tag', 'Delete this session', 'Note for Reply to emails', ...(again ? ['Work on this again'] : [])])
+    expect(open).not.toContain('finished-note-icon')
+    expect(open.includes('finished-buttons')).toBe(again)
+    // The time and the length are the same, and last on the line, in both.
+    const end = /<span class="finished-start tabular-nums" aria-hidden="true">1:40 PM<\/span><span class="finished-length tabular-nums" aria-hidden="true">25m<\/span><\/div>/
+    expect(closed).toMatch(end)
+    expect(open).toMatch(end)
+  })
+})
+
+const css = readFileSync(new URL('./FinishedList.css', import.meta.url), 'utf8').replaceAll('\r\n', '\n').replace(/\/\*[\s\S]*?\*\//g, '')
+
+describe('the trash can on its line (D-198)', () => {
+  const rule = (selector: string): string => css.split('}').find((one) => one.trim().startsWith(`${selector} {`)) ?? ''
+
+  it('is 12 px from the start time: the gap of the line, with the 8 px around its symbol taking no room', () => {
+    expect(rule('.finished-top')).toContain('gap: 12px;')
+    expect(rule('.finished-delete')).toMatch(/width: 36px;\s*height: 36px;\s*margin: -8px;/)
+  })
+
+  it('its ring is inside its edge, so it stays off the start time (T10)', () => {
+    expect(rule('.finished-delete:focus-visible')).toContain('outline-offset: -2px;')
+  })
+
+  it('fades in over 0.14 seconds, from nothing (T3)', () => {
+    expect(rule('.finished-top > .finished-delete')).toMatch(/transition:\s*opacity 0\.14s ease,/)
+    expect(css).toMatch(/@starting-style \{\s*\.finished-top > \.finished-delete \{\s*opacity: 0;\s*\}\s*\}/)
+  })
+
+  it('nothing but it, the tag and the name makes an open row’s line another one: the time and the length have no rule of their own there (T4)', () => {
+    const inOpen = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].map(([, selector]) => selector.trim()).filter((selector) => selector.includes("[data-open='true']"))
+    expect(inOpen.filter((selector) => /finished-(?:start|length|check)|finished-top$/.test(selector))).toEqual([])
+  })
+})
+
 describe('up to 560 px (D-191)', () => {
-  const css = readFileSync(new URL('./FinishedList.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   /** What `selector` gets there, alone or among others. */
   function narrow(selector: string): string {
     const block = /\n@media \(width <= 560px\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? ''
@@ -186,6 +240,19 @@ describe('up to 560 px (D-191)', () => {
       expect(narrow(meta)).toContain('grid-area: 2 / 3 / 3 / 5;')
       expect(narrow(meta)).toContain('flex-wrap: nowrap;')
     }
+  })
+
+  it('the trash can is at the end of the second line, in the tag’s place, which leaves it that room; it is no column of its own (T2, T6)', () => {
+    expect(narrow('.finished-delete')).toMatch(/grid-area: 2 \/ 3 \/ 3 \/ 5;\s*align-self: center;\s*justify-self: end;/)
+    expect(narrow(".finished-row[data-open='true'] .finished-meta")).toContain('padding-right: 30px;')
+    expect(narrow('.finished-meta')).not.toContain('padding')
+    expect(narrow('.finished-top')).toContain('grid-template-columns: auto auto minmax(0, 1fr) auto;')
+  })
+
+  it('it takes its 44 px 2 px further right and 1 px higher: none of the tag, and 6 px of the paper (T11)', () => {
+    // From the middle of the 20 px symbol 22 px to each side: 12 past it, less the 2. The tag ends 30 px before the symbol’s end.
+    expect(narrow('.finished-delete')).toContain('--press-shift: 2px -1px;')
+    expect(css).toMatch(/\.finished-delete::before \{[^}]*translate: var\(--press-shift, 0\);/)
   })
 
   it('the box around the name and the tag is gone, so they lie over the button themselves (P4)', () => {

@@ -281,7 +281,6 @@
   border: none;
   border-radius: 8px;
   background-color: transparent;
-  color: var(--color-text-secondary);
   cursor: pointer;
 }
 
@@ -365,21 +364,13 @@
   border: none;
   border-radius: 8px;
   background-color: transparent;
-  color: var(--color-text-secondary);
   cursor: pointer;
 }
 
 .presets-step-button[aria-disabled='true'] {
-  color: var(--color-border-strong);
-  cursor: default;
-}
+  --symbol: var(--color-border-strong);
 
-@media (hover: hover) {
-  .presets-back:hover,
-  .presets-delete:hover,
-  .presets-step-button:not([aria-disabled='true']):hover {
-    background-color: var(--color-hover);
-  }
+  cursor: default;
 }
 
 .presets-value {
@@ -458,7 +449,7 @@
   line-height: 1.45;
 }
 
-/* At its left, over the line, as a finished session's (FinishedList.css). */
+/* At its left, over the line: above it, it would lie over the strip. */
 .presets-delete-tooltip {
   top: 4px;
   right: calc(100% + var(--space-2));
