@@ -225,7 +225,9 @@ button.bare-clock {
 /* --- The buttons fade (fading.ts) ------------------------------------------------------ */
 
 .app[data-distraction-free='true'] [data-fades] {
-  transition: opacity 0.5s;
+  transition:
+    opacity 0.5s,
+    --pointed 0.15s;
 }
 
 /* Not a group in which something shows keyboard focus. A press with the mouse or a finger shows none. */

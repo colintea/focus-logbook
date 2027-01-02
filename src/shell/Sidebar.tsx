@@ -138,7 +138,7 @@ export interface SidebarProps {
 }
 
 /**
- * The sidebar (handoff 4.1, 4.7, 4.14): the name, Focus, History and the tags
+ * The sidebar (handoff 4.1, 4.7, 4.14): the app's icon and name, Focus, History and the tags
  * with their times, New tag's field among them while it is open, the tags
  * tucked away under "Show 8 more", then New tag and Settings at the bottom.
  * What it shows comes from sidebarView.ts (D-69). Under 796 px it is a panel
@@ -179,7 +179,11 @@ export function Sidebar({ view, stopwatch, open, away, root, moreOpen, onMore, o
 
   return (
     <nav ref={root} id={SIDEBAR_ID} className="sidebar" aria-label={SHELL_WORDS.navigation} data-open={open} inert={away}>
-      <p className="sidebar-brand">{APP_NAME}</p>
+      <p className="sidebar-brand">
+        {/* The tab's icon too (index.html). Its name is beside it, so it has none of its own (D-199). */}
+        <img src="/favicon.svg" alt="" width="20" height="20" />
+        {APP_NAME}
+      </p>
       <ul className="sidebar-list">
         <Row to={PATHS.today} icon={<StopwatchIcon {...stopwatch} />} name={PAGE_WORDS.today} {...view.today} onPress={onPress} />
         <Row to={PATHS.history} icon={<HistoryIcon />} name={STATS_WORDS.title} {...view.history} onPress={onPress} />

@@ -30,6 +30,7 @@
   --color-border-strong: #868D9C; /* outlines: fields, a switch that's off or can't be changed (D-72, D-185) */
   --color-hover: rgba(30, 38, 60, 0.065); /* laid over the page, the sidebar or a card: hover, and the sidebar's selected row */
   --color-accent: #2F62D9;
+  --color-accent-strong: #1C45A6; /* the blue note icon while you point at it (D-197) */
   --color-on-accent: #FFFFFF;
   --color-accent-tint: #E7EDFC;
   --color-break: #1A7A4C;
@@ -124,6 +125,7 @@
   --color-border-strong: #7B8598;
   --color-hover: rgba(222, 230, 255, 0.085);
   --color-accent: #88ACF6;
+  --color-accent-strong: #BFD3FC;
   --color-on-accent: #10151F;
   --color-accent-tint: #303A51;
   --color-break: #74C493;

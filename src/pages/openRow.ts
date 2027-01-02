@@ -1,8 +1,8 @@
 /**
  * A finished session's open row (spec 3.5, 6.8; handoff 4.5; D-172, D-179):
  * what it shows while something is typed in it, when it can be worked on
- * again, where keyboard focus goes when a row leaves the list, and how far the
- * page scrolls when one opens.
+ * again, when its trash can takes a press, where keyboard focus goes when a row
+ * leaves the list, and how far the page scrolls when one opens.
  *
  * Pure functions, so these rules are tested here and the list only renders
  * the result and moves focus (D-69). What typing in a row does and when it is
@@ -58,6 +58,18 @@ export interface CardForRows {
 export function canWorkOnAgain({ name, hasName }: Pick<FinishedRow, 'name' | 'hasName'>, { hasTimer, taskName, view }: CardForRows): boolean {
   const isUnderWay = view.mode === 'focus' && view.status !== 'idle'
   return hasTimer && !isUnderWay && hasName && !sameName(name, taskName)
+}
+
+/** How long after its row opens the trash can ignores the mouse and touch (D-201). */
+const NO_DELETE_MS = 500
+
+/**
+ * A press on the trash can counts. It comes where the row was pressed to open
+ * it, so the second press of a double-click lands on it: that one does nothing
+ * (D-201). The keyboard always works, and its click has `detail` 0.
+ */
+export function trashTakesPress({ detail, msOpen }: { readonly detail: number; readonly msOpen: number }): boolean {
+  return detail === 0 || msOpen >= NO_DELETE_MS
 }
 
 /**
