@@ -380,7 +380,7 @@ A small list, the same kind as the tag list (D-195).
 - If there's a note, the edge of the paper peeks 7 px out from under the card and the button's icon turns blue.
 - Plain text, up to 5,000 characters, saved as you type. "- " at the start of a line becomes a bullet, Enter carries on the list, and Enter on an empty bullet ends it.
 - **One living note per task name.** Picking the task up again, on any day, starts with its latest note. Names are compared the way tag names are, ignoring capitals and spaces at the ends (`names.ts`).
-- **Each finished session keeps its own copy** of the note as it is when the session ends, whether you changed it or not (D-196). The note stays on the card for the next one. With an empty note, the session has none.
+- **Each finished session keeps its own copy** of the note as it is when the session ends, whether you changed it or not (D-196). The note stays on the card for the next one. With an empty note, the session has none. Neither has one that ends while you're still typing another name.
 - Writing during the break goes to the session that just ended.
 - Renaming a task that has no finished sessions yet takes its note along. Entering the name of another task switches to that task's note. Both happen when you finish typing the name. A change of name never replaces or drops a note. In a tab that can't read its sessions, the switch waits until the timer is in one that can (D-172).
 - **No task name:** the session keeps its note like any other. Once the break is over, the next session without a name starts with an empty note, unless you're still typing in it: then once you leave it (D-178). After a session under 15 minutes, the note stays on the card (D-147, D-169).
@@ -732,7 +732,7 @@ Each slice is one pull request into `main`, like the ones before it (D-45), and 
 | **R16 Pointing, trash can, icon** | The stronger symbol and its box, the text cursor, the trash can on the session's line, the app's icon | 3.1, 3.3 to 3.6, 4.1, 4.5, 4.12, D-197 to D-199, D-201 | The text, not the pictures | No symbol has a box unless something is open, and nothing in a row moves when it opens |
 | **R17 Notes** | A copy of the note with every session | 4.4, D-196 | | Four sessions in a row with one note have four copies |
 
-Then the README (D-192).
+Then the README (D-192), and the redesign is done.
 
 The account screens (4.16) go into phase 3's own slices, next to the sign-in and sync work.
 
