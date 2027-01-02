@@ -6,13 +6,14 @@ import { FakeChannels, FakeLocks, FakeTimeouts } from '../testing/fakeTabs.ts'
 import { type Clock, HOUR, MINUTE, openTab, SECOND, type Tab, toronto } from '../testing/logHarness.ts'
 import { tagId } from '../testing/tags.ts'
 import { type TroubledStorage, troubledStorage } from '../testing/troubledStorage.ts'
-import { nameUnfinished, noteOnCard } from '../timer/cardNote.ts'
+import { livingNoteOf, nameUnfinished, noteOnCard } from '../timer/cardNote.ts'
 import { nameKey, sameName } from '../timer/names.ts'
 import type { LivingNote } from '../timer/notes.ts'
 import { type Cursor, movedCursor, typedAtCursor } from '../timer/noteText.ts'
 import type { SessionRecord } from '../timer/session.ts'
 import { cardNames, cardNamesIn } from '../timer/taskNote.ts'
 import { type NameEdit, type NameEvent, nameStep, runNameStep } from '../timer/taskName.ts'
+import type { TimerState } from '../timer/timer.ts'
 import { DB_NAME, DB_VERSION } from './db.ts'
 import { createRowEdits, type RowEdits } from './rowEdits.ts'
 import { savingTrouble } from './sessionLog.ts'
@@ -34,6 +35,10 @@ import { savingTrouble } from './sessionLog.ts'
 // Slice R8b (spec 14, "Tags"; D-186) adds picks of a tag in those rows, on a
 // tag's page or not, and their Undo. "tags" keeps the last tag each session was
 // given, by a pick or an Undo that was saved: it has to end with that one.
+//
+// Slice R17 (D-196) watches each session as it ends: with a task name it has
+// exactly what belonged to that name on the card at that moment, whether or not
+// another session has it already, and nothing if that has no words.
 
 const RUNS = 300
 const STEPS = 78
@@ -98,6 +103,10 @@ interface Outcome {
   readonly copies: ReadonlyMap<string, string>
   /** The tag each session has to have, by ID: the one last given to it, or the one it finished with. */
   readonly tags: ReadonlyMap<string, string | null>
+  /** The sessions with a name that ended with another note than the card had for them, in words. */
+  readonly miscopied: readonly string[]
+  /** How many sessions with a name ended with a copy, and how many of them with a text that an earlier one had already. */
+  readonly copied: { readonly all: number; readonly again: number }
   /** How often each thing in a row was done, and worked. */
   readonly inRows: Readonly<Record<InRows, number>>
 }
@@ -137,6 +146,46 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
   let added = false
   const tabs: OpenTab[] = []
   let opened = 0
+  const miscopied: string[] = []
+  const copied = { all: 0, again: 0 }
+
+  /** A session with a name has just ended on this card: does it have what belongs to that name there (D-196)? Worked out here, not asked of the code. */
+  function checkCopy({ id, taskName, note }: SessionRecord, card: TimerState): void {
+    const { waiting } = card
+    const shown = noteOnCard(card)
+    let isRight: boolean
+    if (!sameName(taskName, waiting?.name ?? card.noteName) || waiting?.from === null) {
+      isRight = note === '' // Another name is being typed, or nobody knows which words are the old task's.
+    } else if (waiting === null) {
+      isRight = note === (shown.trim() === '' ? '' : shown)
+    } else {
+      const old = new Set(wordsIn(waiting.from ?? ''))
+      isRight = wordsIn(note).join(' ') === wordsIn(shown).filter((word) => !old.has(word)).join(' ')
+    }
+    if (!isRight) {
+      miscopied.push(`session ${id} of "${taskName}" ended with ${JSON.stringify(note)}, and the card said ${JSON.stringify({ shown, noteName: card.noteName, waiting })}`)
+    }
+    copied.all += note === '' ? 0 : 1
+    copied.again += note !== '' && (waiting ?? livingNoteOf(card.notes, taskName) ?? { copiedTo: null }).copiedTo !== null ? 1 : 0
+  }
+
+  /** Looks at each session as it ends in this tab, or is found to have ended while the app was closed. */
+  function watchCopies({ timer }: Tab): void {
+    let before = timer.getSnapshot()
+    timer.subscribe(() => {
+      const last = before
+      before = timer.getSnapshot()
+      const { mode, countdown } = last.state.timer
+      // It ended on the card as it was before this step: a letter typed in the same step comes after it. One that no
+      // card here had under way ended while the app was closed, so on the one that was just loaded.
+      const wasHere = last.loaded && mode === 'focus' && countdown.status !== 'idle'
+      for (const record of before.records.slice(last.records.length)) {
+        if (record.taskName !== '') {
+          checkCopy(record, wasHere ? last.state : before.state)
+        }
+      }
+    })
+  }
 
   async function settle(): Promise<void> {
     for (let round = 0; round < 4; round++) {
@@ -153,6 +202,7 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
       open: storage.open,
       tabs: { locks: locks.forTab(called), openChannel: channels.forTab(called), after: timeouts.after, databaseVersion: DB_VERSION },
     })
+    watchCopies(tab)
     const log: Tab['log'] = {
       ...tab.log,
       changeSession: (id, change) => {
@@ -676,7 +726,7 @@ async function run(seed: number, { troubles }: Kind): Promise<Outcome> {
     }
   }
   try {
-    return { did, fixed, changed, added, gone, copies, tags, inRows, written: written.filter((word) => word !== ''), ...(await stored()) }
+    return { did, fixed, changed, added, gone, copies, tags, miscopied, copied, inRows, written: written.filter((word) => word !== ''), ...(await stored()) }
   } finally {
     for (const { tab } of tabs) {
       tab.stop()
@@ -697,7 +747,7 @@ afterEach(() => {
 })
 
 /** What went wrong in a run, or nothing. */
-function wrongIn({ written, fixed, changed, added, gone, copies, tags, notes, sessions }: Outcome): readonly string[] {
+function wrongIn({ written, fixed, changed, added, gone, copies, tags, miscopied, notes, sessions }: Outcome): readonly string[] {
   const texts = [...notes.map(({ text }) => text), ...sessions.map(({ note }) => note)]
   const all = new Set(texts.flatMap(wordsIn))
   const wrong = written.filter((word) => !all.has(word) && !gone.has(word)).map((word) => `lost ${word}`)
@@ -705,6 +755,9 @@ function wrongIn({ written, fixed, changed, added, gone, copies, tags, notes, se
   // What happened in a session never changes (C1).
   // One that no tab has had in a list yet, because it ended at the last hand-over, has nothing to compare it with.
   wrong.push(...sessions.filter((session) => (copies.get(session.id) ?? happened(session)) !== happened(session)).map(({ id }) => `session ${id} isn't what it was`))
+
+  // Every session that ended with a name got what belonged to it on the card (D-196).
+  wrong.push(...miscopied)
 
   // Every session has the tag last given to it (slice R8b).
   wrong.push(...sessions.filter(({ id, tagId }) => (tags.has(id) ? tags.get(id) : tagId) !== tagId).map(({ id, tagId }) => `session ${id} has the tag ${tagId}, and not ${tags.get(id)}`))
@@ -740,6 +793,7 @@ describe('words written at random', () => {
     let words = 0
     let sessions = 0
     let mayBeGone = 0
+    const copied = { all: 0, again: 0 }
     const inRows = { ...NOTHING_DONE }
     for (let seed = 1; seed <= RUNS; seed++) {
       const outcome = await run(seed, kind)
@@ -747,6 +801,8 @@ describe('words written at random', () => {
       errors.mockClear()
       words += outcome.written.length
       sessions += outcome.sessions.length
+      copied.all += outcome.copied.all
+      copied.again += outcome.copied.again
       mayBeGone += outcome.written.filter((word) => outcome.gone.has(word)).length
       for (const what of Object.keys(inRows) as InRows[]) {
         inRows[what] += outcome.inRows[what]
@@ -759,6 +815,9 @@ describe('words written at random', () => {
     // The runs are worth something: many words, and many sessions.
     expect(words).toBeGreaterThan(8 * RUNS)
     expect(sessions).toBeGreaterThan(RUNS / 2)
+    // Many of them got a copy, and some of a text that an earlier one had already.
+    expect(copied.all).toBeGreaterThan(RUNS / 3)
+    expect(copied.again).toBeGreaterThan(RUNS / 15)
     // Nearly every word had to be there, and every action in a row was done, and worked, many times.
     expect(mayBeGone).toBeLessThan(words / 5)
     expect(Math.min(...Object.values(inRows))).toBeGreaterThan(RUNS / 15)

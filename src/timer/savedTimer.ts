@@ -755,7 +755,7 @@ export function sameOnReload(a: SavedState, b: SavedState): boolean {
  * - A break, and a timer that hasn't started, just end.
  *
  * The session keeps the task name, the tag and the time zone it was saved
- * with, and gets its copy of the note as stored in `notes` (D-178), if they
+ * with, and gets its copy of the note as stored in `notes` (D-196), if they
  * can be read. Nothing here alerts: the caller saves the session and no more.
  */
 export function endSavedTimer(
