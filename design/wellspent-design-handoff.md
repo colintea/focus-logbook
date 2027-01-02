@@ -6,6 +6,8 @@ The redesign of the app now called Logbook. Finished December 22, 2026, and chec
 
 **Then changed the same day (D-193 to D-195):** the page is called Focus and has a stopwatch, the quiet buttons are symbols, and the presets are a small list. The prototype and the pictures are redrawn with these, and with the phone lists and tag list of D-191. Where one of them still shows something else at a decision number, this text is right.
 
+**Changed on January 2, 2027, after using it (D-196 to D-199):** every session keeps its note, pointing at a symbol changes the symbol and not its background, a session's trash can is on its own line, and the app has an icon. The prototype and the pictures are **not** redrawn for these, so there this text is right. What they look like: https://claude.ai/artifact/JhCPuP2psr3am7ottXkuGZ (private to the owner; the chosen ones are option B for pointing, A for the trash can, and icon A in gold).
+
 **This design is settled, and it wins.** For anything on screen, and how it behaves, follow this file and the prototype. If the spec, the decisions log or the current app says something else, that document is out of date. Fix it to match. Don't blend the two, and don't bring back what this design leaves out (listed at the end of section 1).
 
 **The spec still decides what you can't see:** how time is kept, which sessions count, how streaks are worked out, how data is saved, the accessibility rules and the tests.
@@ -38,6 +40,8 @@ These parts of it are stand-ins:
 - Its Undo is gone after exactly 7 seconds. The app's can be held and outlasted (4.11, D-152).
 - It lists tags in the order they were added until you type. The app lists them A to Z (4.7).
 - Its lists open downward only. The app opens them above when there is no room under (4.3, D-186).
+- It puts a gray box behind a symbol you point at, keeps the trash can under the note, and has no icon. The app is different in all three (3.3, 4.5, 3.5; D-197 to D-199).
+- It copies a note to a session only if it changed. The app always does (4.4, D-196).
 
 Contents: 1 What changes, 2 Decisions, 3 Look, 4 Behavior (4.15 other tabs, 4.16 accounts, 4.17 addresses), 5 Data, 6 What's left, 7 Slices, 8 Prompts
 
@@ -133,6 +137,10 @@ The reasons, the alternatives and what each one replaces are in `decisions-log-a
 | D-193 | The page is called Focus, and its sign is a stopwatch that empties | Settled |
 | D-194 | Symbols for Notes, Stop, Skip break, an empty tag, and Delete on a session or preset | Settled |
 | D-195 | The preset's name sits beside the dots and opens a small list | Settled |
+| D-196 | Every session keeps the note that's on the card | Settled |
+| D-197 | Pointing at a symbol makes it stronger and larger, with no box. The text cursor shows only where you can type | Settled |
+| D-198 | The trash can is on the session's own line | Settled |
+| D-199 | The app's icon: two ticks that make a W, on gold | Settled |
 
 ---
 
@@ -152,8 +160,9 @@ This is the whole palette. If a matching token exists in the app, change its val
 | `--sub` | text-quiet | Second-level text, icons | `#5f6470` | `#a5abb8` |
 | `--line` | line | Hairlines | `#e4e7ec` | `#3a3f4b` |
 | `--ring` | outline | Empty dots, field borders, a switch that's off, disabled buttons | `#868d9c` | `#7b8598` |
-| `--hov` | hover | Hover, and the selected row in the sidebar | `rgba(30,38,60,.065)` | `rgba(222,230,255,.085)` |
+| `--hov` | hover | Hover on rows and on buttons with words, the selected row in the sidebar, and the box behind a symbol whose thing is open (D-197) | `rgba(30,38,60,.065)` | `rgba(222,230,255,.085)` |
 | `--acc` | focus | Focus, links, selected | `#2f62d9` | `#88acf6` |
+| | focus-strong | The blue note icon while you point at it (D-197). Not in the prototype | `#1c45a6` | `#bfd3fc` |
 | `--soft` | focus-soft | Track behind the bar, tag pill | `#e7edfc` | `#303a51` |
 | `--brk` | break | Break clock, bar and button | `#1a7a4c` | `#74c493` |
 | `--bsoft` | break-soft | Track behind the break bar | `#dcf0e5` | `#2c4438` |
@@ -197,6 +206,9 @@ Inter, weights 400, 500, 600 and 700. Body is 15 px with a line height of 1.4. A
 - Buttons are 44 px high with a radius of 9; Start focus is at least 112 px wide. Icon buttons are 44 by 44.
 - Progress bar 5 px on the card, 8 px in distraction-free. Dots are 18 px and 16 px. With more than 5 sessions in a round the ones on the card are 15 px, 5 px apart, so the preset's name fits beside them (D-195).
 - **Symbols on their own** (D-194): drawn at 20 px in a 44 by 44 button, 18 px in a 36 by 36 one in the pop-out. The trash can is 20 px in a 36 by 36 button that presses as 44. The empty tag is 16 px in the 28 px pill.
+- **Pointing at a symbol** (D-197): it turns from `text-quiet` to `text` and grows by a tenth, 20 to 22 px, or 18 to 20 in the pop-out. The blue note icon turns `focus-strong`. There's no box behind it. This goes for every button with only a symbol: the two at the top right, the sidebar's button, Settings, the card's, both trash cans, the pencil, Back, minus and plus, History's arrows and the ... on a tag's page. The empty tag is a pill and keeps its gray hover. A greyed-out button doesn't change, and nothing does on a touchscreen.
+- **A box behind a symbol** means it's open, or that you're here: 32 by 32 with a radius of 8, in `hover`, 28 by 28 in the pop-out. Behind Notes, the sidebar's button, the pop-out's button and the ... while theirs is open, and behind Settings on its page (D-197).
+- **The mouse pointer** is a text cursor only over fields you can type in, and the normal one over all other words, page titles included (D-197).
 - The grid has 26 columns. In the full column the squares are 18 px, 5 px apart, with a radius of 4. In a narrow window they shrink with it (each is 3% of the width), so the grid never scrolls sideways. Its arrows are 36 by 36.
 - A message at the bottom: at most half the window's width beside the sidebar. Under 796 px it can be as wide as the window, less 16 px on each side. One with a task's name in it stops after two lines (D-179).
 - Narrow windows: under 796 px the sidebar is a panel 272 px wide, or 84% of a very small window, over a page dimmed with `rgba(10,14,26,.36)`.
@@ -224,6 +236,8 @@ One easing for anything that moves: `cubic-bezier(.3,.75,.2,1)`. Nothing moves w
 | Dragging a preset | The row follows the pointer up and down, the others move aside in .24s |
 | The list of presets | Opens and closes at once, like the tag list. The numbers and the pencil trade places in .15s |
 | The stopwatch | A step every second, with the clock. Gold to green and back in .45s |
+| Pointing at a symbol | Its color and size change in .15s (D-197). With reduced motion it only changes color |
+| A session's trash can | Fades in over .14s as the row opens (D-198) |
 | The round strip | Blocks resize in .35s |
 | A message at the bottom | Rises 16 px and fades in, .35s |
 | Moving the grid back or forward | The squares change color in .3s and the list fades in over .4s |
@@ -240,11 +254,18 @@ Each icon is defined once at the top of `prototype/index.html`: history, tag, pl
 - Face: a filled circle at the same center with a radius of 3.75. What's left of the session stays filled. With `f` as the part that's left and `a = (1 - f) × 2π`, it's `M9 10.4 L(9 + 3.75 sin a) (10.4 - 3.75 cos a) A3.75 3.75 0 (1 if f > 0.5, else 0) 1 9 6.65 Z`. Over 0.999 it's the whole circle, under 0.004 nothing.
 - Everything in it has one color: `--sun`, or `--brk` on a break.
 
+**The app's icon** (D-199) is two ticks that make a W. It's one file, `public/favicon.svg`, for the browser's tab and for the sidebar, where it's 20 px, 9 px left of the name. It's the same in light and dark. In a box of 32 by 32, with lines of 3.3 and round ends and joins:
+
+- Background: a square with a radius of 8 in `#f2b93b`.
+- First tick: `M5.8 13.2L10.8 22.4L15.9 13` in `#b47f0c`. Second, over it: `M15.9 13L21 22.4L26.8 8.8` in `#2a1f05`.
+
+These three colors are only in that file. The app itself stays blue: gold is for time, blue for what you press and what you've done.
+
 ### 3.6 Tooltips (D-180)
 
 - Only four kinds: the grid's days, names that are cut short, the grid's arrows, and buttons with only an icon. Everything with words on it has none.
 - With the mouse they wait 0.6 seconds and go when you press the button. With the keyboard they show at once. The grid's days don't wait. Esc closes them.
-- An icon's tooltip has its key, unless shortcuts are off: "Distraction-free (D)", "Notes (N)", "Stop (S)", "Skip break (S)", "Add a tag (T)" (D-188, D-189, D-194). In an open row the empty tag says "Add a tag" without the key, because T is for the card. The trash can says "Delete this session" or "Delete this preset", the pencil "Change", and the arrow in the list of presets "Back".
+- An icon's tooltip has its key, unless shortcuts are off: "Distraction-free (D)", "Notes (N)", "Stop (S)", "Skip break (S)", "Add a tag (T)" (D-188, D-189, D-194). In an open row the empty tag says "Add a tag" without the key, because T is for the card. The trash can says "Delete this session" or "Delete this preset" (a session's is above it, in line with its right edge, D-198), the pencil "Change", and the arrow in the list of presets "Back".
 
 ---
 
@@ -289,7 +310,7 @@ Open a screen with `design/prototype/index.html?screen=NAME`. Add `&theme=dark` 
 
 ### 4.1 Sidebar
 
-- From the top: Wellspent, Focus with today's total (blank until you finish something), History, the tags with their time today (blank if none), then New tag and the Settings icon at the bottom.
+- From the top: the app's icon and Wellspent (D-199), Focus with today's total (blank until you finish something), History, the tags with their time today (blank if none), then New tag and the Settings icon at the bottom.
 - While a session or break is under way and you're on another page, Focus shows the clock instead of the total.
 - **The stopwatch** beside Focus, here and in the page's title, shows the session (D-193). Its face is full before one. As it runs, a hand sweeps clockwise from the top and what's left stays filled. It waits while paused. On a break it's green, from the moment the break is offered, and empties the same way. In a tab that doesn't have the timer it's full and gold. Screen readers skip it, because the clock says the same.
 - **The word Today** stays wherever it means the day: History's headings, the last bar, "Focus today to keep it going." The total in the page's header reads "1h 55m today". A session without a name still shows as "Focus" in lists.
@@ -358,7 +379,7 @@ A small list, the same kind as the tag list (D-195).
 - If there's a note, the edge of the paper peeks 7 px out from under the card and the button's icon turns blue.
 - Plain text, up to 5,000 characters, saved as you type. "- " at the start of a line becomes a bullet, Enter carries on the list, and Enter on an empty bullet ends it.
 - **One living note per task name.** Picking the task up again, on any day, starts with its latest note. Names are compared the way tag names are, ignoring capitals and spaces at the ends (`names.ts`).
-- **Each finished session keeps its own copy**, but only if the note changed since the last copy for that task. A session where you wrote nothing has no note.
+- **Each finished session keeps its own copy** of the note as it is when the session ends, whether you changed it or not (D-196). The note stays on the card for the next one. With an empty note, the session has none.
 - Writing during the break goes to the session that just ended.
 - Renaming a task that has no finished sessions yet takes its note along. Entering the name of another task switches to that task's note. Both happen when you finish typing the name. A change of name never replaces or drops a note. In a tab that can't read its sessions, the switch waits until the timer is in one that can (D-172).
 - **No task name:** the session keeps its note like any other. Once the break is over, the next session without a name starts with an empty note, unless you're still typing in it: then once you leave it (D-178). After a session under 15 minutes, the note stays on the card (D-147, D-169).
@@ -368,15 +389,15 @@ A small list, the same kind as the tag list (D-195).
 ### 4.5 Lists of sessions (Focus, History, tag pages)
 
 - Newest first. Each row has a check, the task, its tag in quiet text, an icon if it has a note, the start time and the length. Tag pages leave out the tag. Long names wrap.
-- **In a window up to 560 px wide,** a row has two lines: the check, the name and, at the right, the length; under the name the start time, the tag and the note icon, 8 px apart. In an open row the tag is the pill, in the same place (D-191).
+- **In a window up to 560 px wide,** a row has two lines: the check, the name and, at the right, the length; under the name the start time, the tag and the note icon, 8 px apart. In an open row the tag is the pill, in the same place (D-191), and the trash can is at the right end of the second line (D-198).
 - Start times follow the device's format, like 1:40 PM or 13:40. The prototype leaves out AM and PM. A time is in the time zone the session started in. An hour or more reads `1h 30m` (D-175).
-- Click a row to open it in place. It lifts, and its note slides out, or an empty "Add a note". Only one row is open at a time.
+- Click a row to open it in place. It lifts, and its note slides out, or an empty "Add a note". The row's note icon goes meanwhile, because the note is right there (D-198). Only one row is open at a time.
 - **Rename.** In an open row, the name is a text field. Enter or clicking away keeps the change, Esc drops it, and an emptied name goes back to the old one.
 - **A row you're typing in stays** until you leave its field, also when it has to go: at midnight, or after a delete in another tab (D-179).
 - **Retag.** In an open row, the tag is a pill with the same list as on the card. With no tag it's the symbol, as there (D-194). On a tag's page, picking another tag takes the session off that page and says "Moved to Reading." with Undo, or "Tag removed." (D-186).
 - Both change only that session. If no other session has the old name and it isn't on the card, the task's living note moves to the new name.
 - On Focus the list's heading is "Finished today".
-- **Delete** is a trash can at the bottom left of an open row (D-194). It happens at once and says "Deleted Reply to emails." with Undo. Totals, bars, the grid, streaks and tags all follow. The dots on the card don't change.
+- **Delete** is a trash can on the line of an open row, 12 px left of the start time (D-198). Up to 560 px wide it's at the right end of the second line, in line with the length. The time and the length don't move for it. The paper below has only the note, and "Work on this again" at the right. It happens at once and says "Deleted Reply to emails." with Undo. Totals, bars, the grid, streaks and tags all follow. The dots on the card don't change.
 - Deleting a task's last session deletes its living note too, unless that task is on the card. Undo brings back both.
 - An open row also offers "Work on this again", which puts the task and that session's own tag on the card, goes to Focus, and opens its note if it has one. It's hidden for the task already on the card, while a session is under way, and in a tab that doesn't have the timer (D-172).
 - At midnight, Finished today starts empty and the day's sessions move to Yesterday in History. A session that started before midnight goes there too, even if it ends after.
@@ -494,7 +515,7 @@ In this order, all on one page:
 
 ### 4.12 Pop-out window
 
-- The icon at the top right of any page opens it, and closes it again. The icon stays highlighted while it's open.
+- The icon at the top right of any page opens it, and closes it again. The icon has its box while it's open (D-197).
 - Esc closes the notes or the names. Browsers don't count it for resizing, so the window can shrink only at the next click or key in it. Until then the card stays small at the top (D-189).
 - It's the same session as the main window. Anything you do in one shows in the other right away, including the task name and the text of a note.
 - What's open is separate. Notes can be open in the pop-out and closed in the main window.
@@ -663,7 +684,7 @@ Part 2 of `decisions-log-additions.md` says which are replaced, which change, an
 
 None of these hold up the slices.
 
-- An app icon
+- The app's icon in the formats a phone, the desktop apps and the sign-in page need (D-199)
 - The Windows and Mac apps, and a phone app
 
 ### 6.4 Still to be drawn
@@ -702,6 +723,15 @@ Each slice is one pull request into `main`, like the ones before it (D-45), and 
 | **R13 Focus** | The new name and words, and the stopwatch | 3.5, 4.1, 4.5, 4.17, D-193 | `ready`, `focus`, `break`, `history`, `other-tab` | No page, button or title says Today, and the days still do |
 | **R14 Symbols** | Notes, Stop, Skip break, the empty tag and the trash cans, in the app, distraction-free and the pop-out | 3.3, 3.5, 3.6, 4.2, 4.5, D-194 | `focus`, `break`, `first-visit`, `session-edit`, `bare`, `popout`, `popout-break` | Each has its name for screen readers and its tooltip with the key |
 | **R15 Presets** | The preset's name beside the dots, the list, changing one, order, the menu in distraction-free, the pop-out's rows | 4.2, 4.3, 4.9, 4.12, D-195 | `presets`, `presets-pencil`, `presets-edit`, `presets-many`, `bare-presets`, `popout-presets` | The old panel is gone, and every rule in 4.3 has a test |
+
+**After R15** (January 2, 2027). Two more, in this order:
+
+| Slice | Build | Read | Match these screens | Done when |
+|---|---|---|---|---|
+| **R16 Pointing, trash can, icon** | The stronger symbol and its box, the text cursor, the trash can on the session's line, the app's icon | 3.1, 3.3 to 3.6, 4.1, 4.5, 4.12, D-197 to D-199 | The text, not the pictures | No symbol has a box unless something is open, and nothing in a row moves when it opens |
+| **R17 Notes** | A copy of the note with every session | 4.4, D-196 | | Four sessions in a row with one note have four copies |
+
+Then the README (D-192).
 
 The account screens (4.16) go into phase 3's own slices, next to the sign-in and sync work.
 

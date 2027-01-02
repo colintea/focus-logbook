@@ -23,6 +23,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** It says what the app is for.
 - **Alternatives:** Keep Logbook (D-38); pick another name.
 - **Checked:** an iPhone app called Wellspent already exists, from a company with the same name, Wellspent GmbH (https://apps.apple.com/us/app/id1643980844). It's about cutting screen time, and this app is about tracking focus time, so the name is kept.
+- **Extended by D-199:** the app has an icon of its own.
 
 ### D-147 Sessions have a task name and a note
 - **What:** A session can have a task name (up to 120 characters) and a note (plain text, up to 5,000). A task has one living note, found by its name with the same comparison as tags and presets. Each finished session keeps its own copy if the note changed. The name and tag stay on the card for the next session, through a reload and overnight, as the tag already does (D-100). [4.2, 4.4]
@@ -35,6 +36,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Extended by D-172:** what happens to the name, tag and note in a tab that can't read its sessions, and when one task ends up with two notes.
 - **Extended by D-174:** Enter and Esc in the name, a session that ends while you're typing it, and what's saved as you type.
 - **Extended by D-178:** the limit when two notes are kept, a name that waits to be looked up, a note written without a name, and what a session takes in its break.
+- **Changed by D-196:** every session gets a copy of the note, also when it didn't change.
 
 ### D-148 What happened stays fixed; what you called it can change
 - **What:** A session's times, length, day, running stretches and ending never change. Its task name, tag and note can change at any time, and a session can be deleted (kept as a tombstone). There's still no adding sessions by hand and no changing times. [4.5]
@@ -43,6 +45,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Sync:** the changeable part syncs like a tag (D-16): the most recent change wins, per session, by server time. Uploading the same session twice still never makes a duplicate, and must not undo an edit or bring back a deleted session.
 - **Known limitation:** a note edited on two devices while one is offline keeps only the later version. The other version's text is lost.
 - **Extended by D-179:** when a rename counts, what is saved together, and a row you're typing in.
+- **One exception, D-200:** my own focus times from TickTick come in once, by a script.
 
 ### D-149 Stopping early offers Undo instead of asking first
 - **What:** Under 15 minutes, Stop resets the timer at once and says "Sessions under 15 minutes aren't saved." with Undo, which brings the session back, paused. The paused timer waits in memory only, so a reload or another tab taking over ends the chance. How long Undo lasts is in D-152; it does nothing once a new session has started. In the pop-out, "Not saved" and Undo take the place of the dots. From 15 minutes on, Stop works as before: the session is saved, fills a dot and offers the break. [4.2, 4.12]
@@ -169,6 +172,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** The card needs a page that's quieter than it is.
 - **Alternatives:** Keep the D-79 palette.
 - **Changed by D-193:** amber is the stopwatch's color now. On a break it's green.
+- **Changed by D-197:** one more color, a stronger blue for the note icon while you point at it.
 
 ### D-166 The account screens are designed before phase 3 builds them
 - **What:** Signed out, waking up, beta is full, adding a device's sessions, account settings, deleting an account, and privacy. They belong to phase 3's slices, not the redesign's. [4.16]
@@ -187,6 +191,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Why:** Import would only be useful until accounts exist: after that, sessions come from the server, and a device's own sessions are added at the first sign-in (D-142). Export matters once other people's data is stored, and most of it would be redone in phase 3, when the data comes from the server.
 - **Alternatives:** Build both in R9 (a backup sooner, but Import needs its own rules for clashing tags, limits and notes, and would then be deleted); build only Export in R9 (a safety copy with no button to load it back).
 - **Known limitation:** until sync works, the browser holds the only copy of the sessions (D-83). A Console snippet saves a copy to a file before R1 changes the database.
+- **One exception, D-200:** my own focus times from TickTick come in once, by a script. The app still has no Import.
 
 ### D-169 Small rules the design leaves open: focus, tucked tags, short sessions without a name, plain text
 - **What:**
@@ -387,6 +392,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Changed by D-180:** the Notes button has no tooltip.
 - **Extended by D-190:** a full preset name keeps its end too.
 - **Changed by D-194 and D-195:** the Notes button is a symbol and has a tooltip again. Opening the presets leaves the notes open.
+- **Changed by D-196:** a session gets a copy also when the note didn't change. The living note still remembers which session got the last one.
 
 ### D-179 Finished rows: when a change counts, Undo, and a row you're typing in
 - **What:** The rules slice R6b needed.
@@ -706,6 +712,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Found by:** a comparison of the app with the design (365a171, before R11 and R12), checked here on 9b6e398 with a rough build in Chrome. Its high-contrast CSS isn't used: R12 had fixed the same things already, and its shades of gray would undo the grid's quarters (D-190).
 - **Built in:** a small PR after R12. Reaches the repo with its docs commit.
 - **Changed by D-194:** "Skip" goes, because Skip break is a symbol at every width. The known limitation under 365 px goes with it: the buttons fit on one line down to 320 px.
+- **Changed by D-198:** in an open row the note icon goes, and the trash can is at the right end of the second line.
 
 ### D-192 The README is brought up to date before phase 3
 - **What:** A docs PR gives the README the app's name, what it does, its real status, and pictures of the app with sample data. This changes D-138, which left it for phase 5. Phase 5 still adds the architecture diagram, the security write-up and `docs/manual-test-checklist.md`.
@@ -715,6 +722,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Known limitation:** from phase 3 on, a change to a screen in a picture means taking that picture again.
 - **Built in:** its own PR, after D-191's, so the pictures show the new lists.
 - **Later than planned (2026-12-28):** it waits for R13 to R15, so the pictures show the new screens.
+- **Later again (2027-01-02):** it also waits for R16 and R17, so the pictures show the new icon.
 
 ### D-193 The page is called Focus, and its sign is a stopwatch that empties
 - **What:** Today becomes Focus, in the sidebar, the title, the browser tab and "Go to Focus". The sun becomes a golden stopwatch. Its face is full before a session. A hand sweeps clockwise from the top and what's left stays filled. On a break it's green. The total reads "1h 55m today" and the list's heading "Finished today". The address stays `/`. [3.5, 4.1, 4.5, 4.17]
@@ -751,6 +759,7 @@ Format: what we chose, why, alternatives considered. Numbers match references in
   - In the pop-out a symbol's tooltip goes at its left where that covers no other button, and above it otherwise.
   - The empty tag in a row is 16 px, like on the card and as the handoff says, though the prototype draws 14.
 - **From R15 on:** in the pop-out no symbol's tooltip covers the clock either. In the low window it opens at, the one of Notes and of Stop did. On the card the empty tag's tooltip is at its right, because under it, it covered the clock's button in narrow windows.
+- **Changed by D-197 and D-198:** pointing at a symbol no longer puts a gray box behind it. A finished session's trash can is on its own line, with its tooltip above it.
 
 ### D-195 The preset's name sits beside the dots and opens a small list
 - **What:** The name moves from the tag to the end of "Session 2 of 4". It opens a list like the tag list: a tick, the name, "4 × 25 min", and New preset at the end. Clicking a row uses that preset and closes the list. A pencil on the row changes that preset in the same box, in use or not. Distraction-free and the pop-out show the same rows. [3.3, 4.2, 4.3, 4.9, 4.12]
@@ -790,3 +799,92 @@ Format: what we chose, why, alternatives considered. Numbers match references in
 - **Known limitation, as in the tag list:** the tooltip of a name that is cut short in the list lies over the next row, and a press on it only hides it.
 - **Found by:** slice R15 planning, with a rough build in Chrome.
 - These notes reach the repo with R15's docs commit.
+- **As built (PR #52):**
+  - Undo of a new preset nobody touched brings it back in use, still not stored. With the list closed it stays on the card until Start, another pick, opening and closing the list, or a reload.
+  - Between 520 and 560 px, the tooltip of a very long name (24 × "W") lies over the bottom of the clock's digits. Two ordinary names of 24 letters don't reach it.
+  - In distraction-free's menu, the box and its group are both called "Preset", as in the prototype.
+  - While the presets can't be read, focus in the pop-out is on the box, as on the card.
+
+### D-196 A session keeps the note that's on the card
+- **What:** Every finished session with a task name gets a copy of the note as it is when the session ends, changed or not. Until now it got one only if the note had changed since the last copy. The note still stays on the card, and the task still has one living note. [4.4]
+- **Why:** With four sessions on one task, only the two where I had typed something showed a note. The other two looked as if their note was lost. A rule that has to be explained to the person who asked for it is the wrong rule.
+- **Stated defaults:**
+  - **A note without a task name** works as before: it goes with its session, and the next session without a name starts empty after the break.
+  - **An empty note** is still no note, so nothing is saved with that session.
+  - **Sessions from before this change** aren't filled in. What they say is what was saved then.
+  - **While a name waits to be looked up** (D-172), a session gets what was written since, as before.
+- **Alternatives:** Empty the note after every session, so each one starts fresh. Then the note can't be picked up again the next day, which is what it's for (D-147). Keep the old rule, and say in the list that the note didn't change.
+- **Known limitation:** taking a line out of the note doesn't take it out of the sessions that already have a copy. To remove something everywhere, each session has to be opened.
+- **For phase 3:** the same words are now stored several times. So question 5 in spec 15 (does deleting a session also erase its words?) and D-167 (how names and notes are protected) weigh more, and so does what Export and deleting an account have to cover. The size doesn't matter: a full note is about 5 KB.
+- **Changes** D-147 and D-178 (when a session gets a copy). The living note still remembers which session has its last copy, because a change in that session's note goes to the living one too.
+- **Asked for by me,** 2027-01-02, after trying R15.
+- **Checked with:** a rough build in Chrome: 4 sessions with one name; writing in the break; another task in between; an emptied note; no name.
+- **Built in:** R17. Reaches the repo with R16's docs commit.
+
+### D-197 What the mouse shows: a stronger icon instead of a box, and a text cursor only where you can type
+- **What:** two things. [3.1, 3.3, 3.4]
+  - **Pointing at an icon button** makes its symbol darker (lighter in dark) and a tenth larger, 20 to 22 px. The gray box of 44 px goes. A box now has one meaning, "this is open" or "you're here": 32 px, behind the open notes, an open sidebar, pop-out or menu, and Settings while you're on it.
+  - **The text cursor** shows only in fields you can type in. Over titles and other words it's the normal pointer.
+- **Why:** The box was twice as large as the symbol in it, and close to the one that means "open", so pointing at something looked like having pressed it. And a text cursor over "Focus" says that you can type there.
+- **Stated defaults:**
+  - **Which buttons:** every one with only a symbol: the top right, the menu button, Settings, Notes, Stop, Skip break, both trash cans, the pencil, Back, plus and minus, History's arrows and the "..." on a tag's page. Buttons and rows with words keep their gray hover, and so does the empty tag, because it's a pill.
+  - **The blue note icon** gets a stronger blue: a new color, `#1c45a6` in light and `#bfd3fc` in dark, 8.6:1 and 8.9:1 on the card.
+  - **With reduced motion** it only changes color. A greyed-out button doesn't change. On a touchscreen nothing changes, because nothing hovers.
+  - **In the pop-out** the symbol goes from 18 to 20 px and the box is 28 px.
+  - **Press areas** don't change. Text can still be selected.
+- **Alternatives:** the same box, smaller (32 px); the box as it was.
+- **Known limitation:** in the system's high-contrast colors the box doesn't show, as before. What is open can be seen beside it, and screen readers hear it.
+- **Changes** D-165 (one more color) and D-194 (the gray behind the symbols).
+- **Asked for by me,** 2027-01-02, and chosen from drawings in both themes.
+- **Built in:** R16. Reaches the repo with R16's docs commit.
+
+### D-198 The trash can is on the session's own line
+- **What:** In an open finished session, the trash can is on its first line, just left of the start time. In a window up to 560 px wide it's at the right end of the second line, under the length. The paper under it holds only the note, and "Work on this again" at the right. [4.5]
+- **Why:** Under the note, it looked like the button that deletes the note. Beside the time, it's on the thing it deletes.
+- **Stated defaults:**
+  - It shows only while the row is open, and fades in with it. The time and the length don't move.
+  - **The note icon goes while the row is open.** The note itself is under it then, and the trash can needs the room.
+  - Its tooltip, "Delete this session", is above it, in line with its right edge.
+  - **With the keyboard** the order is the one on screen: the name, the tag, the trash can, the note, "Work on this again". After a delete, focus goes to the next row, as before (D-169).
+  - It presses as 44 px. Up to 560 px wide, that covers the length, which isn't a button, and 6 px of the paper's empty edge.
+- **Alternatives:** under the note and a hairline, in words ("Delete session"). It's clear too, but it's one more thing to read in every open row.
+- **Known limitation:** above 560 px, a long name can take one more line when you open its row, because the trash can needs 20 px. In a list with many long names that was 10 rows of 18, where it was 8 before.
+- **Known limitation:** with a mouse in a window up to 560 px wide, its tooltip covers the length above it.
+- **Changes** D-191 (the note icon in an open row) and D-194 (where the trash can and its tooltip are).
+- **Asked for by me,** 2027-01-02, and chosen from drawings.
+- **Built in:** R16. Reaches the repo with R16's docs commit.
+
+### D-199 The app's icon: two ticks that make a W, on gold
+- **What:** Two ticks side by side make the W of Wellspent, dark on gold. It's in the sidebar beside the name, 20 px, and in the browser's tab. The app itself stays blue. [3.5, 4.1]
+- **Why:** A tick is what a finished session gets, and two of them are the first letter. Until now the tab still had Logbook's mark, a clock with hands that make an L. Gold is already the color of time here, in the stopwatch, and blue is what you press and what you've done. In a row of browser tabs, gold stands out from all the blue ones.
+- **Stated defaults:**
+  - The first tick is a darker gold and the second almost black, so they read as two ticks. All white on blue, it looked like Microsoft Word.
+  - Screen readers skip it, because the name is beside it.
+  - It's the same in light and dark.
+  - One file, `public/favicon.svg`, used in both places.
+- **Alternatives for the icon:** a sun going down, a W on the grid's squares, an hourglass, and the card with a tick, each in blue, and this one in blue, green and night colors.
+- **Alternatives for the app's colors,** tried on the real screens:
+  - **All gold:** gold is bright, so text and buttons need a brown, `#8c6200`, to reach 4.5:1 on white. Real gold is about 1.8 to 2.6:1. It's also close to the green of a break for someone who can't see red and green well: a difference of 27, where blue has 87.
+  - **All green:** passes every contrast check, but green is the break, so breaks would need blue and History another color.
+- **Known limitation:** Safari shows an SVG icon in its tabs only from version 26 (September 2025). The phone, the desktop apps and the sign-in page need other formats (PNG). Each comes with its own phase.
+- **Changes** D-146 (the first mark of Wellspent's own). Takes "An app icon" off the later list.
+- **Asked for by me,** 2027-01-02, and chosen from drawings.
+- **Built in:** R16. Reaches the repo with R16's docs commit.
+
+### D-200 My TickTick focus times come in once, by script
+- **What:** One exception to "no Import" (D-168) and "no adding by hand" (D-08, D-148): a script of my own, run once, brings my focus times from TickTick into my own data. The app gets no Import button, and no other user gets this.
+- **The rules for it:**
+  - **Only times:** when each session started and ended, and its pauses. No task names and no tags, so in the lists they show as "Focus".
+  - **The same checks as every other session.** Under 15 minutes is left out. The longest the app knows is 180 minutes. What to do with longer ones is decided once I see how many there are.
+  - **From TickTick's own records** (its Open API, with a personal token), not from the pictures. Those have only ranges, like "1 to 3 hours", so their numbers would be made up. TickTick's normal backup file leaves focus records out.
+  - **It can run again without doubles:** each session's ID is worked out from TickTick's, so the same record always gets the same ID (D-16).
+  - **It's checked against TickTick:** 1,174h 7m in 1,898 pomos on 2027-01-01. Every difference gets a reason: too short, too long, or failed a check.
+  - **A copy of my data first,** in a file outside the browser.
+  - **The token is a password.** It goes in no file, command history or chat, and it's revoked afterwards. The export is personal data and stays out of the public repo.
+- **When:** after the README and before the first sign-in of phase 3, so these sessions go to the server with the rest of this device's (D-142).
+- **Why:** Since 2019, TickTick has the history that this app can't show. My streaks, the grid and the year's total mean more with it. A button for everyone would need rules for clashing tags, limits and notes, for something I do once.
+- **Alternatives:** Import for everyone (D-168's reasons still hold); typing in daily totals from the pictures; starting from zero.
+- **Known limitation:** the API isn't in TickTick's public help as far as I could check, so the first step is one test request. If it doesn't work, this is looked at again. Days are worked out in Toronto time, also for the times I was elsewhere.
+- **Changes** D-08, D-148 and D-168, for my own data only.
+- **Asked for by me,** 2027-01-02.
+- **Built in:** its own small step after the README, outside the public repo.
